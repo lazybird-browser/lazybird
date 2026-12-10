@@ -7247,6 +7247,7 @@ dependencies = [
  "gpui-component",
  "gpui-kit-assets",
  "gpui_platform",
+ "jiff",
  "ladybird_sys",
  "log",
  "objc2 0.6.5",

@@ -206,6 +206,14 @@ typedef struct {
     ZbString value;
 } ZbSelectItem;
 
+typedef enum {
+    ZB_DIALOG_ALERT = 0,
+    ZB_DIALOG_CONFIRM = 1,
+    ZB_DIALOG_PROMPT = 2,
+    // The page asks whether to leave it, as it has something the user may lose.
+    ZB_DIALOG_BEFORE_UNLOAD = 3,
+} ZbDialogKind;
+
 // The same values as WebView::ThemePreference.
 typedef enum {
     ZB_THEME_PREFERENCE_SYSTEM = 0,
@@ -270,6 +278,16 @@ typedef struct {
     void (*error)(void* context, char const* message, size_t message_length);
     // The appearance settings, once the engine starts and each time they change.
     void (*appearance_settings_changed)(void* context, ZbAppearanceSettings const* settings);
+    // The page asks the user something, which zb_tab_dialog_closed() answers.
+    void (*dialog)(void* context, ZbTabId tab, uint32_t kind, ZbString message, ZbString default_text);
+    // The page wants files picked, which zb_tab_file_picker_closed() answers. `accept` holds what the page accepts, as
+    // its accept attribute lists them: MIME types such as "image/png" or "image/*", or extensions such as ".png".
+    void (*file_picker)(void* context, ZbTabId tab, bool allow_multiple, ZbString const* accept, size_t accept_count);
+    // The page wants a date or a time picked for an <input> of this type: "date", "time", "datetime-local", "month"
+    // or "week", with the values as the input holds them. zb_tab_date_picker_closed() answers.
+    void (*date_picker)(void* context, ZbTabId tab, ZbString type, ZbString value, ZbString minimum, ZbString maximum);
+    // The page wants a color picked, starting from this one, as 0xRRGGBBAA. zb_tab_color_picker_update() answers.
+    void (*color_picker)(void* context, ZbTabId tab, uint32_t color);
 } ZbCallbacks;
 
 typedef struct {
@@ -310,6 +328,15 @@ ZB_API void zb_tab_key_event(ZbTabId tab, ZbKeyEvent const* event);
 ZB_API void zb_tab_context_menu_action(ZbTabId tab, uint32_t action, uint32_t argument);
 // The user picked the item with this ID from the options, or none when `has_item` is false.
 ZB_API void zb_tab_select_dropdown_closed(ZbTabId tab, uint64_t request_id, bool has_item, uint32_t item_id);
+
+// Answers the tab's dialog: whether the user accepted it, and for a prompt, what they typed.
+ZB_API void zb_tab_dialog_closed(ZbTabId tab, bool accepted, char const* text, size_t text_length);
+// The files the user picked, as absolute paths, or none when they cancelled.
+ZB_API void zb_tab_file_picker_closed(ZbTabId tab, ZbString const* paths, size_t path_count);
+// The value the user picked, in the input's format, or none when `has_value` is false.
+ZB_API void zb_tab_date_picker_closed(ZbTabId tab, bool has_value, char const* value, size_t value_length);
+// The color the user is choosing, as 0xRRGGBBAA, or none when `has_color` is false. `closed` ends the picking.
+ZB_API void zb_tab_color_picker_update(ZbTabId tab, bool has_color, uint32_t color, bool closed);
 
 // Where to save the download that `choose_save_path` asked about, or nowhere, when `path` is null.
 ZB_API void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);

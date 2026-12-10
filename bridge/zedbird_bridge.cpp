@@ -10,7 +10,10 @@
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
 #include <LibMain/Main.h>
+#include <LibWebCommon/HTML/ColorPickerUpdateState.h>
+#include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebView/URL.h>
+#include <LibWebView/Utilities.h>
 
 #include "Engine.h"
 #include "SystemColors.h"
@@ -281,6 +284,53 @@ void zb_tab_select_dropdown_closed(ZbTabId tab_id, uint64_t request_id, bool has
 {
     run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Zedbird::View& view) {
         view.select_dropdown_closed(request_id, item);
+    });
+}
+
+void zb_tab_dialog_closed(ZbTabId tab_id, bool accepted, char const* text, size_t text_length)
+{
+    Optional<ByteString> response;
+    if (text)
+        response = ByteString { StringView { text, text_length } };
+    run_on_tab(tab_id, [accepted, response = move(response)](Zedbird::View& view) mutable {
+        view.dialog_closed(accepted, move(response));
+    });
+}
+
+void zb_tab_file_picker_closed(ZbTabId tab_id, ZbString const* paths, size_t path_count)
+{
+    Vector<ByteString> file_paths;
+    for (size_t i = 0; i < path_count; ++i)
+        file_paths.append(copy_string(paths[i].characters, paths[i].length));
+    run_on_tab(tab_id, [file_paths = move(file_paths)](Zedbird::View& view) {
+        Vector<Web::HTML::SelectedFile> selected_files;
+        for (auto const& path : file_paths) {
+            if (auto file = WebView::create_selected_file(path); file.is_error())
+                warnln("Zedbird: Unable to open {}: {}", path, file.error());
+            else
+                selected_files.append(file.release_value());
+        }
+        view.file_picker_closed(move(selected_files));
+    });
+}
+
+void zb_tab_date_picker_closed(ZbTabId tab_id, bool has_value, char const* value, size_t value_length)
+{
+    Optional<Utf16String> picked;
+    if (has_value)
+        picked = Utf16String::from_utf8_with_replacement_character(StringView { value, value_length });
+    run_on_tab(tab_id, [picked = move(picked)](Zedbird::View& view) mutable {
+        view.date_picker_closed(move(picked));
+    });
+}
+
+void zb_tab_color_picker_update(ZbTabId tab_id, bool has_color, uint32_t color, bool closed)
+{
+    Optional<Color> picked;
+    if (has_color)
+        picked = Color(color >> 24, (color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
+    run_on_tab(tab_id, [picked, closed](Zedbird::View& view) {
+        view.color_picker_update(picked, closed ? Web::HTML::ColorPickerUpdateState::Closed : Web::HTML::ColorPickerUpdateState::Update);
     });
 }
 

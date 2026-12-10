@@ -26,6 +26,8 @@ gpui-component = { version = "1.0.0", default-features = false, features = [
 ] }
 # The icons the components draw, such as the check mark of a menu's chosen item.
 gpui-kit-assets = "1.0.0"
+# The same version as gpui-component's, whose calendar takes its dates.
+jiff = "1.1.1"
 ladybird_sys = { path = "crates/ladybird_sys" }
 log = "0.4"
 # The same versions as GPUI's, so that the crates are built once.

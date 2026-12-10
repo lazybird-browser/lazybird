@@ -250,7 +250,35 @@ pub struct ZbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, message: *const c_char, message_length: usize),
     pub appearance_settings_changed:
         unsafe extern "C" fn(context: *mut c_void, settings: *const ZbAppearanceSettings),
+    pub dialog: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        kind: u32,
+        message: ZbString,
+        default_text: ZbString,
+    ),
+    pub file_picker: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        allow_multiple: bool,
+        accept: *const ZbString,
+        accept_count: usize,
+    ),
+    pub date_picker: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        r#type: ZbString,
+        value: ZbString,
+        minimum: ZbString,
+        maximum: ZbString,
+    ),
+    pub color_picker: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, color: u32),
 }
+
+pub const ZB_DIALOG_ALERT: u32 = 0;
+pub const ZB_DIALOG_CONFIRM: u32 = 1;
+pub const ZB_DIALOG_PROMPT: u32 = 2;
+pub const ZB_DIALOG_BEFORE_UNLOAD: u32 = 3;
 
 pub const ZB_THEME_PREFERENCE_SYSTEM: u32 = 0;
 pub const ZB_THEME_PREFERENCE_LIGHT: u32 = 1;
@@ -315,6 +343,20 @@ unsafe extern "C" {
         item_id: u32,
     );
     pub fn zb_engine_save_path_chosen(request_id: u64, path: *const c_char, path_length: usize);
+    pub fn zb_tab_dialog_closed(
+        tab: ZbTabId,
+        accepted: bool,
+        text: *const c_char,
+        text_length: usize,
+    );
+    pub fn zb_tab_file_picker_closed(tab: ZbTabId, paths: *const ZbString, path_count: usize);
+    pub fn zb_tab_date_picker_closed(
+        tab: ZbTabId,
+        has_value: bool,
+        value: *const c_char,
+        value_length: usize,
+    );
+    pub safe fn zb_tab_color_picker_update(tab: ZbTabId, has_color: bool, color: u32, closed: bool);
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
     pub safe fn zb_system_accent_color() -> u32;

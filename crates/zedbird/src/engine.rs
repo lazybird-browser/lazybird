@@ -67,6 +67,46 @@ pub enum EngineEvent {
     Error(String),
     /// The Appearance section of the settings, once the engine starts and each time it changes.
     AppearanceSettings(AppearanceSettings),
+    /// The page asks the user something, which [`Engine::dialog_closed`] answers.
+    Dialog(TabId, Dialog),
+    /// The page wants files picked, which [`Engine::file_picker_closed`] answers.
+    FilePicker {
+        tab: TabId,
+        allow_multiple: bool,
+        /// What the page accepts: MIME types such as `image/*`, or extensions such as `.png`.
+        accept: Vec<String>,
+    },
+    /// The page wants a date or a time picked, which [`Engine::date_picker_closed`] answers.
+    DatePicker(TabId, DatePickerRequest),
+    /// The page wants a color picked, starting from this one, which [`Engine::color_picker_update`] answers.
+    ColorPicker(TabId, gpui::Rgba),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DialogKind {
+    Alert,
+    Confirm,
+    Prompt,
+    /// Whether to leave a page that has something the user may lose.
+    BeforeUnload,
+}
+
+#[derive(Clone, Debug)]
+pub struct Dialog {
+    pub kind: DialogKind,
+    pub message: String,
+    /// What a prompt's field starts with.
+    pub default_text: String,
+}
+
+/// What an `<input>` asks to have picked: its type (`date`, `time`, `datetime-local`, `month` or `week`), and the
+/// values as it holds them.
+#[derive(Clone, Debug)]
+pub struct DatePickerRequest {
+    pub input_type: String,
+    pub value: String,
+    pub minimum: String,
+    pub maximum: String,
 }
 
 /// Whether something follows the system's light or dark appearance, or always uses one of them.
@@ -488,6 +528,53 @@ impl Engine {
         unsafe { sys::zb_engine_save_path_chosen(request, characters, length) };
     }
 
+    /// Answers the tab's dialog: whether the user accepted it, and for a prompt, what they typed.
+    pub fn dialog_closed(&self, tab: TabId, accepted: bool, text: Option<&str>) {
+        let (characters, length) = text.map_or((std::ptr::null(), 0), |text| {
+            (text.as_ptr().cast(), text.len())
+        });
+        // SAFETY: The text is valid for the call, which copies it.
+        unsafe { sys::zb_tab_dialog_closed(tab, accepted, characters, length) };
+    }
+
+    /// The files the user picked, or none when they cancelled.
+    pub fn file_picker_closed(&self, tab: TabId, paths: &[std::path::PathBuf]) {
+        let paths: Vec<&[u8]> = paths
+            .iter()
+            .map(|path| path.as_os_str().as_encoded_bytes())
+            .collect();
+        let strings: Vec<sys::ZbString> = paths
+            .iter()
+            .map(|path| sys::ZbString {
+                characters: path.as_ptr().cast(),
+                length: path.len(),
+            })
+            .collect();
+        // SAFETY: The paths are valid for the call, which copies them.
+        unsafe { sys::zb_tab_file_picker_closed(tab, strings.as_ptr(), strings.len()) };
+    }
+
+    /// The value the user picked, in the input's format, or none when they cancelled.
+    pub fn date_picker_closed(&self, tab: TabId, value: Option<&str>) {
+        let (characters, length) = value.map_or((std::ptr::null(), 0), |value| {
+            (value.as_ptr().cast(), value.len())
+        });
+        // SAFETY: The value is valid for the call, which copies it.
+        unsafe { sys::zb_tab_date_picker_closed(tab, value.is_some(), characters, length) };
+    }
+
+    /// The color the user is choosing, or none, and whether they are done.
+    pub fn color_picker_update(&self, tab: TabId, color: Option<gpui::Rgba>, closed: bool) {
+        let packed = color.map_or(0, |color| {
+            let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
+            (channel(color.r) << 24)
+                | (channel(color.g) << 16)
+                | (channel(color.b) << 8)
+                | channel(color.a)
+        });
+        sys::zb_tab_color_picker_update(tab, color.is_some(), packed, closed);
+    }
+
     /// Tells the engine whether the system's appearance is dark, which pages follow unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
         sys::zb_engine_set_system_appearance(dark);
@@ -571,7 +658,96 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         download_finished: on_download_finished,
         error: on_error,
         appearance_settings_changed: on_appearance_settings_changed,
+        dialog: on_dialog,
+        file_picker: on_file_picker,
+        date_picker: on_date_picker,
+        color_picker: on_color_picker,
     }
+}
+
+unsafe extern "C" fn on_dialog(
+    context: *mut c_void,
+    tab: TabId,
+    kind: u32,
+    message: sys::ZbString,
+    default_text: sys::ZbString,
+) {
+    // SAFETY: The engine calls back with its context and strings that are valid for the call.
+    let (shared, message, default_text) =
+        unsafe { (shared(context), zb_string(message), zb_string(default_text)) };
+    let kind = match kind {
+        sys::ZB_DIALOG_CONFIRM => DialogKind::Confirm,
+        sys::ZB_DIALOG_PROMPT => DialogKind::Prompt,
+        sys::ZB_DIALOG_BEFORE_UNLOAD => DialogKind::BeforeUnload,
+        _ => DialogKind::Alert,
+    };
+    shared.send(EngineEvent::Dialog(
+        tab,
+        Dialog {
+            kind,
+            message: message.unwrap_or_default(),
+            default_text: default_text.unwrap_or_default(),
+        },
+    ));
+}
+
+unsafe extern "C" fn on_file_picker(
+    context: *mut c_void,
+    tab: TabId,
+    allow_multiple: bool,
+    accept: *const sys::ZbString,
+    accept_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `accept_count` strings that are valid for the call.
+    let (shared, accept) = unsafe {
+        (
+            shared(context),
+            if accept.is_null() {
+                &[][..]
+            } else {
+                slice::from_raw_parts(accept, accept_count)
+            },
+        )
+    };
+    let accept = accept
+        .iter()
+        // SAFETY: Each string is valid for the call.
+        .filter_map(|string| unsafe { zb_string(*string) })
+        .collect();
+    shared.send(EngineEvent::FilePicker {
+        tab,
+        allow_multiple,
+        accept,
+    });
+}
+
+unsafe extern "C" fn on_date_picker(
+    context: *mut c_void,
+    tab: TabId,
+    input_type: sys::ZbString,
+    value: sys::ZbString,
+    minimum: sys::ZbString,
+    maximum: sys::ZbString,
+) {
+    // SAFETY: The engine calls back with its context and strings that are valid for the call.
+    let (shared, request) = unsafe {
+        (
+            shared(context),
+            DatePickerRequest {
+                input_type: zb_string(input_type).unwrap_or_default(),
+                value: zb_string(value).unwrap_or_default(),
+                minimum: zb_string(minimum).unwrap_or_default(),
+                maximum: zb_string(maximum).unwrap_or_default(),
+            },
+        )
+    };
+    shared.send(EngineEvent::DatePicker(tab, request));
+}
+
+unsafe extern "C" fn on_color_picker(context: *mut c_void, tab: TabId, color: u32) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ColorPicker(tab, gpui::rgba(color)));
 }
 
 /// # Safety

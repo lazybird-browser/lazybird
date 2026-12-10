@@ -2,6 +2,7 @@
 //! active tab's page.
 
 mod bookmarks_bar;
+mod page_dialogs;
 mod page_popups;
 mod sidebar;
 mod theme_picker;
@@ -14,7 +15,7 @@ use gpui::{
     KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
     actions, div, prelude::*, px,
 };
-use gpui_component::{Icon, WindowExt as _, input::InputState};
+use gpui_component::{Icon, input::InputState};
 use gpui_kit_assets::IconName;
 
 use crate::{
@@ -96,6 +97,8 @@ struct Tab {
     cursor: CursorStyle,
     hovered_link: Option<SharedString>,
     group: Option<GroupId>,
+    /// What the page asks of the user, which shows while the tab does.
+    dialog: Option<page_dialogs::PageDialog>,
 }
 
 impl Tab {
@@ -112,6 +115,7 @@ impl Tab {
             cursor: CursorStyle::Arrow,
             hovered_link: None,
             group: None,
+            dialog: None,
         }
     }
 }
@@ -471,6 +475,20 @@ impl Browser {
                 log::error!("{message}");
                 self.show_notice(message, None, window, cx);
             }
+            EngineEvent::Dialog(tab, dialog) => self.show_dialog(tab, dialog, window, cx),
+            EngineEvent::FilePicker {
+                tab,
+                allow_multiple,
+                accept,
+            } => {
+                // FIXME: Offer only these files, which GPUI's open panel has no way to say.
+                log::debug!("The page accepts {accept:?}");
+                self.show_file_picker(tab, allow_multiple, window, cx)
+            }
+            EngineEvent::DatePicker(tab, request) => {
+                self.show_date_picker(tab, request, window, cx)
+            }
+            EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
             EngineEvent::AppearanceSettings(settings) => {
                 self.appearance_settings = settings;
                 self.update_theme(window, cx);
@@ -569,9 +587,9 @@ impl Browser {
                     (Some(engine), Some(tab)) => engine.load(tab, text),
                     _ => self.open_tab(text, window, cx),
                 }
-                window.focus(&self.page_focus, cx);
+                self.focus_page(window, cx);
             }
-            LocationBarEvent::Cancel => window.focus(&self.page_focus, cx),
+            LocationBarEvent::Cancel => self.focus_page(window, cx),
             LocationBarEvent::ToggleBookmark => self.toggle_bookmark(&ToggleBookmark, window, cx),
         }
     }
@@ -716,6 +734,13 @@ impl Browser {
         cx.notify();
     }
 
+    /// Gives the keyboard to the active tab: to the dialog its page asked for, if any, or to the page.
+    pub(super) fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.focus_page_dialog(window, cx) {
+            window.focus(&self.page_focus, cx);
+        }
+    }
+
     fn focus_location_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focus_handle = self.location_bar.focus_handle(cx);
         window.focus(&focus_handle, cx);
@@ -729,13 +754,14 @@ impl Browser {
         }
     }
 
-    /// Carries out an edit from the Edit menu in the field that has the keyboard, or else in the page.
+    /// Carries out an edit from the Edit menu in the page, or in the field that has the keyboard.
     fn edit(&mut self, command: EditCommand, window: &mut Window, cx: &mut Context<Self>) {
-        if window.has_focused_input(cx) {
-            crate::location_bar::edit_focused_input(command, window, cx);
+        if self.page_focus.is_focused(window) {
+            self.with_active_tab(|engine, tab| engine.edit(tab, command));
             return;
         }
-        self.with_active_tab(|engine, tab| engine.edit(tab, command));
+        // NB: gpui-component's `has_focused_input` needs its root view, which this window has none of.
+        crate::location_bar::edit_focused_input(command, window, cx);
     }
 
     fn cycle_tabs(&mut self, offset: isize, window: &mut Window, cx: &mut Context<Self>) {
@@ -923,6 +949,7 @@ impl Browser {
                     .size_full()
                     .relative()
                     .child(page)
+                    .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))
                     .when_some(tab.hovered_link.clone(), |this, link| {
                         this.child(

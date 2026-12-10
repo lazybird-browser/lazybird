@@ -40,6 +40,10 @@ public:
     // Gives the page the palette of the appearance it follows.
     void apply_theme(Core::AnonymousBuffer const& theme, bool dark);
 
+    // The user answered the dialog the page asked for.
+    void dialog_closed(bool accepted, Optional<ByteString> text);
+    bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
+
 private:
     View(Engine&, ZbTabId, Web::DevicePixelSize, double device_pixel_ratio);
 
@@ -50,6 +54,7 @@ private:
     virtual void did_request_context_menu(WebView::ContextMenuRequest) override;
 
     void send_navigation_state();
+    void send_dialog(ZbDialogKind, ByteString const& message, ByteString const& default_text);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
 
     // Opens a tab that the user does not switch to, as for "Open Link in New Tab".
@@ -67,6 +72,8 @@ private:
     // What the last context menu was opened on, which the user's pick acts on.
     Optional<WebView::ContextMenuRequest> m_context_menu;
     Optional<URL::URL> m_context_menu_search_url;
+    Optional<ZbDialogKind> m_pending_dialog;
+    Function<void(bool)> m_before_unload_callback;
 };
 
 }

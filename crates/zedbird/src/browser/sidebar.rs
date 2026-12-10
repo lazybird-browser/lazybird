@@ -792,7 +792,7 @@ impl Browser {
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
-                window.focus(&this.page_focus, cx);
+                this.focus_page(window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Middle,
@@ -894,7 +894,7 @@ impl Browser {
             .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
-                window.focus(&this.page_focus, cx);
+                this.focus_page(window, cx);
             }))
             .into_any_element()
     }

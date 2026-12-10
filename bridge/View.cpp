@@ -11,7 +11,9 @@
 #include <LibGfx/Cursor.h>
 #include <LibGfx/SharedImageBuffer.h>
 #include <LibURL/Parser.h>
+#include <LibWebCommon/HTML/FileFilter.h>
 #include <LibWebCommon/HTML/SelectItem.h>
+#include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebView/Application.h>
@@ -175,26 +177,96 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
         callbacks.select_dropdown_closed(callbacks.context, m_tab_id);
     };
 
-    // FIXME: Show these in the shell. Until then, a page that asks is answered at once, as if the user dismissed them.
-    on_request_before_unload = [](auto const&, Function<void(bool)> on_complete) { on_complete(true); };
-    on_request_alert = [this](auto const&) {
-        Core::deferred_invoke([weak_this = make_weak_ptr<View>()] {
-            if (weak_this)
-                weak_this->alert_closed();
-        });
+    on_request_alert = [this](Utf16String const& message) {
+        send_dialog(ZB_DIALOG_ALERT, message.to_byte_string(), {});
     };
-    on_request_confirm = [this](auto const&) {
-        Core::deferred_invoke([weak_this = make_weak_ptr<View>()] {
-            if (weak_this)
-                weak_this->confirm_closed(false);
-        });
+    on_request_confirm = [this](Utf16String const& message) {
+        send_dialog(ZB_DIALOG_CONFIRM, message.to_byte_string(), {});
     };
-    on_request_prompt = [this](auto const&, auto const&) {
-        Core::deferred_invoke([weak_this = make_weak_ptr<View>()] {
-            if (weak_this)
-                weak_this->prompt_closed({});
-        });
+    on_request_prompt = [this](Utf16String const& message, Utf16String const& default_text) {
+        send_dialog(ZB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
     };
+    on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
+        // NB: A tab that is closing goes anyway, as the user already asked to close it.
+        if (m_closing) {
+            on_complete(true);
+            return;
+        }
+        m_before_unload_callback = move(on_complete);
+        send_dialog(ZB_DIALOG_BEFORE_UNLOAD, {}, {});
+    };
+
+    on_request_file_picker = [this, &callbacks](Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles allow_multiple_files) {
+        Vector<ByteString> accept;
+        for (auto const& filter : accepted_file_types.filters) {
+            filter.visit(
+                [&](Web::HTML::FileFilter::FileType type) {
+                    switch (type) {
+                    case Web::HTML::FileFilter::FileType::Audio:
+                        accept.append("audio/*"sv);
+                        break;
+                    case Web::HTML::FileFilter::FileType::Image:
+                        accept.append("image/*"sv);
+                        break;
+                    case Web::HTML::FileFilter::FileType::Video:
+                        accept.append("video/*"sv);
+                        break;
+                    }
+                },
+                [&](Web::HTML::FileFilter::MimeType const& mime_type) { accept.append(mime_type.value.to_byte_string()); },
+                [&](Web::HTML::FileFilter::Extension const& extension) { accept.append(ByteString::formatted(".{}", extension.value)); });
+        }
+        Vector<ZbString> accept_strings;
+        for (auto const& type : accept)
+            accept_strings.append({ type.characters(), type.length() });
+        callbacks.file_picker(callbacks.context, m_tab_id, allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes, accept_strings.data(), accept_strings.size());
+    };
+
+    on_request_date_picker = [this, &callbacks](Utf16String const& input_type, Utf16String const& value, Utf16String const& minimum, Utf16String const& maximum) {
+        auto type = input_type.to_byte_string();
+        auto current = value.to_byte_string();
+        auto min = minimum.to_byte_string();
+        auto max = maximum.to_byte_string();
+        auto zb = [](ByteString const& string) { return ZbString { string.characters(), string.length() }; };
+        callbacks.date_picker(callbacks.context, m_tab_id, zb(type), zb(current), zb(min), zb(max));
+    };
+
+    on_request_color_picker = [this, &callbacks](Color current_color) {
+        u32 color = (static_cast<u32>(current_color.red()) << 24) | (static_cast<u32>(current_color.green()) << 16) | (static_cast<u32>(current_color.blue()) << 8) | current_color.alpha();
+        callbacks.color_picker(callbacks.context, m_tab_id, color);
+    };
+}
+
+void View::send_dialog(ZbDialogKind kind, ByteString const& message, ByteString const& default_text)
+{
+    m_pending_dialog = kind;
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.dialog(callbacks.context, m_tab_id, kind, { message.characters(), message.length() }, { default_text.characters(), default_text.length() });
+}
+
+void View::dialog_closed(bool accepted, Optional<ByteString> text)
+{
+    if (!m_pending_dialog.has_value())
+        return;
+    auto kind = m_pending_dialog.release_value();
+    switch (kind) {
+    case ZB_DIALOG_ALERT:
+        alert_closed();
+        break;
+    case ZB_DIALOG_CONFIRM:
+        confirm_closed(accepted);
+        break;
+    case ZB_DIALOG_PROMPT:
+        if (accepted)
+            prompt_closed(Utf16String::from_utf8_with_replacement_character(text.value_or({})));
+        else
+            prompt_closed({});
+        break;
+    case ZB_DIALOG_BEFORE_UNLOAD:
+        if (auto callback = move(m_before_unload_callback))
+            callback(accepted);
+        break;
+    }
 }
 
 View::~View() = default;
