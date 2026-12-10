@@ -3,8 +3,8 @@
 //! system's open panel.
 
 use gpui::{
-    AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, MouseButton,
-    PathPromptOptions, Rgba, SharedString, Subscription, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, MouseButton, Rgba,
+    SharedString, Subscription, Window, div, prelude::*, px,
 };
 use gpui_component::{
     button::{Button, ButtonVariants as _},
@@ -126,28 +126,17 @@ impl Browser {
         &mut self,
         tab: TabId,
         allow_multiple: bool,
+        accept: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // FIXME: Offer only the files the page accepts, which GPUI's open panel has no way to say.
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: allow_multiple,
-            prompt: Some("Choose".into()),
-        });
+        // NB: The panel opens from a task of its own, outside of any update, as AppKit runs the app's events while it
+        //     shows.
         cx.spawn_in(window, async move |_, _| {
-            let paths = match paths.await {
-                Ok(Ok(Some(paths))) => paths,
-                Ok(Err(error)) => {
-                    log::error!("Unable to ask for files: {error:#}");
-                    Vec::new()
-                }
-                _ => Vec::new(),
-            };
+            let paths = crate::open_panel::choose_files(allow_multiple, accept).await;
             engine.file_picker_closed(tab, &paths);
         })
         .detach();

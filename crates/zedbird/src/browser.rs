@@ -670,11 +670,7 @@ impl Browser {
                 tab,
                 allow_multiple,
                 accept,
-            } => {
-                // FIXME: Offer only these files, which GPUI's open panel has no way to say.
-                log::debug!("The page accepts {accept:?}");
-                self.show_file_picker(tab, allow_multiple, window, cx)
-            }
+            } => self.show_file_picker(tab, allow_multiple, accept, window, cx),
             EngineEvent::DatePicker(tab, request) => {
                 self.show_date_picker(tab, request, window, cx)
             }

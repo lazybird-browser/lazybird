@@ -6,6 +6,7 @@ mod downloads;
 mod engine;
 mod hub;
 mod location_bar;
+mod open_panel;
 mod page;
 mod page_view;
 mod resize_sync;
