@@ -2062,9 +2062,13 @@ impl Render for Browser {
     }
 }
 
+/// Ladybird's icon for extensions, as its about:extensions page has for a favicon, so that the toolbar's button looks
+/// like the page it leads to. GPUI tints it as it does Lucide's icons.
+pub(super) const EXTENSIONS_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h3a1.5 1.5 0 1 1 3 0h3v3a1.5 1.5 0 1 1 0 3v3h-9z"/></svg>"#;
+
 fn toolbar_button(
     id: &'static str,
-    icon: IconName,
+    icon: impl Into<Icon>,
     enabled: bool,
     theme: Theme,
 ) -> gpui::Stateful<gpui::Div> {

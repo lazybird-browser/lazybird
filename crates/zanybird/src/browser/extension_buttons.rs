@@ -11,7 +11,6 @@ use gpui::{
     anchored, deferred, div, img, point, prelude::*, px,
 };
 use gpui_component::Icon;
-use gpui_kit_assets::IconName;
 
 use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
 use crate::{
@@ -367,7 +366,10 @@ impl Browser {
                     };
                     let icon: AnyElement = match extension.icon.clone() {
                         Some(icon) => img(icon).size(px(16.)).into_any_element(),
-                        None => Icon::new(IconName::Puzzle).size(px(16.)).into_any_element(),
+                        None => Icon::default()
+                            .data(super::EXTENSIONS_ICON)
+                            .size(px(16.))
+                            .into_any_element(),
                     };
                     let badge = (!extension.badge_text.is_empty()).then(|| {
                         div()
@@ -421,11 +423,14 @@ impl Browser {
                 .collect();
         if buttons.has_extensions {
             elements.push(
-                toolbar_button("extensions", IconName::Puzzle, true, theme)
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.show_extensions_menu(window, cx)),
-                    )
-                    .into_any_element(),
+                toolbar_button(
+                    "extensions",
+                    Icon::default().data(super::EXTENSIONS_ICON),
+                    true,
+                    theme,
+                )
+                .on_click(cx.listener(|this, _, window, cx| this.show_extensions_menu(window, cx)))
+                .into_any_element(),
             );
         }
         elements
