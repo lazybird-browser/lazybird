@@ -1,0 +1,75 @@
+/*
+ * Copyright (c) 2026, the Zedbird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <AK/HashMap.h>
+#include <AK/NonnullOwnPtr.h>
+#include <LibCore/AnonymousBuffer.h>
+#include <LibWebView/Application.h>
+
+#include "zedbird_bridge.h"
+
+namespace Zedbird {
+
+class View;
+
+// The browser, which runs in the process of the GPUI shell rather than in a Hub of its own. Each tab is a View, which
+// hands its frames and its state to the shell through the callbacks.
+class Engine final : public WebView::Application {
+    WEB_VIEW_APPLICATION(Engine)
+
+public:
+    virtual ~Engine() override;
+
+    ZbCallbacks const& callbacks() const { return m_callbacks; }
+
+    void create_tab(ZbTabId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
+    void close_tab(ZbTabId);
+    void set_tab_active(ZbTabId, bool);
+    View* find_tab(ZbTabId);
+
+    // A tab that the engine opened for a page, as one that the page opened with window.open().
+    View& adopt_tab(NonnullOwnPtr<View>, Optional<ZbTabId> opener, bool activate);
+    void tab_did_close(View&);
+
+    Core::AnonymousBuffer const& theme() const { return m_theme; }
+
+    // The viewport of the tab the shell opened last, which the tabs that pages open start out with.
+    void set_last_viewport(Web::DevicePixelSize size, double device_pixel_ratio)
+    {
+        m_last_viewport_size = size;
+        m_last_device_pixel_ratio = device_pixel_ratio;
+    }
+
+    void close_all_tabs();
+
+private:
+    Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
+
+    // ^WebView::Application
+    virtual bool should_coordinate_browser_process() const override { return false; }
+    virtual bool should_use_os_geolocation() const override { return false; }
+    virtual Optional<WebView::ViewImplementation&> active_web_view() const override;
+    virtual bool ui_places_tabs_in_windows() const override { return true; }
+    virtual Optional<WebView::ViewImplementation&> open_blank_new_tab(Web::HTML::ActivateTab, WebView::ViewImplementation const* related_view, MayBePrivate) const override;
+    virtual bool supports_system_menu_bar() const override { return true; }
+    virtual bool supports_vertical_tabs() const override { return true; }
+    virtual bool supports_clipboard_type(ClipboardType) const override;
+    virtual Utf16String clipboard_text(ClipboardType) const override;
+    virtual void set_clipboard_text(String, ClipboardType) override;
+    virtual Web::Clipboard::SystemClipboardItem clipboard_item() const override;
+    virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem) override;
+
+    ZbCallbacks m_callbacks;
+    Core::AnonymousBuffer m_theme;
+    HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
+    Optional<ZbTabId> m_active_tab;
+    Web::DevicePixelSize m_last_viewport_size { 800, 600 };
+    double m_last_device_pixel_ratio { 1.0 };
+};
+
+}

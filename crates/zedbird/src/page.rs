@@ -1,0 +1,294 @@
+//! The element that shows a tab's page: it paints the page's newest frame, tells the engine when the page's size
+//! changes, and sends it the mouse input over the page.
+
+use std::{cell::RefCell, rc::Rc, sync::Arc};
+
+use gpui::{
+    Bounds, Corners, CursorStyle, DispatchPhase, FocusHandle, HitboxBehavior, IntoElement,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
+    RenderImage, ScrollDelta, ScrollEvent, Styled as _, canvas, fill, px, size, white,
+};
+use ladybird_sys as sys;
+
+use crate::engine::{DeviceSize, Engine, TabId};
+
+/// How far a line of a mouse wheel scrolls, in CSS pixels, as Ladybird's other frontends scroll.
+const PIXELS_PER_WHEEL_LINE: f32 = 40.;
+
+/// What the page element keeps from one frame to the next.
+#[derive(Default)]
+pub struct PageState {
+    /// The size the engine was last told of, for which tab.
+    reported: Option<(TabId, DeviceSize, f32)>,
+    /// The size the page was last painted at, which new tabs start out with.
+    last_size: Option<(DeviceSize, f32)>,
+    pressed_buttons: u32,
+    hovered: bool,
+}
+
+impl PageState {
+    pub fn last_size(&self) -> Option<(DeviceSize, f32)> {
+        self.last_size
+    }
+
+    /// Has the next paint tell the engine the page's size, as when another tab is shown.
+    pub fn forget_reported_size(&mut self) {
+        self.reported = None;
+        self.pressed_buttons = 0;
+        self.hovered = false;
+    }
+}
+
+pub struct PageFrame {
+    pub image: Arc<RenderImage>,
+    pub scale_factor: f32,
+}
+
+pub fn page(
+    engine: Engine,
+    tab: TabId,
+    frame: Option<PageFrame>,
+    cursor: CursorStyle,
+    state: Rc<RefCell<PageState>>,
+    focus_handle: FocusHandle,
+) -> impl IntoElement {
+    canvas(
+        |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+        move |bounds, hitbox, window, _| {
+            let scale_factor = window.scale_factor();
+            let device_size = DeviceSize {
+                width: (bounds.size.width.as_f32() * scale_factor).round().max(1.) as u32,
+                height: (bounds.size.height.as_f32() * scale_factor).round().max(1.) as u32,
+            };
+            {
+                let mut state = state.borrow_mut();
+                state.last_size = Some((device_size, scale_factor));
+                let reported = Some((tab, device_size, scale_factor));
+                if state.reported != reported {
+                    state.reported = reported;
+                    engine.resize_tab(tab, device_size, scale_factor);
+                }
+            }
+
+            // The page paints its own background, but has nothing to show until its first frame.
+            window.paint_quad(fill(bounds, white()));
+            if let Some(frame) = frame {
+                // A frame laid out for another size is shown at its own size until the page catches up.
+                let image_size = frame.image.size(0);
+                let image_bounds = Bounds::new(
+                    bounds.origin,
+                    size(
+                        px(image_size.width.0 as f32 / frame.scale_factor),
+                        px(image_size.height.0 as f32 / frame.scale_factor),
+                    ),
+                );
+                if let Err(error) = window.paint_image(
+                    bounds,
+                    image_bounds,
+                    Corners::default(),
+                    frame.image,
+                    0,
+                    false,
+                ) {
+                    log::error!("Unable to paint the page: {error:#}");
+                }
+            }
+
+            window.set_cursor_style(cursor, &hitbox);
+
+            let to_device = move |position: Point<Pixels>| {
+                let offset = position - bounds.origin;
+                (
+                    offset.x.as_f32() * scale_factor,
+                    offset.y.as_f32() * scale_factor,
+                )
+            };
+
+            window.on_mouse_event({
+                let engine = engine.clone();
+                let state = state.clone();
+                let hitbox = hitbox.clone();
+                move |event: &MouseDownEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
+                        return;
+                    }
+                    let Some(button) = button_bit(event.button) else {
+                        return;
+                    };
+                    focus_handle.focus(window, cx);
+                    let buttons = {
+                        let mut state = state.borrow_mut();
+                        state.pressed_buttons |= button;
+                        state.pressed_buttons
+                    };
+                    let (x, y) = to_device(event.position);
+                    engine.mouse_event(
+                        tab,
+                        &sys::ZbMouseEvent {
+                            r#type: sys::ZB_MOUSE_DOWN,
+                            x,
+                            y,
+                            button,
+                            buttons,
+                            modifiers: modifier_bits(&event.modifiers),
+                            click_count: event.click_count as u32,
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
+
+            window.on_mouse_event({
+                let engine = engine.clone();
+                let state = state.clone();
+                move |event: &MouseUpEvent, phase, _, _| {
+                    if phase != DispatchPhase::Bubble {
+                        return;
+                    }
+                    let Some(button) = button_bit(event.button) else {
+                        return;
+                    };
+                    // Only a button that went down over the page goes up there, wherever the pointer went meanwhile.
+                    let buttons = {
+                        let mut state = state.borrow_mut();
+                        if state.pressed_buttons & button == 0 {
+                            return;
+                        }
+                        state.pressed_buttons &= !button;
+                        state.pressed_buttons
+                    };
+                    let (x, y) = to_device(event.position);
+                    engine.mouse_event(
+                        tab,
+                        &sys::ZbMouseEvent {
+                            r#type: sys::ZB_MOUSE_UP,
+                            x,
+                            y,
+                            button,
+                            buttons,
+                            modifiers: modifier_bits(&event.modifiers),
+                            click_count: event.click_count as u32,
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
+
+            window.on_mouse_event({
+                let engine = engine.clone();
+                let state = state.clone();
+                let hitbox = hitbox.clone();
+                move |event: &MouseMoveEvent, phase, window, _| {
+                    if phase != DispatchPhase::Bubble {
+                        return;
+                    }
+                    let is_hovered = hitbox.is_hovered(window);
+                    let (was_hovered, buttons) = {
+                        let mut state = state.borrow_mut();
+                        let was_hovered = std::mem::replace(&mut state.hovered, is_hovered);
+                        (was_hovered, state.pressed_buttons)
+                    };
+                    let (x, y) = to_device(event.position);
+                    let modifiers = modifier_bits(&event.modifiers);
+                    // A drag that started on the page follows the pointer out of it.
+                    if is_hovered || buttons != 0 {
+                        engine.mouse_event(
+                            tab,
+                            &sys::ZbMouseEvent {
+                                r#type: sys::ZB_MOUSE_MOVE,
+                                x,
+                                y,
+                                buttons,
+                                modifiers,
+                                ..Default::default()
+                            },
+                        );
+                    } else if was_hovered {
+                        engine.mouse_event(
+                            tab,
+                            &sys::ZbMouseEvent {
+                                r#type: sys::ZB_MOUSE_LEAVE,
+                                x,
+                                y,
+                                modifiers,
+                                ..Default::default()
+                            },
+                        );
+                    }
+                }
+            });
+
+            window.on_mouse_event({
+                let state = state.clone();
+                move |event: &ScrollEvent, phase, window, _| {
+                    if phase != DispatchPhase::Bubble || !hitbox.should_handle_scroll(window) {
+                        return;
+                    }
+                    // GPUI's deltas move the content, the page's move the viewport, so they point the other way.
+                    let (delta, is_precise) = match event.delta {
+                        ScrollDelta::Pixels(delta) => {
+                            ((-delta.x.as_f32(), -delta.y.as_f32()), true)
+                        }
+                        ScrollDelta::Lines(delta) => (
+                            (
+                                -delta.x * PIXELS_PER_WHEEL_LINE,
+                                -delta.y * PIXELS_PER_WHEEL_LINE,
+                            ),
+                            false,
+                        ),
+                    };
+                    let (x, y) = to_device(event.position);
+                    engine.mouse_event(
+                        tab,
+                        &sys::ZbMouseEvent {
+                            r#type: sys::ZB_MOUSE_WHEEL,
+                            x,
+                            y,
+                            buttons: state.borrow().pressed_buttons,
+                            modifiers: modifier_bits(&event.modifiers),
+                            wheel_delta_x: delta.0 * scale_factor,
+                            wheel_delta_y: delta.1 * scale_factor,
+                            wheel_is_precise: is_precise,
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
+        },
+    )
+    .size_full()
+}
+
+fn button_bit(button: MouseButton) -> Option<u32> {
+    match button {
+        MouseButton::Left => Some(sys::ZB_BUTTON_PRIMARY),
+        MouseButton::Right => Some(sys::ZB_BUTTON_SECONDARY),
+        MouseButton::Middle => Some(sys::ZB_BUTTON_MIDDLE),
+        MouseButton::Navigate(gpui::NavigationDirection::Back) => Some(sys::ZB_BUTTON_BACKWARD),
+        MouseButton::Navigate(gpui::NavigationDirection::Forward) => Some(sys::ZB_BUTTON_FORWARD),
+    }
+}
+
+pub fn modifier_bits(modifiers: &Modifiers) -> u32 {
+    let Modifiers {
+        control,
+        alt,
+        shift,
+        platform,
+        function: _,
+    } = *modifiers;
+    let mut bits = 0;
+    if control {
+        bits |= sys::ZB_MOD_CTRL;
+    }
+    if alt {
+        bits |= sys::ZB_MOD_ALT;
+    }
+    if shift {
+        bits |= sys::ZB_MOD_SHIFT;
+    }
+    if platform {
+        bits |= sys::ZB_MOD_SUPER;
+    }
+    bits
+}

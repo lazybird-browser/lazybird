@@ -1,0 +1,148 @@
+//! Zedbird: a web browser with a GPUI shell around the Ladybird engine.
+
+mod browser;
+mod engine;
+mod location_bar;
+mod page;
+mod theme;
+
+use gpui::{
+    App, AppContext as _, Bounds, KeyBinding, Menu, MenuItem, SystemMenuType, TaskExt as _,
+    TitlebarOptions, WindowBounds, WindowOptions, actions, point, px, size,
+};
+
+use crate::browser::{
+    Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward, Minimize, NewTab, NextTab,
+    OpenLadybirdWebsite, Paste, PreviousTab, Redo, Reload, ResetZoom, SelectAll, Stop,
+    ToggleSidebar, Undo, ZoomIn, ZoomOut,
+};
+
+actions!(zedbird, [Quit, About]);
+
+fn main() {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+
+    // What to open in the first window: URLs, or searches.
+    let startup_urls: Vec<String> = std::env::args().skip(1).collect();
+
+    gpui_platform::application().run(move |cx: &mut App| {
+        cx.on_action(|_: &Quit, cx| cx.quit());
+        cx.on_action(|_: &About, _| {
+            log::info!("Zedbird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+        });
+        bind_keys(cx);
+        set_menus(cx);
+
+        let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
+        let options = WindowOptions {
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            titlebar: Some(TitlebarOptions {
+                title: Some("Zedbird".into()),
+                appears_transparent: true,
+                traffic_light_position: Some(point(px(14.), px(15.))),
+            }),
+            // The toolbar stands in for the title bar, and moves the window itself.
+            app_owns_titlebar_drag: true,
+            window_min_size: Some(size(px(640.), px(400.))),
+            ..Default::default()
+        };
+
+        cx.open_window(options, move |window, cx| {
+            cx.new(|cx| Browser::new(startup_urls, window, cx))
+        })
+        .detach_and_log_err(cx);
+
+        // The engine belongs to the one window, so the app ends with it.
+        cx.on_window_closed(|cx, _| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+        // Stopping the engine ends its helper processes.
+        cx.on_app_quit(|_| {
+            engine::quit();
+            async {}
+        })
+        .detach();
+
+        cx.activate(true);
+    });
+}
+
+fn bind_keys(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("cmd-q", Quit, None),
+        KeyBinding::new("cmd-t", NewTab, None),
+        KeyBinding::new("cmd-w", CloseTab, None),
+        KeyBinding::new("cmd-l", FocusLocation, None),
+        KeyBinding::new("cmd-r", Reload, None),
+        KeyBinding::new("cmd-.", Stop, None),
+        KeyBinding::new("cmd-[", GoBack, None),
+        KeyBinding::new("cmd-]", GoForward, None),
+        KeyBinding::new("cmd-=", ZoomIn, None),
+        KeyBinding::new("cmd-+", ZoomIn, None),
+        KeyBinding::new("cmd--", ZoomOut, None),
+        KeyBinding::new("cmd-0", ResetZoom, None),
+        KeyBinding::new("ctrl-tab", NextTab, None),
+        KeyBinding::new("cmd-shift-]", NextTab, None),
+        KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
+        KeyBinding::new("cmd-shift-[", PreviousTab, None),
+        KeyBinding::new("cmd-alt-s", ToggleSidebar, None),
+        KeyBinding::new("cmd-x", Cut, None),
+        KeyBinding::new("cmd-c", Copy, None),
+        KeyBinding::new("cmd-v", Paste, None),
+        KeyBinding::new("cmd-a", SelectAll, None),
+        KeyBinding::new("cmd-z", Undo, None),
+        KeyBinding::new("cmd-shift-z", Redo, None),
+        KeyBinding::new("cmd-m", Minimize, None),
+    ]);
+}
+
+fn set_menus(cx: &mut App) {
+    cx.set_menus([
+        Menu::new("Zedbird").items([
+            MenuItem::action("About Zedbird", About),
+            MenuItem::separator(),
+            MenuItem::os_submenu("Services", SystemMenuType::Services),
+            MenuItem::separator(),
+            MenuItem::action("Quit Zedbird", Quit),
+        ]),
+        Menu::new("File").items([
+            MenuItem::action("New Tab", NewTab),
+            MenuItem::action("Open Location…", FocusLocation),
+            MenuItem::separator(),
+            MenuItem::action("Close Tab", CloseTab),
+        ]),
+        Menu::new("Edit").items([
+            MenuItem::action("Undo", Undo),
+            MenuItem::action("Redo", Redo),
+            MenuItem::separator(),
+            MenuItem::action("Cut", Cut),
+            MenuItem::action("Copy", Copy),
+            MenuItem::action("Paste", Paste),
+            MenuItem::action("Select All", SelectAll),
+        ]),
+        Menu::new("View").items([
+            MenuItem::action("Toggle Sidebar", ToggleSidebar),
+            MenuItem::separator(),
+            MenuItem::action("Reload Page", Reload),
+            MenuItem::action("Stop Loading", Stop),
+            MenuItem::separator(),
+            MenuItem::action("Zoom In", ZoomIn),
+            MenuItem::action("Zoom Out", ZoomOut),
+            MenuItem::action("Actual Size", ResetZoom),
+        ]),
+        Menu::new("History").items([
+            MenuItem::action("Back", GoBack),
+            MenuItem::action("Forward", GoForward),
+        ]),
+        Menu::new("Window").items([
+            MenuItem::action("Minimize", Minimize),
+            MenuItem::separator(),
+            MenuItem::action("Show Next Tab", NextTab),
+            MenuItem::action("Show Previous Tab", PreviousTab),
+        ]),
+        Menu::new("Help").items([MenuItem::action("Ladybird Website", OpenLadybirdWebsite)]),
+    ]);
+}

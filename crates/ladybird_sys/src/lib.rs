@@ -1,0 +1,182 @@
+//! Bindings to bridge/zedbird_bridge.h, the C interface of Zedbird's bridge to the Ladybird engine. See that header
+//! for what each of these does; this crate only declares them.
+
+#![allow(non_camel_case_types)]
+
+use std::ffi::{c_char, c_int, c_void};
+
+/// The `Contents/MacOS` directory of the Ladybird.app that the bridge was built with, which holds the helper
+/// processes the engine starts, with the engine's resources in `../Resources`.
+pub const LADYBIRD_APP_DIRECTORY: &str = env!("ZEDBIRD_LADYBIRD_APP_DIR");
+
+pub type ZbTabId = u64;
+
+pub const ZB_MOD_ALT: u32 = 1 << 0;
+pub const ZB_MOD_CTRL: u32 = 1 << 1;
+pub const ZB_MOD_SHIFT: u32 = 1 << 2;
+pub const ZB_MOD_SUPER: u32 = 1 << 3;
+
+pub const ZB_BUTTON_PRIMARY: u32 = 1 << 0;
+pub const ZB_BUTTON_SECONDARY: u32 = 1 << 1;
+pub const ZB_BUTTON_MIDDLE: u32 = 1 << 2;
+pub const ZB_BUTTON_BACKWARD: u32 = 1 << 3;
+pub const ZB_BUTTON_FORWARD: u32 = 1 << 4;
+
+pub const ZB_MOUSE_DOWN: u32 = 0;
+pub const ZB_MOUSE_UP: u32 = 1;
+pub const ZB_MOUSE_MOVE: u32 = 2;
+pub const ZB_MOUSE_LEAVE: u32 = 3;
+pub const ZB_MOUSE_WHEEL: u32 = 4;
+
+pub const ZB_KEY_DOWN: u32 = 0;
+pub const ZB_KEY_UP: u32 = 1;
+
+pub const ZB_CURSOR_ARROW: u32 = 0;
+pub const ZB_CURSOR_HAND: u32 = 1;
+pub const ZB_CURSOR_IBEAM: u32 = 2;
+pub const ZB_CURSOR_CROSSHAIR: u32 = 3;
+pub const ZB_CURSOR_RESIZE_HORIZONTAL: u32 = 4;
+pub const ZB_CURSOR_RESIZE_VERTICAL: u32 = 5;
+pub const ZB_CURSOR_RESIZE_DIAGONAL_TLBR: u32 = 6;
+pub const ZB_CURSOR_RESIZE_DIAGONAL_BLTR: u32 = 7;
+pub const ZB_CURSOR_RESIZE_COLUMN: u32 = 8;
+pub const ZB_CURSOR_RESIZE_ROW: u32 = 9;
+pub const ZB_CURSOR_OPEN_HAND: u32 = 10;
+pub const ZB_CURSOR_CLOSED_HAND: u32 = 11;
+pub const ZB_CURSOR_NOT_ALLOWED: u32 = 12;
+pub const ZB_CURSOR_HIDDEN: u32 = 13;
+
+pub const ZB_ZOOM_IN: u32 = 0;
+pub const ZB_ZOOM_OUT: u32 = 1;
+pub const ZB_ZOOM_RESET: u32 = 2;
+
+pub const ZB_EDIT_CUT: u32 = 0;
+pub const ZB_EDIT_COPY: u32 = 1;
+pub const ZB_EDIT_PASTE: u32 = 2;
+pub const ZB_EDIT_SELECT_ALL: u32 = 3;
+pub const ZB_EDIT_UNDO: u32 = 4;
+pub const ZB_EDIT_REDO: u32 = 5;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ZbMouseEvent {
+    pub r#type: u32,
+    pub x: f32,
+    pub y: f32,
+    pub button: u32,
+    pub buttons: u32,
+    pub modifiers: u32,
+    pub click_count: u32,
+    pub wheel_delta_x: f32,
+    pub wheel_delta_y: f32,
+    pub wheel_is_precise: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbKeyEvent {
+    pub r#type: u32,
+    pub modifiers: u32,
+    pub repeat: bool,
+    pub key: *const c_char,
+    pub key_length: usize,
+    pub text: *const c_char,
+    pub text_length: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct ZbCallbacks {
+    pub context: *mut c_void,
+    pub ready: unsafe extern "C" fn(
+        context: *mut c_void,
+        ok: bool,
+        error: *const c_char,
+        error_length: usize,
+    ),
+    pub tab_opened:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, opener: ZbTabId, activate: bool),
+    pub tab_closed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
+    pub title_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        title: *const c_char,
+        title_length: usize,
+    ),
+    pub url_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        url: *const c_char,
+        url_length: usize,
+    ),
+    pub loading_changed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, is_loading: bool),
+    pub navigation_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        can_go_back: bool,
+        can_go_forward: bool,
+    ),
+    pub frame: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        width: u32,
+        height: u32,
+        stride: usize,
+        bgra: *const u8,
+        opaque: bool,
+        device_pixel_ratio: f64,
+    ),
+    pub favicon_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        width: u32,
+        height: u32,
+        stride: usize,
+        bgra: *const u8,
+    ),
+    pub cursor_changed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, cursor: u32),
+    pub link_hovered: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        url: *const c_char,
+        url_length: usize,
+    ),
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbConfig {
+    pub ladybird_app_directory: *const c_char,
+    pub profile_directory: *const c_char,
+    pub extra_arguments: *const *const c_char,
+    pub extra_argument_count: usize,
+}
+
+unsafe extern "C" {
+    pub fn zb_engine_run(config: *const ZbConfig, callbacks: *const ZbCallbacks) -> c_int;
+    pub safe fn zb_engine_quit();
+    pub safe fn zb_allocate_tab_id() -> ZbTabId;
+
+    pub fn zb_tab_create(
+        tab: ZbTabId,
+        text: *const c_char,
+        text_length: usize,
+        width: u32,
+        height: u32,
+        device_pixel_ratio: f64,
+        active: bool,
+    );
+    pub safe fn zb_tab_close(tab: ZbTabId);
+    pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);
+    pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
+    pub safe fn zb_tab_resize(tab: ZbTabId, width: u32, height: u32, device_pixel_ratio: f64);
+    pub fn zb_tab_load(tab: ZbTabId, text: *const c_char, text_length: usize);
+    pub safe fn zb_tab_go_back(tab: ZbTabId);
+    pub safe fn zb_tab_go_forward(tab: ZbTabId);
+    pub safe fn zb_tab_reload(tab: ZbTabId);
+    pub safe fn zb_tab_stop(tab: ZbTabId);
+    pub safe fn zb_tab_zoom(tab: ZbTabId, zoom: u32);
+    pub safe fn zb_tab_edit(tab: ZbTabId, command: u32);
+    pub fn zb_tab_mouse_event(tab: ZbTabId, event: *const ZbMouseEvent);
+    pub fn zb_tab_key_event(tab: ZbTabId, event: *const ZbKeyEvent);
+}

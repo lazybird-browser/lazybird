@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+
+"""
+Builds Ladybird from the submodule in third_party/ladybird, along with the bridge in bridge/ that Zedbird links to.
+
+This goes through Ladybird's own build tooling (Meta/ladybird.py), which fetches vcpkg and builds Ladybird's
+dependencies, then configures Ladybird's CMake build with the bridge added to it. The first build takes a while and
+needs a lot of disk space; after that, `cargo build` rebuilds the bridge whenever it changes.
+
+Usage: script/build-ladybird [--preset Release] [--jobs N]
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+from pathlib import Path
+
+ZEDBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_SOURCE_DIR = ZEDBIRD_ROOT / "third_party" / "ladybird"
+INJECT_FILE = ZEDBIRD_ROOT / "bridge" / "inject.cmake"
+INJECT_VARIABLE = "CMAKE_PROJECT_ladybird_INCLUDE"
+
+
+def ensure_submodule():
+    if (LADYBIRD_SOURCE_DIR / "Meta" / "ladybird.py").exists():
+        return
+    print("Fetching the Ladybird submodule...")
+    subprocess.check_call(["git", "submodule", "update", "--init", "third_party/ladybird"], cwd=ZEDBIRD_ROOT)
+
+
+# The tools Ladybird's build runs, and the Homebrew formula of each. See Ladybird's BuildInstructionsLadybird.md.
+REQUIRED_TOOLS = {
+    "autoconf": "autoconf",
+    "automake": "automake",
+    "cmake": "cmake",
+    "glibtoolize": "libtool",
+    "gmake": "make",
+    "nasm": "nasm",
+    "ninja": "ninja",
+    "pkg-config": "pkg-config",
+}
+# Formulas that install no tool of their own to look for.
+REQUIRED_FORMULAS = ["autoconf-archive"]
+
+
+def check_tools():
+    missing = sorted({formula for tool, formula in REQUIRED_TOOLS.items() if shutil.which(tool) is None})
+    if missing:
+        formulas = " ".join(missing + REQUIRED_FORMULAS)
+        print(f"Ladybird's build needs tools that are not installed. Install them with:\n\n    brew install {formulas}\n")
+        sys.exit(1)
+
+
+def cmake_cache_value(build_dir: Path, name: str):
+    cache = build_dir / "CMakeCache.txt"
+    if not cache.exists():
+        return None
+    for line in cache.read_text().splitlines():
+        if line.startswith(f"{name}:"):
+            return line.split("=", 1)[1]
+    return None
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--preset", default=os.environ.get("ZEDBIRD_LADYBIRD_PRESET", "Release"))
+    parser.add_argument("--jobs", "-j")
+    args = parser.parse_args()
+
+    check_tools()
+    ensure_submodule()
+
+    # Ladybird builds its Rust crates with the toolchain its rust-toolchain.toml pins, which an override in the
+    # environment (as Zed's terminal sets) would replace.
+    os.environ.pop("RUSTUP_TOOLCHAIN", None)
+    # NB: rustup installs a missing toolchain the first time it is run, which goes wrong when the build runs it for
+    #     several crates at once, so the toolchain is installed beforehand.
+    subprocess.check_call(["rustup", "toolchain", "install"], cwd=LADYBIRD_SOURCE_DIR)
+
+    # Ladybird's build tooling is a set of modules next to Meta/ladybird.py.
+    sys.path.insert(0, str(LADYBIRD_SOURCE_DIR / "Meta"))
+    import ladybird  # noqa: E402
+
+    # NB: A submodule's .git is a file pointing into the superproject's .git directory, which Ladybird's tooling takes
+    #     for a worktree of another checkout, and looks for that checkout's Build directory. The submodule is the
+    #     only checkout here.
+    ladybird.find_main_ladybird_source_dir = lambda: LADYBIRD_SOURCE_DIR
+
+    platform = ladybird.Platform()
+    cc, cxx = platform.default_compiler()
+
+    # The same steps as `ladybird.py build`, with the bridge added to the CMake configuration.
+    build_dir, vcpkg_dir = ladybird.configure_build_env(platform, args.preset, args.jobs)
+    ladybird.build_vcpkg(vcpkg_dir)
+    cc, cxx = ladybird.pick_host_compiler(platform, cc, cxx)
+    triplet = ladybird.build_dependencies(platform, args.preset, build_dir, cc, cxx, args.jobs)
+
+    configured = (build_dir / "build.ninja").exists()
+    if not configured or cmake_cache_value(build_dir, INJECT_VARIABLE) != str(INJECT_FILE):
+        ladybird.validate_cmake_version()
+        command = [
+            "cmake",
+            "--preset",
+            args.preset,
+            "-S",
+            str(LADYBIRD_SOURCE_DIR),
+            "-B",
+            str(build_dir),
+            f"-DCMAKE_C_COMPILER={cc}",
+            f"-DCMAKE_CXX_COMPILER={cxx}",
+            "-DVCPKG_MANIFEST_INSTALL=OFF",
+            f"-DVCPKG_TARGET_TRIPLET={triplet}",
+            f"-DVCPKG_HOST_TRIPLET={triplet}",
+            f"-D{INJECT_VARIABLE}={INJECT_FILE}",
+        ]
+        subprocess.check_call(command, cwd=LADYBIRD_SOURCE_DIR)
+
+    # The bridge depends on the ladybird target, which builds every helper process into Ladybird.app and copies the
+    # resources next to them.
+    ladybird.build_main(build_dir, args.jobs, "zedbird_bridge")
+
+    print()
+    print(f"Built Ladybird and the bridge in {build_dir}")
+    print("Run Zedbird with: cargo run")
+
+
+if __name__ == "__main__":
+    main()

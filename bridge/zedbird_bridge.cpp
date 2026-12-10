@@ -1,0 +1,268 @@
+/*
+ * Copyright (c) 2026, the Zedbird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include <AK/Atomic.h>
+#include <AK/ByteString.h>
+#include <AK/Mutex.h>
+#include <AK/Vector.h>
+#include <LibCore/EventLoop.h>
+#include <LibMain/Main.h>
+#include <LibWebView/URL.h>
+
+#include "Engine.h"
+#include "View.h"
+#include "zedbird_bridge.h"
+
+#include <signal.h>
+
+namespace {
+
+Atomic<u64> s_next_tab_id { 1 };
+
+// What the other threads queue the engine's work with, while it runs.
+Mutex s_engine_lock;
+Zedbird::Engine* s_engine { nullptr };
+RefPtr<Core::WeakEventLoopReference> s_engine_event_loop;
+
+template<typename Callback>
+void run_on_engine(Callback&& callback)
+{
+    MutexLocker locker(s_engine_lock);
+    if (!s_engine_event_loop)
+        return;
+    s_engine_event_loop->deferred_invoke([callback = forward<Callback>(callback)]() mutable {
+        if (s_engine)
+            callback(*s_engine);
+    });
+}
+
+template<typename Callback>
+void run_on_tab(ZbTabId tab_id, Callback&& callback)
+{
+    run_on_engine([tab_id, callback = forward<Callback>(callback)](Zedbird::Engine& engine) mutable {
+        if (auto* view = engine.find_tab(tab_id))
+            callback(*view);
+    });
+}
+
+ByteString copy_string(char const* characters, size_t length)
+{
+    if (!characters || length == 0)
+        return {};
+    return ByteString { StringView { characters, length } };
+}
+
+Web::DevicePixelSize device_pixel_size(uint32_t width, uint32_t height)
+{
+    return Gfx::IntSize { max(1, static_cast<int>(width)), max(1, static_cast<int>(height)) }.to_type<Web::DevicePixels>();
+}
+
+}
+
+extern "C" {
+
+int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
+{
+    // A helper process that goes away leaves a socket that fails to write, which must not end this process.
+    signal(SIGPIPE, SIG_IGN);
+
+    auto report_failure = [&](StringView message) {
+        callbacks->ready(callbacks->context, false, message.characters_without_null_termination(), message.length());
+        return 1;
+    };
+
+    // NB: The application keeps the arguments for as long as it lives, so they live as long as this does.
+    Vector<ByteString> argument_storage;
+    argument_storage.append("zedbird"sv);
+    argument_storage.append("--profile-path"sv);
+    argument_storage.append(config->profile_directory);
+    for (size_t i = 0; i < config->extra_argument_count; ++i)
+        argument_storage.append(config->extra_arguments[i]);
+
+    Vector<StringView> argument_views;
+    Vector<char*> argv;
+    for (auto const& argument : argument_storage) {
+        argument_views.append(argument.view());
+        argv.append(const_cast<char*>(argument.characters()));
+    }
+    argv.append(nullptr);
+
+    Main::Arguments arguments {
+        .argc = static_cast<int>(argument_storage.size()),
+        .argv = argv.data(),
+        .strings = argument_views.span(),
+    };
+
+    auto engine_or_error = Zedbird::Engine::create(arguments, ByteString { config->ladybird_app_directory }, *callbacks);
+    if (engine_or_error.is_error()) {
+        auto message = ByteString::formatted("{}", engine_or_error.error());
+        return report_failure(message);
+    }
+    OwnPtr<Zedbird::Engine> engine = engine_or_error.release_value();
+
+    {
+        MutexLocker locker(s_engine_lock);
+        s_engine = engine.ptr();
+        s_engine_event_loop = Core::EventLoop::current_weak();
+    }
+
+    callbacks->ready(callbacks->context, true, nullptr, 0);
+    auto result = engine->execute();
+
+    {
+        MutexLocker locker(s_engine_lock);
+        s_engine = nullptr;
+        s_engine_event_loop = nullptr;
+    }
+
+    engine->close_all_tabs();
+    engine = nullptr;
+
+    if (result.is_error()) {
+        warnln("Zedbird: The engine stopped: {}", result.error());
+        return 1;
+    }
+    return result.value();
+}
+
+void zb_engine_quit(void)
+{
+    run_on_engine([](Zedbird::Engine&) {
+        Core::EventLoop::current().quit(0);
+    });
+}
+
+ZbTabId zb_allocate_tab_id(void)
+{
+    return s_next_tab_id.fetch_add(1);
+}
+
+void zb_tab_create(ZbTabId tab_id, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
+{
+    run_on_engine([tab_id, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zedbird::Engine& engine) {
+        engine.create_tab(tab_id, text, size, device_pixel_ratio, active);
+    });
+}
+
+void zb_tab_close(ZbTabId tab_id)
+{
+    run_on_engine([tab_id](Zedbird::Engine& engine) {
+        engine.close_tab(tab_id);
+    });
+}
+
+void zb_tab_set_active(ZbTabId tab_id, bool active)
+{
+    run_on_engine([tab_id, active](Zedbird::Engine& engine) {
+        engine.set_tab_active(tab_id, active);
+    });
+}
+
+void zb_tab_set_focused(ZbTabId tab_id, bool focused)
+{
+    run_on_tab(tab_id, [focused](Zedbird::View& view) {
+        view.set_has_system_focus(focused);
+    });
+}
+
+void zb_tab_resize(ZbTabId tab_id, uint32_t width, uint32_t height, double device_pixel_ratio)
+{
+    run_on_engine([tab_id, size = device_pixel_size(width, height), device_pixel_ratio](Zedbird::Engine& engine) {
+        engine.set_last_viewport(size, device_pixel_ratio);
+        if (auto* view = engine.find_tab(tab_id))
+            view->resize(size, device_pixel_ratio);
+    });
+}
+
+void zb_tab_load(ZbTabId tab_id, char const* text, size_t text_length)
+{
+    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zedbird::View& view) {
+        auto url = WebView::sanitize_url(text, WebView::Application::settings().search_engine_settings().engine);
+        if (!url.has_value()) {
+            warnln("Zedbird: Not a URL: {}", text);
+            return;
+        }
+        view.load_from_browser_ui(*url);
+    });
+}
+
+void zb_tab_go_back(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) {
+        if (view.can_navigate_back())
+            view.traverse_the_history_by_delta(-1);
+    });
+}
+
+void zb_tab_go_forward(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) {
+        if (view.can_navigate_forward())
+            view.traverse_the_history_by_delta(1);
+    });
+}
+
+void zb_tab_reload(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) {
+        view.reload();
+    });
+}
+
+void zb_tab_stop(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) {
+        view.stop_loading();
+    });
+}
+
+void zb_tab_zoom(ZbTabId tab_id, uint32_t zoom)
+{
+    run_on_tab(tab_id, [zoom](Zedbird::View& view) {
+        switch (zoom) {
+        case ZB_ZOOM_IN:
+            view.zoom_in();
+            break;
+        case ZB_ZOOM_OUT:
+            view.zoom_out();
+            break;
+        case ZB_ZOOM_RESET:
+            view.reset_zoom();
+            break;
+        default:
+            break;
+        }
+    });
+}
+
+void zb_tab_edit(ZbTabId tab_id, uint32_t command)
+{
+    if (command > ZB_EDIT_REDO)
+        return;
+    run_on_tab(tab_id, [command](Zedbird::View& view) {
+        view.handle_edit_command(static_cast<ZbEditCommand>(command));
+    });
+}
+
+void zb_tab_mouse_event(ZbTabId tab_id, ZbMouseEvent const* event)
+{
+    run_on_tab(tab_id, [copy = *event](Zedbird::View& view) {
+        view.handle_mouse_event(copy);
+    });
+}
+
+void zb_tab_key_event(ZbTabId tab_id, ZbKeyEvent const* event)
+{
+    run_on_tab(tab_id, [copy = *event, key = copy_string(event->key, event->key_length), text = copy_string(event->text, event->text_length)](Zedbird::View& view) mutable {
+        // NB: The strings of the event are only good for the call that passed them, so it gets the copies.
+        copy.key = key.characters();
+        copy.key_length = key.length();
+        copy.text = text.characters();
+        copy.text_length = text.length();
+        view.handle_key_event(copy);
+    });
+}
+}

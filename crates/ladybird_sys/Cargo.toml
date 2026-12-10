@@ -1,0 +1,12 @@
+[package]
+name = "ladybird_sys"
+description = "Bindings to the C interface of Zedbird's bridge to the Ladybird engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+links = "zedbird_bridge"
+build = "build.rs"
+
+[lib]
+path = "src/lib.rs"

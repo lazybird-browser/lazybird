@@ -1,0 +1,178 @@
+/*
+ * Copyright (c) 2026, the Zedbird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+/*
+ * The C interface between Zedbird's GPUI shell and the Ladybird engine.
+ *
+ * The engine runs on a thread of its own, inside Ladybird's event loop, which zb_engine_run() enters and only leaves
+ * once zb_engine_quit() is called. Every other function may be called from any thread: it queues its work on the
+ * engine's thread and returns at once. The callbacks are called on the engine's thread.
+ *
+ * Strings are UTF-8 with an explicit length, and are only valid for the duration of the call they are passed to.
+ * Positions and sizes are in device pixels.
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ZB_API __attribute__((visibility("default")))
+
+typedef uint64_t ZbTabId;
+
+// The same bits as Web::UIEvents::KeyModifier.
+enum {
+    ZB_MOD_ALT = 1 << 0,
+    ZB_MOD_CTRL = 1 << 1,
+    ZB_MOD_SHIFT = 1 << 2,
+    ZB_MOD_SUPER = 1 << 3,
+};
+
+// The same bits as Web::UIEvents::MouseButton.
+enum {
+    ZB_BUTTON_PRIMARY = 1 << 0,
+    ZB_BUTTON_SECONDARY = 1 << 1,
+    ZB_BUTTON_MIDDLE = 1 << 2,
+    ZB_BUTTON_BACKWARD = 1 << 3,
+    ZB_BUTTON_FORWARD = 1 << 4,
+};
+
+typedef enum {
+    ZB_MOUSE_DOWN = 0,
+    ZB_MOUSE_UP = 1,
+    ZB_MOUSE_MOVE = 2,
+    ZB_MOUSE_LEAVE = 3,
+    ZB_MOUSE_WHEEL = 4,
+} ZbMouseEventType;
+
+typedef struct {
+    uint32_t type; // ZbMouseEventType
+    float x;
+    float y;
+    uint32_t button;  // The button that changed, for a press or a release.
+    uint32_t buttons; // Every button held after the event.
+    uint32_t modifiers;
+    uint32_t click_count;
+    float wheel_delta_x; // Positive scrolls right.
+    float wheel_delta_y; // Positive scrolls down.
+    bool wheel_is_precise;
+} ZbMouseEvent;
+
+typedef enum {
+    ZB_KEY_DOWN = 0,
+    ZB_KEY_UP = 1,
+} ZbKeyEventType;
+
+typedef struct {
+    uint32_t type; // ZbKeyEventType
+    uint32_t modifiers;
+    bool repeat;
+    // The key as GPUI names it: "a", "enter", "left", "f5", ...
+    char const* key;
+    size_t key_length;
+    // The text the key types, if any.
+    char const* text;
+    size_t text_length;
+} ZbKeyEvent;
+
+typedef enum {
+    ZB_CURSOR_ARROW = 0,
+    ZB_CURSOR_HAND,
+    ZB_CURSOR_IBEAM,
+    ZB_CURSOR_CROSSHAIR,
+    ZB_CURSOR_RESIZE_HORIZONTAL,
+    ZB_CURSOR_RESIZE_VERTICAL,
+    ZB_CURSOR_RESIZE_DIAGONAL_TLBR,
+    ZB_CURSOR_RESIZE_DIAGONAL_BLTR,
+    ZB_CURSOR_RESIZE_COLUMN,
+    ZB_CURSOR_RESIZE_ROW,
+    ZB_CURSOR_OPEN_HAND,
+    ZB_CURSOR_CLOSED_HAND,
+    ZB_CURSOR_NOT_ALLOWED,
+    ZB_CURSOR_HIDDEN,
+} ZbCursor;
+
+typedef enum {
+    ZB_ZOOM_IN = 0,
+    ZB_ZOOM_OUT = 1,
+    ZB_ZOOM_RESET = 2,
+} ZbZoom;
+
+typedef enum {
+    ZB_EDIT_CUT = 0,
+    ZB_EDIT_COPY = 1,
+    ZB_EDIT_PASTE = 2,
+    ZB_EDIT_SELECT_ALL = 3,
+    ZB_EDIT_UNDO = 4,
+    ZB_EDIT_REDO = 5,
+} ZbEditCommand;
+
+typedef struct {
+    void* context;
+
+    // The engine started, or failed to, in which case zb_engine_run() returns right after.
+    void (*ready)(void* context, bool ok, char const* error, size_t error_length);
+    // The engine opened a tab of its own accord, as for a link with target=_blank. `opener` is 0 for none.
+    void (*tab_opened)(void* context, ZbTabId tab, ZbTabId opener, bool activate);
+    // The tab is gone, because its page closed itself or because zb_tab_close() asked for it.
+    void (*tab_closed)(void* context, ZbTabId tab);
+    void (*title_changed)(void* context, ZbTabId tab, char const* title, size_t title_length);
+    void (*url_changed)(void* context, ZbTabId tab, char const* url, size_t url_length);
+    void (*loading_changed)(void* context, ZbTabId tab, bool is_loading);
+    void (*navigation_changed)(void* context, ZbTabId tab, bool can_go_back, bool can_go_forward);
+    // A frame of the tab's page, as BGRA rows of `stride` bytes. `opaque` says to ignore the alpha bytes.
+    void (*frame)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra, bool opaque, double device_pixel_ratio);
+    // The page's favicon, as BGRA rows of `stride` bytes, or none when `bgra` is null.
+    void (*favicon_changed)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
+    void (*cursor_changed)(void* context, ZbTabId tab, uint32_t cursor);
+    // The URL of the link under the pointer, or none when `url` is null.
+    void (*link_hovered)(void* context, ZbTabId tab, char const* url, size_t url_length);
+} ZbCallbacks;
+
+typedef struct {
+    // The directory that holds Ladybird's helper processes, with its resources in ../Resources: the Contents/MacOS
+    // directory of a Ladybird.app.
+    char const* ladybird_app_directory;
+    // Where the profile is kept.
+    char const* profile_directory;
+    // More of Ladybird's command line options, such as "--devtools".
+    char const* const* extra_arguments;
+    size_t extra_argument_count;
+} ZbConfig;
+
+// Runs the engine on the calling thread until zb_engine_quit() is called, and returns its exit code.
+ZB_API int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks);
+ZB_API void zb_engine_quit(void);
+
+// A fresh tab ID, for zb_tab_create().
+ZB_API ZbTabId zb_allocate_tab_id(void);
+
+// Opens a tab that loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
+ZB_API void zb_tab_create(ZbTabId tab, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
+ZB_API void zb_tab_close(ZbTabId tab);
+ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
+ZB_API void zb_tab_set_focused(ZbTabId tab, bool focused);
+ZB_API void zb_tab_resize(ZbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
+// Loads what the user typed: a URL, or a search for the text.
+ZB_API void zb_tab_load(ZbTabId tab, char const* text, size_t text_length);
+ZB_API void zb_tab_go_back(ZbTabId tab);
+ZB_API void zb_tab_go_forward(ZbTabId tab);
+ZB_API void zb_tab_reload(ZbTabId tab);
+ZB_API void zb_tab_stop(ZbTabId tab);
+ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);
+ZB_API void zb_tab_edit(ZbTabId tab, uint32_t command);
+ZB_API void zb_tab_mouse_event(ZbTabId tab, ZbMouseEvent const* event);
+ZB_API void zb_tab_key_event(ZbTabId tab, ZbKeyEvent const* event);
+
+#ifdef __cplusplus
+}
+#endif

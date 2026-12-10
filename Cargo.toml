@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/ladybird_sys", "crates/zedbird"]
+default-members = ["crates/zedbird"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "BSD-2-Clause"
+
+[workspace.dependencies]
+anyhow = "1.0.86"
+env_logger = "0.11"
+futures = "0.3.34"
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+# `runtime_shaders` compiles GPUI's Metal shaders when the app starts, so the build needs no Metal toolchain.
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af", features = [
+    "font-kit",
+    "runtime_shaders",
+] }
+ladybird_sys = { path = "crates/ladybird_sys" }
+log = "0.4"
+parking_lot = "0.12"
+
+[profile.dev]
+# GPUI is too slow to be usable without optimizations, and the frames the page sends are copied every time it paints.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

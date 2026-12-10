@@ -1,0 +1,38 @@
+# Ladybird's style (third_party/ladybird/.clang-format), without the options that Xcode's clang-format does not know yet.
+# https://clang.llvm.org/docs/ClangFormatStyleOptions.html
+---
+AlignAfterOpenBracket: false
+AlignEscapedNewlines: Left
+AlignTrailingComments:
+  Kind: Always
+  OverEmptyLines: 0
+BasedOnStyle: WebKit
+BraceWrapping:
+  AfterFunction: true
+BreakBeforeBraces: Custom
+BreakBeforeInheritanceComma: true
+BreakConstructorInitializers: BeforeComma
+IndentPPDirectives: AfterHash
+IndentRequiresClause: false
+InsertNewlineAtEOF: true
+LineEnding: LF
+NamespaceIndentation: None
+QualifierAlignment: Right
+RemoveSemicolon: true
+RequiresClausePosition: WithFollowing
+RequiresExpressionIndentation: OuterScope
+SpaceAfterTemplateKeyword: false
+WrapNamespaceBodyWithEmptyLines: Always
+
+---
+Language: ObjC
+AlignAfterOpenBracket: false
+BinPackParameters: false
+BraceWrapping:
+  AfterObjCDeclaration: true
+ObjCBinPackProtocolList: Never
+ObjCBlockIndentWidth: 4
+ObjCBreakBeforeNestedBlockParam: true
+ObjCSpaceAfterProperty: true
+ObjCSpaceBeforeProtocolList: true
+...
