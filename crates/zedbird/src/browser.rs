@@ -7,6 +7,7 @@ mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
 mod sidebar;
+mod swipe;
 mod tab_strip;
 mod tabs;
 mod theme_picker;
@@ -205,6 +206,8 @@ pub struct Browser {
     /// A context menu, or the options of a `<select>`, over the page.
     page_popup: Option<page_popups::PagePopup>,
     notice: Option<page_popups::Notice>,
+    /// A swipe through the active tab's history, while the user makes it.
+    swipe: Option<swipe::Swipe>,
     page_state: Rc<RefCell<PageState>>,
     ui_state: UiState,
     save_ui_state: Option<Task<()>>,
@@ -322,6 +325,7 @@ impl Browser {
             page_focus,
             page_popup: None,
             notice: None,
+            swipe: None,
             page_state: Rc::default(),
             ui_state,
             save_ui_state: None,
@@ -584,6 +588,9 @@ impl Browser {
                 self.update_menus(cx);
             }
             EngineEvent::TabSettings(settings) => self.tab_settings_changed(settings, cx),
+            EngineEvent::SwipeAvailable { tab, gesture, back } => {
+                self.swipe_available(tab, gesture, back, window, cx)
+            }
         }
         self.sync_location_bar(cx);
         cx.notify();
@@ -1144,6 +1151,7 @@ impl Browser {
                     .size_full()
                     .relative()
                     .child(page)
+                    .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))
                     .when_some(tab.hovered_link.clone(), |this, link| {

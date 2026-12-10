@@ -147,7 +147,14 @@ pub struct ZbMouseEvent {
     pub wheel_delta_x: f32,
     pub wheel_delta_y: f32,
     pub wheel_is_precise: bool,
+    pub wheel_phase: u32,
+    pub gesture: u64,
 }
+
+pub const ZB_WHEEL_PHASE_NONE: u32 = 0;
+pub const ZB_WHEEL_PHASE_ONGOING: u32 = 1;
+pub const ZB_WHEEL_PHASE_MOMENTUM: u32 = 2;
+pub const ZB_WHEEL_PHASE_ENDED: u32 = 3;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -292,6 +299,8 @@ pub struct ZbCallbacks {
     pub notice: unsafe extern "C" fn(context: *mut c_void, title: ZbString, text: ZbString),
     pub tab_settings_changed:
         unsafe extern "C" fn(context: *mut c_void, settings: *const ZbTabSettings),
+    pub swipe_available:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, gesture: u64, back: bool),
 }
 
 pub const ZB_EXTENSION_PROMPT_INSTALL: u32 = 0;

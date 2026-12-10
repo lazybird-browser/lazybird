@@ -65,7 +65,21 @@ typedef struct {
     float wheel_delta_x; // Positive scrolls right.
     float wheel_delta_y; // Positive scrolls down.
     bool wheel_is_precise;
+    uint32_t wheel_phase; // ZbWheelPhase
+    // The touchpad gesture the wheel event is a step of, which `swipe_available` names, or 0 for none.
+    uint64_t gesture;
 } ZbMouseEvent;
+
+// The same values as Web::ScrollGesturePhase.
+typedef enum {
+    // A mouse wheel, which makes no gesture.
+    ZB_WHEEL_PHASE_NONE = 0,
+    // The fingers are on the touchpad.
+    ZB_WHEEL_PHASE_ONGOING = 1,
+    // The fingers flicked and lifted, and the scrolling goes on by itself.
+    ZB_WHEEL_PHASE_MOMENTUM = 2,
+    ZB_WHEEL_PHASE_ENDED = 3,
+} ZbWheelPhase;
 
 typedef enum {
     ZB_KEY_DOWN = 0,
@@ -385,6 +399,9 @@ typedef struct {
     void (*notice)(void* context, ZbString title, ZbString text);
     // The tab settings, once the engine starts and each time they change.
     void (*tab_settings_changed)(void* context, ZbTabSettings const* settings);
+    // No scroller of the page could take the first step of the touchpad gesture, which the page did not cancel either,
+    // so the shell may track it as a swipe through the tab's history, back or forward, which the tab can go.
+    void (*swipe_available)(void* context, ZbTabId tab, uint64_t gesture, bool back);
 } ZbCallbacks;
 
 typedef struct {

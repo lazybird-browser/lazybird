@@ -32,6 +32,16 @@ namespace Zedbird {
 using Web::UIEvents::KeyCode;
 using Web::UIEvents::KeyModifier;
 
+// The touchpad gesture that a wheel event is a step of, which the shell tracks a swipe from.
+struct ShellGestureData : Web::BrowserInputData {
+    explicit ShellGestureData(u64 gesture)
+        : gesture(gesture)
+    {
+    }
+
+    u64 gesture { 0 };
+};
+
 ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
 {
     auto view = adopt_own(*new View(engine, tab_id, viewport_size, device_pixel_ratio));
@@ -76,6 +86,25 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
     on_loading_state_change = [this, &callbacks](bool is_loading) {
         callbacks.loading_changed(callbacks.context, m_tab_id, is_loading);
         send_navigation_state();
+    };
+
+    on_finish_handling_mouse_event = [this, &callbacks](Web::MouseEvent const& event, Web::EventResult result) {
+        if (result != Web::EventResult::NothingToScroll || !event.browser_data)
+            return;
+        // The step the page answered for says which way the swipe goes, as the fingers may have turned around since.
+        bool back = event.wheel_delta_x < 0;
+        if (back ? !can_navigate_back() : !can_navigate_forward())
+            return;
+        // The shell keeps the rest of the gesture's events once it tracks the swipe, so nothing else ends the gesture
+        // for the compositor.
+        auto gesture_end = event.clone_without_browser_data();
+        gesture_end.wheel_delta_x = 0;
+        gesture_end.wheel_delta_y = 0;
+        gesture_end.wheel_tick_120ths_x = 0;
+        gesture_end.wheel_tick_120ths_y = 0;
+        gesture_end.scroll_gesture_phase = Web::ScrollGesturePhase::Ended;
+        enqueue_input_event(move(gesture_end));
+        callbacks.swipe_available(callbacks.context, m_tab_id, as<ShellGestureData>(*event.browser_data).gesture, back);
     };
 
     on_top_level_navigation_commit = [this] { send_navigation_state(); };
@@ -690,6 +719,10 @@ void View::handle_mouse_event(ZbMouseEvent const& shell_event)
         event.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(event.wheel_delta_x, precision);
         event.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(event.wheel_delta_y, precision);
         event.wheel_delta_precision = precision;
+        if (shell_event.wheel_phase <= ZB_WHEEL_PHASE_ENDED)
+            event.scroll_gesture_phase = static_cast<Web::ScrollGesturePhase>(shell_event.wheel_phase);
+        if (shell_event.gesture != 0)
+            event.browser_data = make<ShellGestureData>(shell_event.gesture);
     }
 
     enqueue_input_event(move(event));

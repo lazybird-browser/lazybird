@@ -11,6 +11,8 @@ license = "BSD-2-Clause"
 
 [workspace.dependencies]
 anyhow = "1.0.86"
+# The same version as objc2's, for the blocks that AppKit calls back with.
+block2 = "0.6"
 env_logger = "0.11"
 futures = "0.3.34"
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }

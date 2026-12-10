@@ -40,6 +40,21 @@ const TRACKING_MOUSE_MOVED: usize = 0x02;
 const TRACKING_ACTIVE_IN_ACTIVE_APP: usize = 0x40;
 const TRACKING_IN_VISIBLE_RECT: usize = 0x200;
 
+// NSEventPhase
+const PHASE_BEGAN: usize = 1 << 0;
+const PHASE_STATIONARY: usize = 1 << 1;
+const PHASE_CHANGED: usize = 1 << 2;
+const PHASE_ENDED: usize = 1 << 3;
+const PHASE_CANCELLED: usize = 1 << 4;
+const PHASE_MAY_BEGIN: usize = 1 << 5;
+
+// NSEventSwipeTrackingOptions
+const SWIPE_TRACKING_LOCK_DIRECTION: usize = 1 << 0;
+const SWIPE_TRACKING_CLAMP_GESTURE_AMOUNT: usize = 1 << 1;
+
+/// How far, as AppKit measures a swipe, the fingers move for the swipe to navigate once they lift.
+const GESTURE_AMOUNT_TO_NAVIGATE: f64 = 0.3;
+
 // NSEventModifierFlags
 const MODIFIER_SHIFT: usize = 1 << 17;
 const MODIFIER_CONTROL: usize = 1 << 18;
@@ -55,6 +70,18 @@ struct State {
     /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
     control_click: Cell<bool>,
     hovered: Cell<bool>,
+    /// The touchpad gestures are numbered, so that the engine's answer about one does not take over the next one.
+    gesture: Cell<u64>,
+    /// The last scroll event of the current gesture while the fingers are on the touchpad, which is the one AppKit can
+    /// track a swipe from.
+    latest_finger_event: RefCell<Option<Retained<AnyObject>>>,
+}
+
+/// How far a swipe through the history has gone, from 0 to 1, as the fingers move; and once they lift, whether it goes.
+#[derive(Clone, Copy, Debug)]
+pub struct SwipeUpdate {
+    pub progress: f64,
+    pub finished: Option<bool>,
 }
 
 thread_local! {
@@ -113,6 +140,8 @@ impl PageView {
             pressed_buttons: Cell::new(0),
             control_click: Cell::new(false),
             hovered: Cell::new(false),
+            gesture: Cell::new(0),
+            latest_finger_event: RefCell::default(),
         });
         STATES.with_borrow_mut(|states| {
             states.insert(Retained::as_ptr(&view).addr(), state.clone());
@@ -189,6 +218,66 @@ impl PageView {
             self.state.pressed_buttons.set(0);
             self.state.control_click.set(false);
         }
+    }
+
+    /// Tracks the rest of the touchpad gesture as a swipe through the history, while its fingers are still on the
+    /// touchpad, telling `on_update` how far it goes. Returns whether it does, which it does not for an earlier gesture,
+    /// or when the user turned swiping between pages off.
+    pub fn track_swipe(
+        &self,
+        gesture: u64,
+        back: bool,
+        on_update: impl Fn(SwipeUpdate) + 'static,
+    ) -> bool {
+        if gesture != self.state.gesture.get() {
+            return false;
+        }
+        let Some(event) = self.state.latest_finger_event.borrow().clone() else {
+            return false;
+        };
+        // SAFETY: NSEvent's class method reads a system preference.
+        let enabled: bool =
+            unsafe { msg_send![class!(NSEvent), isSwipeTrackingFromScrollEventsEnabled] };
+        if !enabled {
+            return false;
+        }
+
+        // The swipe goes if the fingers lift with the indicator all the way in, rather than when AppKit finds that it
+        // succeeded, which it does for a quick flick however short it is and not for a slow swipe that went far enough.
+        // The indicator follows how far the fingers moved either way since, so it goes back out as soon as they turn.
+        let progress = Cell::new(0.);
+        let last_amount = Cell::new(0.);
+        let lifted = Cell::new(false);
+        let handler = block2::RcBlock::new(
+            move |amount: f64, phase: usize, is_complete: Bool, _stop: *mut Bool| {
+                if lifted.get() {
+                    return;
+                }
+                let moved = amount.abs() - last_amount.get();
+                last_amount.set(amount.abs());
+                progress.set((progress.get() + moved / GESTURE_AMOUNT_TO_NAVIGATE).clamp(0., 1.));
+                let ended = phase & (PHASE_ENDED | PHASE_CANCELLED) != 0 || is_complete.as_bool();
+                if ended {
+                    lifted.set(true);
+                }
+                on_update(SwipeUpdate {
+                    progress: progress.get(),
+                    finished: ended.then(|| progress.get() >= 1.),
+                });
+            },
+        );
+        let (minimum, maximum): (f64, f64) = if back { (0., 1.) } else { (-1., 0.) };
+        // SAFETY: The event is a scroll event of fingers still on the touchpad, and AppKit copies the handler.
+        unsafe {
+            let _: () = msg_send![
+                &*event,
+                trackSwipeEventWithOptions: SWIPE_TRACKING_LOCK_DIRECTION | SWIPE_TRACKING_CLAMP_GESTURE_AMOUNT,
+                dampenAmountThresholdMin: minimum,
+                max: maximum,
+                usingHandler: &*handler
+            ];
+        }
+        true
     }
 
     pub fn set_cursor(&self, cursor: CursorStyle) {
@@ -490,12 +579,41 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
         return;
     };
     // SAFETY: As above.
-    let (is_precise, delta_x, delta_y) = unsafe {
+    let (is_precise, delta_x, delta_y, phase, momentum_phase) = unsafe {
         let is_precise: bool = msg_send![event, hasPreciseScrollingDeltas];
         let delta_x: f64 = msg_send![event, scrollingDeltaX];
         let delta_y: f64 = msg_send![event, scrollingDeltaY];
-        (is_precise, delta_x, delta_y)
+        let phase: usize = msg_send![event, phase];
+        let momentum_phase: usize = msg_send![event, momentumPhase];
+        (is_precise, delta_x, delta_y, phase, momentum_phase)
     };
+
+    // The steps of a touchpad gesture say whether the fingers are still on the touchpad, which only a gesture whose
+    // fingers are can be tracked as a swipe from.
+    let state = &input.state;
+    if phase & PHASE_BEGAN != 0 {
+        state.gesture.set(state.gesture.get() + 1);
+    }
+    let fingers_on_touchpad = phase & (PHASE_BEGAN | PHASE_CHANGED) != 0;
+    *state.latest_finger_event.borrow_mut() = fingers_on_touchpad.then(|| {
+        // SAFETY: The event is live for the call, and retaining it keeps it so.
+        unsafe { Retained::retain(ptr::from_ref(event).cast_mut()) }.expect("the event is not null")
+    });
+    let wheel_phase = if phase & (PHASE_BEGAN | PHASE_CHANGED | PHASE_STATIONARY) != 0 {
+        sys::ZB_WHEEL_PHASE_ONGOING
+    } else if phase & (PHASE_ENDED | PHASE_CANCELLED) != 0 {
+        sys::ZB_WHEEL_PHASE_ENDED
+    } else if momentum_phase & (PHASE_BEGAN | PHASE_CHANGED | PHASE_STATIONARY) != 0 {
+        sys::ZB_WHEEL_PHASE_MOMENTUM
+    } else if momentum_phase & (PHASE_ENDED | PHASE_CANCELLED) != 0 {
+        sys::ZB_WHEEL_PHASE_ENDED
+    } else {
+        sys::ZB_WHEEL_PHASE_NONE
+    };
+    // A gesture that may begin has not moved yet.
+    if phase & PHASE_MAY_BEGIN != 0 {
+        return;
+    }
     // AppKit's deltas move the content, the page's move the viewport, so they point the other way. Precise deltas are
     // in points, the others in lines.
     let to_device = if is_precise {
@@ -514,6 +632,12 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
             wheel_delta_x: (delta_x * to_device) as f32,
             wheel_delta_y: (delta_y * to_device) as f32,
             wheel_is_precise: is_precise,
+            wheel_phase,
+            gesture: if wheel_phase == sys::ZB_WHEEL_PHASE_NONE {
+                0
+            } else {
+                state.gesture.get()
+            },
             ..Default::default()
         },
     );

@@ -68,6 +68,12 @@ pub enum EngineEvent {
     /// The Appearance section of the settings, once the engine starts and each time it changes.
     AppearanceSettings(AppearanceSettings),
     TabSettings(TabSettings),
+    /// The tab may go back or forward through its history with the touchpad gesture, which it could not scroll by.
+    SwipeAvailable {
+        tab: TabId,
+        gesture: u64,
+        back: bool,
+    },
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
     Dialog(TabId, Dialog),
     /// The page wants files picked, which [`Engine::file_picker_closed`] answers.
@@ -865,7 +871,19 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         extension_prompt: on_extension_prompt,
         notice: on_notice,
         tab_settings_changed: on_tab_settings_changed,
+        swipe_available: on_swipe_available,
     }
+}
+
+unsafe extern "C" fn on_swipe_available(
+    context: *mut c_void,
+    tab: TabId,
+    gesture: u64,
+    back: bool,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::SwipeAvailable { tab, gesture, back });
 }
 
 unsafe extern "C" fn on_tab_settings_changed(
