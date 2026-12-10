@@ -18,6 +18,9 @@ pub struct UiState {
     pub pinned_tabs: Vec<String>,
     /// Whether the new tab page leaves out the sites the user visits most.
     pub hide_top_sites: bool,
+    /// How opaque the new tab page's background is, from 0 to 1, where what is behind the window shows through it,
+    /// blurred. None is [`DEFAULT_NEW_TAB_PAGE_OPACITY`].
+    pub new_tab_page_opacity: Option<f32>,
     /// Whether the settings have the sidebar's state, which this file kept before them.
     pub tab_settings_migrated: bool,
     /// Whether the settings were told to restore the previous session, which they do not by default.
@@ -27,6 +30,9 @@ pub struct UiState {
     path: Option<PathBuf>,
 }
 
+/// How opaque the new tab page's background is until the user changes it.
+pub const DEFAULT_NEW_TAB_PAGE_OPACITY: f32 = 0.6;
+
 fn path() -> Option<PathBuf> {
     profile_directory()
         .ok()
@@ -34,6 +40,13 @@ fn path() -> Option<PathBuf> {
 }
 
 impl UiState {
+    pub fn new_tab_page_opacity(&self) -> f32 {
+        self.new_tab_page_opacity
+            .filter(|opacity| opacity.is_finite())
+            .unwrap_or(DEFAULT_NEW_TAB_PAGE_OPACITY)
+            .clamp(0., 1.)
+    }
+
     pub fn load() -> Self {
         let Some(path) = path() else {
             return Self::default();

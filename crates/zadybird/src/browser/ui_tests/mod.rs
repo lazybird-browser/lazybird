@@ -4,6 +4,7 @@
 
 mod bubbles;
 mod menus;
+mod new_tab_page;
 mod prompts;
 mod tabs;
 
@@ -136,6 +137,21 @@ impl BrowserTest {
     /// Clicks the middle of the element, as the user would.
     pub fn click(&mut self, selector: &str) {
         let position = self.center_of(selector);
+        self.cx
+            .simulate_mouse_move(position, None, Modifiers::none());
+        self.cx.simulate_click(position, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    /// Clicks the element at its vertical middle, a fraction of its width from its left edge, as on a slider.
+    pub fn click_across(&mut self, selector: &str, fraction: f32) {
+        let bounds = self
+            .find(selector)
+            .unwrap_or_else(|| panic!("nothing shows with the debug selector {selector:?}"));
+        let position = gpui::point(
+            bounds.origin.x + bounds.size.width * fraction,
+            bounds.center().y,
+        );
         self.cx
             .simulate_mouse_move(position, None, Modifiers::none());
         self.cx.simulate_click(position, Modifiers::none());

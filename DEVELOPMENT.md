@@ -213,6 +213,12 @@ Notes:
   pinch starts a new gesture.
 - **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
   (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
+- **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
+  (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
+  while the active tab shows the new tab page at less than full opacity, the window draws the blur,
+  the root view paints no background, and the page paints its background and gradient at the
+  opacity the user set. The toolbar, sidebar and bookmarks bar keep their own opaque backgrounds.
+  Otherwise the window is opaque again, since a transparent window costs more to draw.
 
 ### The profile
 

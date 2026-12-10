@@ -128,8 +128,10 @@ about the build.
 - Zadybird can use Zed's themes too: those in `~/.config/zed/themes`, and those that Zed's
   extensions installed. Zadybird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
   and shows each one as you move through the list.
-- The new tab page shows the time and the sites you visit most, over a gradient in the theme's
-  color. Its settings button can hide the sites.
+- The new tab page shows the time, the date and the sites you visit most, over a gradient in the
+  theme's color. It's frosted glass: what's behind the window shows through, blurred. Its
+  settings button has a Background Opacity slider, from clear glass to solid, and can hide the
+  sites.
 
 ## Finding, downloads and gestures
 

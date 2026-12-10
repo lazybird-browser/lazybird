@@ -31,7 +31,7 @@ use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 use gpui::{
     AnyElement, Context, CursorStyle, Entity, FocusHandle, Focusable as _, ImageFrame,
     KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
-    actions, div, prelude::*, px,
+    WindowBackgroundAppearance, actions, div, prelude::*, px,
 };
 use gpui_component::{Icon, input::InputState};
 use gpui_kit_assets::IconName;
@@ -273,6 +273,8 @@ pub struct Browser {
     page_focus: FocusHandle,
     /// A context menu, or the options of a `<select>`, over the page.
     page_popup: Option<page_popups::PagePopup>,
+    /// What the window was last told to draw behind its contents: the blur that the new tab page shows through.
+    background_appearance: WindowBackgroundAppearance,
     notice: Option<page_popups::Notice>,
     /// The title of the element that the pointer rests on, and the message of a form control that did not take what
     /// the user entered.
@@ -448,6 +450,7 @@ impl Browser {
             remote_layer: None,
             page_focus,
             page_popup: None,
+            background_appearance: WindowBackgroundAppearance::Opaque,
             notice: None,
             tooltip: None,
             validation_message: None,
@@ -1841,13 +1844,26 @@ impl Render for Browser {
             Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),
         }
 
+        // NB: The window draws the system's blur behind it only while the new tab page shows through to it, since a
+        // window that isn't opaque costs more to draw.
+        let frosted = self.shows_frosted_new_tab_page();
+        let background_appearance = if frosted {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        };
+        if background_appearance != self.background_appearance {
+            self.background_appearance = background_appearance;
+            window.set_background_appearance(background_appearance);
+        }
+
         div()
             .id("browser")
             .key_context("Browser")
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme.chrome)
+            .when(!frosted, |this| this.bg(theme.chrome))
             .text_color(theme.text)
             .font_family(".SystemUIFont")
             .text_size(px(13.))

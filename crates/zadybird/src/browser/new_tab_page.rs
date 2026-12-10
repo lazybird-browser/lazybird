@@ -1,15 +1,17 @@
 //! The new tab page, which GPUI draws in place of Ladybird's about:newtab: a gradient in the theme's colors with a glow
-//! that follows the pointer, the time, and the sites the user visits most, which come in one after another.
+//! that follows the pointer, the time, and the sites the user visits most, which come in one after another. Its
+//! background is as opaque as the user sets it; what is behind the window shows through the rest, blurred.
 
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Bounds, BoxShadow, Context, Image, ImageFormat,
-    MouseMoveEvent, Pixels, Point, SharedString, Task, Window, canvas, div, ease_out_quint, img,
-    linear_color_stop, linear_gradient, point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Context, Entity, Image,
+    ImageFormat, MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task, Window, canvas,
+    div, ease_out_quint, img, linear_color_stop, linear_gradient, point, prelude::*, px,
 };
+use gpui_component::slider::{Slider, SliderEvent, SliderState};
 
-use super::{Browser, page_popups::Entry, tabs::on_browser};
+use super::{Browser, EngineState, page_popups::Entry, tabs::on_browser};
 use crate::{engine::HistoryPage, theme::Theme};
 
 /// How many sites the page offers.
@@ -32,12 +34,23 @@ pub(super) struct NewTabPage {
     /// Counts the times the page was shown, which starts its tiles' entrance over.
     shown: usize,
     _clock: Option<Task<()>>,
+    /// Takes the changes of the opacity slider in the page's menu while the menu is open.
+    _opacity_slider: Option<Subscription>,
 }
 
 impl Browser {
     pub(super) fn active_tab_shows_new_tab_page(&self) -> bool {
         self.active_tab()
             .is_some_and(|tab| is_new_tab_page(&tab.url))
+    }
+
+    /// Whether the window shows the new tab page, alone, with what is behind the window showing through it.
+    pub(super) fn shows_frosted_new_tab_page(&self) -> bool {
+        matches!(self.engine_state, EngineState::Running)
+            && self.engine.is_some()
+            && self.split.is_none()
+            && self.active_tab_shows_new_tab_page()
+            && self.ui_state.borrow().new_tab_page_opacity() < 1.
     }
 
     /// Readies the new tab page as it is shown: asks for the sites to offer and starts the clock.
@@ -85,12 +98,6 @@ impl Browser {
     pub(super) fn render_new_tab_page(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let page = &self.new_tab_page;
         let now = jiff::ZonedDateTime::now();
-        let greeting = match now.hour() {
-            5..=11 => "Good morning",
-            12..=17 => "Good afternoon",
-            18..=23 => "Good evening",
-            _ => "Up late",
-        };
         let (hour, minute) = (now.hour(), now.minute());
         let time = format!(
             "{}:{minute:02}",
@@ -98,6 +105,7 @@ impl Browser {
         );
         let date = now.strftime("%A, %B %-d").to_string();
 
+        let opacity = self.ui_state.borrow().new_tab_page_opacity();
         // The theme's accent, as a wash from one corner, and a deeper one from the other.
         let (start, end) = if theme.is_dark {
             (
@@ -204,11 +212,14 @@ impl Browser {
             .relative()
             .size_full()
             .overflow_hidden()
-            .bg(linear_gradient(
+            // NB: The page paints the window's background under its gradient itself, as the window paints none while
+            // the page shows the blur through.
+            .bg(theme.chrome.opacity(opacity))
+            .child(div().absolute().size_full().bg(linear_gradient(
                 135.,
-                linear_color_stop(start, 0.),
-                linear_color_stop(end, 0.75),
-            ))
+                linear_color_stop(start.opacity(opacity), 0.),
+                linear_color_stop(end.opacity(opacity), 0.75),
+            )))
             .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                 let origin = bounds.get().origin;
                 this.new_tab_page.pointer = Some(event.position - origin);
@@ -250,9 +261,10 @@ impl Browser {
                             )
                             .child(
                                 div()
+                                    .debug_selector(|| "new-tab-page-date".into())
                                     .text_size(px(17.))
                                     .text_color(theme.muted_text)
-                                    .child(format!("{greeting} \u{00b7} {date}")),
+                                    .child(date),
                             ),
                     )
                     .when(
@@ -273,6 +285,7 @@ impl Browser {
             .child(
                 div()
                     .id("new-tab-page-settings")
+                    .debug_selector(|| "new-tab-page-settings".into())
                     .absolute()
                     .right_3()
                     .bottom_3()
@@ -297,8 +310,26 @@ impl Browser {
 
     fn show_new_tab_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let browser = cx.entity().downgrade();
-        let shows_top_sites = !self.ui_state.borrow().hide_top_sites;
+        let (shows_top_sites, opacity) = {
+            let ui_state = self.ui_state.borrow();
+            (!ui_state.hide_top_sites, ui_state.new_tab_page_opacity())
+        };
+        let slider = cx.new(|_| {
+            SliderState::new()
+                .min(0.)
+                .max(100.)
+                .step(5.)
+                .default_value(opacity * 100.)
+        });
+        self.new_tab_page._opacity_slider =
+            Some(cx.subscribe(&slider, |this, _, event: &SliderEvent, cx| {
+                let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
+                this.set_new_tab_page_opacity(value.start() / 100., cx);
+            }));
+        let theme = self.theme;
         let entries = vec![
+            Entry::Custom(Rc::new(move |_, cx| opacity_row(&slider, theme, cx))),
+            Entry::Separator,
             Entry::item(
                 "Show Most Visited Sites",
                 on_browser(&browser, move |this, _, cx| {
@@ -319,6 +350,44 @@ impl Browser {
         ];
         self.show_chrome_menu(entries, window, cx);
     }
+
+    pub(super) fn set_new_tab_page_opacity(&mut self, opacity: f32, cx: &mut Context<Self>) {
+        self.ui_state.borrow_mut().new_tab_page_opacity = Some(opacity.clamp(0., 1.));
+        self.save_ui_state(cx);
+        cx.notify();
+    }
+}
+
+/// The slider that sets how opaque the new tab page's background is, with its label and the level it is at.
+fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyElement {
+    let percent = slider.read(cx).value().start().round() as i64;
+    div()
+        .id("new-tab-page-opacity")
+        .flex_1()
+        .min_w(px(200.))
+        .flex()
+        .flex_col()
+        .gap_1p5()
+        .py_1()
+        // A click or a drag on the slider leaves the menu open, to move it again.
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .flex()
+                .gap_3()
+                .child(div().flex_1().child("Background Opacity"))
+                .child(
+                    div()
+                        .text_color(theme.muted_text)
+                        .child(format!("{percent}%")),
+                ),
+        )
+        .child(
+            div()
+                .debug_selector(|| "new-tab-page-opacity-slider".into())
+                .child(Slider::new(slider).accessibility_label("Background Opacity")),
+        )
+        .into_any_element()
 }
 
 /// Whether the page is the new tab page, which GPUI draws in its place.
