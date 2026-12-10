@@ -14,6 +14,10 @@ pub struct UiState {
     /// The names of the themes chosen for the light and the dark appearance, as Zed's settings name them.
     pub light_theme: Option<String>,
     pub dark_theme: Option<String>,
+    /// The pages of the pinned tabs, which open again when the browser starts.
+    pub pinned_tabs: Vec<String>,
+    /// Whether the new tab page leaves out the sites the user visits most.
+    pub hide_top_sites: bool,
 }
 
 fn path() -> Option<PathBuf> {

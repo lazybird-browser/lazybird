@@ -24,6 +24,8 @@ pub const RAIL_WIDTH: f32 = 52.;
 /// How long the pointer rests on the rail before the sidebar expands over the page.
 const PEEK_DELAY: Duration = Duration::from_millis(150);
 const TAB_HEIGHT: f32 = 32.;
+/// The width of a pinned tab's tile in the list, so that the default width holds five a row.
+const PINNED_TILE_WIDTH: f32 = 40.;
 /// How long the sidebar takes to slide between the list and the rail.
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
 
@@ -94,7 +96,7 @@ impl Browser {
 
     fn segments(&self) -> Vec<Segment<'_>> {
         let mut segments: Vec<Segment<'_>> = Vec::new();
-        for tab in &self.tabs {
+        for tab in self.tabs.iter().filter(|tab| !tab.pinned) {
             match tab.group.and_then(|id| self.group(id)) {
                 None => segments.push(Segment::Tab(tab)),
                 Some(group) => match segments.last_mut() {
@@ -128,6 +130,34 @@ impl Browser {
         }
     }
 
+    /// A pinned tab dragged in among the others is pinned no longer.
+    fn unpin_dragged_tab(&mut self, dragged: TabId, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tab_mut(dragged)
+            && std::mem::take(&mut tab.pinned)
+        {
+            self.remember_pinned_tabs(cx);
+        }
+    }
+
+    /// Dropping a tab on a pinned one pins it, after that one.
+    fn drop_tab_on_pinned_tab(&mut self, dragged: TabId, target: TabId, cx: &mut Context<Self>) {
+        if dragged == target {
+            return;
+        }
+        if let Some(tab) = self.tab_mut(dragged) {
+            tab.pinned = true;
+            tab.group = None;
+        }
+        self.move_tab(dragged, |tabs| {
+            tabs.iter()
+                .position(|tab| tab.id == target)
+                .map_or(0, |index| index + 1)
+        });
+        self.prune_groups();
+        self.remember_pinned_tabs(cx);
+        cx.notify();
+    }
+
     /// Dropping a tab on another puts the two in a group: the target's, or a new one.
     fn drop_tab_on_tab(
         &mut self,
@@ -139,6 +169,7 @@ impl Browser {
         if dragged == target {
             return;
         }
+        self.unpin_dragged_tab(dragged, cx);
         let Some(target_group) = self
             .tabs
             .iter()
@@ -174,6 +205,7 @@ impl Browser {
 
     /// Dropping a tab on a group's header puts it at the end of the group.
     fn drop_tab_on_group(&mut self, dragged: TabId, group: GroupId, cx: &mut Context<Self>) {
+        self.unpin_dragged_tab(dragged, cx);
         if let Some(tab) = self.tab_mut(dragged) {
             tab.group = Some(group);
         }
@@ -188,6 +220,7 @@ impl Browser {
 
     /// Dropping a tab below the list takes it out of its group, to the end of the list.
     fn drop_tab_at_end(&mut self, dragged: TabId, cx: &mut Context<Self>) {
+        self.unpin_dragged_tab(dragged, cx);
         if let Some(tab) = self.tab_mut(dragged) {
             tab.group = None;
         }
@@ -485,6 +518,26 @@ impl Browser {
             .flex()
             .flex_col()
             .gap_0p5();
+
+        let pinned: Vec<&Tab> = self.tabs.iter().filter(|tab| tab.pinned).collect();
+        if !pinned.is_empty() {
+            list = list.child(
+                div()
+                    .flex_none()
+                    .pb_1()
+                    .mb_1()
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .children(
+                        pinned
+                            .iter()
+                            .map(|tab| self.render_pinned_tab(tab, PINNED_TILE_WIDTH, theme, cx)),
+                    ),
+            );
+        }
 
         for segment in self.segments() {
             match segment {
@@ -838,6 +891,78 @@ impl Browser {
                 MouseButton::Middle,
                 cx.listener(move |this, _, window, cx| this.close_tab(id, window, cx)),
             )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.show_tab_menu(id, window, cx)
+                }),
+            )
+            .into_any_element()
+    }
+
+    /// A pinned tab: its icon on a tile, which a tab dropped on pins after it.
+    pub(super) fn render_pinned_tab(
+        &self,
+        tab: &Tab,
+        width: f32,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = tab.id;
+        let is_active = self.active_tab == Some(id);
+        let title = if tab.title.is_empty() {
+            tab.url.clone()
+        } else {
+            tab.title.clone()
+        };
+        let dragged = DraggedTab {
+            tab: id,
+            title,
+            favicon: tab.favicon.clone(),
+            theme,
+            width: self.sidebar_width,
+        };
+        div()
+            .id(("pinned-tab", id))
+            .flex_none()
+            .w(px(width))
+            .h(px(TAB_HEIGHT))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_md()
+            .cursor_pointer()
+            .bg(theme.hover.opacity(0.5))
+            .when(is_active, |this| this.bg(theme.selected).shadow_sm())
+            .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
+            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .on_drag(dragged, |dragged, _, _, cx| {
+                cx.new(|_| DraggedTab {
+                    tab: dragged.tab,
+                    title: dragged.title.clone(),
+                    favicon: dragged.favicon.clone(),
+                    theme: dragged.theme,
+                    width: dragged.width,
+                })
+            })
+            .drag_over::<DraggedTab>(move |style, _, _, _| {
+                style.border_1().border_color(theme.accent)
+            })
+            .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
+                this.drop_tab_on_pinned_tab(dragged.tab, id, cx)
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.activate_tab(id, window, cx);
+                this.focus_page(window, cx);
+            }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.show_tab_menu(id, window, cx)
+                }),
+            )
             .into_any_element()
     }
 
@@ -854,6 +979,17 @@ impl Browser {
             .items_center()
             .gap_1()
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.rail_hovered(*hovered, cx)));
+
+        let pinned: Vec<&Tab> = self.tabs.iter().filter(|tab| tab.pinned).collect();
+        if !pinned.is_empty() {
+            rail = rail
+                .children(
+                    pinned
+                        .iter()
+                        .map(|tab| self.render_pinned_tab(tab, 32., theme, cx)),
+                )
+                .child(div().w(px(24.)).h(px(1.)).my_1().bg(theme.border));
+        }
 
         for segment in self.segments() {
             match segment {
@@ -933,6 +1069,13 @@ impl Browser {
                 this.activate_tab(id, window, cx);
                 this.focus_page(window, cx);
             }))
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.show_tab_menu(id, window, cx)
+                }),
+            )
             .into_any_element()
     }
 }

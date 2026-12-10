@@ -65,10 +65,36 @@ pub(super) enum Entry {
         label: SharedString,
         enabled: bool,
         checked: bool,
+        /// The action whose key binding the item shows. The item does what `on_click` says rather than dispatch it.
+        shortcut: Option<Box<dyn gpui::Action>>,
         on_click: Handler,
     },
+    Submenu(SharedString, Vec<Entry>),
     Label(SharedString),
     Separator,
+}
+
+impl Clone for Entry {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Item {
+                label,
+                enabled,
+                checked,
+                shortcut,
+                on_click,
+            } => Self::Item {
+                label: label.clone(),
+                enabled: *enabled,
+                checked: *checked,
+                shortcut: shortcut.as_ref().map(|action| action.boxed_clone()),
+                on_click: on_click.clone(),
+            },
+            Self::Submenu(label, entries) => Self::Submenu(label.clone(), entries.clone()),
+            Self::Label(label) => Self::Label(label.clone()),
+            Self::Separator => Self::Separator,
+        }
+    }
 }
 
 impl Entry {
@@ -77,6 +103,7 @@ impl Entry {
             label: label.into(),
             enabled: true,
             checked: false,
+            shortcut: None,
             on_click,
         }
     }
@@ -88,9 +115,17 @@ impl Entry {
         self
     }
 
-    fn checked(mut self, value: bool) -> Self {
+    pub(super) fn checked(mut self, value: bool) -> Self {
         if let Self::Item { checked, .. } = &mut self {
             *checked = value;
+        }
+        self
+    }
+
+    /// Shows the key binding of the action beside the item.
+    pub(super) fn shortcut(mut self, action: impl gpui::Action) -> Self {
+        if let Self::Item { shortcut, .. } = &mut self {
+            *shortcut = Some(Box::new(action));
         }
         self
     }
@@ -139,6 +174,17 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         let position = window.mouse_position();
+        self.show_chrome_menu_at(entries, position, window, cx);
+    }
+
+    /// Shows a menu of the browser's own with its top left corner here, as a folder's menu under the folder.
+    pub(super) fn show_chrome_menu_at(
+        &mut self,
+        entries: Vec<Entry>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_page_popup(
             PagePopupKind::ContextMenu,
             entries,
@@ -249,12 +295,19 @@ impl Browser {
         }
 
         let page_focus = self.page_focus.clone();
-        let menu = PopupMenu::build(window, cx, move |mut menu, _, _| {
+        let is_select = matches!(kind, PagePopupKind::Select { .. });
+        let menu = PopupMenu::build(window, cx, move |mut menu, window, cx| {
             menu = menu.action_context(page_focus);
             if let Some(min_width) = min_width {
                 menu = menu.min_w(min_width);
             }
-            build_menu(menu, entries).select_checked_item()
+            let menu = build_menu(menu, entries, window, cx);
+            // A picker opens on its chosen option; a context menu opens with nothing highlighted.
+            if is_select {
+                menu.select_checked_item()
+            } else {
+                menu
+            }
         });
         let subscription = cx.subscribe_in(&menu, window, |this, menu, _: &DismissEvent, _, cx| {
             if this
@@ -511,33 +564,41 @@ impl Browser {
     }
 }
 
-fn build_menu(mut menu: PopupMenu, entries: Vec<Entry>) -> PopupMenu {
+fn build_menu(
+    mut menu: PopupMenu,
+    entries: Vec<Entry>,
+    window: &mut Window,
+    cx: &mut Context<PopupMenu>,
+) -> PopupMenu {
     let mut pending_separator = false;
     for entry in entries {
+        // `separator` leaves out one at the start, so only the ones at the end are left to drop.
+        if !matches!(entry, Entry::Separator) && std::mem::take(&mut pending_separator) {
+            menu = menu.separator();
+        }
         match entry {
             Entry::Separator => pending_separator = true,
-            Entry::Label(label) => {
-                if std::mem::take(&mut pending_separator) {
-                    menu = menu.separator();
-                }
-                menu = menu.label(label);
+            Entry::Label(label) => menu = menu.label(label),
+            Entry::Submenu(label, entries) => {
+                menu = menu.submenu(label, window, cx, move |menu, window, cx| {
+                    build_menu(menu, entries.clone(), window, cx)
+                });
             }
             Entry::Item {
                 label,
                 enabled,
                 checked,
+                shortcut,
                 on_click,
             } => {
-                // `separator` leaves out one at the start, so only the ones at the end are left to drop.
-                if std::mem::take(&mut pending_separator) {
-                    menu = menu.separator();
+                let mut item = PopupMenuItem::new(label)
+                    .disabled(!enabled)
+                    .checked(checked)
+                    .on_click(move |_, window, cx| on_click(window, cx));
+                if let Some(action) = shortcut {
+                    item = item.action(action);
                 }
-                menu = menu.item(
-                    PopupMenuItem::new(label)
-                        .disabled(!enabled)
-                        .checked(checked)
-                        .on_click(move |_, window, cx| on_click(window, cx)),
-                );
+                menu = menu.item(item);
             }
         }
     }

@@ -7,6 +7,7 @@ mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
 mod sidebar;
+mod tabs;
 mod theme_picker;
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
@@ -79,7 +80,7 @@ const TOOLBAR_HEIGHT: f32 = 44.;
 /// window when dragged.
 const TOOLBAR_DRAG_GAP: f32 = 28.;
 /// The widest the location bar gets.
-const MAX_LOCATION_BAR_WIDTH: f32 = 860.;
+const MAX_LOCATION_BAR_WIDTH: f32 = 1400.;
 /// Room for the window's traffic lights at the start of the toolbar.
 const TRAFFIC_LIGHTS_WIDTH: f32 = 78.;
 /// The page size that tabs start with before the page area is first laid out.
@@ -101,8 +102,20 @@ struct Tab {
     cursor: CursorStyle,
     hovered_link: Option<SharedString>,
     group: Option<GroupId>,
+    /// Pinned tabs come first, in no group, and only close once unpinned.
+    pinned: bool,
     /// What the page asks of the user, which shows while the tab does.
     dialog: Option<page_dialogs::PageDialog>,
+}
+
+/// Where a new tab goes, and how it starts.
+#[derive(Clone, Copy, Default)]
+struct OpenTab {
+    /// The tab to put it after, rather than at the end of the list.
+    after: Option<TabId>,
+    pinned: bool,
+    /// Whether it opens behind the active tab, rather than becoming it.
+    background: bool,
 }
 
 impl Tab {
@@ -119,6 +132,7 @@ impl Tab {
             cursor: CursorStyle::Arrow,
             hovered_link: None,
             group: None,
+            pinned: false,
             dialog: None,
         }
     }
@@ -155,6 +169,8 @@ pub struct Browser {
     /// Whether the pointer is over the toolbar or the bookmarks bar, which shows the bar when the settings say to show it
     /// on hover.
     bookmarks_bar_hovered: bool,
+    /// Where the bookmarks bar is in the window, as last painted, which the menus of its folders open under.
+    bookmarks_bar_bounds: Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     location_bar: Entity<LocationBar>,
     theme: Theme,
     themes: Rc<ThemeRegistry>,
@@ -266,12 +282,9 @@ impl Browser {
             peek_task: None,
             sidebar_toggles: 0,
             peek_count: 0,
-            bookmarks: Bookmarks::load(
-                profile_directory()
-                    .ok()
-                    .map(|directory| directory.join("zedbird-bookmarks.tsv")),
-            ),
+            bookmarks: Bookmarks::load(profile_directory().ok().as_deref()),
             bookmarks_bar_hovered: false,
+            bookmarks_bar_bounds: Rc::default(),
             location_bar,
             theme,
             themes: Rc::new(ThemeRegistry::load()),
@@ -312,6 +325,7 @@ impl Browser {
                 if let Some(engine) = &self.engine {
                     engine.set_system_appearance(window_is_dark(window));
                 }
+                self.restore_pinned_tabs(window, cx);
                 let urls = std::mem::take(&mut self.startup_urls);
                 if urls.is_empty() {
                     self.open_tab("", window, cx);
@@ -358,7 +372,8 @@ impl Browser {
             } => {
                 let index = opener
                     .and_then(|opener| self.tab_index(opener))
-                    .map_or(self.tabs.len(), |index| index + 1);
+                    .map_or(self.tabs.len(), |index| index + 1)
+                    .max(self.pinned_count());
                 // A tab that a page opens joins the group of the page's tab, next to it.
                 let mut new_tab = Tab::new(tab);
                 new_tab.group = opener
@@ -382,8 +397,12 @@ impl Browser {
                     .iter()
                     .find(|candidate| candidate.id == tab)
                     .is_some_and(|tab| new_tab_page::is_new_tab_page(&tab.url));
-                if let Some(tab) = self.tab_mut(tab) {
+                let is_pinned = self.tab_mut(tab).is_some_and(|tab| {
                     tab.url = url.clone().into();
+                    tab.pinned
+                });
+                if is_pinned {
+                    self.remember_pinned_tabs(cx);
                 }
                 if is_active {
                     self.location_bar.update(cx, |location_bar, cx| {
@@ -670,11 +689,19 @@ impl Browser {
     }
 
     fn open_tab(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(engine) = self.engine.clone() else {
-            return;
-        };
+        self.open_tab_with(text, OpenTab::default(), window, cx);
+    }
+
+    fn open_tab_with(
+        &mut self,
+        text: &str,
+        options: OpenTab,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TabId> {
+        let engine = self.engine.clone()?;
         if !matches!(self.engine_state, EngineState::Running) {
-            return;
+            return None;
         }
 
         let (size, scale_factor) = self
@@ -683,8 +710,28 @@ impl Browser {
             .last_size()
             .unwrap_or((DEFAULT_PAGE_SIZE, window.scale_factor()));
         let tab = engine.allocate_tab_id();
-        engine.create_tab(tab, text, size, scale_factor, true);
-        self.tabs.push(Tab::new(tab));
+        let activate = !options.background || self.active_tab.is_none();
+        engine.create_tab(tab, text, size, scale_factor, activate);
+
+        let mut new_tab = Tab::new(tab);
+        new_tab.pinned = options.pinned;
+        let pinned_count = self.pinned_count();
+        let index = match options.after.and_then(|after| self.tab_index(after)) {
+            Some(index) => index + 1,
+            None if options.pinned => pinned_count,
+            None => self.tabs.len(),
+        };
+        // The pinned tabs stay first.
+        let index = if options.pinned {
+            index.min(pinned_count)
+        } else {
+            index.max(pinned_count)
+        };
+        self.tabs.insert(index, new_tab);
+        if !activate {
+            cx.notify();
+            return Some(tab);
+        }
         self.activate_tab(tab, window, cx);
 
         // A new tab is for typing where to go, unless it was opened somewhere already.
@@ -693,6 +740,7 @@ impl Browser {
         } else {
             window.focus(&self.page_focus, cx);
         }
+        Some(tab)
     }
 
     fn activate_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
@@ -862,12 +910,6 @@ impl Browser {
         let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
         let is_loading = tab.is_some_and(|tab| tab.is_loading);
-        // The location bar starts where the page does, when the sidebar is wide enough to leave it room.
-        let buttons_width = if self.sidebar_expanded {
-            self.sidebar_width
-        } else {
-            0.
-        };
 
         div()
             .id("toolbar")
@@ -887,10 +929,10 @@ impl Browser {
                     window.start_window_move();
                 }
             })
+            // The location bar stays where it is whether the sidebar shows the list or the rail.
             .child(
                 div()
                     .flex_none()
-                    .min_w(px(buttons_width))
                     .pl(px(TRAFFIC_LIGHTS_WIDTH))
                     .flex()
                     .items_center()
@@ -1066,6 +1108,8 @@ impl Browser {
 
     fn close_active_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
         match self.active_tab {
+            // A pinned tab closes only once unpinned.
+            Some(tab) if self.tab_is_pinned(tab) => {}
             Some(tab) => self.close_tab(tab, window, cx),
             None => window.remove_window(),
         }

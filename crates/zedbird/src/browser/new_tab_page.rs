@@ -9,7 +9,7 @@ use gpui::{
     linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 
-use super::Browser;
+use super::{Browser, page_popups::Entry, tabs::on_browser};
 use crate::{engine::HistoryPage, theme::Theme};
 
 /// How many sites the page offers.
@@ -255,19 +255,69 @@ impl Browser {
                                     .child(format!("{greeting} \u{00b7} {date}")),
                             ),
                     )
-                    .when(!page.top_sites.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .max_w(px(4. * 112. + 3. * 8.))
-                                .flex()
-                                .flex_wrap()
-                                .justify_center()
-                                .gap_2()
-                                .children(tiles),
-                        )
-                    }),
+                    .when(
+                        !page.top_sites.is_empty() && !self.ui_state.hide_top_sites,
+                        |this| {
+                            this.child(
+                                div()
+                                    .max_w(px(4. * 112. + 3. * 8.))
+                                    .flex()
+                                    .flex_wrap()
+                                    .justify_center()
+                                    .gap_2()
+                                    .children(tiles),
+                            )
+                        },
+                    ),
+            )
+            .child(
+                div()
+                    .id("new-tab-page-settings")
+                    .absolute()
+                    .right_3()
+                    .bottom_3()
+                    .size(px(30.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_full()
+                    .cursor_pointer()
+                    .text_color(theme.muted_text)
+                    .hover(|this| this.bg(theme.text.opacity(0.08)).text_color(theme.text))
+                    .child(
+                        gpui_component::Icon::new(gpui_kit_assets::IconName::Settings)
+                            .size(px(16.)),
+                    )
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.show_new_tab_page_menu(window, cx)),
+                    ),
             )
             .into_any_element()
+    }
+
+    fn show_new_tab_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let browser = cx.entity().downgrade();
+        let shows_top_sites = !self.ui_state.hide_top_sites;
+        let entries = vec![
+            Entry::item(
+                "Show Most Visited Sites",
+                on_browser(&browser, move |this, _, cx| {
+                    this.ui_state.hide_top_sites = shows_top_sites;
+                    this.save_ui_state(cx);
+                    cx.notify();
+                }),
+            )
+            .checked(shows_top_sites),
+            Entry::Separator,
+            Entry::item(
+                "Change Theme\u{2026}",
+                on_browser(&browser, |this, window, cx| {
+                    this.toggle_theme_picker(&super::SelectTheme, window, cx)
+                }),
+            )
+            .shortcut(super::SelectTheme),
+        ];
+        self.show_chrome_menu(entries, window, cx);
     }
 }
 
