@@ -35,4 +35,14 @@ void write_text_to_system_clipboard(StringView text)
     }
 }
 
+void write_png_to_system_clipboard(ReadonlyBytes png)
+{
+    @autoreleasepool {
+        auto* data = [NSData dataWithBytes:png.data() length:png.size()];
+        auto* pasteboard = [NSPasteboard generalPasteboard];
+        [pasteboard clearContents];
+        [pasteboard setData:data forType:NSPasteboardTypePNG];
+    }
+}
+
 }

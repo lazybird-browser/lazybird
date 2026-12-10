@@ -116,6 +116,96 @@ typedef enum {
     ZB_EDIT_REDO = 5,
 } ZbEditCommand;
 
+// A string that is not null-terminated. `characters` is null for none.
+typedef struct {
+    char const* characters;
+    size_t length;
+} ZbString;
+
+typedef enum {
+    ZB_CONTEXT_MENU_PAGE = 0,
+    ZB_CONTEXT_MENU_LINK = 1,
+    ZB_CONTEXT_MENU_IMAGE = 2,
+    ZB_CONTEXT_MENU_MEDIA = 3,
+} ZbContextMenuKind;
+
+// What the user asked for a context menu on. The shell shows the menu, and passes what the user picked to
+// zb_tab_context_menu_action(), which acts on the element the menu was opened on.
+typedef struct {
+    uint32_t kind; // ZbContextMenuKind
+    // Where the menu was asked for, in the page.
+    float x;
+    float y;
+    bool is_editable;
+    ZbString selected_text;
+    // The selected text, as a URL, when it is one.
+    ZbString selected_url;
+    // What searching for the selected text is called, as "Search DuckDuckGo for “text”", when there is a search engine.
+    ZbString search_label;
+    ZbString misspelled_word;
+    ZbString const* spelling_guesses;
+    size_t spelling_guess_count;
+    // The link under the pointer: the link itself, or the one an image is in.
+    ZbString link_url;
+    // What the link is: "Link", "Email Address" or "Phone Number".
+    ZbString link_noun;
+    // The image's, or the media's.
+    ZbString source_url;
+    bool image_can_be_copied;
+    bool media_is_video;
+    bool media_is_playing;
+    bool media_is_muted;
+    bool media_has_controls;
+    bool media_is_looping;
+    bool media_is_fullscreen;
+    bool media_can_enter_picture_in_picture;
+    bool media_is_picture_in_picture;
+} ZbContextMenu;
+
+typedef enum {
+    ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB = 0,
+    ZB_CONTEXT_MENU_COPY_LINK,
+    ZB_CONTEXT_MENU_DOWNLOAD_LINK,
+    ZB_CONTEXT_MENU_SAVE_LINK_AS,
+    ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB,
+    ZB_CONTEXT_MENU_OPEN_SOURCE,
+    ZB_CONTEXT_MENU_COPY_SOURCE_URL,
+    ZB_CONTEXT_MENU_SAVE_SOURCE_AS,
+    ZB_CONTEXT_MENU_COPY_IMAGE,
+    ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB,
+    ZB_CONTEXT_MENU_SEARCH_SELECTION,
+    // `argument` is the index of the guess.
+    ZB_CONTEXT_MENU_REPLACE_MISSPELLING,
+    ZB_CONTEXT_MENU_IGNORE_SPELLING,
+    ZB_CONTEXT_MENU_LEARN_SPELLING,
+    ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY,
+    ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE,
+    ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS,
+    ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP,
+    ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE,
+    ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
+} ZbContextMenuAction;
+
+typedef enum {
+    ZB_SELECT_ITEM_OPTION = 0,
+    // The label of a group, whose options follow it with `in_group` set.
+    ZB_SELECT_ITEM_GROUP = 1,
+    ZB_SELECT_ITEM_SEPARATOR = 2,
+    // A suggestion for a text field from its <datalist>, which the user may pick while typing on.
+    ZB_SELECT_ITEM_SUGGESTION = 3,
+} ZbSelectItemKind;
+
+typedef struct {
+    uint32_t kind; // ZbSelectItemKind
+    // What zb_tab_select_dropdown_closed() names the item by.
+    uint32_t id;
+    bool selected;
+    bool disabled;
+    bool in_group;
+    ZbString label;
+    ZbString value;
+} ZbSelectItem;
+
 typedef struct {
     void* context;
 
@@ -141,6 +231,18 @@ typedef struct {
     // given its ID, so that the frames reach the screen without passing through the shell. It is 0 while there is none,
     // and the frames come through `frame` instead.
     void (*remote_layer_changed)(void* context, uint32_t context_id);
+    // The user asked for a context menu.
+    void (*context_menu)(void* context, ZbTabId tab, ZbContextMenu const* menu);
+    // A <select> or a text field with a <datalist> wants its options shown under the rectangle, until the user picks
+    // one or dismisses them, which zb_tab_select_dropdown_closed() reports, or until `select_dropdown_closed` says so.
+    void (*select_dropdown)(void* context, ZbTabId tab, uint64_t request_id, float x, float y, float width, float height, ZbSelectItem const* items, size_t item_count);
+    // The page closed the options it asked to show, which are not reported.
+    void (*select_dropdown_closed)(void* context, ZbTabId tab);
+    // The engine wants to know where to save a download. zb_engine_save_path_chosen() answers with the same ID.
+    // `suggested_path` is an absolute path, or only a file name.
+    void (*choose_save_path)(void* context, uint64_t request_id, char const* suggested_path, size_t suggested_path_length);
+    void (*download_finished)(void* context, char const* name, size_t name_length, char const* path, size_t path_length);
+    void (*error)(void* context, char const* message, size_t message_length);
 } ZbCallbacks;
 
 typedef struct {
@@ -177,6 +279,13 @@ ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);
 ZB_API void zb_tab_edit(ZbTabId tab, uint32_t command);
 ZB_API void zb_tab_mouse_event(ZbTabId tab, ZbMouseEvent const* event);
 ZB_API void zb_tab_key_event(ZbTabId tab, ZbKeyEvent const* event);
+// Does what the user picked from the tab's last context menu.
+ZB_API void zb_tab_context_menu_action(ZbTabId tab, uint32_t action, uint32_t argument);
+// The user picked the item with this ID from the options, or none when `has_item` is false.
+ZB_API void zb_tab_select_dropdown_closed(ZbTabId tab, uint64_t request_id, bool has_item, uint32_t item_id);
+
+// Where to save the download that `choose_save_path` asked about, or nowhere, when `path` is null.
+ZB_API void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);
 
 #ifdef __cplusplus
 }

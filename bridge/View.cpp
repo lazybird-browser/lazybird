@@ -4,14 +4,21 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/TemporaryChange.h>
 #include <AK/Utf8View.h>
 #include <LibCore/EventLoop.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/Cursor.h>
 #include <LibGfx/SharedImageBuffer.h>
+#include <LibURL/Parser.h>
+#include <LibWebCommon/HTML/SelectItem.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebView/Application.h>
 #include <LibWebView/PageBackingStores.h>
+#include <LibWebView/SearchEngine.h>
+#include <LibWebView/Settings.h>
+#include <LibWebView/URL.h>
 
 #include "Engine.h"
 #include "View.h"
@@ -153,6 +160,13 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
     on_fullscreen_window = [this] { set_is_fullscreen(Web::ViewportIsFullscreen::Yes); };
     on_exit_fullscreen_window = [this] { set_is_fullscreen(Web::ViewportIsFullscreen::No); };
 
+    on_request_select_dropdown = [this](u64 request_id, Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
+        send_select_dropdown(request_id, select_rect, items);
+    };
+    on_close_select_dropdown = [this, &callbacks] {
+        callbacks.select_dropdown_closed(callbacks.context, m_tab_id);
+    };
+
     // FIXME: Show these in the shell. Until then, a page that asks is answered at once, as if the user dismissed them.
     on_request_before_unload = [](auto const&, Function<void(bool)> on_complete) { on_complete(true); };
     on_request_alert = [this](auto const&) {
@@ -270,7 +284,278 @@ WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::Is
         dbgln("Zedbird: Unable to open a tab: {}", view.error());
         return nullptr;
     }
-    return &m_engine.adopt_tab(view.release_value(), m_tab_id, true);
+    return &m_engine.adopt_tab(view.release_value(), m_tab_id, m_activates_new_tab);
+}
+
+template<typename Callback>
+void View::open_in_background_tab(Callback&& callback)
+{
+    TemporaryChange change { m_activates_new_tab, false };
+    callback();
+}
+
+static ZbString zb_string(StringView string)
+{
+    return { string.characters_without_null_termination(), string.length() };
+}
+
+static ZbString zb_string(Optional<ByteString> const& string)
+{
+    if (!string.has_value())
+        return { nullptr, 0 };
+    return zb_string(string->view());
+}
+
+void View::did_request_context_menu(WebView::ContextMenuRequest request)
+{
+    // NB: The strings that the shell reads are kept here for the duration of the call.
+    Optional<ByteString> selected_text;
+    Optional<ByteString> selected_url;
+    Optional<ByteString> search_label;
+    Optional<ByteString> misspelled_word;
+    Vector<ByteString> spelling_guesses;
+    Vector<ZbString> spelling_guess_strings;
+    Optional<ByteString> link_url;
+    Optional<ByteString> source_url;
+    StringView link_noun = "Link"sv;
+
+    m_context_menu_search_url.clear();
+    if (request.selected_text.has_value()) {
+        selected_text = request.selected_text->to_byte_string();
+        if (auto url = WebView::url_from_text(*request.selected_text); url.has_value())
+            selected_url = url->serialize().to_byte_string();
+        if (auto const& search_engine = WebView::Application::settings().search_engine_settings().engine; search_engine.has_value()) {
+            m_context_menu_search_url = URL::Parser::basic_parse(search_engine->format_search_query_for_navigation(*request.selected_text));
+            if (m_context_menu_search_url.has_value())
+                search_label = search_engine->format_search_query_for_display(*request.selected_text).to_byte_string();
+        }
+    }
+    if (request.misspelled_word.has_value()) {
+        misspelled_word = request.misspelled_word->to_byte_string();
+        for (auto const& guess : request.spelling_guesses)
+            spelling_guesses.append(guess.to_byte_string());
+        for (auto const& guess : spelling_guesses)
+            spelling_guess_strings.append(zb_string(guess.view()));
+    }
+    if (request.link_navigation.has_value()) {
+        link_url = request.link_navigation->url.serialize().to_byte_string();
+        switch (WebView::url_type(request.link_navigation->url)) {
+        case WebView::URLType::Email:
+            link_noun = "Email Address"sv;
+            break;
+        case WebView::URLType::Telephone:
+            link_noun = "Phone Number"sv;
+            break;
+        case WebView::URLType::Other:
+            break;
+        }
+    }
+    if (request.kind == WebView::ContextMenuKind::Image && request.navigation.has_value())
+        source_url = request.navigation->url.serialize().to_byte_string();
+    if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value() && request.media->media_url.has_value())
+        source_url = request.media->media_url->serialize().to_byte_string();
+
+    auto kind = [&] {
+        switch (request.kind) {
+        case WebView::ContextMenuKind::Page:
+            return ZB_CONTEXT_MENU_PAGE;
+        case WebView::ContextMenuKind::Link:
+            return link_url.has_value() ? ZB_CONTEXT_MENU_LINK : ZB_CONTEXT_MENU_PAGE;
+        case WebView::ContextMenuKind::Image:
+            return source_url.has_value() ? ZB_CONTEXT_MENU_IMAGE : ZB_CONTEXT_MENU_PAGE;
+        case WebView::ContextMenuKind::Media:
+            return request.media.has_value() ? ZB_CONTEXT_MENU_MEDIA : ZB_CONTEXT_MENU_PAGE;
+        }
+        VERIFY_NOT_REACHED();
+    }();
+
+    Web::MediaContextMenu media;
+    if (request.media.has_value())
+        media = *request.media;
+
+    ZbContextMenu menu {
+        .kind = static_cast<uint32_t>(kind),
+        .x = static_cast<float>(request.widget_position.x()),
+        .y = static_cast<float>(request.widget_position.y()),
+        .is_editable = request.is_editable,
+        .selected_text = zb_string(selected_text),
+        .selected_url = zb_string(selected_url),
+        .search_label = zb_string(search_label),
+        .misspelled_word = zb_string(misspelled_word),
+        .spelling_guesses = spelling_guess_strings.data(),
+        .spelling_guess_count = spelling_guess_strings.size(),
+        .link_url = zb_string(link_url),
+        .link_noun = zb_string(link_noun),
+        .source_url = zb_string(source_url),
+        .image_can_be_copied = request.image_can_be_copied,
+        .media_is_video = media.is_video,
+        .media_is_playing = media.is_playing,
+        .media_is_muted = media.is_muted,
+        .media_has_controls = media.has_user_agent_controls,
+        .media_is_looping = media.is_looping,
+        .media_is_fullscreen = media.is_fullscreen,
+        .media_can_enter_picture_in_picture = media.can_enter_picture_in_picture,
+        .media_is_picture_in_picture = media.is_picture_in_picture,
+    };
+
+    m_context_menu = move(request);
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.context_menu(callbacks.context, m_tab_id, &menu);
+}
+
+void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
+{
+    if (!m_context_menu.has_value())
+        return;
+    auto const& request = *m_context_menu;
+
+    auto const* link = request.link_navigation.has_value() ? &*request.link_navigation : nullptr;
+    // The image's navigation, or the media's, which the page made for its URL.
+    auto const* source = request.navigation.has_value() ? &*request.navigation : nullptr;
+    Optional<URL::URL> source_url;
+    if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value())
+        source_url = request.media->media_url;
+    else if (source)
+        source_url = source->url;
+
+    auto copy_url = [&](URL::URL const& url) {
+        auto text = WebView::url_text_to_copy(url);
+        if (!text.is_empty())
+            WebView::Application::the().set_clipboard_text(MUST(String::from_byte_string(text)), WebView::Application::ClipboardType::Text);
+    };
+    auto media_action = [&](WebView::ContextMenuMediaAction media_action) {
+        if (request.media.has_value())
+            do_context_menu_media_action(media_action);
+    };
+
+    switch (action) {
+    case ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB:
+        if (link)
+            open_in_background_tab([&] { open_navigation_in_new_tab(*link, Web::HTML::ActivateTab::No); });
+        break;
+    case ZB_CONTEXT_MENU_COPY_LINK:
+        if (link)
+            copy_url(link->url);
+        break;
+    case ZB_CONTEXT_MENU_DOWNLOAD_LINK:
+        if (link)
+            download_url(link->url, PromptForPath::No);
+        break;
+    case ZB_CONTEXT_MENU_SAVE_LINK_AS:
+        if (link)
+            download_url(link->url, PromptForPath::Yes);
+        break;
+    case ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB:
+        // NB: The page controls the URL of its image or media, so it's opened only as a navigation from the page.
+        if (source)
+            open_in_background_tab([&] { open_navigation_in_new_tab(*source, Web::HTML::ActivateTab::No); });
+        break;
+    case ZB_CONTEXT_MENU_OPEN_SOURCE:
+        if (source)
+            load(*source);
+        break;
+    case ZB_CONTEXT_MENU_COPY_SOURCE_URL:
+        if (source_url.has_value())
+            copy_url(*source_url);
+        break;
+    case ZB_CONTEXT_MENU_SAVE_SOURCE_AS:
+        if (source_url.has_value())
+            download_url(*source_url, PromptForPath::Yes, request.kind == WebView::ContextMenuKind::Image ? request.image_mime_type : Optional<String> {});
+        break;
+    case ZB_CONTEXT_MENU_COPY_IMAGE:
+        if (request.image_can_be_copied)
+            copy_context_menu_image();
+        break;
+    case ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB:
+        if (request.selected_text.has_value()) {
+            if (auto url = WebView::url_from_text(*request.selected_text); url.has_value())
+                open_in_background_tab([&] { open_url_in_new_tab(*url, Web::HTML::ActivateTab::No); });
+        }
+        break;
+    case ZB_CONTEXT_MENU_SEARCH_SELECTION:
+        if (m_context_menu_search_url.has_value())
+            open_url_in_new_tab(*m_context_menu_search_url, Web::HTML::ActivateTab::Yes);
+        break;
+    case ZB_CONTEXT_MENU_REPLACE_MISSPELLING:
+        if (argument < request.spelling_guesses.size())
+            replace_context_menu_misspelling(request.spelling_guesses[argument]);
+        break;
+    case ZB_CONTEXT_MENU_IGNORE_SPELLING:
+        if (request.misspelled_word.has_value())
+            ignore_misspelling(*request.misspelled_word);
+        break;
+    case ZB_CONTEXT_MENU_LEARN_SPELLING:
+        if (request.misspelled_word.has_value())
+            learn_misspelling(*request.misspelled_word);
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY:
+        media_action(WebView::ContextMenuMediaAction::TogglePlay);
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE:
+        media_action(WebView::ContextMenuMediaAction::ToggleMute);
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS:
+        media_action(WebView::ContextMenuMediaAction::ToggleControls);
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP:
+        media_action(WebView::ContextMenuMediaAction::ToggleLoop);
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE:
+        media_action(WebView::ContextMenuMediaAction::TogglePictureInPicture);
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN:
+        media_action(WebView::ContextMenuMediaAction::ToggleFullscreen);
+        break;
+    }
+}
+
+void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const& items)
+{
+    // NB: The strings that the shell reads are kept here for the duration of the call. A ByteString keeps its
+    //     characters where they are when the vector grows.
+    Vector<ByteString> strings;
+    Vector<ZbSelectItem> shell_items;
+
+    auto add_string = [&](Utf16String const& string) {
+        strings.append(string.to_byte_string());
+        return zb_string(strings.last().view());
+    };
+    auto add_item = [&](ZbSelectItemKind kind, u32 id, bool selected, bool disabled, bool in_group, ZbString label, ZbString value) {
+        shell_items.append({
+            .kind = kind,
+            .id = id,
+            .selected = selected,
+            .disabled = disabled,
+            .in_group = in_group,
+            .label = label,
+            .value = value,
+        });
+    };
+    auto add_option = [&](Web::HTML::SelectItemOption const& option, bool in_group) {
+        add_item(ZB_SELECT_ITEM_OPTION, option.id, option.selected, option.disabled, in_group, add_string(option.label), add_string(option.value));
+    };
+
+    for (auto const& item : items) {
+        item.visit(
+            [&](Web::HTML::SelectItemOption const& option) { add_option(option, false); },
+            [&](Web::HTML::SelectItemOptionGroup const& group) {
+                add_item(ZB_SELECT_ITEM_GROUP, 0, false, false, false, add_string(group.label), {});
+                for (auto const& option : group.items)
+                    add_option(option, true);
+            },
+            [&](Web::HTML::SelectItemSeparator const&) {
+                add_item(ZB_SELECT_ITEM_SEPARATOR, 0, false, false, false, {}, {});
+            },
+            [&](Web::HTML::DataListSuggestion const& suggestion) {
+                add_item(ZB_SELECT_ITEM_SUGGESTION, suggestion.id, suggestion.highlighted, false, false, add_string(suggestion.label), add_string(suggestion.value));
+            });
+    }
+
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.select_dropdown(callbacks.context, m_tab_id, request_id,
+        static_cast<float>(select_rect.x()), static_cast<float>(select_rect.y()),
+        static_cast<float>(select_rect.width()), static_cast<float>(select_rect.height()),
+        shell_items.data(), shell_items.size());
 }
 
 void View::handle_mouse_event(ZbMouseEvent const& shell_event)

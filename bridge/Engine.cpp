@@ -32,6 +32,31 @@ Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
         m_theme = theme.release_value();
     else
         warnln("Zedbird: Unable to load the theme at {}: {}", theme_path, theme.error());
+
+    m_download_observer = make<DownloadObserver>(m_callbacks);
+}
+
+void DownloadObserver::download_updated(WebView::FileDownloader::Download const& download)
+{
+    using Status = WebView::FileDownloader::DownloadStatus;
+    // NB: A download is updated often while it runs, and once more each time it ends, which a retry can make happen
+    //     again.
+    Optional<Status> previous_status = m_download_statuses.get(download.id);
+    m_download_statuses.set(download.id, download.status);
+    if (previous_status == download.status)
+        return;
+    if (WebView::FileDownloader::status_is_active(download.status) || download.status == Status::Canceled)
+        return;
+
+    auto name = download.destination.basename();
+
+    if (download.status == Status::Completed) {
+        auto const& path = download.destination.string();
+        m_callbacks.download_finished(m_callbacks.context, name.characters_without_null_termination(), name.length(), path.characters(), path.length());
+        return;
+    }
+    auto message = ByteString::formatted("Unable to download {}: {}", name, download.error.value_or("the download failed"_string));
+    m_callbacks.error(m_callbacks.context, message.characters(), message.length());
 }
 
 Engine::~Engine()
@@ -232,13 +257,49 @@ void Engine::insert_clipboard_item(Web::Clipboard::SystemClipboardItem item)
 {
     // FIXME: Put the other representations on the system clipboard too.
     for (auto const& representation : item.system_clipboard_representations) {
-        if (representation.name != "text/plain"sv)
+        auto const* data = representation.data.get_pointer<ByteString>();
+        if (!data)
             continue;
-        if (auto const* text = representation.data.get_pointer<ByteString>()) {
-            write_text_to_system_clipboard(*text);
+        if (representation.name == "text/plain"sv) {
+            write_text_to_system_clipboard(*data);
+            return;
+        }
+        if (representation.name == "image/png"sv) {
+            write_png_to_system_clipboard(data->bytes());
             return;
         }
     }
+}
+
+NonnullRefPtr<Core::Promise<ByteString>> Engine::ask_user_for_download_path(ByteString const& file) const
+{
+    auto promise = Core::Promise<ByteString>::construct();
+    auto request_id = m_next_save_path_request_id++;
+    m_pending_save_paths.set(request_id, promise);
+    m_callbacks.choose_save_path(m_callbacks.context, request_id, file.characters(), file.length());
+    return promise;
+}
+
+void Engine::save_path_chosen(u64 request_id, Optional<ByteString> path)
+{
+    auto promise = m_pending_save_paths.take(request_id);
+    if (!promise.has_value())
+        return;
+    if (path.has_value())
+        (*promise)->resolve(path.release_value());
+    else
+        (*promise)->reject(Error::from_errno(ECANCELED));
+}
+
+void Engine::display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const
+{
+    auto const& path_string = path.string();
+    m_callbacks.download_finished(m_callbacks.context, download_name.characters_without_null_termination(), download_name.length(), path_string.characters(), path_string.length());
+}
+
+void Engine::display_error_dialog(StringView error_message) const
+{
+    m_callbacks.error(m_callbacks.context, error_message.characters_without_null_termination(), error_message.length());
 }
 
 }

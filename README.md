@@ -122,6 +122,20 @@ Notes:
 - **Bookmarks** are kept in `zedbird-bookmarks.tsv` in the profile directory. Click one to open it,
   or ⌘-click or middle-click to open it in a new tab.
 
+## Page menus
+
+What a page asks the browser to show over it is drawn in GPUI, with gpui-component's popup menu
+(`browser/page_popups.rs`), over the page's native view.
+
+- **Context menus.** Right-click or Control-click. Links: open in a new tab (behind the current
+  one), copy, download, save as. Images: open, copy the image or its address, save as. Video and
+  audio: play, mute, controls, loop, picture in picture, full screen. Text: copy and search; in
+  fields, cut, paste and select all; and spelling guesses. Elsewhere: back, forward and reload.
+- **`<select>` dropdowns and `<datalist>` suggestions** open under their element. A dropdown takes
+  the keyboard and starts on the chosen option; suggestions leave it to the text field.
+- **Save As** asks where with the system's save panel. A notice at the bottom of the page reports
+  each finished or failed download, with a button that shows the file in the Finder.
+
 ## What's missing
 
 - **Synchronized resizing.** The page can lag a frame behind the window while the window resizes.
@@ -129,8 +143,10 @@ Notes:
   commits for the page's frame (`PageHost::begin_synchronized_resize`), and Zedbird doesn't yet.
 
 - **Page dialogs and pickers.** `alert()`, `confirm()` and `prompt()` are dismissed at once.
-  `<select>` dropdowns, file pickers, color and date pickers, permission prompts and context menus
-  don't show yet.
+  File pickers, color and date pickers and permission prompts don't show yet.
+- **Context menu extras.** Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight",
+  playback speed and extension items aren't offered yet. `data:` URLs can't be saved, as in
+  Ladybird's own UI.
 - **Input methods in the page.** Keys reach the page as typed text, without marked text, so IME
   composition and dead keys don't work in the page yet. The page view would have to implement
   `NSTextInputClient`. The location bar takes them.
@@ -139,6 +155,7 @@ Notes:
 - **Gestures.** Pinch to zoom, swipe to go back, and momentum phases of scrolling aren't sent
   to the page.
 
-- **Tabs, groups and history** are not kept between runs, and there is no downloads UI.
+- **Tabs, groups and history** are not kept between runs, and there is no downloads list beyond
+  the notice that a download finished.
 - **Reordering.** Tabs can only move by being dropped on a tab or a group, and bookmarks can't be
   reordered or renamed.

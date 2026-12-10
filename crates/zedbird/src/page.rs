@@ -23,7 +23,11 @@ pub struct PageState {
     reported: Option<(TabId, DeviceSize, f32)>,
     /// The size the page was last painted at, which new tabs start out with.
     last_size: Option<(DeviceSize, f32)>,
+    /// Where the page was last painted, in the window.
+    origin: Option<Point<Pixels>>,
     pressed_buttons: u32,
+    /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
+    control_click: bool,
     hovered: bool,
 }
 
@@ -32,10 +36,18 @@ impl PageState {
         self.last_size
     }
 
+    /// Where a position of the page, in device pixels, is in the window.
+    pub fn to_window(&self, x: f32, y: f32) -> Option<Point<Pixels>> {
+        let origin = self.origin?;
+        let (_, scale_factor) = self.last_size?;
+        Some(origin + gpui::point(px(x / scale_factor), px(y / scale_factor)))
+    }
+
     /// Has the next paint tell the engine the page's size, as when another tab is shown.
     pub fn forget_reported_size(&mut self) {
         self.reported = None;
         self.pressed_buttons = 0;
+        self.control_click = false;
         self.hovered = false;
     }
 }
@@ -101,12 +113,17 @@ pub fn page(
                     if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
                         return;
                     }
-                    let Some(button) = button_bit(event.button) else {
+                    let Some(mut button) = button_bit(event.button) else {
                         return;
                     };
                     focus_handle.focus(window, cx);
                     let buttons = {
                         let mut state = state.borrow_mut();
+                        // A click with Control held is a secondary click on macOS.
+                        if button == sys::ZB_BUTTON_PRIMARY && event.modifiers.control {
+                            button = sys::ZB_BUTTON_SECONDARY;
+                            state.control_click = true;
+                        }
                         state.pressed_buttons |= button;
                         state.pressed_buttons
                     };
@@ -134,12 +151,17 @@ pub fn page(
                     if phase != DispatchPhase::Bubble {
                         return;
                     }
-                    let Some(button) = button_bit(event.button) else {
+                    let Some(mut button) = button_bit(event.button) else {
                         return;
                     };
                     // Only a button that went down over the page goes up there, wherever the pointer went meanwhile.
                     let buttons = {
                         let mut state = state.borrow_mut();
+                        if button == sys::ZB_BUTTON_PRIMARY
+                            && std::mem::take(&mut state.control_click)
+                        {
+                            button = sys::ZB_BUTTON_SECONDARY;
+                        }
                         if state.pressed_buttons & button == 0 {
                             return;
                         }
@@ -280,6 +302,7 @@ fn report_size(
     };
     let mut state = state.borrow_mut();
     state.last_size = Some((device_size, scale_factor));
+    state.origin = Some(bounds.origin);
     let reported = Some((tab, device_size, scale_factor));
     if state.reported != reported {
         state.reported = reported;

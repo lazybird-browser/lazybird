@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/ByteString.h>
+#include <AK/Span.h>
 #include <AK/StringView.h>
 
 namespace Zedbird {
@@ -14,5 +15,6 @@ namespace Zedbird {
 // The system clipboard's text, which the engine's thread reads and writes directly.
 ByteString read_text_from_system_clipboard();
 void write_text_to_system_clipboard(StringView);
+void write_png_to_system_clipboard(ReadonlyBytes);
 
 }

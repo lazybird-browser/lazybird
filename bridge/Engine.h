@@ -10,12 +10,32 @@
 #include <AK/NonnullOwnPtr.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/FileDownloader.h>
 
 #include "zedbird_bridge.h"
 
 namespace Zedbird {
 
 class View;
+
+// Tells the shell when a download finishes or fails.
+class DownloadObserver final : public WebView::FileDownloaderObserver {
+    AK_ALLOC_WITH_KMALLOC;
+
+public:
+    explicit DownloadObserver(ZbCallbacks const& callbacks)
+        : m_callbacks(callbacks)
+    {
+    }
+
+private:
+    virtual void download_updated(WebView::FileDownloader::Download const&) override;
+
+    ZbCallbacks const& m_callbacks;
+    virtual void download_removed(u64 id, WebView::IsPrivate) override { m_download_statuses.remove(id); }
+
+    HashMap<u64, WebView::FileDownloader::DownloadStatus> m_download_statuses;
+};
 
 // The browser, which runs in the process of the GPUI shell rather than in a Hub of its own. Each tab is a View, which
 // hands its frames and its state to the shell through the callbacks.
@@ -50,6 +70,9 @@ public:
     // Whether the frames of the active tab go to the screen through the remote layer, rather than through the shell.
     bool shows_remote_layer() const { return m_remote_layer_context_id != 0; }
 
+    // The user chose where to save a download, or chose not to save it.
+    void save_path_chosen(u64 request_id, Optional<ByteString> path);
+
 private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
 
@@ -66,6 +89,9 @@ private:
     virtual void set_clipboard_text(String, ClipboardType) override;
     virtual Web::Clipboard::SystemClipboardItem clipboard_item() const override;
     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem) override;
+    virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override;
+    virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;
+    virtual void display_error_dialog(StringView error_message) const override;
 
     // Puts a tab in the page host, which shows the active one in its remote layer.
     void add_to_page_host(View&);
@@ -79,6 +105,9 @@ private:
     double m_last_device_pixel_ratio { 1.0 };
     bool m_page_host_created { false };
     u32 m_remote_layer_context_id { 0 };
+    OwnPtr<DownloadObserver> m_download_observer;
+    mutable HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_save_paths;
+    mutable u64 m_next_save_path_request_id { 1 };
 };
 
 }

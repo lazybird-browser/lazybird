@@ -1,0 +1,672 @@
+//! What a page has the browser show over it: context menus, the options of `<select>`s and the suggestions of text
+//! fields, drawn as GPUI popup menus, and notices about downloads.
+
+use std::{
+    path::{Path, PathBuf},
+    rc::Rc,
+    time::Duration,
+};
+
+use gpui::{
+    AnyElement, App, Context, DismissEvent, Entity, Focusable as _, Pixels, Point, SharedString,
+    Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
+};
+use gpui_component::menu::{PopupMenu, PopupMenuItem};
+
+use super::Browser;
+use crate::{
+    engine::{
+        ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, Engine, MediaToggle,
+        SelectDropdown, SelectItem, TabId,
+    },
+    theme::Theme,
+};
+
+/// How long a notice stays before it goes away by itself.
+const NOTICE_DURATION: Duration = Duration::from_secs(6);
+
+/// A menu shown over the page, for the tab that asked for it.
+pub(super) struct PagePopup {
+    kind: PagePopupKind,
+    menu: Entity<PopupMenu>,
+    /// Where the menu's top left corner is, in the window.
+    position: Point<Pixels>,
+    _subscription: Subscription,
+}
+
+#[derive(Clone, Copy, Debug)]
+enum PagePopupKind {
+    ContextMenu,
+    /// The options of a `<select>`, or the suggestions of a text field, which the page hears the user's pick of.
+    Select {
+        tab: TabId,
+        request: u64,
+    },
+}
+
+/// A short message at the bottom of the page area, as when a download finishes.
+pub(super) struct Notice {
+    message: SharedString,
+    /// The file the notice is about, which it can show in the Finder.
+    path: Option<PathBuf>,
+    _dismiss: Task<()>,
+}
+
+type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// An entry of a menu, before the separators that end up next to each other, or at either end, are left out.
+enum Entry {
+    Item {
+        label: SharedString,
+        enabled: bool,
+        checked: bool,
+        on_click: Handler,
+    },
+    Label(SharedString),
+    Separator,
+}
+
+impl Entry {
+    fn item(label: impl Into<SharedString>, on_click: Handler) -> Self {
+        Self::Item {
+            label: label.into(),
+            enabled: true,
+            checked: false,
+            on_click,
+        }
+    }
+
+    fn enabled(mut self, value: bool) -> Self {
+        if let Self::Item { enabled, .. } = &mut self {
+            *enabled = value;
+        }
+        self
+    }
+
+    fn checked(mut self, value: bool) -> Self {
+        if let Self::Item { checked, .. } = &mut self {
+            *checked = value;
+        }
+        self
+    }
+}
+
+impl Browser {
+    pub(super) fn show_context_menu(
+        &mut self,
+        tab: TabId,
+        context_menu: ContextMenu,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
+        if self.active_tab != Some(tab) {
+            return;
+        }
+        let (x, y) = context_menu.position;
+        let Some(position) = self.page_state.borrow().to_window(x, y) else {
+            return;
+        };
+        let (can_go_back, can_go_forward) = self
+            .active_tab()
+            .map_or((false, false), |tab| (tab.can_go_back, tab.can_go_forward));
+
+        let entries =
+            context_menu_entries(&context_menu, can_go_back, can_go_forward, &engine, tab);
+        self.show_page_popup(
+            PagePopupKind::ContextMenu,
+            entries,
+            position,
+            None,
+            true,
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn show_select_dropdown(
+        &mut self,
+        tab: TabId,
+        dropdown: SelectDropdown,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
+        let (x, y, width, height) = dropdown.rect;
+        let position = self.page_state.borrow().to_window(x, y + height);
+        let (Some(position), true) = (position, self.active_tab == Some(tab)) else {
+            engine.select_dropdown_closed(tab, dropdown.request, None);
+            return;
+        };
+        let scale_factor = window.scale_factor();
+
+        let request = dropdown.request;
+        let browser = cx.entity().downgrade();
+        let pick = |id: u32| -> Handler {
+            let browser = browser.clone();
+            Rc::new(move |_, cx| {
+                browser
+                    .update(cx, |this, cx| this.pick_select_item(request, id, cx))
+                    .ok();
+            })
+        };
+
+        let entries = dropdown
+            .items
+            .iter()
+            .map(|item| match item {
+                SelectItem::Option {
+                    id,
+                    label,
+                    selected,
+                    disabled,
+                    in_group,
+                } => {
+                    let label = if *in_group {
+                        format!("    {label}")
+                    } else {
+                        label.clone()
+                    };
+                    Entry::item(label, pick(*id))
+                        .enabled(!disabled)
+                        .checked(*selected)
+                }
+                SelectItem::Group(label) => Entry::Label(label.clone().into()),
+                SelectItem::Separator => Entry::Separator,
+                SelectItem::Suggestion {
+                    id, label, value, ..
+                } => {
+                    let text = if label.is_empty() || label == value {
+                        value.clone()
+                    } else {
+                        format!("{value} — {label}")
+                    };
+                    Entry::item(text, pick(*id))
+                }
+            })
+            .collect();
+
+        // The user goes on typing in a text field while its suggestions show, so they leave it the keyboard.
+        let takes_focus = !dropdown.is_suggestions();
+        self.show_page_popup(
+            PagePopupKind::Select { tab, request },
+            entries,
+            position,
+            Some(px(width / scale_factor)),
+            takes_focus,
+            window,
+            cx,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn show_page_popup(
+        &mut self,
+        kind: PagePopupKind,
+        entries: Vec<Entry>,
+        position: Point<Pixels>,
+        min_width: Option<Pixels>,
+        takes_focus: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A new request replaces the menu that is open. A page that asks for its options again has its old request
+        // closed already, and one that asks for a context menu is done with the options.
+        if let Some(previous) = self.page_popup.take()
+            && let PagePopupKind::Select { tab, request } = previous.kind
+            && !matches!(kind, PagePopupKind::Select { tab: new_tab, .. } if new_tab == tab)
+            && let Some(engine) = &self.engine
+        {
+            engine.select_dropdown_closed(tab, request, None);
+        }
+
+        let page_focus = self.page_focus.clone();
+        let menu = PopupMenu::build(window, cx, move |mut menu, _, _| {
+            menu = menu.action_context(page_focus);
+            if let Some(min_width) = min_width {
+                menu = menu.min_w(min_width);
+            }
+            build_menu(menu, entries).select_checked_item()
+        });
+        let subscription = cx.subscribe_in(&menu, window, |this, menu, _: &DismissEvent, _, cx| {
+            if this
+                .page_popup
+                .as_ref()
+                .is_some_and(|popup| popup.menu == *menu)
+            {
+                this.close_page_popup(cx);
+            }
+        });
+        if takes_focus {
+            window.focus(&menu.focus_handle(cx), cx);
+        }
+        self.page_popup = Some(PagePopup {
+            kind,
+            menu,
+            position,
+            _subscription: subscription,
+        });
+        cx.notify();
+    }
+
+    fn pick_select_item(&mut self, request: u64, id: u32, cx: &mut Context<Self>) {
+        let Some(popup) = self.page_popup.take() else {
+            return;
+        };
+        match popup.kind {
+            PagePopupKind::Select {
+                tab,
+                request: popup_request,
+            } if popup_request == request => {
+                if let Some(engine) = &self.engine {
+                    engine.select_dropdown_closed(tab, request, Some(id));
+                }
+            }
+            _ => self.page_popup = Some(popup),
+        }
+        cx.notify();
+    }
+
+    /// Closes the menu over the page, which tells a page that asked for its options that the user picked none.
+    pub(super) fn close_page_popup(&mut self, cx: &mut Context<Self>) {
+        let Some(popup) = self.page_popup.take() else {
+            return;
+        };
+        if let (PagePopupKind::Select { tab, request }, Some(engine)) = (popup.kind, &self.engine) {
+            engine.select_dropdown_closed(tab, request, None);
+        }
+        cx.notify();
+    }
+
+    /// Closes the options of the tab's page, at the page's own request, which hears nothing more of them.
+    pub(super) fn page_closed_select_dropdown(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        if self
+            .page_popup
+            .as_ref()
+            .is_some_and(|popup| matches!(popup.kind, PagePopupKind::Select { tab: popup_tab, .. } if popup_tab == tab))
+        {
+            self.page_popup = None;
+            cx.notify();
+        }
+    }
+
+    /// Whether a menu over the page has the keyboard, which the page gets back once it closes.
+    pub(super) fn page_popup_is_open(&self) -> bool {
+        self.page_popup.is_some()
+    }
+
+    pub(super) fn choose_save_path(
+        &mut self,
+        request: u64,
+        suggested_path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
+
+        let directory = suggested_path
+            .parent()
+            .filter(|_| suggested_path.is_absolute())
+            .map(Path::to_path_buf)
+            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Downloads")))
+            .unwrap_or_else(|| PathBuf::from("/"));
+        let name = suggested_path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned());
+        let chosen = cx.prompt_for_new_path(&directory, name.as_deref());
+        cx.spawn_in(window, async move |_, _| {
+            let path = match chosen.await {
+                Ok(Ok(path)) => path,
+                Ok(Err(error)) => {
+                    log::error!("Unable to ask where to save a download: {error:#}");
+                    None
+                }
+                Err(_) => None,
+            };
+            engine.save_path_chosen(request, path.as_deref());
+        })
+        .detach();
+    }
+
+    pub(super) fn show_notice(
+        &mut self,
+        message: impl Into<SharedString>,
+        path: Option<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let dismiss = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(NOTICE_DURATION).await;
+            this.update(cx, |this, cx| {
+                this.notice = None;
+                cx.notify();
+            })
+            .ok();
+        });
+        self.notice = Some(Notice {
+            message: message.into(),
+            path,
+            _dismiss: dismiss,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn render_page_popup(&self) -> Option<AnyElement> {
+        let popup = self.page_popup.as_ref()?;
+        Some(
+            deferred(
+                anchored()
+                    .position(popup.position)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(popup.menu.clone()),
+            )
+            .with_priority(2)
+            .into_any_element(),
+        )
+    }
+
+    pub(super) fn render_notice(&self, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let notice = self.notice.as_ref()?;
+        let path = notice.path.clone();
+        Some(
+            div()
+                .id("notice")
+                .absolute()
+                .right_3()
+                .bottom_3()
+                .max_w(px(420.))
+                .flex()
+                .items_center()
+                .gap_3()
+                .px_3()
+                .py_2()
+                .rounded_lg()
+                .bg(theme.status)
+                .border_1()
+                .border_color(theme.border)
+                .shadow_lg()
+                .occlude()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .text_ellipsis()
+                        .whitespace_nowrap()
+                        .child(notice.message.clone()),
+                )
+                .when_some(path, |this, path| {
+                    this.child(
+                        div()
+                            .id("notice-show-in-finder")
+                            .flex_none()
+                            .text_color(theme.accent)
+                            .cursor_pointer()
+                            .child("Show in Finder")
+                            .on_click(move |_, _, cx| cx.reveal_path(&path)),
+                    )
+                })
+                .child(
+                    div()
+                        .id("notice-close")
+                        .flex_none()
+                        .text_color(theme.muted_text)
+                        .cursor_pointer()
+                        .child("✕")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.notice = None;
+                            cx.notify();
+                        })),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+fn build_menu(mut menu: PopupMenu, entries: Vec<Entry>) -> PopupMenu {
+    let mut pending_separator = false;
+    for entry in entries {
+        match entry {
+            Entry::Separator => pending_separator = true,
+            Entry::Label(label) => {
+                if std::mem::take(&mut pending_separator) {
+                    menu = menu.separator();
+                }
+                menu = menu.label(label);
+            }
+            Entry::Item {
+                label,
+                enabled,
+                checked,
+                on_click,
+            } => {
+                // `separator` leaves out one at the start, so only the ones at the end are left to drop.
+                if std::mem::take(&mut pending_separator) {
+                    menu = menu.separator();
+                }
+                menu = menu.item(
+                    PopupMenuItem::new(label)
+                        .disabled(!enabled)
+                        .checked(checked)
+                        .on_click(move |_, window, cx| on_click(window, cx)),
+                );
+            }
+        }
+    }
+    menu
+}
+
+/// The items of a context menu, as Ladybird's own frontends offer them.
+fn context_menu_entries(
+    menu: &ContextMenu,
+    can_go_back: bool,
+    can_go_forward: bool,
+    engine: &Engine,
+    tab: TabId,
+) -> Vec<Entry> {
+    let act = |action: ContextMenuAction| -> Handler {
+        let engine = engine.clone();
+        Rc::new(move |_, _| engine.context_menu_action(tab, action))
+    };
+    let edit = |command: EditCommand| -> Handler {
+        let engine = engine.clone();
+        Rc::new(move |_, _| engine.edit(tab, command))
+    };
+    let run = |f: fn(&Engine, TabId)| -> Handler {
+        let engine = engine.clone();
+        Rc::new(move |_, _| f(&engine, tab))
+    };
+
+    let mut entries = Vec::new();
+    let link_entries = |entries: &mut Vec<Entry>| {
+        let Some(link) = &menu.link else {
+            return;
+        };
+        entries.push(Entry::item(
+            "Open Link in New Tab",
+            act(ContextMenuAction::OpenLinkInNewTab),
+        ));
+        entries.push(Entry::Separator);
+        entries.push(Entry::item(
+            format!("Copy {}", link.noun),
+            act(ContextMenuAction::CopyLink),
+        ));
+        entries.push(Entry::item(
+            "Download Linked File",
+            act(ContextMenuAction::DownloadLink),
+        ));
+        entries.push(Entry::item(
+            "Save Link As…",
+            act(ContextMenuAction::SaveLinkAs),
+        ));
+    };
+    let has_selection = menu.selected_text.is_some();
+    let text_edit_entries = |entries: &mut Vec<Entry>| {
+        if menu.is_editable {
+            entries.push(Entry::item("Cut", edit(EditCommand::Cut)));
+        }
+        if menu.is_editable || has_selection {
+            entries.push(Entry::item("Copy", edit(EditCommand::Copy)));
+        }
+        if menu.is_editable {
+            entries.push(Entry::item("Paste", edit(EditCommand::Paste)));
+            entries.push(Entry::item("Select All", edit(EditCommand::SelectAll)));
+        }
+    };
+    let search_entry = |entries: &mut Vec<Entry>| {
+        if let Some(label) = &menu.search_label {
+            entries.push(Entry::item(
+                label.clone(),
+                act(ContextMenuAction::SearchSelection),
+            ));
+        }
+    };
+
+    match menu.kind {
+        ContextMenuKind::Page if menu.selected_url.is_some() => {
+            entries.push(Entry::item(
+                "Open Link in New Tab",
+                act(ContextMenuAction::OpenSelectedUrlInNewTab),
+            ));
+            entries.push(Entry::Separator);
+            text_edit_entries(&mut entries);
+            entries.push(Entry::Separator);
+            search_entry(&mut entries);
+        }
+        ContextMenuKind::Page => {
+            if menu.misspelled_word.is_some() {
+                for (index, guess) in menu.spelling_guesses.iter().enumerate() {
+                    entries.push(Entry::item(
+                        guess.clone(),
+                        act(ContextMenuAction::ReplaceMisspelling(index as u32)),
+                    ));
+                }
+                if menu.spelling_guesses.is_empty() {
+                    entries
+                        .push(Entry::item("No Guesses Found", Rc::new(|_, _| {})).enabled(false));
+                }
+                entries.push(Entry::Separator);
+                entries.push(Entry::item(
+                    "Ignore Spelling",
+                    act(ContextMenuAction::IgnoreSpelling),
+                ));
+                entries.push(Entry::item(
+                    "Learn Spelling",
+                    act(ContextMenuAction::LearnSpelling),
+                ));
+                entries.push(Entry::Separator);
+            }
+            // The page's own items are left out where the menu is about the text.
+            if !menu.is_editable && !has_selection {
+                entries.push(Entry::item("Back", run(Engine::go_back)).enabled(can_go_back));
+                entries
+                    .push(Entry::item("Forward", run(Engine::go_forward)).enabled(can_go_forward));
+                entries.push(Entry::item("Reload", run(Engine::reload)));
+                entries.push(Entry::Separator);
+            }
+            text_edit_entries(&mut entries);
+            entries.push(Entry::Separator);
+            search_entry(&mut entries);
+        }
+        ContextMenuKind::Link => link_entries(&mut entries),
+        ContextMenuKind::Image => {
+            if menu.link.is_some() {
+                link_entries(&mut entries);
+                entries.push(Entry::Separator);
+            }
+            entries.push(Entry::item(
+                "Open Image in New Tab",
+                act(ContextMenuAction::OpenSourceInNewTab),
+            ));
+            entries.push(Entry::item(
+                "Open Image",
+                act(ContextMenuAction::OpenSource),
+            ));
+            entries.push(Entry::Separator);
+            entries.push(
+                Entry::item("Copy Image", act(ContextMenuAction::CopyImage))
+                    .enabled(menu.image_can_be_copied),
+            );
+            entries.push(Entry::item(
+                "Copy Image Address",
+                act(ContextMenuAction::CopySourceUrl),
+            ));
+            entries.push(Entry::item(
+                "Save Image As…",
+                act(ContextMenuAction::SaveSourceAs),
+            ));
+        }
+        ContextMenuKind::Media => {
+            let media = menu.media.unwrap_or_default();
+            let media_toggle = |action: MediaToggle| act(ContextMenuAction::Media(action));
+            entries.push(Entry::item(
+                if media.is_playing { "Pause" } else { "Play" },
+                media_toggle(MediaToggle::Play),
+            ));
+            entries.push(Entry::item(
+                if media.is_muted { "Unmute" } else { "Mute" },
+                media_toggle(MediaToggle::Mute),
+            ));
+            entries.push(Entry::item(
+                if media.has_controls {
+                    "Hide Controls"
+                } else {
+                    "Show Controls"
+                },
+                media_toggle(MediaToggle::Controls),
+            ));
+            entries.push(
+                Entry::item("Loop", media_toggle(MediaToggle::Loop)).checked(media.is_looping),
+            );
+            entries.push(Entry::Separator);
+            if media.is_picture_in_picture {
+                entries.push(Entry::item(
+                    "Exit Picture in Picture",
+                    media_toggle(MediaToggle::PictureInPicture),
+                ));
+            } else if media.can_enter_picture_in_picture {
+                entries.push(Entry::item(
+                    "Picture in Picture",
+                    media_toggle(MediaToggle::PictureInPicture),
+                ));
+            }
+            if media.is_video {
+                entries.push(Entry::item(
+                    if media.is_fullscreen {
+                        "Exit Full Screen"
+                    } else {
+                        "Full Screen"
+                    },
+                    media_toggle(MediaToggle::Fullscreen),
+                ));
+            }
+            if menu.source_url.is_some() {
+                let noun = if media.is_video { "Video" } else { "Audio" };
+                entries.push(Entry::Separator);
+                entries.push(Entry::item(
+                    format!("Open {noun} in New Tab"),
+                    act(ContextMenuAction::OpenSourceInNewTab),
+                ));
+                entries.push(Entry::item(
+                    format!("Open {noun}"),
+                    act(ContextMenuAction::OpenSource),
+                ));
+                entries.push(Entry::item(
+                    format!("Copy {noun} Address"),
+                    act(ContextMenuAction::CopySourceUrl),
+                ));
+                entries.push(Entry::item(
+                    format!("Save {noun} As…"),
+                    act(ContextMenuAction::SaveSourceAs),
+                ));
+            }
+        }
+    }
+    entries
+}

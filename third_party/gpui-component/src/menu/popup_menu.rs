@@ -820,6 +820,14 @@ impl PopupMenu {
         self
     }
 
+    // ZEDBIRD: Opens with the checked item highlighted, so the arrow keys move from the current value, as a native
+    // picker's do.
+    /// Highlight the checked item, if any, so keyboard navigation starts there.
+    pub fn select_checked_item(mut self) -> Self {
+        self.selected_index = self.menu_items.iter().position(|item| item.is_checked());
+        self
+    }
+
     /// Add menu item.
     pub fn item(mut self, item: impl Into<PopupMenuItem>) -> Self {
         let item: PopupMenuItem = item.into();

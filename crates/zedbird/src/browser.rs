@@ -2,6 +2,7 @@
 //! active tab's page.
 
 mod bookmarks_bar;
+mod page_popups;
 mod sidebar;
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
@@ -129,6 +130,9 @@ pub struct Browser {
     remote_layer: Option<NonZeroU32>,
     /// Focused while keys go to the page. It belongs to the page view when there is one.
     page_focus: FocusHandle,
+    /// A context menu, or the options of a `<select>`, over the page.
+    page_popup: Option<page_popups::PagePopup>,
+    notice: Option<page_popups::Notice>,
     page_state: Rc<RefCell<PageState>>,
     /// What to open once the engine is ready.
     startup_urls: Vec<String>,
@@ -184,6 +188,10 @@ impl Browser {
                 }
             }),
             cx.on_blur(&page_focus, window, |this, _, _| {
+                // A menu that the page opened has the keyboard for the page, which would close the menu on losing it.
+                if this.page_popup_is_open() {
+                    return;
+                }
                 if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
                     engine.set_tab_focused(tab, false);
                 }
@@ -216,6 +224,8 @@ impl Browser {
             page_view,
             remote_layer: None,
             page_focus,
+            page_popup: None,
+            notice: None,
             page_state: Rc::default(),
             startup_urls,
             _engine_events: engine_events,
@@ -394,6 +404,27 @@ impl Browser {
                     tab.hovered_link = url.map(Into::into);
                 }
             }
+            EngineEvent::ContextMenu(tab, menu) => self.show_context_menu(tab, menu, window, cx),
+            EngineEvent::SelectDropdown(tab, dropdown) => {
+                self.show_select_dropdown(tab, dropdown, window, cx)
+            }
+            EngineEvent::SelectDropdownClosed(tab) => self.page_closed_select_dropdown(tab, cx),
+            EngineEvent::ChooseSavePath {
+                request,
+                suggested_path,
+            } => self.choose_save_path(request, suggested_path, window, cx),
+            EngineEvent::DownloadFinished { name, path } => {
+                let message = if name.is_empty() {
+                    "Download finished".to_string()
+                } else {
+                    format!("Downloaded {name}")
+                };
+                self.show_notice(message, Some(path), window, cx);
+            }
+            EngineEvent::Error(message) => {
+                log::error!("{message}");
+                self.show_notice(message, None, window, cx);
+            }
         }
         cx.notify();
     }
@@ -479,6 +510,7 @@ impl Browser {
             return;
         };
 
+        self.close_page_popup(cx);
         if let Some(previous) = self.active_tab.take() {
             engine.set_tab_active(previous, false);
             let frame = self.tab_mut(previous).and_then(|tab| tab.frame.take());
@@ -533,6 +565,7 @@ impl Browser {
         }
 
         if self.active_tab == Some(tab) {
+            self.close_page_popup(cx);
             self.active_tab = None;
             // The tab below the closed one takes its place, or the one above it at the end of the list.
             let next = self
@@ -748,6 +781,7 @@ impl Browser {
                     .size_full()
                     .relative()
                     .child(page)
+                    .children(self.render_notice(theme, cx))
                     .when_some(tab.hovered_link.clone(), |this, link| {
                         this.child(
                             div()
@@ -947,6 +981,7 @@ impl Render for Browser {
                     .child(self.render_page_area(theme, cx))
                     .children(self.render_sidebar_peek(theme, cx)),
             )
+            .children(self.render_page_popup())
     }
 }
 

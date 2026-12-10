@@ -49,6 +49,139 @@ pub enum EngineEvent {
     /// The CoreAnimation context that the active tab's frames are committed into, or `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.
     RemoteLayerChanged(Option<NonZeroU32>),
+    /// The user asked for a context menu in the tab's page.
+    ContextMenu(TabId, ContextMenu),
+    /// The tab's page wants the options of a `<select>`, or the suggestions of a text field, shown.
+    SelectDropdown(TabId, SelectDropdown),
+    /// The tab's page closed the options it asked to show.
+    SelectDropdownClosed(TabId),
+    /// The engine asks where to save a download, which [`Engine::save_path_chosen`] answers.
+    ChooseSavePath {
+        request: u64,
+        suggested_path: PathBuf,
+    },
+    DownloadFinished {
+        name: String,
+        path: PathBuf,
+    },
+    Error(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ContextMenuKind {
+    Page,
+    Link,
+    Image,
+    Media,
+}
+
+/// What the user asked for a context menu on.
+#[derive(Clone, Debug)]
+pub struct ContextMenu {
+    pub kind: ContextMenuKind,
+    /// Where the menu was asked for, in device pixels of the page.
+    pub position: (f32, f32),
+    pub is_editable: bool,
+    pub selected_text: Option<String>,
+    /// The selected text, as a URL, when it is one.
+    pub selected_url: Option<String>,
+    /// What searching for the selected text is called, when there is a search engine.
+    pub search_label: Option<String>,
+    pub misspelled_word: Option<String>,
+    pub spelling_guesses: Vec<String>,
+    pub link: Option<Link>,
+    /// The URL of the image or the media.
+    pub source_url: Option<String>,
+    pub image_can_be_copied: bool,
+    pub media: Option<MediaState>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Link {
+    /// "Link", "Email Address" or "Phone Number".
+    pub noun: String,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MediaState {
+    pub is_video: bool,
+    pub is_playing: bool,
+    pub is_muted: bool,
+    pub has_controls: bool,
+    pub is_looping: bool,
+    pub is_fullscreen: bool,
+    pub can_enter_picture_in_picture: bool,
+    pub is_picture_in_picture: bool,
+}
+
+/// What the user picked from a context menu, which acts on the element the menu was opened on.
+#[derive(Clone, Copy, Debug)]
+pub enum ContextMenuAction {
+    OpenLinkInNewTab,
+    CopyLink,
+    DownloadLink,
+    SaveLinkAs,
+    /// Of the image or the media.
+    OpenSourceInNewTab,
+    OpenSource,
+    CopySourceUrl,
+    SaveSourceAs,
+    CopyImage,
+    OpenSelectedUrlInNewTab,
+    SearchSelection,
+    /// With the guess at this index.
+    ReplaceMisspelling(u32),
+    IgnoreSpelling,
+    LearnSpelling,
+    Media(MediaToggle),
+}
+
+#[derive(Clone, Copy, Debug)]
+/// What a media element's context menu switches on or off.
+pub enum MediaToggle {
+    Play,
+    Mute,
+    Controls,
+    Loop,
+    PictureInPicture,
+    Fullscreen,
+}
+
+/// The options a page asks to show under one of its elements.
+#[derive(Clone, Debug)]
+pub struct SelectDropdown {
+    pub request: u64,
+    /// The element's rectangle in device pixels of the page: x, y, width and height.
+    pub rect: (f32, f32, f32, f32),
+    pub items: Vec<SelectItem>,
+}
+
+impl SelectDropdown {
+    /// Whether these are suggestions for a text field, which the user goes on typing in.
+    pub fn is_suggestions(&self) -> bool {
+        self.items
+            .iter()
+            .any(|item| matches!(item, SelectItem::Suggestion { .. }))
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum SelectItem {
+    Option {
+        id: u32,
+        label: String,
+        selected: bool,
+        disabled: bool,
+        in_group: bool,
+    },
+    /// The label of a group, whose options follow it.
+    Group(String),
+    Separator,
+    Suggestion {
+        id: u32,
+        label: String,
+        value: String,
+    },
 }
 
 /// Tightly packed BGRA pixels with straight alpha, as GPUI paints them.
@@ -268,6 +401,60 @@ impl Engine {
         unsafe { sys::zb_tab_key_event(tab, &event) };
     }
 
+    pub fn context_menu_action(&self, tab: TabId, action: ContextMenuAction) {
+        let (action, argument) = match action {
+            ContextMenuAction::OpenLinkInNewTab => (sys::ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB, 0),
+            ContextMenuAction::CopyLink => (sys::ZB_CONTEXT_MENU_COPY_LINK, 0),
+            ContextMenuAction::DownloadLink => (sys::ZB_CONTEXT_MENU_DOWNLOAD_LINK, 0),
+            ContextMenuAction::SaveLinkAs => (sys::ZB_CONTEXT_MENU_SAVE_LINK_AS, 0),
+            ContextMenuAction::OpenSourceInNewTab => {
+                (sys::ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB, 0)
+            }
+            ContextMenuAction::OpenSource => (sys::ZB_CONTEXT_MENU_OPEN_SOURCE, 0),
+            ContextMenuAction::CopySourceUrl => (sys::ZB_CONTEXT_MENU_COPY_SOURCE_URL, 0),
+            ContextMenuAction::SaveSourceAs => (sys::ZB_CONTEXT_MENU_SAVE_SOURCE_AS, 0),
+            ContextMenuAction::CopyImage => (sys::ZB_CONTEXT_MENU_COPY_IMAGE, 0),
+            ContextMenuAction::OpenSelectedUrlInNewTab => {
+                (sys::ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB, 0)
+            }
+            ContextMenuAction::SearchSelection => (sys::ZB_CONTEXT_MENU_SEARCH_SELECTION, 0),
+            ContextMenuAction::ReplaceMisspelling(index) => {
+                (sys::ZB_CONTEXT_MENU_REPLACE_MISSPELLING, index)
+            }
+            ContextMenuAction::IgnoreSpelling => (sys::ZB_CONTEXT_MENU_IGNORE_SPELLING, 0),
+            ContextMenuAction::LearnSpelling => (sys::ZB_CONTEXT_MENU_LEARN_SPELLING, 0),
+            ContextMenuAction::Media(action) => (
+                match action {
+                    MediaToggle::Play => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY,
+                    MediaToggle::Mute => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE,
+                    MediaToggle::Controls => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS,
+                    MediaToggle::Loop => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP,
+                    MediaToggle::PictureInPicture => {
+                        sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE
+                    }
+                    MediaToggle::Fullscreen => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
+                },
+                0,
+            ),
+        };
+        sys::zb_tab_context_menu_action(tab, action, argument);
+    }
+
+    /// Tells the page which of the options of its request the user picked, if any.
+    pub fn select_dropdown_closed(&self, tab: TabId, request: u64, item: Option<u32>) {
+        sys::zb_tab_select_dropdown_closed(tab, request, item.is_some(), item.unwrap_or_default());
+    }
+
+    /// Answers [`EngineEvent::ChooseSavePath`], with `None` when the user chose not to save.
+    pub fn save_path_chosen(&self, request: u64, path: Option<&std::path::Path>) {
+        let path = path.map(|path| path.as_os_str().as_encoded_bytes());
+        let (characters, length) = path.map_or((std::ptr::null(), 0), |path| {
+            (path.as_ptr().cast::<c_char>(), path.len())
+        });
+        // SAFETY: The path is valid for the call, which copies it.
+        unsafe { sys::zb_engine_save_path_chosen(request, characters, length) };
+    }
+
     /// The tab's newest frame, if it sent one since the last time this was called.
     pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
         self.shared.frames.lock().remove(&tab)
@@ -325,6 +512,12 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         cursor_changed: on_cursor_changed,
         link_hovered: on_link_hovered,
         remote_layer_changed: on_remote_layer_changed,
+        context_menu: on_context_menu,
+        select_dropdown: on_select_dropdown,
+        select_dropdown_closed: on_select_dropdown_closed,
+        choose_save_path: on_choose_save_path,
+        download_finished: on_download_finished,
+        error: on_error,
     }
 }
 
@@ -559,4 +752,177 @@ unsafe extern "C" fn on_remote_layer_changed(context: *mut c_void, context_id: u
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::RemoteLayerChanged(NonZeroU32::new(context_id)));
+}
+
+/// # Safety
+///
+/// The string's characters must be `length` valid bytes, or null.
+unsafe fn zb_string(string: sys::ZbString) -> Option<String> {
+    // SAFETY: The caller passes a valid string.
+    unsafe { self::string(string.characters, string.length) }
+}
+
+unsafe extern "C" fn on_context_menu(
+    context: *mut c_void,
+    tab: TabId,
+    menu: *const sys::ZbContextMenu,
+) {
+    // SAFETY: The engine calls back with its context and a menu whose strings are valid for the call.
+    let (shared, menu) = unsafe { (shared(context), &*menu) };
+    let spelling_guesses = if menu.spelling_guesses.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The engine passes `spelling_guess_count` guesses.
+        unsafe { slice::from_raw_parts(menu.spelling_guesses, menu.spelling_guess_count) }
+    };
+    // SAFETY: Every string of the menu is valid for the call.
+    let menu = unsafe {
+        ContextMenu {
+            kind: match menu.kind {
+                sys::ZB_CONTEXT_MENU_LINK => ContextMenuKind::Link,
+                sys::ZB_CONTEXT_MENU_IMAGE => ContextMenuKind::Image,
+                sys::ZB_CONTEXT_MENU_MEDIA => ContextMenuKind::Media,
+                _ => ContextMenuKind::Page,
+            },
+            position: (menu.x, menu.y),
+            is_editable: menu.is_editable,
+            selected_text: zb_string(menu.selected_text),
+            selected_url: zb_string(menu.selected_url),
+            search_label: zb_string(menu.search_label),
+            misspelled_word: zb_string(menu.misspelled_word),
+            spelling_guesses: spelling_guesses
+                .iter()
+                .filter_map(|guess| zb_string(*guess))
+                .collect(),
+            link: zb_string(menu.link_url).map(|_| Link {
+                noun: zb_string(menu.link_noun).unwrap_or_else(|| "Link".into()),
+            }),
+            source_url: zb_string(menu.source_url),
+            image_can_be_copied: menu.image_can_be_copied,
+            media: (menu.kind == sys::ZB_CONTEXT_MENU_MEDIA).then_some(MediaState {
+                is_video: menu.media_is_video,
+                is_playing: menu.media_is_playing,
+                is_muted: menu.media_is_muted,
+                has_controls: menu.media_has_controls,
+                is_looping: menu.media_is_looping,
+                is_fullscreen: menu.media_is_fullscreen,
+                can_enter_picture_in_picture: menu.media_can_enter_picture_in_picture,
+                is_picture_in_picture: menu.media_is_picture_in_picture,
+            }),
+        }
+    };
+    shared.send(EngineEvent::ContextMenu(tab, menu));
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn on_select_dropdown(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    items: *const sys::ZbSelectItem,
+    item_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `item_count` items, whose strings are valid for the call.
+    let (shared, items) = unsafe {
+        (
+            shared(context),
+            if items.is_null() {
+                &[][..]
+            } else {
+                slice::from_raw_parts(items, item_count)
+            },
+        )
+    };
+    let items = items
+        .iter()
+        .map(|item| {
+            // SAFETY: The item's strings are valid for the call.
+            let (label, value) = unsafe {
+                (
+                    zb_string(item.label).unwrap_or_default(),
+                    zb_string(item.value).unwrap_or_default(),
+                )
+            };
+            match item.kind {
+                sys::ZB_SELECT_ITEM_GROUP => SelectItem::Group(label),
+                sys::ZB_SELECT_ITEM_SEPARATOR => SelectItem::Separator,
+                sys::ZB_SELECT_ITEM_SUGGESTION => SelectItem::Suggestion {
+                    id: item.id,
+                    label,
+                    value,
+                },
+                _ => SelectItem::Option {
+                    id: item.id,
+                    label,
+                    selected: item.selected,
+                    disabled: item.disabled,
+                    in_group: item.in_group,
+                },
+            }
+        })
+        .collect();
+    shared.send(EngineEvent::SelectDropdown(
+        tab,
+        SelectDropdown {
+            request,
+            rect: (x, y, width, height),
+            items,
+        },
+    ));
+}
+
+unsafe extern "C" fn on_select_dropdown_closed(context: *mut c_void, tab: TabId) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::SelectDropdownClosed(tab));
+}
+
+unsafe extern "C" fn on_choose_save_path(
+    context: *mut c_void,
+    request: u64,
+    suggested_path: *const c_char,
+    suggested_path_length: usize,
+) {
+    // SAFETY: The engine calls back with its context and a valid string.
+    let (shared, suggested_path) = unsafe {
+        (
+            shared(context),
+            string(suggested_path, suggested_path_length),
+        )
+    };
+    shared.send(EngineEvent::ChooseSavePath {
+        request,
+        suggested_path: suggested_path.unwrap_or_default().into(),
+    });
+}
+
+unsafe extern "C" fn on_download_finished(
+    context: *mut c_void,
+    name: *const c_char,
+    name_length: usize,
+    path: *const c_char,
+    path_length: usize,
+) {
+    // SAFETY: The engine calls back with its context and valid strings.
+    let (shared, name, path) = unsafe {
+        (
+            shared(context),
+            string(name, name_length),
+            string(path, path_length),
+        )
+    };
+    shared.send(EngineEvent::DownloadFinished {
+        name: name.unwrap_or_default(),
+        path: path.unwrap_or_default().into(),
+    });
+}
+
+unsafe extern "C" fn on_error(context: *mut c_void, message: *const c_char, message_length: usize) {
+    // SAFETY: The engine calls back with its context and a valid string.
+    let (shared, message) = unsafe { (shared(context), string(message, message_length)) };
+    shared.send(EngineEvent::Error(message.unwrap_or_default()));
 }

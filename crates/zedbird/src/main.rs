@@ -29,51 +29,53 @@ fn main() {
     // What to open in the first window: URLs, or searches.
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
 
-    gpui_platform::application().run(move |cx: &mut App| {
-        // The components' themes and key bindings. Zedbird's own bindings come after, so they take precedence.
-        gpui_component::init(cx);
-        cx.on_action(|_: &Quit, cx| cx.quit());
-        cx.on_action(|_: &About, _| {
-            log::info!("Zedbird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+    gpui_platform::application()
+        .with_assets(gpui_kit_assets::Assets)
+        .run(move |cx: &mut App| {
+            // The components' themes and key bindings. Zedbird's own bindings come after, so they take precedence.
+            gpui_component::init(cx);
+            cx.on_action(|_: &Quit, cx| cx.quit());
+            cx.on_action(|_: &About, _| {
+                log::info!("Zedbird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+            });
+            bind_keys(cx);
+            set_menus(cx);
+
+            let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
+            let options = WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Zedbird".into()),
+                    appears_transparent: true,
+                    traffic_light_position: Some(point(px(14.), px(15.))),
+                }),
+                // The toolbar stands in for the title bar, and moves the window itself.
+                app_owns_titlebar_drag: true,
+                window_min_size: Some(size(px(640.), px(400.))),
+                ..Default::default()
+            };
+
+            cx.open_window(options, move |window, cx| {
+                cx.new(|cx| Browser::new(startup_urls, window, cx))
+            })
+            .detach_and_log_err(cx);
+
+            // The engine belongs to the one window, so the app ends with it.
+            cx.on_window_closed(|cx, _| {
+                if cx.windows().is_empty() {
+                    cx.quit();
+                }
+            })
+            .detach();
+            // Stopping the engine ends its helper processes.
+            cx.on_app_quit(|_| {
+                engine::quit();
+                async {}
+            })
+            .detach();
+
+            cx.activate(true);
         });
-        bind_keys(cx);
-        set_menus(cx);
-
-        let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            titlebar: Some(TitlebarOptions {
-                title: Some("Zedbird".into()),
-                appears_transparent: true,
-                traffic_light_position: Some(point(px(14.), px(15.))),
-            }),
-            // The toolbar stands in for the title bar, and moves the window itself.
-            app_owns_titlebar_drag: true,
-            window_min_size: Some(size(px(640.), px(400.))),
-            ..Default::default()
-        };
-
-        cx.open_window(options, move |window, cx| {
-            cx.new(|cx| Browser::new(startup_urls, window, cx))
-        })
-        .detach_and_log_err(cx);
-
-        // The engine belongs to the one window, so the app ends with it.
-        cx.on_window_closed(|cx, _| {
-            if cx.windows().is_empty() {
-                cx.quit();
-            }
-        })
-        .detach();
-        // Stopping the engine ends its helper processes.
-        cx.on_app_quit(|_| {
-            engine::quit();
-            async {}
-        })
-        .detach();
-
-        cx.activate(true);
-    });
 }
 
 fn bind_keys(cx: &mut App) {

@@ -265,4 +265,30 @@ void zb_tab_key_event(ZbTabId tab_id, ZbKeyEvent const* event)
         view.handle_key_event(copy);
     });
 }
+
+void zb_tab_context_menu_action(ZbTabId tab_id, uint32_t action, uint32_t argument)
+{
+    if (action > ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN)
+        return;
+    run_on_tab(tab_id, [action, argument](Zedbird::View& view) {
+        view.do_context_menu_action(static_cast<ZbContextMenuAction>(action), argument);
+    });
+}
+
+void zb_tab_select_dropdown_closed(ZbTabId tab_id, uint64_t request_id, bool has_item, uint32_t item_id)
+{
+    run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Zedbird::View& view) {
+        view.select_dropdown_closed(request_id, item);
+    });
+}
+
+void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length)
+{
+    Optional<ByteString> chosen_path;
+    if (path)
+        chosen_path = ByteString { StringView { path, path_length } };
+    run_on_engine([request_id, chosen_path = move(chosen_path)](Zedbird::Engine& engine) mutable {
+        engine.save_path_chosen(request_id, move(chosen_path));
+    });
+}
 }

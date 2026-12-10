@@ -58,6 +58,83 @@ pub const ZB_EDIT_UNDO: u32 = 4;
 pub const ZB_EDIT_REDO: u32 = 5;
 
 #[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbString {
+    pub characters: *const c_char,
+    pub length: usize,
+}
+
+pub const ZB_CONTEXT_MENU_PAGE: u32 = 0;
+pub const ZB_CONTEXT_MENU_LINK: u32 = 1;
+pub const ZB_CONTEXT_MENU_IMAGE: u32 = 2;
+pub const ZB_CONTEXT_MENU_MEDIA: u32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbContextMenu {
+    pub kind: u32,
+    pub x: f32,
+    pub y: f32,
+    pub is_editable: bool,
+    pub selected_text: ZbString,
+    pub selected_url: ZbString,
+    pub search_label: ZbString,
+    pub misspelled_word: ZbString,
+    pub spelling_guesses: *const ZbString,
+    pub spelling_guess_count: usize,
+    pub link_url: ZbString,
+    pub link_noun: ZbString,
+    pub source_url: ZbString,
+    pub image_can_be_copied: bool,
+    pub media_is_video: bool,
+    pub media_is_playing: bool,
+    pub media_is_muted: bool,
+    pub media_has_controls: bool,
+    pub media_is_looping: bool,
+    pub media_is_fullscreen: bool,
+    pub media_can_enter_picture_in_picture: bool,
+    pub media_is_picture_in_picture: bool,
+}
+
+pub const ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB: u32 = 0;
+pub const ZB_CONTEXT_MENU_COPY_LINK: u32 = 1;
+pub const ZB_CONTEXT_MENU_DOWNLOAD_LINK: u32 = 2;
+pub const ZB_CONTEXT_MENU_SAVE_LINK_AS: u32 = 3;
+pub const ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB: u32 = 4;
+pub const ZB_CONTEXT_MENU_OPEN_SOURCE: u32 = 5;
+pub const ZB_CONTEXT_MENU_COPY_SOURCE_URL: u32 = 6;
+pub const ZB_CONTEXT_MENU_SAVE_SOURCE_AS: u32 = 7;
+pub const ZB_CONTEXT_MENU_COPY_IMAGE: u32 = 8;
+pub const ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB: u32 = 9;
+pub const ZB_CONTEXT_MENU_SEARCH_SELECTION: u32 = 10;
+pub const ZB_CONTEXT_MENU_REPLACE_MISSPELLING: u32 = 11;
+pub const ZB_CONTEXT_MENU_IGNORE_SPELLING: u32 = 12;
+pub const ZB_CONTEXT_MENU_LEARN_SPELLING: u32 = 13;
+pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY: u32 = 14;
+pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE: u32 = 15;
+pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS: u32 = 16;
+pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP: u32 = 17;
+pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE: u32 = 18;
+pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN: u32 = 19;
+
+pub const ZB_SELECT_ITEM_OPTION: u32 = 0;
+pub const ZB_SELECT_ITEM_GROUP: u32 = 1;
+pub const ZB_SELECT_ITEM_SEPARATOR: u32 = 2;
+pub const ZB_SELECT_ITEM_SUGGESTION: u32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbSelectItem {
+    pub kind: u32,
+    pub id: u32,
+    pub selected: bool,
+    pub disabled: bool,
+    pub in_group: bool,
+    pub label: ZbString,
+    pub value: ZbString,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ZbMouseEvent {
     pub r#type: u32,
@@ -142,6 +219,35 @@ pub struct ZbCallbacks {
         url_length: usize,
     ),
     pub remote_layer_changed: unsafe extern "C" fn(context: *mut c_void, context_id: u32),
+    pub context_menu:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, menu: *const ZbContextMenu),
+    pub select_dropdown: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        request_id: u64,
+        x: f32,
+        y: f32,
+        width: f32,
+        height: f32,
+        items: *const ZbSelectItem,
+        item_count: usize,
+    ),
+    pub select_dropdown_closed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
+    pub choose_save_path: unsafe extern "C" fn(
+        context: *mut c_void,
+        request_id: u64,
+        suggested_path: *const c_char,
+        suggested_path_length: usize,
+    ),
+    pub download_finished: unsafe extern "C" fn(
+        context: *mut c_void,
+        name: *const c_char,
+        name_length: usize,
+        path: *const c_char,
+        path_length: usize,
+    ),
+    pub error:
+        unsafe extern "C" fn(context: *mut c_void, message: *const c_char, message_length: usize),
 }
 
 #[repr(C)]
@@ -180,4 +286,12 @@ unsafe extern "C" {
     pub safe fn zb_tab_edit(tab: ZbTabId, command: u32);
     pub fn zb_tab_mouse_event(tab: ZbTabId, event: *const ZbMouseEvent);
     pub fn zb_tab_key_event(tab: ZbTabId, event: *const ZbKeyEvent);
+    pub safe fn zb_tab_context_menu_action(tab: ZbTabId, action: u32, argument: u32);
+    pub safe fn zb_tab_select_dropdown_closed(
+        tab: ZbTabId,
+        request_id: u64,
+        has_item: bool,
+        item_id: u32,
+    );
+    pub fn zb_engine_save_path_chosen(request_id: u64, path: *const c_char, path_length: usize);
 }

@@ -32,6 +32,7 @@ public:
     void handle_mouse_event(ZbMouseEvent const&);
     void handle_key_event(ZbKeyEvent const&);
     void handle_edit_command(ZbEditCommand);
+    void do_context_menu_action(ZbContextMenuAction, u32 argument);
 
     // Hands the shell the frame on display, unless the frames go through the remote layer.
     void send_frame();
@@ -43,8 +44,14 @@ private:
     virtual void did_accept_presented_backing_store(i32 bitmap_id, Gfx::IntRect damage_rect) override;
     virtual void did_present_frame_in_remote_layer(Gfx::IntSize, double device_pixel_ratio) override;
     virtual WebView::ViewImplementation* create_view_for_new_tab_or_window(WebView::IsPrivate) override;
+    virtual void did_request_context_menu(WebView::ContextMenuRequest) override;
 
     void send_navigation_state();
+    void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
+
+    // Opens a tab that the user does not switch to, as for "Open Link in New Tab".
+    template<typename Callback>
+    void open_in_background_tab(Callback&&);
 
     Engine& m_engine;
     ZbTabId m_tab_id { 0 };
@@ -52,6 +59,11 @@ private:
     bool m_has_presented_in_remote_layer { false };
     Optional<bool> m_reported_can_go_back;
     Optional<bool> m_reported_can_go_forward;
+    // Whether the next tab that this view opens for its page becomes the active one.
+    bool m_activates_new_tab { true };
+    // What the last context menu was opened on, which the user's pick acts on.
+    Optional<WebView::ContextMenuRequest> m_context_menu;
+    Optional<URL::URL> m_context_menu_search_url;
 };
 
 }

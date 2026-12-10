@@ -52,6 +52,8 @@ struct State {
     tab: Cell<Option<TabId>>,
     cursor: Cell<CursorStyle>,
     pressed_buttons: Cell<u32>,
+    /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
+    control_click: Cell<bool>,
     hovered: Cell<bool>,
 }
 
@@ -109,6 +111,7 @@ impl PageView {
             tab: Cell::new(None),
             cursor: Cell::new(CursorStyle::Arrow),
             pressed_buttons: Cell::new(0),
+            control_click: Cell::new(false),
             hovered: Cell::new(false),
         });
         STATES.with_borrow_mut(|states| {
@@ -184,6 +187,7 @@ impl PageView {
     pub fn set_tab(&self, tab: Option<TabId>) {
         if self.state.tab.replace(tab) != tab {
             self.state.pressed_buttons.set(0);
+            self.state.control_click.set(false);
         }
     }
 
@@ -364,11 +368,16 @@ unsafe fn button_bit(event: &AnyObject) -> Option<u32> {
 
 extern "C" fn mouse_down(this: &AnyObject, _: Sel, event: &AnyObject) {
     // SAFETY: AppKit sends a page view its mouse events.
-    let (Some(input), Some(button)) = (unsafe { mouse_input(this, event) }, unsafe {
+    let (Some(input), Some(mut button)) = (unsafe { mouse_input(this, event) }, unsafe {
         button_bit(event)
     }) else {
         return;
     };
+    // A click with Control held is a secondary click on macOS.
+    if button == sys::ZB_BUTTON_PRIMARY && input.modifiers & sys::ZB_MOD_CTRL != 0 {
+        button = sys::ZB_BUTTON_SECONDARY;
+        input.state.control_click.set(true);
+    }
     let buttons = input.state.pressed_buttons.get() | button;
     input.state.pressed_buttons.set(buttons);
     // SAFETY: As above.
@@ -391,11 +400,14 @@ extern "C" fn mouse_down(this: &AnyObject, _: Sel, event: &AnyObject) {
 
 extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
     // SAFETY: AppKit sends a page view its mouse events.
-    let (Some(input), Some(button)) = (unsafe { mouse_input(this, event) }, unsafe {
+    let (Some(input), Some(mut button)) = (unsafe { mouse_input(this, event) }, unsafe {
         button_bit(event)
     }) else {
         return;
     };
+    if button == sys::ZB_BUTTON_PRIMARY && input.state.control_click.replace(false) {
+        button = sys::ZB_BUTTON_SECONDARY;
+    }
     // Only a button that went down over the page goes up there, wherever the pointer went meanwhile.
     let pressed = input.state.pressed_buttons.get();
     if pressed & button == 0 {
