@@ -8,6 +8,7 @@ mod hub;
 mod location_bar;
 mod page;
 mod page_view;
+mod resize_sync;
 mod session;
 mod tab_groups;
 mod theme;

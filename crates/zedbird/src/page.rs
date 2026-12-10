@@ -11,7 +11,10 @@ use gpui::{
 };
 use ladybird_sys as sys;
 
-use crate::engine::{DeviceSize, Engine, TabId};
+use crate::{
+    engine::{DeviceSize, Engine, TabId},
+    resize_sync::ResizeSync,
+};
 
 /// How far a line of a mouse wheel scrolls, in CSS pixels, as Ladybird's other frontends scroll.
 const PIXELS_PER_WHEEL_LINE: f32 = 40.;
@@ -74,7 +77,7 @@ pub fn page(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, _| {
             let scale_factor = window.scale_factor();
-            report_size(&engine, tab, bounds, scale_factor, &state);
+            report_size(&engine, tab, bounds, scale_factor, &state, None);
 
             // The page paints its own background, but has nothing to show until its first frame.
             window.paint_quad(fill(bounds, white()));
@@ -285,7 +288,33 @@ pub fn page_size_tracker(
     canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
-            report_size(&engine, tab, bounds, window.scale_factor(), &state)
+            report_size(&engine, tab, bounds, window.scale_factor(), &state, None)
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// A [`page_size_tracker`] that resizes the page together with the window, where the page shows in a remote layer.
+pub fn synchronized_page_size_tracker(
+    engine: Engine,
+    tab: TabId,
+    state: Rc<RefCell<PageState>>,
+    resize_sync: Rc<ResizeSync>,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            report_size(
+                &engine,
+                tab,
+                bounds,
+                window.scale_factor(),
+                &state,
+                Some(&resize_sync),
+            )
         },
     )
     .absolute()
@@ -300,6 +329,7 @@ fn report_size(
     bounds: Bounds<Pixels>,
     scale_factor: f32,
     state: &RefCell<PageState>,
+    resize_sync: Option<&Rc<ResizeSync>>,
 ) {
     let device_size = DeviceSize {
         width: (bounds.size.width.as_f32() * scale_factor).round().max(1.) as u32,
@@ -310,6 +340,15 @@ fn report_size(
     state.origin = Some(bounds.origin);
     let reported = Some((tab, device_size, scale_factor));
     if state.reported != reported {
+        // The same tab at another size is a resize of the page area, unlike a tab that shows for the first time.
+        let resized = state
+            .reported
+            .is_some_and(|(reported_tab, _, reported_scale)| {
+                reported_tab == tab && reported_scale == scale_factor
+            });
+        if resized && let Some(resize_sync) = resize_sync {
+            resize_sync.will_resize(device_size);
+        }
         state.reported = reported;
         engine.resize_tab(tab, device_size, scale_factor);
     }

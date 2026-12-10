@@ -20,6 +20,8 @@
 #include "View.h"
 #include "zedbird_bridge.h"
 
+#include <condition_variable>
+#include <mutex>
 #include <signal.h>
 
 namespace {
@@ -62,6 +64,49 @@ ByteString copy_string(char const* characters, size_t length)
 Web::DevicePixelSize device_pixel_size(uint32_t width, uint32_t height)
 {
     return Gfx::IntSize { max(1, static_cast<int>(width)), max(1, static_cast<int>(height)) }.to_type<Web::DevicePixels>();
+}
+
+}
+
+namespace {
+
+// The tokens of the synchronized resizes whose frames the page hosts held or let go, which the shell waits for on its
+// own thread.
+std::mutex s_resize_mutex;
+std::condition_variable s_resize_condition;
+HashTable<u64> s_held_resize_tokens;
+HashTable<u64> s_committed_resize_tokens;
+Atomic<u64> s_next_resize_token { 1 };
+
+bool wait_for_resize_token(HashTable<u64>& tokens, u64 token, uint32_t timeout_ms)
+{
+    std::unique_lock lock(s_resize_mutex);
+    auto arrived = s_resize_condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return tokens.contains(token); });
+    tokens.remove(token);
+    return arrived;
+}
+
+void signal_resize_token(HashTable<u64>& tokens, u64 token)
+{
+    {
+        std::lock_guard lock(s_resize_mutex);
+        tokens.set(token);
+    }
+    s_resize_condition.notify_all();
+}
+
+}
+
+namespace Zedbird {
+
+void synchronized_resize_frame_held(u64 token)
+{
+    signal_resize_token(s_held_resize_tokens, token);
+}
+
+void synchronized_resize_committed(u64 token)
+{
+    signal_resize_token(s_committed_resize_tokens, token);
 }
 
 }
@@ -147,6 +192,27 @@ void zb_engine_quit(void)
 ZbTabId zb_allocate_tab_id(void)
 {
     return s_next_tab_id.fetch_add(1);
+}
+
+uint64_t zb_window_begin_synchronized_resize(ZbWindowId window)
+{
+    auto token = s_next_resize_token.fetch_add(1);
+    run_on_engine([window, token](Zedbird::Engine& engine) { engine.begin_synchronized_resize(window, token); });
+    return token;
+}
+
+bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms)
+{
+    run_on_engine([window, token, size = Gfx::IntSize { static_cast<int>(width), static_cast<int>(height) }](Zedbird::Engine& engine) {
+        engine.await_synchronized_resize_frame(window, token, size);
+    });
+    return wait_for_resize_token(s_held_resize_tokens, token, timeout_ms);
+}
+
+void zb_window_commit_synchronized_resize(ZbWindowId window, uint64_t token, uint32_t timeout_ms)
+{
+    run_on_engine([window, token](Zedbird::Engine& engine) { engine.commit_synchronized_resize(window, token); });
+    wait_for_resize_token(s_committed_resize_tokens, token, timeout_ms);
 }
 
 void zb_window_open(ZbWindowId window)

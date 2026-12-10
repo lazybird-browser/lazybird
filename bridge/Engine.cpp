@@ -290,8 +290,8 @@ void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
         WebView::PageHost::create(split_host_id,
             {
                 .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_SPLIT, context_id_of(host_handle)); },
-                .on_synchronized_resize_frame_held = [](u64) {},
-                .on_synchronized_resize_committed = [](u64) {},
+                .on_synchronized_resize_frame_held = [](u64 token) { synchronized_resize_frame_held(token); },
+                .on_synchronized_resize_committed = [](u64 token) { synchronized_resize_committed(token); },
             });
     }
     if (window.active_tab == tab_id)
@@ -303,6 +303,33 @@ void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
         page_host->show_view(view);
     }
     view->set_active(true);
+}
+
+void Engine::begin_synchronized_resize(ZbWindowId window_id, u64 token)
+{
+    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN)))
+        page_host->begin_synchronized_resize(token);
+}
+
+void Engine::await_synchronized_resize_frame(ZbWindowId window_id, u64 token, Gfx::IntSize size)
+{
+    // NB: A window without a page host has no frames to hold.
+    auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN));
+    if (!page_host) {
+        synchronized_resize_frame_held(token);
+        return;
+    }
+    page_host->await_synchronized_resize_frame(token, size);
+}
+
+void Engine::commit_synchronized_resize(ZbWindowId window_id, u64 token)
+{
+    auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN));
+    if (!page_host) {
+        synchronized_resize_committed(token);
+        return;
+    }
+    page_host->commit_synchronized_resize(token);
 }
 
 u32 Engine::context_id_of(Compositing::RemoteLayerHostHandle host_handle)
@@ -327,9 +354,8 @@ void Engine::add_to_page_host(View& view, ZbWindowId window_id)
         WebView::PageHost::create(host_id,
             {
                 .on_remote_layer_change = [this, window_id](auto host_handle) { remote_layer_changed(window_id, host_handle); },
-                // The shell does not hold its commits for the page's frames while it resizes.
-                .on_synchronized_resize_frame_held = [](u64) {},
-                .on_synchronized_resize_committed = [](u64) {},
+                .on_synchronized_resize_frame_held = [](u64 token) { synchronized_resize_frame_held(token); },
+                .on_synchronized_resize_committed = [](u64 token) { synchronized_resize_committed(token); },
             });
     }
     if (auto* page_host = WebView::PageHost::find(host_id))

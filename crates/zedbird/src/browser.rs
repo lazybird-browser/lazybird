@@ -39,7 +39,7 @@ use crate::{
     },
     hub::Hub,
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
-    page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
+    page::{PageFrame, PageState, modifier_bits, page, synchronized_page_size_tracker},
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
     theme::{LADYBIRD_DARK, LADYBIRD_LIGHT, Theme, ThemeRegistry, appearance_is_dark},
@@ -267,6 +267,8 @@ pub struct Browser {
     /// Numbers the scripts run in pages, whose results come back with the number.
     next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
+    /// Resizes the page together with the window.
+    resize_sync: Rc<crate::resize_sync::ResizeSync>,
     /// What the browser remembers of its interface, which every window shares.
     ui_state: Rc<RefCell<UiState>>,
     save_ui_state: Option<Task<()>>,
@@ -420,6 +422,7 @@ impl Browser {
             marked_text: None,
             next_script_request: 0,
             page_state: Rc::default(),
+            resize_sync: crate::resize_sync::ResizeSync::new(window_id),
             ui_state,
             save_ui_state: None,
             _subscriptions: subscriptions,
@@ -1404,10 +1407,11 @@ impl Browser {
                             .size_full()
                             .relative()
                             .child(page_view.native_view())
-                            .child(page_size_tracker(
+                            .child(synchronized_page_size_tracker(
                                 engine.clone(),
                                 tab.id,
                                 self.page_state.clone(),
+                                self.resize_sync.clone(),
                             ))
                             .into_any_element()
                     }

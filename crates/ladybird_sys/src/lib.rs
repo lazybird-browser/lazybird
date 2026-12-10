@@ -558,6 +558,19 @@ unsafe extern "C" {
     pub safe fn zb_window_open(window: ZbWindowId);
     pub safe fn zb_window_close(window: ZbWindowId);
     pub safe fn zb_window_set_focused(window: ZbWindowId);
+    pub safe fn zb_window_begin_synchronized_resize(window: ZbWindowId) -> u64;
+    pub safe fn zb_window_await_synchronized_resize_frame(
+        window: ZbWindowId,
+        token: u64,
+        width: u32,
+        height: u32,
+        timeout_ms: u32,
+    ) -> bool;
+    pub safe fn zb_window_commit_synchronized_resize(
+        window: ZbWindowId,
+        token: u64,
+        timeout_ms: u32,
+    );
 
     pub fn zb_tab_create(
         tab: ZbTabId,

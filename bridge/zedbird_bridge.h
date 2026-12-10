@@ -579,6 +579,15 @@ ZB_API void zb_window_open(ZbWindowId window);
 ZB_API void zb_window_close(ZbWindowId window);
 ZB_API void zb_window_set_focused(ZbWindowId window);
 
+// Resizes the page area of the window together with the window, so that neither shows before the other. Before it
+// tells the active tab its new size, the shell begins a synchronized resize, which holds the page's frames from then
+// on. Before the window commits its new size, the shell waits up to `timeout_ms` for a frame of the page at that size,
+// which says whether it came; after the commit, it lets the page's frames go, and waits up to `timeout_ms` for them
+// to be shown.
+ZB_API uint64_t zb_window_begin_synchronized_resize(ZbWindowId window);
+ZB_API bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms);
+ZB_API void zb_window_commit_synchronized_resize(ZbWindowId window, uint64_t token, uint32_t timeout_ms);
+
 // Opens a tab in the window that loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
 ZB_API void zb_tab_create(ZbTabId tab, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
 // Moves the tab to another window, hidden until that window shows it.

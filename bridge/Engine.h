@@ -30,6 +30,10 @@ constexpr u64 page_host_id(ZbWindowId window, ZbPane pane)
     return window * 4 + static_cast<u64>(pane) + 1;
 }
 
+// The page host held a frame for a synchronized resize, or let it go; see zedbird_bridge.cpp.
+void synchronized_resize_frame_held(u64 token);
+void synchronized_resize_committed(u64 token);
+
 // Tells the engine when the settings that the shell's interface follows change.
 class AppearanceObserver final : public WebView::SettingsObserver {
     AK_ALLOC_WITH_KMALLOC;
@@ -88,6 +92,9 @@ public:
     void move_tab_to_window(ZbTabId, ZbWindowId);
     // Shows the tab in the second pane of the window's split, beside its active tab, or ends the split.
     void set_split_tab(ZbWindowId, Optional<ZbTabId>);
+    void begin_synchronized_resize(ZbWindowId, u64 token);
+    void await_synchronized_resize_frame(ZbWindowId, u64 token, Gfx::IntSize);
+    void commit_synchronized_resize(ZbWindowId, u64 token);
     View* find_tab(ZbTabId);
     Optional<ZbWindowId> window_of(ZbTabId) const;
     Optional<ZbTabId> active_tab_of_focused_window() const;
