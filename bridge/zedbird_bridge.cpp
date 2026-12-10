@@ -334,6 +334,20 @@ void zb_tab_color_picker_update(ZbTabId tab_id, bool has_color, uint32_t color, 
     });
 }
 
+void zb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length)
+{
+    run_on_engine([query_id, text = copy_string(text, text_length)](Zedbird::Engine& engine) {
+        engine.places().query_suggestions(query_id, String::from_utf8_with_replacement_character(text));
+    });
+}
+
+void zb_engine_cancel_suggestions(void)
+{
+    run_on_engine([](Zedbird::Engine& engine) {
+        engine.places().cancel_suggestions();
+    });
+}
+
 void zb_engine_set_system_appearance(bool dark)
 {
     auto colors = Zedbird::read_system_colors();

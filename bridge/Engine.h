@@ -13,6 +13,7 @@
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/Settings.h>
 
+#include "Places.h"
 #include "SystemColors.h"
 #include "zedbird_bridge.h"
 
@@ -73,6 +74,7 @@ public:
     void tab_did_close(View&);
 
     Core::AnonymousBuffer const& theme() const { return m_theme; }
+    Places& places() { return *m_places; }
     bool theme_is_dark() const { return m_theme_is_dark.value_or(false); }
 
     // The viewport of the tab the shell opened last, which the tabs that pages open start out with.
@@ -115,6 +117,7 @@ private:
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;
     virtual void display_error_dialog(StringView error_message) const override;
     virtual Web::CSS::PreferredColorScheme interface_color_scheme() const override;
+    virtual void did_clear_history_since(UnixDateTime) const override;
 
     // Whether pages get the dark palette: as the settings say, or as the system's appearance is.
     bool websites_prefer_dark() const;
@@ -138,6 +141,7 @@ private:
     mutable HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_save_paths;
     mutable u64 m_next_save_path_request_id { 1 };
     OwnPtr<AppearanceObserver> m_appearance_observer;
+    OwnPtr<Places> m_places;
     bool m_system_prefers_dark { false };
     SystemColors m_system_colors;
     Optional<bool> m_theme_is_dark;

@@ -52,6 +52,8 @@ private:
     virtual void did_present_frame_in_remote_layer(Gfx::IntSize, double device_pixel_ratio) override;
     virtual WebView::ViewImplementation* create_view_for_new_tab_or_window(WebView::IsPrivate) override;
     virtual void did_request_context_menu(WebView::ContextMenuRequest) override;
+    virtual void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition) override;
+    virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
 
     void send_navigation_state();
     void send_dialog(ZbDialogKind, ByteString const& message, ByteString const& default_text);

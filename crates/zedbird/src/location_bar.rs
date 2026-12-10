@@ -2,11 +2,12 @@
 //!
 //! It is gpui-component's text input, which edits anywhere in the text, selects, and takes input methods. While the
 //! user is not editing it, it shows the URL without `https://`, warns of a page that came over plain HTTP, and holds
-//! the star that bookmarks the page.
+//! the star that bookmarks the page. While the user types, it lists Ladybird's suggestions under itself: pages from the
+//! history, the browser's own pages, and searches.
 
 use gpui::{
-    App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton, SharedString,
-    Subscription, Window, div, prelude::*, px,
+    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
+    SharedString, Subscription, Window, deferred, div, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -14,7 +15,13 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
-use crate::{engine::EditCommand, theme::Theme};
+use crate::{
+    engine::{EditCommand, Engine, Suggestion, SuggestionKind},
+    theme::Theme,
+};
+
+/// The most suggestions the list shows.
+const MAX_SUGGESTIONS: usize = 8;
 
 pub enum LocationBarEvent {
     /// The user asked to load what they typed.
@@ -38,6 +45,14 @@ pub struct LocationBar {
     url: String,
     bookmark: BookmarkState,
     theme: Theme,
+    engine: Option<Engine>,
+    /// The query the shown suggestions answer, and the ones that came back for it.
+    query: u64,
+    suggestions: Vec<Suggestion>,
+    /// The suggestion the arrow keys moved to, which Enter loads instead of what was typed.
+    selected: Option<usize>,
+    /// What the user typed, which the field shows again when the selection moves off the suggestions.
+    typed: String,
     _subscription: Subscription,
 }
 
@@ -51,8 +66,72 @@ impl LocationBar {
             url: String::new(),
             bookmark: BookmarkState::default(),
             theme: Theme::default(),
+            engine: None,
+            query: 0,
+            suggestions: Vec::new(),
+            selected: None,
+            typed: String::new(),
             _subscription: subscription,
         }
+    }
+
+    pub fn set_engine(&mut self, engine: Option<Engine>) {
+        self.engine = engine;
+    }
+
+    /// Shows the suggestions that came back for the query, if it is the newest one.
+    pub fn set_suggestions(
+        &mut self,
+        query: u64,
+        suggestions: Vec<Suggestion>,
+        cx: &mut Context<Self>,
+    ) {
+        if query != self.query || self.typed.trim().is_empty() {
+            return;
+        }
+        self.suggestions = suggestions;
+        self.suggestions.truncate(MAX_SUGGESTIONS);
+        self.selected = None;
+        cx.notify();
+    }
+
+    fn close_suggestions(&mut self, cx: &mut Context<Self>) {
+        // Answers still on their way are for text that is gone.
+        self.query += 1;
+        if let Some(engine) = &self.engine {
+            engine.cancel_suggestions();
+        }
+        self.suggestions.clear();
+        self.selected = None;
+        cx.notify();
+    }
+
+    /// Moves the selection through the suggestions, showing the selected one in the field, or what was typed when the
+    /// selection moves off them.
+    fn move_selection(&mut self, offset: isize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.suggestions.is_empty() {
+            return;
+        }
+        // Off the list is one more place to be, past either end.
+        let count = self.suggestions.len() as isize + 1;
+        let current = self.selected.map_or(-1, |selected| selected as isize);
+        let next = (current + 1 + offset).rem_euclid(count) - 1;
+        self.selected = usize::try_from(next).ok();
+        let text = match self.selected {
+            Some(index) => self.suggestions[index].display_text.clone(),
+            None => self.typed.clone(),
+        };
+        self.set_value(text, window, cx);
+        cx.notify();
+    }
+
+    fn pick_suggestion(&mut self, index: usize, cx: &mut Context<Self>) {
+        let Some(suggestion) = self.suggestions.get(index) else {
+            return;
+        };
+        let text = suggestion.text.clone();
+        self.close_suggestions(cx);
+        cx.emit(LocationBarEvent::Submit(text));
     }
 
     fn handle_input_event(
@@ -77,16 +156,35 @@ impl LocationBar {
             }
             // What the user typed and left goes, and the URL shows again.
             InputEvent::Blur => {
+                self.close_suggestions(cx);
                 self.show_url(window, cx);
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => {
+                if let Some(selected) = self.selected {
+                    self.pick_suggestion(selected, cx);
+                    return;
+                }
                 let text = input.read(cx).value().trim().to_owned();
+                self.close_suggestions(cx);
                 if !text.is_empty() {
                     cx.emit(LocationBarEvent::Submit(text));
                 }
             }
-            InputEvent::Change => {}
+            // The field only says it changed for what the user did, not for text set from here.
+            InputEvent::Change => {
+                let text = input.read(cx).value().to_string();
+                self.typed = text.clone();
+                self.selected = None;
+                if text.trim().is_empty() {
+                    self.close_suggestions(cx);
+                    return;
+                }
+                self.query += 1;
+                if let Some(engine) = &self.engine {
+                    engine.query_suggestions(self.query, &text);
+                }
+            }
         }
     }
 
@@ -209,12 +307,26 @@ impl Render for LocationBar {
         div()
             .id("location-bar")
             .key_context("LocationBar")
+            .relative()
             .flex_1()
             .min_w_0()
-            // The field leaves Escape when it has nothing of its own to dismiss.
+            // The field leaves Escape when it has nothing of its own to dismiss: first the suggestions go, then the
+            // field gives up the keyboard.
             .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
+                if !this.suggestions.is_empty() {
+                    let typed = this.typed.clone();
+                    this.close_suggestions(cx);
+                    this.set_value(typed, window, cx);
+                    return;
+                }
                 this.show_url(window, cx);
                 cx.emit(LocationBarEvent::Cancel);
+            }))
+            .on_action(cx.listener(|this, _: &input::MoveUp, window, cx| {
+                this.move_selection(-1, window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &input::MoveDown, window, cx| {
+                this.move_selection(1, window, cx)
             }))
             // A press in the field is not one that moves the window, as a press on the rest of the toolbar is.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -226,6 +338,119 @@ impl Render for LocationBar {
                     })
                     .suffix(self.render_star(cx)),
             )
+            .children(self.render_suggestions(cx))
+    }
+}
+
+impl LocationBar {
+    /// The suggestions, in a list that hangs under the field, over the page.
+    fn render_suggestions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if self.suggestions.is_empty() {
+            return None;
+        }
+        let theme = self.theme;
+        let rows = self
+            .suggestions
+            .iter()
+            .enumerate()
+            .map(|(index, suggestion)| {
+                let is_selected = self.selected == Some(index);
+                let icon = match suggestion.kind {
+                    SuggestionKind::Url => IconName::Globe,
+                    SuggestionKind::BrowserPage => IconName::AppWindow,
+                    SuggestionKind::History => IconName::Clock,
+                    SuggestionKind::Bookmark => IconName::Star,
+                    SuggestionKind::Search | SuggestionKind::ChooseSearchEngine => IconName::Search,
+                };
+                // A page shows its title, with its address beside it; anything else shows what it says.
+                let (primary, secondary): (SharedString, Option<SharedString>) =
+                    match (&suggestion.title, suggestion.kind) {
+                        (
+                            Some(title),
+                            SuggestionKind::History
+                            | SuggestionKind::Bookmark
+                            | SuggestionKind::BrowserPage,
+                        ) => (
+                            title.clone().into(),
+                            Some(suggestion.display_text.clone().into()),
+                        ),
+                        (Some(title), _) => (
+                            title.clone().into(),
+                            suggestion.subtitle.clone().map(Into::into),
+                        ),
+                        (None, _) => (
+                            suggestion.display_text.clone().into(),
+                            suggestion.subtitle.clone().map(Into::into),
+                        ),
+                    };
+                div()
+                    .id(("suggestion", index))
+                    .h(px(30.))
+                    .px_2()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .when(is_selected, |this| this.bg(theme.accent.opacity(0.2)))
+                    .when(!is_selected, |this| this.hover(|this| this.bg(theme.hover)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(theme.muted_text)
+                            .child(Icon::new(icon).size(px(14.))),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .max_w(gpui::relative(0.6))
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(primary),
+                    )
+                    .when_some(secondary, |this, secondary| {
+                        this.child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .overflow_hidden()
+                                .whitespace_nowrap()
+                                .text_ellipsis()
+                                .text_color(theme.muted_text)
+                                .child(format!("— {secondary}")),
+                        )
+                    })
+                    // The press would take the keyboard from the field, which closes the list before the click.
+                    .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                        window.prevent_default();
+                        cx.stop_propagation();
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.pick_suggestion(index, cx)))
+            });
+        Some(
+            deferred(
+                div()
+                    .id("suggestions")
+                    .absolute()
+                    .top(px(34.))
+                    .left_0()
+                    .right_0()
+                    .p_1()
+                    .flex()
+                    .flex_col()
+                    .rounded_lg()
+                    .bg(theme.surface)
+                    .border_1()
+                    .border_color(theme.border)
+                    .shadow_xl()
+                    .text_color(theme.text)
+                    .occlude()
+                    .children(rows),
+            )
+            .with_priority(2)
+            .into_any_element(),
+        )
     }
 }
 

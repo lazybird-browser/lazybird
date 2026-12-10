@@ -80,6 +80,36 @@ pub enum EngineEvent {
     DatePicker(TabId, DatePickerRequest),
     /// The page wants a color picked, starting from this one, which [`Engine::color_picker_update`] answers.
     ColorPicker(TabId, gpui::Rgba),
+    /// Suggestions for what [`Engine::query_suggestions`] was given with this ID, best first. Better ones may follow,
+    /// which replace them.
+    Suggestions {
+        query: u64,
+        suggestions: Vec<Suggestion>,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SuggestionKind {
+    Url,
+    /// One of the browser's own pages, such as about:settings.
+    BrowserPage,
+    History,
+    Bookmark,
+    Search,
+    /// There is no search engine, so a search offers to choose one.
+    ChooseSearchEngine,
+}
+
+/// A suggestion for what the user is typing in the location bar.
+#[derive(Clone, Debug)]
+pub struct Suggestion {
+    pub kind: SuggestionKind,
+    /// What to load when the user picks it.
+    pub text: String,
+    /// What the location bar shows for it.
+    pub display_text: String,
+    pub title: Option<String>,
+    pub subtitle: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -575,6 +605,17 @@ impl Engine {
         sys::zb_tab_color_picker_update(tab, color.is_some(), packed, closed);
     }
 
+    /// Asks for suggestions for what the user typed in the location bar, which come back as
+    /// [`EngineEvent::Suggestions`] with the same ID.
+    pub fn query_suggestions(&self, query: u64, text: &str) {
+        // SAFETY: The text is valid for the call, which copies it.
+        unsafe { sys::zb_engine_query_suggestions(query, text.as_ptr().cast(), text.len()) };
+    }
+
+    pub fn cancel_suggestions(&self) {
+        sys::zb_engine_cancel_suggestions();
+    }
+
     /// Tells the engine whether the system's appearance is dark, which pages follow unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
         sys::zb_engine_set_system_appearance(dark);
@@ -662,7 +703,50 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         file_picker: on_file_picker,
         date_picker: on_date_picker,
         color_picker: on_color_picker,
+        suggestions: on_suggestions,
     }
+}
+
+unsafe extern "C" fn on_suggestions(
+    context: *mut c_void,
+    query: u64,
+    suggestions: *const sys::ZbSuggestion,
+    suggestion_count: usize,
+    _is_final: bool,
+) {
+    // SAFETY: The engine calls back with its context and `suggestion_count` suggestions valid for the call.
+    let (shared, suggestions) = unsafe {
+        (
+            shared(context),
+            if suggestions.is_null() {
+                &[][..]
+            } else {
+                slice::from_raw_parts(suggestions, suggestion_count)
+            },
+        )
+    };
+    let suggestions = suggestions
+        .iter()
+        .map(|suggestion| {
+            // SAFETY: The suggestion's strings are valid for the call.
+            let string = |string| unsafe { zb_string(string) }.filter(|string| !string.is_empty());
+            Suggestion {
+                kind: match suggestion.kind {
+                    sys::ZB_SUGGESTION_BROWSER_PAGE => SuggestionKind::BrowserPage,
+                    sys::ZB_SUGGESTION_HISTORY => SuggestionKind::History,
+                    sys::ZB_SUGGESTION_BOOKMARK => SuggestionKind::Bookmark,
+                    sys::ZB_SUGGESTION_SEARCH => SuggestionKind::Search,
+                    sys::ZB_SUGGESTION_CHOOSE_SEARCH_ENGINE => SuggestionKind::ChooseSearchEngine,
+                    _ => SuggestionKind::Url,
+                },
+                text: string(suggestion.text).unwrap_or_default(),
+                display_text: string(suggestion.display_text).unwrap_or_default(),
+                title: string(suggestion.title),
+                subtitle: string(suggestion.subtitle),
+            }
+        })
+        .collect();
+    shared.send(EngineEvent::Suggestions { query, suggestions });
 }
 
 unsafe extern "C" fn on_dialog(

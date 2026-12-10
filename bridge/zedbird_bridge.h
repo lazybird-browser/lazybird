@@ -214,6 +214,33 @@ typedef enum {
     ZB_DIALOG_BEFORE_UNLOAD = 3,
 } ZbDialogKind;
 
+typedef enum {
+    // A web address, as typed or as the search engine suggests it.
+    ZB_SUGGESTION_URL = 0,
+    // One of the browser's own pages, such as about:settings.
+    ZB_SUGGESTION_BROWSER_PAGE = 1,
+    ZB_SUGGESTION_HISTORY = 2,
+    ZB_SUGGESTION_BOOKMARK = 3,
+    ZB_SUGGESTION_SEARCH = 4,
+    // There is no search engine, so a search offers to choose one.
+    ZB_SUGGESTION_CHOOSE_SEARCH_ENGINE = 5,
+} ZbSuggestionKind;
+
+// A suggestion for what the user is typing in the location bar.
+typedef struct {
+    uint32_t kind; // ZbSuggestionKind
+    // What zb_tab_load() is given when the user picks it.
+    ZbString text;
+    // What the location bar shows for it: the URL as people read it, or the search.
+    ZbString display_text;
+    // A page's title, or what a suggestion that is not a page says, if any.
+    ZbString title;
+    // What it says under the title, if anything.
+    ZbString subtitle;
+    // Whether the location bar may complete what the user typed to this, as they type.
+    bool can_be_inline_completed;
+} ZbSuggestion;
+
 // The same values as WebView::ThemePreference.
 typedef enum {
     ZB_THEME_PREFERENCE_SYSTEM = 0,
@@ -288,6 +315,9 @@ typedef struct {
     void (*date_picker)(void* context, ZbTabId tab, ZbString type, ZbString value, ZbString minimum, ZbString maximum);
     // The page wants a color picked, starting from this one, as 0xRRGGBBAA. zb_tab_color_picker_update() answers.
     void (*color_picker)(void* context, ZbTabId tab, uint32_t color);
+    // Suggestions for the text that zb_engine_query_suggestions() was given with this ID, best first. More may follow,
+    // until `final`.
+    void (*suggestions)(void* context, uint64_t query_id, ZbSuggestion const* suggestions, size_t suggestion_count, bool final);
 } ZbCallbacks;
 
 typedef struct {
@@ -340,6 +370,11 @@ ZB_API void zb_tab_color_picker_update(ZbTabId tab, bool has_color, uint32_t col
 
 // Where to save the download that `choose_save_path` asked about, or nowhere, when `path` is null.
 ZB_API void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);
+
+// Asks for suggestions for what the user typed in the location bar, from the history, the browser's own pages, and the
+// search engine. The answer comes through `suggestions`, with the same ID. A new query replaces the last one.
+ZB_API void zb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length);
+ZB_API void zb_engine_cancel_suggestions(void);
 
 // Whether the system's appearance is dark, which pages follow unless the settings say otherwise. Call it on the main
 // thread, as it also reads the system's colors.

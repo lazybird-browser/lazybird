@@ -7,6 +7,7 @@
 set(zedbird_bridge_sources
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
+    "${ZEDBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/zedbird_bridge.cpp"
@@ -29,8 +30,11 @@ target_include_directories(zedbird_bridge PRIVATE
 target_link_libraries(zedbird_bridge PRIVATE
     AK
     LibCore
+    LibDatabase
     LibGfx
+    LibHTTP
     LibIPC
+    LibRequests
     LibThreading
     LibURL
     LibWebView

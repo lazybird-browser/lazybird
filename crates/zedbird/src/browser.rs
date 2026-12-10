@@ -64,6 +64,7 @@ actions!(
         NeverShowBookmarksBar,
         SelectTheme,
         OpenSettings,
+        ShowHistory,
     ]
 );
 
@@ -234,6 +235,9 @@ impl Browser {
             }),
         ];
         let theme = Theme::default();
+        location_bar.update(cx, |location_bar, _| {
+            location_bar.set_engine(engine.clone())
+        });
         let ui_state = UiState::load();
 
         let mut this = Self {
@@ -489,6 +493,11 @@ impl Browser {
                 self.show_date_picker(tab, request, window, cx)
             }
             EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
+            EngineEvent::Suggestions { query, suggestions } => {
+                self.location_bar.update(cx, |location_bar, cx| {
+                    location_bar.set_suggestions(query, suggestions, cx)
+                })
+            }
             EngineEvent::AppearanceSettings(settings) => {
                 self.appearance_settings = settings;
                 self.update_theme(window, cx);
@@ -1099,17 +1108,26 @@ impl Browser {
 
     /// Shows the settings in a tab, switching to the tab that has them open already.
     fn open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_browser_page("about:settings", window, cx);
+    }
+
+    fn show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_browser_page("about:history", window, cx);
+    }
+
+    /// Shows one of the browser's own pages, switching to the tab that has it open already.
+    fn show_browser_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let existing = self
             .tabs
             .iter()
-            .find(|tab| tab.url.starts_with("about:settings"))
+            .find(|tab| tab.url.starts_with(url))
             .map(|tab| tab.id);
         match existing {
             Some(tab) => {
                 self.activate_tab(tab, window, cx);
-                window.focus(&self.page_focus, cx);
+                self.focus_page(window, cx);
             }
-            None => self.open_tab("about:settings", window, cx),
+            None => self.open_tab(url, window, cx),
         }
     }
 
@@ -1168,6 +1186,7 @@ impl Render for Browser {
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::show_history))
             .on_action(cx.listener(Self::toggle_theme_picker))
             .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {
                 this.set_show_bookmarks_bar(ShowBookmarksBar::Always)

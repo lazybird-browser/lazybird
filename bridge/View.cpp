@@ -81,7 +81,9 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
     on_top_level_navigation_commit = [this] { send_navigation_state(); };
     on_browser_history_traversal_complete = [this] { send_navigation_state(); };
 
-    on_favicon_change = [this, &callbacks](Optional<Gfx::Bitmap const&> favicon, Optional<URL::URL const&>) {
+    on_favicon_change = [this, &callbacks](Optional<Gfx::Bitmap const&> favicon, Optional<URL::URL const&> icon_url) {
+        if (favicon.has_value() && is_private() == WebView::IsPrivate::No)
+            m_engine.places().record_favicon(url(), *favicon, icon_url);
         if (!favicon.has_value() || favicon->format() != Gfx::BitmapFormat::BGRA8888) {
             callbacks.favicon_changed(callbacks.context, m_tab_id, 0, 0, 0, nullptr);
             return;
@@ -235,6 +237,18 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
         u32 color = (static_cast<u32>(current_color.red()) << 24) | (static_cast<u32>(current_color.green()) << 16) | (static_cast<u32>(current_color.blue()) << 8) | current_color.alpha();
         callbacks.color_picker(callbacks.context, m_tab_id, color);
     };
+}
+
+void View::did_visit_page(URL::URL const& url, Optional<String> const& title, WebView::HistoryVisitTransition transition)
+{
+    if (is_private() == WebView::IsPrivate::No)
+        m_engine.places().record_visit(url, title, transition);
+}
+
+void View::did_change_visited_page_title(URL::URL const& url, String const& title)
+{
+    if (is_private() == WebView::IsPrivate::No)
+        m_engine.places().record_title(url, title);
 }
 
 void View::send_dialog(ZbDialogKind kind, ByteString const& message, ByteString const& default_text)

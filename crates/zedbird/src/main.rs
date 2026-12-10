@@ -20,8 +20,8 @@ use crate::{
         AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward,
         Minimize, NeverShowBookmarksBar, NewTab, NextTab, OpenLadybirdWebsite, OpenSettings, Paste,
         PreviousTab, Redo, Reload, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
-        ShowBookmarksBarOnNewTabPage, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar,
-        Undo, ZoomIn, ZoomOut,
+        ShowBookmarksBarOnNewTabPage, ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar,
+        ToggleSidebar, Undo, ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -112,6 +112,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-shift-z", Redo, None),
         KeyBinding::new("cmd-m", Minimize, None),
         KeyBinding::new("cmd-,", OpenSettings, None),
+        KeyBinding::new("cmd-y", ShowHistory, None),
         KeyBinding::new("cmd-k cmd-t", SelectTheme, None),
     ]);
 }
@@ -197,6 +198,8 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         Menu::new("History").items([
             MenuItem::action("Back", GoBack),
             MenuItem::action("Forward", GoForward),
+            MenuItem::separator(),
+            MenuItem::action("Show All History", ShowHistory),
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),

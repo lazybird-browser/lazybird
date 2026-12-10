@@ -273,6 +273,31 @@ pub struct ZbCallbacks {
         maximum: ZbString,
     ),
     pub color_picker: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, color: u32),
+    pub suggestions: unsafe extern "C" fn(
+        context: *mut c_void,
+        query_id: u64,
+        suggestions: *const ZbSuggestion,
+        suggestion_count: usize,
+        r#final: bool,
+    ),
+}
+
+pub const ZB_SUGGESTION_URL: u32 = 0;
+pub const ZB_SUGGESTION_BROWSER_PAGE: u32 = 1;
+pub const ZB_SUGGESTION_HISTORY: u32 = 2;
+pub const ZB_SUGGESTION_BOOKMARK: u32 = 3;
+pub const ZB_SUGGESTION_SEARCH: u32 = 4;
+pub const ZB_SUGGESTION_CHOOSE_SEARCH_ENGINE: u32 = 5;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbSuggestion {
+    pub kind: u32,
+    pub text: ZbString,
+    pub display_text: ZbString,
+    pub title: ZbString,
+    pub subtitle: ZbString,
+    pub can_be_inline_completed: bool,
 }
 
 pub const ZB_DIALOG_ALERT: u32 = 0;
@@ -357,6 +382,8 @@ unsafe extern "C" {
         value_length: usize,
     );
     pub safe fn zb_tab_color_picker_update(tab: ZbTabId, has_color: bool, color: u32, closed: bool);
+    pub fn zb_engine_query_suggestions(query_id: u64, text: *const c_char, text_length: usize);
+    pub safe fn zb_engine_cancel_suggestions();
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
     pub safe fn zb_system_accent_color() -> u32;

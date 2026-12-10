@@ -69,6 +69,8 @@ void Engine::close_all_tabs()
 {
     m_active_tab.clear();
     m_tabs.clear();
+    // NB: The history's requests and its omnibox thread go before the event loop does.
+    m_places = nullptr;
 }
 
 View* Engine::find_tab(ZbTabId tab_id)
@@ -314,8 +316,15 @@ void AppearanceObserver::appearance_changed()
     m_engine.appearance_settings_changed();
 }
 
+void Engine::did_clear_history_since(UnixDateTime since) const
+{
+    if (m_places)
+        m_places->clear_history_since(since);
+}
+
 void Engine::did_start()
 {
+    m_places = make<Places>(m_callbacks);
     m_appearance_observer = make<AppearanceObserver>(*this);
     update_theme();
     send_appearance_settings();

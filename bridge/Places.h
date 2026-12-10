@@ -1,0 +1,59 @@
+/*
+ * Copyright (c) 2026, the Zedbird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#pragma once
+
+#include <AK/HashMap.h>
+#include <AK/OwnPtr.h>
+#include <LibRequests/Request.h>
+#include <LibWebView/Autocomplete.h>
+#include <LibWebView/AutocompleteService.h>
+#include <LibWebView/FaviconStore.h>
+#include <LibWebView/HistoryStore.h>
+
+#include "zedbird_bridge.h"
+
+namespace Zedbird {
+
+// The browsing history and the favicons it shows, which the application keeps, as Ladybird leaves them to its UI. It
+// answers about:history, and makes the location bar's suggestions from the history and the search engine.
+class Places final : public WebView::AutocompleteHost {
+    AK_ALLOC_WITH_KMALLOC;
+
+public:
+    explicit Places(ZbCallbacks const&);
+    virtual ~Places() override;
+
+    WebView::HistoryStore& history() { return *m_history_store; }
+
+    void record_visit(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition);
+    void record_title(URL::URL const&, String const& title);
+    void record_favicon(URL::URL const& page_url, Gfx::Bitmap const&, Optional<URL::URL const&> icon_url);
+    void clear_history_since(UnixDateTime);
+
+    void query_suggestions(u64 query_id, String text);
+    void cancel_suggestions();
+
+private:
+    // ^WebView::AutocompleteHost
+    virtual WebView::AutocompleteService& autocomplete_service() override { return *m_autocomplete_service; }
+    virtual WebView::Settings& autocomplete_settings() override;
+    virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
+    virtual Function<void()> fetch_remote_suggestions(WebView::SearchEngine const&, String const& query, WebView::IsPrivate, Function<void(RemoteResponse)> on_response) override;
+
+    void history_page_received_message(u64 web_ui_id, String const& name, JsonValue const& data);
+    void send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const&, WebView::AutocompleteResultKind);
+
+    ZbCallbacks const& m_callbacks;
+    OwnPtr<WebView::FaviconStore> m_favicon_store;
+    OwnPtr<WebView::HistoryStore> m_history_store;
+    OwnPtr<WebView::AutocompleteService> m_autocomplete_service;
+    OwnPtr<WebView::Autocomplete> m_autocomplete;
+    HashMap<u64, NonnullRefPtr<Requests::Request>> m_suggestion_requests;
+    u64 m_next_suggestion_request_id { 1 };
+};
+
+}
