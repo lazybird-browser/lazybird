@@ -274,6 +274,7 @@ impl Browser {
                     })
                     .child(title),
             )
+            .children(self.render_tab_indicators(tab, theme, cx))
             .child(
                 div()
                     .id(("strip-close-tab", id))
@@ -368,7 +369,7 @@ impl Browser {
                     .hover(|this| this.bg(theme.hover))
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .child(self.render_badged_tab_icon(tab, theme, cx))
             .drag_over::<DraggedTab>(move |style, _, _, _| {
                 style.border_l_2().border_color(theme.accent)
             })

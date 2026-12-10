@@ -146,6 +146,10 @@ struct Tab {
     input_method: crate::engine::InputMethodState,
     /// How much the page is zoomed, as a factor of its size.
     zoom: f64,
+    /// What the tab shows that its page does, as play sound or use the camera.
+    indicators: crate::engine::TabIndicators,
+    /// Whether the tab's sound is muted.
+    muted: bool,
 }
 
 /// Where a new tab goes, and how it starts.
@@ -179,6 +183,8 @@ impl Tab {
             permission_prompts: Vec::new(),
             input_method: Default::default(),
             zoom: 1.,
+            indicators: Default::default(),
+            muted: false,
         }
     }
 }
@@ -715,6 +721,16 @@ impl Browser {
             EngineEvent::ZoomChanged(tab, zoom) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.zoom = zoom;
+                }
+            }
+            EngineEvent::TabIndicators {
+                tab,
+                indicators,
+                muted,
+            } => {
+                if let Some(tab) = self.tab_mut(tab) {
+                    tab.indicators = indicators;
+                    tab.muted = muted;
                 }
             }
             EngineEvent::ValidationMessage {

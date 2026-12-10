@@ -393,6 +393,11 @@ void zb_tab_stop(ZbTabId tab_id)
     });
 }
 
+void zb_tab_set_muted(ZbTabId tab_id, bool muted)
+{
+    run_on_tab(tab_id, [muted](Zadybird::View& view) { view.set_muted(muted); });
+}
+
 void zb_tab_zoom(ZbTabId tab_id, uint32_t zoom)
 {
     run_on_tab(tab_id, [zoom](Zadybird::View& view) {

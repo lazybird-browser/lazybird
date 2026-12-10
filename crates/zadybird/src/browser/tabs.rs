@@ -6,13 +6,18 @@
 
 use std::rc::Rc;
 
-use gpui::{ClipboardItem, Context, WeakEntity, Window};
+use gpui::{AnyElement, ClipboardItem, Context, WeakEntity, Window, div, prelude::*, px};
+use gpui_component::Icon;
+use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, Reload,
+    Browser, Reload, Tab,
     page_popups::{Entry, Handler},
 };
-use crate::engine::TabId;
+use crate::{engine::TabId, theme::Theme};
+
+/// The color of what tells the user that a page records them, as the system's own indicators are.
+const RECORDING_COLOR: u32 = 0xe5484d;
 
 /// A menu item that does `f` to the browser.
 pub(super) fn on_browser(
@@ -49,6 +54,8 @@ impl Browser {
             return;
         };
         let pinned = self.tabs[index].pinned;
+        let muted = self.tabs[index].muted;
+        let unloaded = self.tabs[index].unloaded;
         let url = self.tabs[index].url.to_string();
         let has_others = self
             .tabs
@@ -85,6 +92,12 @@ impl Browser {
                     this.set_tab_pinned(tab, !pinned, cx)
                 }),
             ),
+            Entry::item(
+                if muted { "Unmute Tab" } else { "Mute Tab" },
+                on_browser(&browser, move |this, _, cx| this.toggle_tab_muted(tab, cx)),
+            )
+            // A tab that hasn't loaded has no page to mute yet.
+            .enabled(!unloaded),
             if in_group {
                 Entry::item(
                     "Remove from Group",
@@ -161,6 +174,159 @@ impl Browser {
             .unwrap_or(entries.len());
         entries.splice(at..at, self.move_to_window_entries(tab, cx));
         self.show_chrome_menu(entries, window, cx);
+    }
+
+    pub(super) fn toggle_tab_muted(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        let Some(state) = self.tab_mut(tab) else {
+            return;
+        };
+        if state.unloaded {
+            return;
+        }
+        // The tab shows the new state at once, which the engine then confirms.
+        state.muted = !state.muted;
+        let muted = state.muted;
+        if let Some(engine) = &self.engine {
+            engine.set_muted(tab, muted);
+        }
+        cx.notify();
+    }
+
+    /// The icons that say what the tab's page does: that it uses the camera, the microphone or the user's location,
+    /// and a button that mutes or unmutes its sound while it plays sound or is muted. A muted tab keeps its button, as
+    /// that is where it is unmuted.
+    pub(super) fn render_tab_indicators(
+        &self,
+        tab: &Tab,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let indicators = tab.indicators;
+        let shows_audio = indicators.playing_audio || tab.muted;
+        if !shows_audio
+            && !indicators.using_camera
+            && !indicators.using_microphone
+            && !indicators.using_location
+        {
+            return None;
+        }
+        let recording = gpui::rgb(RECORDING_COLOR);
+        let status_icon = |icon: IconName, color| {
+            div()
+                .flex_none()
+                .text_color(color)
+                .child(Icon::new(icon).size(px(13.)))
+        };
+        let id = tab.id;
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_1()
+                .when(indicators.using_camera, |this| {
+                    this.child(status_icon(IconName::Video, recording.into()))
+                })
+                .when(indicators.using_microphone, |this| {
+                    this.child(status_icon(IconName::Mic, recording.into()))
+                })
+                .when(indicators.using_location, |this| {
+                    this.child(status_icon(IconName::Navigation, theme.accent))
+                })
+                .when(shows_audio, |this| {
+                    this.child(
+                        div()
+                            .id(("tab-audio", id))
+                            .flex_none()
+                            .size(px(18.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_sm()
+                            .text_color(if tab.muted {
+                                theme.muted_text
+                            } else {
+                                theme.text
+                            })
+                            .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                            .child(
+                                Icon::new(if tab.muted {
+                                    IconName::VolumeX
+                                } else {
+                                    IconName::Volume2
+                                })
+                                .size(px(13.)),
+                            )
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.stop_propagation()
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.toggle_tab_muted(id, cx);
+                            })),
+                    )
+                })
+                .into_any_element(),
+        )
+    }
+
+    /// A small mark on a tab's icon, for the tabs that show only their icons, saying that the page plays sound, is
+    /// muted, or records the user. Clicking the sound's mark mutes or unmutes the tab.
+    pub(super) fn render_tab_icon_badge(
+        &self,
+        tab: &Tab,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let indicators = tab.indicators;
+        let id = tab.id;
+        let badge = div()
+            .absolute()
+            .right(px(-6.))
+            .bottom(px(-6.))
+            .size(px(13.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded_full()
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.border);
+        if indicators.using_camera || indicators.using_microphone {
+            return Some(
+                badge
+                    .child(
+                        div()
+                            .size(px(6.))
+                            .rounded_full()
+                            .bg(gpui::rgb(RECORDING_COLOR)),
+                    )
+                    .into_any_element(),
+            );
+        }
+        if !indicators.playing_audio && !tab.muted {
+            return None;
+        }
+        Some(
+            badge
+                .id(("tab-icon-audio", id))
+                .cursor_pointer()
+                .text_color(theme.text)
+                .child(
+                    Icon::new(if tab.muted {
+                        IconName::VolumeX
+                    } else {
+                        IconName::Volume2
+                    })
+                    .size(px(9.)),
+                )
+                .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.toggle_tab_muted(id, cx);
+                }))
+                .into_any_element(),
+        )
     }
 
     /// Closes the tabs that are not pinned and that `should_close` picks.

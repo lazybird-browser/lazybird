@@ -70,6 +70,10 @@ about the build.
   closes it, the other tabs, or the tabs below it. In the sidebar, dropping a tab on the top or
   bottom of another puts it before or after that one.
 - **Pinned tabs** come first and show only their icons. They close only once unpinned.
+- **Sound and recording.** A tab playing sound shows a speaker: click it to mute the tab, and again
+  to unmute it. A tab's menu also has Mute Tab. A tab that uses your camera or microphone shows a
+  red icon, and one that uses your location shows an arrow. Tabs that show only their icons, such as
+  pinned tabs, show these as a small mark on the icon.
 - **Tab groups.** Drag a tab onto another to put the two in a group, or onto a group's header to add
   it to that group. Drag a tab below the list to take it out of its group. Click a group's header
   to collapse it, and its `⋯` button to name it, color it, ungroup it, close it, or open a tab in

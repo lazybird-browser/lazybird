@@ -1047,6 +1047,7 @@ impl Browser {
                     .text_ellipsis()
                     .child(title),
             )
+            .children(self.render_tab_indicators(tab, theme, cx))
             // The two tabs of a split are marked as such.
             .when(self.is_split(id), |this| {
                 this.child(
@@ -1131,7 +1132,7 @@ impl Browser {
             .bg(theme.hover.opacity(0.5))
             .when(is_active, |this| this.bg(theme.selected).shadow_sm())
             .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
-            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .child(self.render_badged_tab_icon(tab, theme, cx))
             .on_drag(dragged, |dragged, _, _, cx| {
                 cx.new(|_| DraggedTab {
                     tab: dragged.tab,
@@ -1262,7 +1263,7 @@ impl Browser {
                     })
             })
             .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
-            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .child(self.render_badged_tab_icon(tab, theme, cx))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
                 this.focus_page(window, cx);
@@ -1277,6 +1278,23 @@ impl Browser {
                     this.show_tab_menu(id, window, cx)
                 }),
             )
+            .into_any_element()
+    }
+
+    /// The icon of a tab that shows only its icon, with a mark for what its page does.
+    pub(super) fn render_badged_tab_icon(
+        &self,
+        tab: &Tab,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .relative()
+            .size(px(16.))
+            .flex()
+            .items_center()
+            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .children(self.render_tab_icon_badge(tab, theme, cx))
             .into_any_element()
     }
 }

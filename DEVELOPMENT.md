@@ -180,6 +180,10 @@ Notes:
   the focused window's tab. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
+- **Tab indicators.** `View` reports Ladybird's tab indicators (playing audio, using the location,
+  the microphone or the camera) and the tab's mute state together, whenever either changes
+  (`tab_indicators_changed`). It also checks in `did_change_state()`, as an extension can mute a
+  tab without telling the view otherwise. `zb_tab_set_muted` mutes a tab.
 - **Pinches.** The page view's `magnifyWithEvent:`, and GPUI's `PinchEvent` where the frames are
   copied, send each step of a touchpad pinch to the engine as a `Web::PinchEvent`
   (`zb_tab_pinch_event`). Ladybird dispatches a wheel event with Control held for it, which a page

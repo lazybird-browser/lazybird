@@ -396,7 +396,14 @@ pub struct ZbCallbacks {
         text: *const c_char,
         text_length: usize,
     ),
+    pub tab_indicators_changed:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, indicators: u32, muted: bool),
 }
+
+pub const ZB_TAB_INDICATOR_PLAYING_AUDIO: u32 = 1 << 0;
+pub const ZB_TAB_INDICATOR_USING_LOCATION: u32 = 1 << 1;
+pub const ZB_TAB_INDICATOR_USING_MICROPHONE: u32 = 1 << 2;
+pub const ZB_TAB_INDICATOR_USING_CAMERA: u32 = 1 << 3;
 
 #[repr(C)]
 pub struct ZbInputMethodState {
@@ -630,6 +637,7 @@ unsafe extern "C" {
     pub safe fn zb_tab_go_forward(tab: ZbTabId);
     pub safe fn zb_tab_reload(tab: ZbTabId);
     pub safe fn zb_tab_stop(tab: ZbTabId);
+    pub safe fn zb_tab_set_muted(tab: ZbTabId, muted: bool);
     pub safe fn zb_tab_zoom(tab: ZbTabId, zoom: u32);
     pub safe fn zb_tab_edit(tab: ZbTabId, command: u32);
     pub fn zb_tab_mouse_event(tab: ZbTabId, event: *const ZbMouseEvent);

@@ -614,7 +614,8 @@ impl Hub {
             | EngineEvent::InputMethodState(tab, _)
             | EngineEvent::ZoomChanged(tab, _)
             | EngineEvent::ValidationMessage { tab, .. }
-            | EngineEvent::TooltipChanged { tab, .. } => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::TooltipChanged { tab, .. }
+            | EngineEvent::TabIndicators { tab, .. } => Self::send_to_owner(tab, event, cx),
         }
     }
 

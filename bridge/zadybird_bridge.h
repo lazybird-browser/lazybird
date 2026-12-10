@@ -449,6 +449,12 @@ typedef struct {
     int32_t caret_height;
 } ZbInputMethodState;
 
+// What a tab shows that its page does, as bits of a mask. Each lingers a few seconds after the page stops.
+#define ZB_TAB_INDICATOR_PLAYING_AUDIO (1u << 0)
+#define ZB_TAB_INDICATOR_USING_LOCATION (1u << 1)
+#define ZB_TAB_INDICATOR_USING_MICROPHONE (1u << 2)
+#define ZB_TAB_INDICATOR_USING_CAMERA (1u << 3)
+
 // What the Tabs section of about:settings holds that the shell's interface follows: where the tabs are, and how the
 // sidebar of vertical tabs behaves.
 typedef struct {
@@ -564,6 +570,9 @@ typedef struct {
     // The pointer rests on an element with this title, at (x, y) in device pixels of the page, or left it when `text` is
     // null.
     void (*tooltip_changed)(void* context, ZbTabId tab, int32_t x, int32_t y, char const* text, size_t text_length);
+    // What the tab shows that its page does (ZB_TAB_INDICATOR_*), and whether its sound is muted, each time either
+    // changes.
+    void (*tab_indicators_changed)(void* context, ZbTabId tab, uint32_t indicators, bool muted);
 } ZbCallbacks;
 
 typedef struct {
@@ -626,6 +635,8 @@ ZB_API void zb_tab_go_back(ZbTabId tab);
 ZB_API void zb_tab_go_forward(ZbTabId tab);
 ZB_API void zb_tab_reload(ZbTabId tab);
 ZB_API void zb_tab_stop(ZbTabId tab);
+// Mutes or unmutes the sound of the tab's pages.
+ZB_API void zb_tab_set_muted(ZbTabId tab, bool muted);
 ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);
 ZB_API void zb_tab_edit(ZbTabId tab, uint32_t command);
 ZB_API void zb_tab_mouse_event(ZbTabId tab, ZbMouseEvent const* event);

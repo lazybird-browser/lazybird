@@ -167,6 +167,21 @@ pub enum EngineEvent {
         position: (f32, f32),
         text: Option<String>,
     },
+    /// What the tab shows that its page does, and whether its sound is muted.
+    TabIndicators {
+        tab: TabId,
+        indicators: TabIndicators,
+        muted: bool,
+    },
+}
+
+/// What a tab shows that its page does. Each lingers a few seconds after the page stops.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TabIndicators {
+    pub playing_audio: bool,
+    pub using_location: bool,
+    pub using_microphone: bool,
+    pub using_camera: bool,
 }
 
 /// What the page's focused field tells an input method.
@@ -820,6 +835,10 @@ impl Engine {
         sys::zb_tab_stop(tab);
     }
 
+    pub fn set_muted(&self, tab: TabId, muted: bool) {
+        sys::zb_tab_set_muted(tab, muted);
+    }
+
     pub fn zoom(&self, tab: TabId, zoom: Zoom) {
         let zoom = match zoom {
             Zoom::In => sys::ZB_ZOOM_IN,
@@ -1297,6 +1316,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         zoom_changed: on_zoom_changed,
         validation_message: on_validation_message,
         tooltip_changed: on_tooltip_changed,
+        tab_indicators_changed: on_tab_indicators_changed,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -1908,6 +1928,26 @@ unsafe extern "C" fn on_tooltip_changed(
         tab,
         position: (x as f32, y as f32),
         text: text.filter(|text| !text.trim().is_empty()),
+    });
+}
+
+unsafe extern "C" fn on_tab_indicators_changed(
+    context: *mut c_void,
+    tab: TabId,
+    indicators: u32,
+    muted: bool,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::TabIndicators {
+        tab,
+        indicators: TabIndicators {
+            playing_audio: indicators & sys::ZB_TAB_INDICATOR_PLAYING_AUDIO != 0,
+            using_location: indicators & sys::ZB_TAB_INDICATOR_USING_LOCATION != 0,
+            using_microphone: indicators & sys::ZB_TAB_INDICATOR_USING_MICROPHONE != 0,
+            using_camera: indicators & sys::ZB_TAB_INDICATOR_USING_CAMERA != 0,
+        },
+        muted,
     });
 }
 

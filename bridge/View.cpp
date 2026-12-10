@@ -304,6 +304,8 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         callbacks.date_picker(callbacks.context, m_tab_id, zb(type), zb(current), zb(min), zb(max));
     };
 
+    on_tab_indicator_change = [this](WebView::TabIndicator, bool) { send_tab_indicators(); };
+
     on_show_validation_message = [this, &callbacks](Gfx::IntPoint position, Utf16String const& message) {
         auto utf8 = message.to_byte_string();
         callbacks.validation_message(callbacks.context, m_tab_id, position.x(), position.y(), utf8.characters(), utf8.length());
@@ -590,6 +592,42 @@ void View::send_state()
     m_reported_can_go_forward.clear();
     send_navigation_state();
     callbacks.zoom_changed(callbacks.context, m_tab_id, zoom_level());
+    m_reported_indicators.clear();
+    send_tab_indicators();
+}
+
+void View::set_muted(bool muted)
+{
+    set_page_mute_state(muted ? Web::HTML::MuteState::Muted : Web::HTML::MuteState::Unmuted);
+    send_tab_indicators();
+}
+
+void View::send_tab_indicators()
+{
+    u32 indicators = 0;
+    if (tab_indicator_visible(WebView::TabIndicator::PlayingAudio))
+        indicators |= ZB_TAB_INDICATOR_PLAYING_AUDIO;
+    if (tab_indicator_visible(WebView::TabIndicator::UsingLocation))
+        indicators |= ZB_TAB_INDICATOR_USING_LOCATION;
+    if (tab_indicator_visible(WebView::TabIndicator::UsingMicrophone))
+        indicators |= ZB_TAB_INDICATOR_USING_MICROPHONE;
+    if (tab_indicator_visible(WebView::TabIndicator::UsingCamera))
+        indicators |= ZB_TAB_INDICATOR_USING_CAMERA;
+    bool muted = page_mute_state() == Web::HTML::MuteState::Muted;
+    if (m_reported_indicators == indicators && m_reported_muted == muted)
+        return;
+    m_reported_indicators = indicators;
+    m_reported_muted = muted;
+
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.tab_indicators_changed(callbacks.context, m_tab_id, indicators, muted);
+}
+
+void View::did_change_state()
+{
+    HeadlessWebView::did_change_state();
+    // NB: An extension may mute the tab, which tells the view of nothing else.
+    send_tab_indicators();
 }
 
 void View::update_zoom()
