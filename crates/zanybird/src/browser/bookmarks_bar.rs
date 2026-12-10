@@ -517,8 +517,17 @@ impl Browser {
         }
     }
 
+    /// Takes away the bookmarks bar that floats over the page, unless a menu that opened from it keeps it.
+    pub(super) fn end_bookmarks_bar_hover(&mut self, cx: &mut Context<Self>) {
+        if !self.bookmarks_bar_hovered || self.page_popup_is_open() {
+            return;
+        }
+        self.bookmarks_bar_hovered = false;
+        cx.notify();
+    }
+
     /// The bookmarks bar floating over the page while the pointer is over the toolbar or the bar, when the settings say to
-    /// show it on hover. The rest of the row under it notices the pointer leave, which GPUI does not hear over the page's
+    /// show it on hover. The rest of the page under it notices the pointer leave, which GPUI does not hear over the page's
     /// native view.
     pub(super) fn render_hovered_bookmarks_bar(
         &self,
@@ -532,12 +541,7 @@ impl Browser {
             return Vec::new();
         };
         let end_hover = cx.listener(|this: &mut Self, _: &MouseMoveEvent, _, cx| {
-            // A menu that opened from the bar keeps it.
-            if this.page_popup_is_open() {
-                return;
-            }
-            this.bookmarks_bar_hovered = false;
-            cx.notify();
+            this.end_bookmarks_bar_hover(cx)
         });
         vec![
             div()

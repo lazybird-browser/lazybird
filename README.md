@@ -108,6 +108,7 @@ about the build.
   bookmarks in new tabs or in a new window.
 - Drag a bookmark onto a folder to put it in the folder, or onto another bookmark to put it before
   that one.
+- The bar is above the page, beside the sidebar rather than over it.
 - Right-click the bar to add a bookmark or a folder, or to choose when the bar shows: always, only on
   the new tab page, only while the pointer is over the toolbar, or never. ⌘⇧B shows or hides it, and
   the Appearance section of Ladybird's settings (`about:settings`) has the same choice. With no

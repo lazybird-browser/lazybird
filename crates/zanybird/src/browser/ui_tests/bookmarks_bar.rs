@@ -54,3 +54,13 @@ fn the_bookmarks_bar_key_changes_the_setting(cx: &mut TestAppContext) {
             .contains(&Command::SetShowBookmarksBar(ShowBookmarksBar::Never))
     );
 }
+
+#[gpui::test]
+fn the_bar_spans_the_page_rather_than_the_sidebar(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.set_show_bookmarks_bar(ShowBookmarksBar::Always);
+    let bar = test.find("bookmarks-bar").expect("the bar shows");
+    let page = test.find("page-area").expect("the page shows");
+    assert_eq!(bar.left(), page.left());
+    assert_eq!(bar.bottom(), page.top());
+}

@@ -1497,6 +1497,27 @@ impl Browser {
         cx.defer(Hub::show_downloads);
     }
 
+    /// The page, with the bookmarks bar over it, which spans the page rather than the window, as in Ladybird's own UI.
+    fn render_page_column(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let shows_bookmarks_bar = !self.toolbar_in_sidebar();
+        let floats = self.appearance_settings.show_bookmarks_bar == ShowBookmarksBar::OnHover;
+        div()
+            .id("page-column")
+            .relative()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            // A bar that shows on hover floats over the page, rather than pushing it down.
+            .when(shows_bookmarks_bar && !floats, |this| {
+                this.children(self.render_bookmarks_bar(theme, cx))
+            })
+            .child(self.render_page_area(theme, cx))
+            .when(shows_bookmarks_bar, |this| {
+                this.children(self.render_hovered_bookmarks_bar(theme, cx))
+            })
+    }
+
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         // The page view tracks the page's focus itself where it is shown, and the page area does everywhere else.
         let mut shows_page_view = false;
@@ -1603,10 +1624,10 @@ impl Browser {
 
         div()
             .id("page-area")
+            .debug_selector(|| "page-area".into())
             .relative()
             .flex_1()
-            .min_w_0()
-            .h_full()
+            .min_h_0()
             .when(!shows_page_view, |this| this.track_focus(&self.page_focus))
             .key_context("Page")
             .on_key_down(cx.listener(Self::handle_page_key_down))
@@ -1977,13 +1998,7 @@ impl Render for Browser {
                             theme,
                             self.tab_layout() == TabLayout::Horizontal,
                             cx,
-                        ))
-                        // A bar that shows on hover floats over the page, rather than pushing it down.
-                        .when(
-                            self.appearance_settings.show_bookmarks_bar
-                                != ShowBookmarksBar::OnHover,
-                            |this| this.children(self.render_bookmarks_bar(theme, cx)),
-                        ),
+                        )),
                 )
             })
             .child({
@@ -2000,14 +2015,21 @@ impl Render for Browser {
                             this.resize_sidebar(event, cx)
                         },
                     ))
+                    // The pointer that leaves the floating bookmarks bar for the sidebar takes it away.
+                    .when(self.bookmarks_bar_hovered, |this| {
+                        this.on_mouse_move(cx.listener(
+                            |this, event: &gpui::MouseMoveEvent, _, cx| {
+                                if !this.bookmarks_bar_bounds.get().contains(&event.position) {
+                                    this.end_bookmarks_bar_hover(cx);
+                                }
+                            },
+                        ))
+                    })
                     .when(!on_right, |this| this.children(sidebar.take()))
-                    .child(self.render_page_area(theme, cx))
+                    .child(self.render_page_column(theme, cx))
                     .children(sidebar)
                     .when(has_sidebar, |this| {
                         this.children(self.render_sidebar_peek(theme, cx))
-                    })
-                    .when(!self.toolbar_in_sidebar(), |this| {
-                        this.children(self.render_hovered_bookmarks_bar(theme, cx))
                     })
             })
             .children(self.render_tab_preview(theme))
