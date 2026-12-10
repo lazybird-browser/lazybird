@@ -317,6 +317,11 @@ void AppearanceObserver::appearance_changed()
     m_engine.appearance_settings_changed();
 }
 
+void AppearanceObserver::tab_settings_changed()
+{
+    m_engine.send_tab_settings();
+}
+
 void Engine::did_clear_history_since(UnixDateTime since) const
 {
     if (m_places)
@@ -414,6 +419,7 @@ void Engine::did_start()
     m_appearance_observer = make<AppearanceObserver>(*this);
     update_theme();
     send_appearance_settings();
+    send_tab_settings();
 }
 
 void Engine::set_system_appearance(bool dark, SystemColors colors)
@@ -517,6 +523,38 @@ void Engine::send_appearance_settings() const
         .show_home_button = appearance.show_home_button,
     };
     m_callbacks.appearance_settings_changed(m_callbacks.context, &shell_settings);
+}
+
+void Engine::send_tab_settings() const
+{
+    auto const& tabs = settings().tab_settings();
+    ZbTabSettings shell_settings {
+        .horizontal_tab_width = static_cast<u32>(tabs.horizontal_tab_min_width_preset),
+        .vertical_tabs = tabs.vertical_tabs_enabled,
+        .vertical_tabs_expanded = tabs.vertical_tabs_expanded,
+        .vertical_tabs_expand_on_hover = tabs.vertical_tabs_expand_on_hover,
+        .vertical_tabs_on_right = tabs.vertical_tabs_position == WebView::VerticalTabsPosition::Right,
+        .everything_in_sidebar = tabs.everything_in_sidebar,
+        .vertical_tabs_width = tabs.vertical_tabs_expanded_width.value_or(0),
+    };
+    m_callbacks.tab_settings_changed(m_callbacks.context, &shell_settings);
+}
+
+void Engine::set_tab_settings(ZbTabSettings const& shell_settings)
+{
+    auto tabs = settings().tab_settings();
+    if (shell_settings.horizontal_tab_width <= ZB_HORIZONTAL_TAB_WIDTH_LARGE)
+        tabs.horizontal_tab_min_width_preset = static_cast<WebView::HorizontalTabMinWidthPreset>(shell_settings.horizontal_tab_width);
+    tabs.vertical_tabs_enabled = shell_settings.vertical_tabs;
+    tabs.vertical_tabs_expanded = shell_settings.vertical_tabs_expanded;
+    tabs.vertical_tabs_expand_on_hover = shell_settings.vertical_tabs_expand_on_hover;
+    tabs.vertical_tabs_position = shell_settings.vertical_tabs_on_right ? WebView::VerticalTabsPosition::Right : WebView::VerticalTabsPosition::Left;
+    tabs.everything_in_sidebar = shell_settings.everything_in_sidebar;
+    if (shell_settings.vertical_tabs_width == 0)
+        tabs.vertical_tabs_expanded_width.clear();
+    else
+        tabs.vertical_tabs_expanded_width = static_cast<u16>(min(shell_settings.vertical_tabs_width, NumericLimits<u16>::max()));
+    settings().set_tab_settings(move(tabs));
 }
 
 }

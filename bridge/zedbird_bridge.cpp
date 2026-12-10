@@ -396,6 +396,13 @@ void zb_engine_set_show_bookmarks_bar(uint32_t show)
     });
 }
 
+void zb_engine_set_tab_settings(ZbTabSettings const* settings)
+{
+    run_on_engine([settings = *settings](Zedbird::Engine& engine) {
+        engine.set_tab_settings(settings);
+    });
+}
+
 uint32_t zb_system_accent_color(void)
 {
     auto accent = Zedbird::read_system_colors().accent;

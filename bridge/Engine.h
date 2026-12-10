@@ -31,6 +31,7 @@ public:
 
 private:
     virtual void appearance_changed() override;
+    virtual void tab_settings_changed() override;
 
     Engine& m_engine;
 };
@@ -96,6 +97,8 @@ public:
     void did_start();
     void set_system_appearance(bool dark, SystemColors);
     void appearance_settings_changed();
+    void send_tab_settings() const;
+    void set_tab_settings(ZbTabSettings const&);
 
 private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
@@ -130,7 +133,6 @@ private:
     // Gives every page the palette of the appearance they follow.
     void update_theme();
     void send_appearance_settings() const;
-
     // Opens tabs for the URLs that a second Zedbird started with the profile was asked to open.
     void open_urls_from_another_browser(Vector<URL::URL>);
 

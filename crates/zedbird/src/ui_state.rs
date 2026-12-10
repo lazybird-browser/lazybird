@@ -18,6 +18,8 @@ pub struct UiState {
     pub pinned_tabs: Vec<String>,
     /// Whether the new tab page leaves out the sites the user visits most.
     pub hide_top_sites: bool,
+    /// Whether the settings have the sidebar's state, which this file kept before them.
+    pub tab_settings_migrated: bool,
 }
 
 fn path() -> Option<PathBuf> {

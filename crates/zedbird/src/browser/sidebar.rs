@@ -40,11 +40,11 @@ impl Render for DraggedSidebarEdge {
 
 /// A tab being dragged in the sidebar.
 pub struct DraggedTab {
-    tab: TabId,
-    title: SharedString,
-    favicon: Option<Arc<RenderImage>>,
-    theme: Theme,
-    width: f32,
+    pub(super) tab: TabId,
+    pub(super) title: SharedString,
+    pub(super) favicon: Option<Arc<RenderImage>>,
+    pub(super) theme: Theme,
+    pub(super) width: f32,
 }
 
 impl Render for DraggedTab {
@@ -80,7 +80,7 @@ impl Render for DraggedTab {
 }
 
 /// A run of the tab list: a tab of no group, or a group with its tabs, which are always next to each other.
-enum Segment<'a> {
+pub(super) enum Segment<'a> {
     Tab(&'a Tab),
     Group(&'a TabGroup, Vec<&'a Tab>),
 }
@@ -94,7 +94,7 @@ impl Browser {
         self.groups.iter_mut().find(|group| group.id == id)
     }
 
-    fn segments(&self) -> Vec<Segment<'_>> {
+    pub(super) fn segments(&self) -> Vec<Segment<'_>> {
         let mut segments: Vec<Segment<'_>> = Vec::new();
         for tab in self.tabs.iter().filter(|tab| !tab.pinned) {
             match tab.group.and_then(|id| self.group(id)) {
@@ -109,7 +109,7 @@ impl Browser {
     }
 
     /// Moves a tab to `index` of the list without it.
-    fn move_tab(&mut self, tab: TabId, index: impl FnOnce(&[Tab]) -> usize) {
+    pub(super) fn move_tab(&mut self, tab: TabId, index: impl FnOnce(&[Tab]) -> usize) {
         let Some(from) = self.tab_index(tab) else {
             return;
         };
@@ -131,7 +131,7 @@ impl Browser {
     }
 
     /// A pinned tab dragged in among the others is pinned no longer.
-    fn unpin_dragged_tab(&mut self, dragged: TabId, cx: &mut Context<Self>) {
+    pub(super) fn unpin_dragged_tab(&mut self, dragged: TabId, cx: &mut Context<Self>) {
         if let Some(tab) = self.tab_mut(dragged)
             && std::mem::take(&mut tab.pinned)
         {
@@ -140,7 +140,12 @@ impl Browser {
     }
 
     /// Dropping a tab on a pinned one pins it, after that one.
-    fn drop_tab_on_pinned_tab(&mut self, dragged: TabId, target: TabId, cx: &mut Context<Self>) {
+    pub(super) fn drop_tab_on_pinned_tab(
+        &mut self,
+        dragged: TabId,
+        target: TabId,
+        cx: &mut Context<Self>,
+    ) {
         if dragged == target {
             return;
         }
@@ -204,7 +209,12 @@ impl Browser {
     }
 
     /// Dropping a tab on a group's header puts it at the end of the group.
-    fn drop_tab_on_group(&mut self, dragged: TabId, group: GroupId, cx: &mut Context<Self>) {
+    pub(super) fn drop_tab_on_group(
+        &mut self,
+        dragged: TabId,
+        group: GroupId,
+        cx: &mut Context<Self>,
+    ) {
         self.unpin_dragged_tab(dragged, cx);
         if let Some(tab) = self.tab_mut(dragged) {
             tab.group = Some(group);
@@ -219,7 +229,7 @@ impl Browser {
     }
 
     /// Dropping a tab below the list takes it out of its group, to the end of the list.
-    fn drop_tab_at_end(&mut self, dragged: TabId, cx: &mut Context<Self>) {
+    pub(super) fn drop_tab_at_end(&mut self, dragged: TabId, cx: &mut Context<Self>) {
         self.unpin_dragged_tab(dragged, cx);
         if let Some(tab) = self.tab_mut(dragged) {
             tab.group = None;
@@ -229,7 +239,7 @@ impl Browser {
         cx.notify();
     }
 
-    fn create_group(&mut self) -> GroupId {
+    pub(super) fn create_group(&mut self) -> GroupId {
         let id = GroupId(self.next_group_id);
         self.next_group_id += 1;
         // Each new group takes the next color, so that groups next to each other look apart. Grey is left for the user
@@ -245,7 +255,7 @@ impl Browser {
         id
     }
 
-    fn toggle_group_collapsed(&mut self, id: GroupId, cx: &mut Context<Self>) {
+    pub(super) fn toggle_group_collapsed(&mut self, id: GroupId, cx: &mut Context<Self>) {
         if let Some(group) = self.group_mut(id) {
             group.collapsed = !group.collapsed;
             cx.notify();
@@ -343,7 +353,10 @@ impl Browser {
         }
     }
 
-    fn rail_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
+    pub(super) fn rail_hovered(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        if !self.tab_settings.vertical_tabs_expand_on_hover {
+            return;
+        }
         if !hovered {
             if !self.sidebar_peek {
                 self.peek_task = None;
@@ -377,7 +390,12 @@ impl Browser {
         event: &DragMoveEvent<DraggedSidebarEdge>,
         cx: &mut Context<Self>,
     ) {
-        let width = f32::from(event.event.position.x - event.bounds.left())
+        let width = if self.sidebar_on_right() {
+            event.bounds.right() - event.event.position.x
+        } else {
+            event.event.position.x - event.bounds.left()
+        };
+        let width = f32::from(width)
             .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
             .round();
         if width != self.sidebar_width {
@@ -390,6 +408,7 @@ impl Browser {
     /// The sidebar in the row under the toolbar: the full list, or the rail. Switching between them slides its edge from
     /// one width to the other.
     pub(super) fn render_sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+        let on_right = self.sidebar_on_right();
         let (content, from, to) = if self.sidebar_expanded {
             let list = div()
                 .relative()
@@ -397,6 +416,9 @@ impl Browser {
                 .h_full()
                 .flex()
                 .flex_col()
+                .when(self.toolbar_in_sidebar(), |this| {
+                    this.child(self.render_sidebar_header(theme, cx))
+                })
                 .child(self.render_tab_list(theme, cx))
                 .child(self.render_sidebar_edge(theme, cx))
                 .into_any_element();
@@ -410,7 +432,8 @@ impl Browser {
             .h_full()
             .overflow_hidden()
             .bg(theme.sidebar)
-            .border_r_1()
+            .when(on_right, |this| this.border_l_1())
+            .when(!on_right, |this| this.border_r_1())
             .border_color(theme.border)
             .child(content);
         // The first frame shows the sidebar as it is, without sliding.
@@ -426,14 +449,50 @@ impl Browser {
             .into_any_element()
     }
 
-    /// The strip along the sidebar's right edge that resizes it, or sets it back to its first width on a double click.
+    /// The top of the open sidebar, when it holds the toolbar: the window's title bar, with the buttons that navigate, and
+    /// the location bar under them.
+    fn render_sidebar_header(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("sidebar-header")
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .pb_2()
+            .border_b_1()
+            .border_color(theme.border)
+            .on_mouse_down(MouseButton::Left, |event, window, _| {
+                if event.click_count == 2 {
+                    window.titlebar_double_click();
+                } else {
+                    window.start_window_move();
+                }
+            })
+            .child(
+                div()
+                    .h(px(super::TOOLBAR_HEIGHT))
+                    .pl(px(super::TRAFFIC_LIGHTS_WIDTH))
+                    .pr_2()
+                    .flex()
+                    .items_center()
+                    .overflow_hidden()
+                    .child(self.render_nav_buttons(theme, true, cx))
+                    .child(div().flex_1())
+                    .children(self.render_extension_buttons(theme, cx)),
+            )
+            .child(div().px_2().flex().child(self.location_bar.clone()))
+    }
+
+    /// The strip along the sidebar's inner edge that resizes it, or sets it back to its first width on a double click.
     fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_right = self.sidebar_on_right();
         div()
             .id("sidebar-edge")
             .absolute()
             .top_0()
             .bottom_0()
-            .right_0()
+            .when(on_right, |this| this.left_0())
+            .when(!on_right, |this| this.right_0())
             .w(px(5.))
             .cursor_col_resize()
             .hover(|this| this.bg(theme.accent.opacity(0.35)))
@@ -459,6 +518,7 @@ impl Browser {
         if self.sidebar_expanded || !self.sidebar_peek {
             return Vec::new();
         }
+        let on_right = self.sidebar_on_right();
         vec![
             div()
                 .id("sidebar-peek-scrim")
@@ -475,13 +535,13 @@ impl Browser {
                 .id("sidebar-peek")
                 .absolute()
                 .top_0()
-                .left_0()
+                .when(on_right, |this| this.right_0().border_l_1())
+                .when(!on_right, |this| this.left_0().border_r_1())
                 .bottom_0()
                 .overflow_hidden()
                 .flex()
                 .flex_col()
                 .bg(theme.sidebar)
-                .border_r_1()
                 .border_color(theme.border)
                 .shadow_xl()
                 .occlude()
@@ -712,7 +772,7 @@ impl Browser {
             .into_any_element()
     }
 
-    fn render_group_editor(
+    pub(super) fn render_group_editor(
         &self,
         group: &TabGroup,
         theme: Theme,
@@ -1080,7 +1140,11 @@ impl Browser {
     }
 }
 
-fn tab_icon(favicon: Option<Arc<RenderImage>>, is_loading: bool, theme: Theme) -> AnyElement {
+pub(super) fn tab_icon(
+    favicon: Option<Arc<RenderImage>>,
+    is_loading: bool,
+    theme: Theme,
+) -> AnyElement {
     let icon: AnyElement = match favicon {
         Some(favicon) => img(favicon).size(px(16.)).into_any_element(),
         None => div()

@@ -290,6 +290,8 @@ pub struct ZbCallbacks {
     pub extension_prompt:
         unsafe extern "C" fn(context: *mut c_void, prompt: *const ZbExtensionPrompt),
     pub notice: unsafe extern "C" fn(context: *mut c_void, title: ZbString, text: ZbString),
+    pub tab_settings_changed:
+        unsafe extern "C" fn(context: *mut c_void, settings: *const ZbTabSettings),
 }
 
 pub const ZB_EXTENSION_PROMPT_INSTALL: u32 = 0;
@@ -367,6 +369,22 @@ pub struct ZbAppearanceSettings {
     pub show_home_button: bool,
 }
 
+pub const ZB_HORIZONTAL_TAB_WIDTH_SMALL: u32 = 0;
+pub const ZB_HORIZONTAL_TAB_WIDTH_MEDIUM: u32 = 1;
+pub const ZB_HORIZONTAL_TAB_WIDTH_LARGE: u32 = 2;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ZbTabSettings {
+    pub horizontal_tab_width: u32,
+    pub vertical_tabs: bool,
+    pub vertical_tabs_expanded: bool,
+    pub vertical_tabs_expand_on_hover: bool,
+    pub vertical_tabs_on_right: bool,
+    pub everything_in_sidebar: bool,
+    pub vertical_tabs_width: u32,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ZbConfig {
@@ -432,5 +450,6 @@ unsafe extern "C" {
     pub safe fn zb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
+    pub unsafe fn zb_engine_set_tab_settings(settings: *const ZbTabSettings);
     pub safe fn zb_system_accent_color() -> u32;
 }

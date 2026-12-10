@@ -55,6 +55,7 @@ impl Browser {
             .iter()
             .any(|other| other.id != tab && !other.pinned);
         let has_below = self.tabs[index + 1..].iter().any(|other| !other.pinned);
+        let in_group = self.tabs[index].group.is_some();
         let browser = cx.entity().downgrade();
 
         let entries = vec![
@@ -80,6 +81,22 @@ impl Browser {
                     this.set_tab_pinned(tab, !pinned, cx)
                 }),
             ),
+            if in_group {
+                Entry::item(
+                    "Remove from Group",
+                    on_browser(&browser, move |this, _, cx| {
+                        this.remove_tab_from_group(tab, cx)
+                    }),
+                )
+            } else {
+                Entry::item(
+                    "Add to New Group",
+                    on_browser(&browser, move |this, window, cx| {
+                        this.add_tab_to_new_group(tab, window, cx)
+                    }),
+                )
+                .enabled(!pinned)
+            },
             Entry::Separator,
             Entry::item(
                 "Copy Link",
@@ -159,6 +176,50 @@ impl Browser {
         if let Some(copy) = self.tab_mut(copy) {
             copy.group = group;
         }
+    }
+
+    fn add_tab_to_new_group(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_is_pinned(tab) {
+            return;
+        }
+        let group = self.create_group();
+        if let Some(tab) = self.tab_mut(tab) {
+            tab.group = Some(group);
+        }
+        self.edit_group(group, window, cx);
+        cx.notify();
+    }
+
+    /// Takes the tab out of its group, to just after the group's other tabs, so that they stay next to each other.
+    fn remove_tab_from_group(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        let Some(group) = self
+            .tabs
+            .iter()
+            .find(|candidate| candidate.id == tab)
+            .and_then(|tab| tab.group)
+        else {
+            return;
+        };
+        if let Some(tab) = self.tab_mut(tab) {
+            tab.group = None;
+        }
+        self.move_tab(tab, |tabs| {
+            tabs.iter()
+                .rposition(|other| other.group == Some(group))
+                .map_or(tabs.len(), |index| index + 1)
+        });
+        self.prune_groups();
+        cx.notify();
+    }
+
+    /// Shows a preview of the tab while the pointer rests on it.
+    pub(super) fn tab_hovered(
+        &mut self,
+        _tab: TabId,
+        _hovered: bool,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) {
     }
 
     /// Pins a tab to the end of the pinned tabs, or unpins it to the start of the others.

@@ -7,6 +7,7 @@ mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
 mod sidebar;
+mod tab_strip;
 mod tabs;
 mod theme_picker;
 
@@ -25,7 +26,7 @@ use crate::{
     bookmarks::Bookmarks,
     engine::{
         AppearanceSettings, DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind,
-        ShowBookmarksBar, TabId, Zoom, profile_directory, system_accent_color,
+        ShowBookmarksBar, TabId, TabSettings, Zoom, profile_directory, system_accent_color,
     },
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
     page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
@@ -138,6 +139,17 @@ impl Tab {
     }
 }
 
+/// Where the tabs are, as the Tabs section of the settings says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TabLayout {
+    /// Along the top of the window.
+    Horizontal,
+    /// In a sidebar, under the toolbar.
+    Vertical,
+    /// In a sidebar that also holds the toolbar while it is open.
+    Sidebar,
+}
+
 enum EngineState {
     Starting,
     Running,
@@ -180,6 +192,9 @@ pub struct Browser {
     extension_prompt: Option<extensions::ExtensionPromptState>,
     /// The Appearance section of the settings, which the chrome follows.
     appearance_settings: AppearanceSettings,
+    /// The Tabs section of the settings, which say where the tabs are. The sidebar's width and whether it is open are
+    /// kept there too.
+    tab_settings: TabSettings,
     system_accent: gpui::Hsla,
     /// The native view that shows the active tab's page from the Compositor's remote layer.
     page_view: Option<PageView>,
@@ -293,6 +308,14 @@ impl Browser {
             new_tab_page: Default::default(),
             extension_prompt: None,
             appearance_settings: AppearanceSettings::default(),
+            // Until the engine says otherwise, the tabs are where they were last time.
+            tab_settings: TabSettings {
+                vertical_tabs: true,
+                vertical_tabs_expanded: !ui_state.sidebar_collapsed,
+                vertical_tabs_expand_on_hover: true,
+                vertical_tabs_width: ui_state.sidebar_width.map(|width| width as u32),
+                ..Default::default()
+            },
             system_accent: system_accent_color(),
             page_view,
             remote_layer: None,
@@ -560,6 +583,7 @@ impl Browser {
                 self.update_theme(window, cx);
                 self.update_menus(cx);
             }
+            EngineEvent::TabSettings(settings) => self.tab_settings_changed(settings, cx),
         }
         self.sync_location_bar(cx);
         cx.notify();
@@ -658,6 +682,59 @@ impl Browser {
             LocationBarEvent::Cancel => self.focus_page(window, cx),
             LocationBarEvent::ToggleBookmark => self.toggle_bookmark(&ToggleBookmark, window, cx),
         }
+    }
+
+    fn tab_layout(&self) -> TabLayout {
+        match (
+            self.tab_settings.vertical_tabs,
+            self.tab_settings.everything_in_sidebar,
+        ) {
+            (false, _) => TabLayout::Horizontal,
+            (true, false) => TabLayout::Vertical,
+            (true, true) => TabLayout::Sidebar,
+        }
+    }
+
+    /// Whether the open sidebar holds the toolbar, which leaves no toolbar row.
+    fn toolbar_in_sidebar(&self) -> bool {
+        self.tab_layout() == TabLayout::Sidebar && self.sidebar_expanded
+    }
+
+    /// Whether the sidebar is on the right of the page. With the toolbar in it, it is always on the left.
+    fn sidebar_on_right(&self) -> bool {
+        self.tab_layout() == TabLayout::Vertical && self.tab_settings.vertical_tabs_on_right
+    }
+
+    fn tab_settings_changed(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
+        // Zedbird kept the sidebar's state itself before the settings did, and showed its tabs in the sidebar, which the
+        // settings now say once.
+        if !self.ui_state.tab_settings_migrated {
+            self.ui_state.tab_settings_migrated = true;
+            let settings = TabSettings {
+                vertical_tabs: true,
+                vertical_tabs_expanded: self.sidebar_expanded,
+                vertical_tabs_expand_on_hover: true,
+                vertical_tabs_width: Some(self.sidebar_width as u32),
+                ..settings
+            };
+            self.tab_settings = settings;
+            if let Some(engine) = &self.engine {
+                engine.set_tab_settings(settings);
+            }
+            self.save_ui_state(cx);
+            return;
+        }
+        self.tab_settings = settings;
+        if settings.vertical_tabs_expanded != self.sidebar_expanded {
+            self.sidebar_expanded = settings.vertical_tabs_expanded;
+            self.sidebar_toggles += 1;
+            self.sidebar_peek = false;
+        }
+        self.sidebar_width = settings
+            .vertical_tabs_width
+            .map_or(DEFAULT_SIDEBAR_WIDTH, |width| width as f32)
+            .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
+        cx.notify();
     }
 
     fn shows_remote_layer(&self) -> bool {
@@ -905,12 +982,68 @@ impl Browser {
         });
     }
 
-    fn render_toolbar(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The buttons at the start of the toolbar: the sidebar's, if there is a sidebar, and the ones that navigate.
+    fn render_nav_buttons(
+        &self,
+        theme: Theme,
+        sidebar_button: bool,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
         let tab = self.active_tab();
         let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
         let is_loading = tab.is_some_and(|tab| tab.is_loading);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap_1()
+            .when(sidebar_button, |this| {
+                this.child(
+                    toolbar_button("toggle-sidebar", IconName::PanelLeft, true, theme).on_click(
+                        cx.listener(|this, _, window, cx| {
+                            this.toggle_sidebar(&ToggleSidebar, window, cx)
+                        }),
+                    ),
+                )
+            })
+            .child(
+                toolbar_button("back", IconName::ArrowLeft, can_go_back, theme)
+                    .on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx))),
+            )
+            .child(
+                toolbar_button("forward", IconName::ArrowRight, can_go_forward, theme).on_click(
+                    cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)),
+                ),
+            )
+            .child(
+                toolbar_button(
+                    "reload",
+                    if is_loading {
+                        IconName::X
+                    } else {
+                        IconName::RotateCw
+                    },
+                    tab.is_some(),
+                    theme,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if is_loading {
+                        this.stop(&Stop, window, cx);
+                    } else {
+                        this.reload(&Reload, window, cx);
+                    }
+                })),
+            )
+    }
 
+    /// The toolbar across the top of the window, which starts after the traffic lights unless a tab strip is above it.
+    fn render_toolbar(
+        &self,
+        theme: Theme,
+        under_tab_strip: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
         div()
             .id("toolbar")
             .h(px(TOOLBAR_HEIGHT))
@@ -918,6 +1051,7 @@ impl Browser {
             .flex()
             .items_center()
             .pr_2()
+            .when(under_tab_strip, |this| this.pl_2())
             .bg(theme.chrome)
             .border_b_1()
             .border_color(theme.border)
@@ -931,50 +1065,8 @@ impl Browser {
             })
             // The location bar stays where it is whether the sidebar shows the list or the rail.
             .child(
-                div()
-                    .flex_none()
-                    .pl(px(TRAFFIC_LIGHTS_WIDTH))
-                    .flex()
-                    .items_center()
-                    .gap_1()
-                    .child(
-                        toolbar_button("toggle-sidebar", IconName::PanelLeft, true, theme)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.toggle_sidebar(&ToggleSidebar, window, cx)
-                            })),
-                    )
-                    .child(
-                        toolbar_button("back", IconName::ArrowLeft, can_go_back, theme).on_click(
-                            cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)),
-                        ),
-                    )
-                    .child(
-                        toolbar_button("forward", IconName::ArrowRight, can_go_forward, theme)
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.go_forward(&GoForward, window, cx)
-                            })),
-                    )
-                    .child(
-                        toolbar_button(
-                            "reload",
-                            if is_loading {
-                                IconName::X
-                            } else {
-                                IconName::RotateCw
-                            },
-                            tab.is_some(),
-                            theme,
-                        )
-                        .on_click(cx.listener(
-                            move |this, _, window, cx| {
-                                if is_loading {
-                                    this.stop(&Stop, window, cx);
-                                } else {
-                                    this.reload(&Reload, window, cx);
-                                }
-                            },
-                        )),
-                    ),
+                self.render_nav_buttons(theme, !under_tab_strip, cx)
+                    .when(!under_tab_strip, |this| this.pl(px(TRAFFIC_LIGHTS_WIDTH))),
             )
             // The gaps either side of the location bar are left empty, for moving the window.
             .child(div().flex_none().w(px(TOOLBAR_DRAG_GAP)))
@@ -1171,10 +1263,26 @@ impl Browser {
         self.ui_state.sidebar_width = Some(self.sidebar_width);
         self.ui_state.sidebar_collapsed = !self.sidebar_expanded;
         let state = self.ui_state.clone();
-        self.save_ui_state = Some(cx.spawn(async move |_, cx| {
+        self.save_ui_state = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(500))
                 .await;
+            // The settings keep the sidebar's state too, and tell the browser back.
+            this.update(cx, |this, _| {
+                let settings = TabSettings {
+                    vertical_tabs_expanded: this.sidebar_expanded,
+                    vertical_tabs_width: Some(this.sidebar_width as u32),
+                    ..this.tab_settings
+                };
+                if settings != this.tab_settings
+                    && this.ui_state.tab_settings_migrated
+                    && let Some(engine) = &this.engine
+                {
+                    this.tab_settings = settings;
+                    engine.set_tab_settings(settings);
+                }
+            })
+            .ok();
             cx.background_spawn(async move { state.save() }).await;
         }));
     }
@@ -1323,28 +1431,41 @@ impl Render for Browser {
                 cx.listener(|this, _: &Redo, window, cx| this.edit(EditCommand::Redo, window, cx)),
             )
             .on_action(|_: &Minimize, window, _| window.minimize_window())
-            .child(
-                div()
-                    .id("top-bars")
-                    .flex_none()
-                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                        if *hovered
-                            && !this.bookmarks_bar_hovered
-                            && this.appearance_settings.show_bookmarks_bar
-                                == ShowBookmarksBar::OnHover
-                        {
-                            this.bookmarks_bar_hovered = true;
-                            cx.notify();
-                        }
-                    }))
-                    .child(self.render_toolbar(theme, cx))
-                    // A bar that shows on hover floats over the page, rather than pushing it down.
-                    .when(
-                        self.appearance_settings.show_bookmarks_bar != ShowBookmarksBar::OnHover,
-                        |this| this.children(self.render_bookmarks_bar(theme, cx)),
-                    ),
-            )
-            .child(
+            .when(self.tab_layout() == TabLayout::Horizontal, |this| {
+                this.child(self.render_tab_strip(theme, cx))
+            })
+            .when(!self.toolbar_in_sidebar(), |this| {
+                this.child(
+                    div()
+                        .id("top-bars")
+                        .flex_none()
+                        .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                            if *hovered
+                                && !this.bookmarks_bar_hovered
+                                && this.appearance_settings.show_bookmarks_bar
+                                    == ShowBookmarksBar::OnHover
+                            {
+                                this.bookmarks_bar_hovered = true;
+                                cx.notify();
+                            }
+                        }))
+                        .child(self.render_toolbar(
+                            theme,
+                            self.tab_layout() == TabLayout::Horizontal,
+                            cx,
+                        ))
+                        // A bar that shows on hover floats over the page, rather than pushing it down.
+                        .when(
+                            self.appearance_settings.show_bookmarks_bar
+                                != ShowBookmarksBar::OnHover,
+                            |this| this.children(self.render_bookmarks_bar(theme, cx)),
+                        ),
+                )
+            })
+            .child({
+                let has_sidebar = self.tab_layout() != TabLayout::Horizontal;
+                let mut sidebar = has_sidebar.then(|| self.render_sidebar(theme, cx));
+                let on_right = self.sidebar_on_right();
                 div()
                     .relative()
                     .flex()
@@ -1355,11 +1476,16 @@ impl Render for Browser {
                             this.resize_sidebar(event, cx)
                         },
                     ))
-                    .child(self.render_sidebar(theme, cx))
+                    .when(!on_right, |this| this.children(sidebar.take()))
                     .child(self.render_page_area(theme, cx))
-                    .children(self.render_sidebar_peek(theme, cx))
-                    .children(self.render_hovered_bookmarks_bar(theme, cx)),
-            )
+                    .children(sidebar)
+                    .when(has_sidebar, |this| {
+                        this.children(self.render_sidebar_peek(theme, cx))
+                    })
+                    .when(!self.toolbar_in_sidebar(), |this| {
+                        this.children(self.render_hovered_bookmarks_bar(theme, cx))
+                    })
+            })
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

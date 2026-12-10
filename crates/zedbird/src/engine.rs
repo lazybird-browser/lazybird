@@ -67,6 +67,7 @@ pub enum EngineEvent {
     Error(String),
     /// The Appearance section of the settings, once the engine starts and each time it changes.
     AppearanceSettings(AppearanceSettings),
+    TabSettings(TabSettings),
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
     Dialog(TabId, Dialog),
     /// The page wants files picked, which [`Engine::file_picker_closed`] answers.
@@ -213,6 +214,81 @@ pub struct AppearanceSettings {
     pub color_theme: String,
     pub show_bookmarks_bar: ShowBookmarksBar,
     pub show_home_button: bool,
+}
+
+/// How wide a tab of the tab strip gets at least.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum HorizontalTabWidth {
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+/// What the Tabs section of about:settings holds: where the tabs are, and how the sidebar of vertical tabs behaves.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TabSettings {
+    pub horizontal_tab_width: HorizontalTabWidth,
+    pub vertical_tabs: bool,
+    pub vertical_tabs_expanded: bool,
+    pub vertical_tabs_expand_on_hover: bool,
+    pub vertical_tabs_on_right: bool,
+    /// The open sidebar holds the toolbar's buttons and the location bar, and there is no toolbar row.
+    pub everything_in_sidebar: bool,
+    /// The width of the open sidebar, unless it has the default one.
+    pub vertical_tabs_width: Option<u32>,
+}
+
+impl TabSettings {
+    fn from_sys(settings: &sys::ZbTabSettings) -> Self {
+        let sys::ZbTabSettings {
+            horizontal_tab_width,
+            vertical_tabs,
+            vertical_tabs_expanded,
+            vertical_tabs_expand_on_hover,
+            vertical_tabs_on_right,
+            everything_in_sidebar,
+            vertical_tabs_width,
+        } = *settings;
+        Self {
+            horizontal_tab_width: match horizontal_tab_width {
+                sys::ZB_HORIZONTAL_TAB_WIDTH_MEDIUM => HorizontalTabWidth::Medium,
+                sys::ZB_HORIZONTAL_TAB_WIDTH_LARGE => HorizontalTabWidth::Large,
+                _ => HorizontalTabWidth::Small,
+            },
+            vertical_tabs,
+            vertical_tabs_expanded,
+            vertical_tabs_expand_on_hover,
+            vertical_tabs_on_right,
+            everything_in_sidebar,
+            vertical_tabs_width: (vertical_tabs_width != 0).then_some(vertical_tabs_width),
+        }
+    }
+
+    fn to_sys(self) -> sys::ZbTabSettings {
+        let Self {
+            horizontal_tab_width,
+            vertical_tabs,
+            vertical_tabs_expanded,
+            vertical_tabs_expand_on_hover,
+            vertical_tabs_on_right,
+            everything_in_sidebar,
+            vertical_tabs_width,
+        } = self;
+        sys::ZbTabSettings {
+            horizontal_tab_width: match horizontal_tab_width {
+                HorizontalTabWidth::Small => sys::ZB_HORIZONTAL_TAB_WIDTH_SMALL,
+                HorizontalTabWidth::Medium => sys::ZB_HORIZONTAL_TAB_WIDTH_MEDIUM,
+                HorizontalTabWidth::Large => sys::ZB_HORIZONTAL_TAB_WIDTH_LARGE,
+            },
+            vertical_tabs,
+            vertical_tabs_expanded,
+            vertical_tabs_expand_on_hover,
+            vertical_tabs_on_right,
+            everything_in_sidebar,
+            vertical_tabs_width: vertical_tabs_width.unwrap_or(0),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -704,6 +780,12 @@ impl Engine {
         });
     }
 
+    pub fn set_tab_settings(&self, settings: TabSettings) {
+        let settings = settings.to_sys();
+        // SAFETY: The settings live through the call, which copies them.
+        unsafe { sys::zb_engine_set_tab_settings(&settings) };
+    }
+
     /// The tab's newest frame, if it sent one since the last time this was called.
     pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
         self.shared.frames.lock().remove(&tab)
@@ -782,7 +864,17 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         choose_extension_file: on_choose_extension_file,
         extension_prompt: on_extension_prompt,
         notice: on_notice,
+        tab_settings_changed: on_tab_settings_changed,
     }
+}
+
+unsafe extern "C" fn on_tab_settings_changed(
+    context: *mut c_void,
+    settings: *const sys::ZbTabSettings,
+) {
+    // SAFETY: The engine calls back with its context and settings that are valid for the call.
+    let (shared, settings) = unsafe { (shared(context), &*settings) };
+    shared.send(EngineEvent::TabSettings(TabSettings::from_sys(settings)));
 }
 
 unsafe extern "C" fn on_choose_extension_file(context: *mut c_void) {

@@ -301,6 +301,27 @@ typedef struct {
     bool show_home_button;
 } ZbAppearanceSettings;
 
+// The same values as WebView::HorizontalTabMinWidthPreset.
+typedef enum {
+    ZB_HORIZONTAL_TAB_WIDTH_SMALL = 0,
+    ZB_HORIZONTAL_TAB_WIDTH_MEDIUM = 1,
+    ZB_HORIZONTAL_TAB_WIDTH_LARGE = 2,
+} ZbHorizontalTabWidth;
+
+// What the Tabs section of about:settings holds that the shell's interface follows: where the tabs are, and how the
+// sidebar of vertical tabs behaves.
+typedef struct {
+    uint32_t horizontal_tab_width; // ZbHorizontalTabWidth
+    bool vertical_tabs;
+    bool vertical_tabs_expanded;
+    bool vertical_tabs_expand_on_hover;
+    bool vertical_tabs_on_right;
+    // The open sidebar holds the toolbar's buttons and the location bar, and there is no toolbar row.
+    bool everything_in_sidebar;
+    // The width of the open sidebar, or 0 for the default.
+    uint32_t vertical_tabs_width;
+} ZbTabSettings;
+
 typedef struct {
     void* context;
 
@@ -362,6 +383,8 @@ typedef struct {
     void (*extension_prompt)(void* context, ZbExtensionPrompt const* prompt);
     // Something the user should know about their extensions.
     void (*notice)(void* context, ZbString title, ZbString text);
+    // The tab settings, once the engine starts and each time they change.
+    void (*tab_settings_changed)(void* context, ZbTabSettings const* settings);
 } ZbCallbacks;
 
 typedef struct {
@@ -431,6 +454,8 @@ ZB_API void zb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id
 ZB_API void zb_engine_set_system_appearance(bool dark);
 // Changes when the bookmarks bar shows, in the settings.
 ZB_API void zb_engine_set_show_bookmarks_bar(uint32_t show);
+// Changes the tab settings, as when the user opens or resizes the sidebar.
+ZB_API void zb_engine_set_tab_settings(ZbTabSettings const* settings);
 // The user's accent color as 0xRRGGBBAA. Call it on the main thread.
 ZB_API uint32_t zb_system_accent_color(void);
 
