@@ -297,6 +297,29 @@ impl Browser {
         self.show_chrome_menu(entries, window, cx);
     }
 
+    /// Every bookmark, in a menu with the folders as submenus, as for the sidebar's footer, where there is no bar.
+    pub(super) fn show_bookmarks_menu(
+        &mut self,
+        position: Point<Pixels>,
+        anchor: gpui::Anchor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let items = self.bookmarks.borrow().items().to_vec();
+        let mut entries = if items.is_empty() {
+            vec![Entry::Label("No Bookmarks".into())]
+        } else {
+            self.folder_entries(&items, cx)
+        };
+        // The bar's own menu, without when the bar shows, which it does not here.
+        entries.extend(
+            self.bar_menu_entries(None, cx)
+                .into_iter()
+                .take_while(|entry| !matches!(entry, Entry::Submenu(..))),
+        );
+        self.show_chrome_menu_anchored(entries, position, anchor, px(220.), window, cx);
+    }
+
     fn show_bookmarks_bar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let entries = self.bar_menu_entries(None, cx);
         self.show_chrome_menu(entries, window, cx);

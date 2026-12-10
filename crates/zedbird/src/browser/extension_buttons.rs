@@ -7,8 +7,8 @@
 use std::{num::NonZeroU32, sync::Arc};
 
 use gpui::{
-    AnyElement, Context, MouseButton, Pixels, Point, RenderImage, SharedString, Window, anchored,
-    deferred, div, img, point, prelude::*, px,
+    Anchor, AnyElement, Context, MouseButton, Pixels, Point, RenderImage, SharedString, Window,
+    anchored, deferred, div, img, point, prelude::*, px,
 };
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
@@ -39,8 +39,10 @@ pub(super) struct OpenPopup {
     owner_tab: TabId,
     width: u32,
     height: u32,
-    /// Where the popup's top right corner is, under the button that opened it.
+    /// Where the popup's `corner` is: its top right under the button that opened it in the toolbar, or its bottom left
+    /// above the button in the sidebar's footer.
     anchor: Point<Pixels>,
+    corner: Anchor,
 }
 
 #[derive(Default)]
@@ -50,8 +52,8 @@ pub(super) struct ExtensionButtons {
     popup: Option<OpenPopup>,
     pub(super) popup_view: Option<PageView>,
     popup_layer: Option<NonZeroU32>,
-    /// Where the last button that the user clicked is, which its popup opens under.
-    last_anchor: Option<Point<Pixels>>,
+    /// Where the last button that the user clicked is, which its popup opens from.
+    last_anchor: Option<(Point<Pixels>, Anchor)>,
     /// Where the popup was last painted, in the window, which its menus and dialogs open from.
     popup_origin: std::rc::Rc<std::cell::Cell<Option<Point<Pixels>>>>,
     /// What the popup's page asks of the user.
@@ -118,10 +120,13 @@ impl Browser {
                         }
                     }
                 }
-                let anchor = self.extension_buttons.last_anchor.unwrap_or_else(|| {
-                    point(
-                        window.viewport_size().width - px(12.),
-                        px(super::TOOLBAR_HEIGHT),
+                let (anchor, corner) = self.extension_buttons.last_anchor.unwrap_or_else(|| {
+                    (
+                        point(
+                            window.viewport_size().width - px(12.),
+                            px(super::TOOLBAR_HEIGHT),
+                        ),
+                        Anchor::TopRight,
                     )
                 });
                 if let Some(view) = &self.extension_buttons.popup_view {
@@ -135,6 +140,7 @@ impl Browser {
                     width,
                     height,
                     anchor,
+                    corner,
                 });
                 engine.extension_popup_shown(popup_tab);
             }
@@ -213,12 +219,29 @@ impl Browser {
         let (Some(engine), Some(tab)) = (&self.engine, self.active_tab) else {
             return;
         };
-        // The popup opens under the pointer, which is on the button, or on the extensions button's menu.
-        let pointer = window.mouse_position();
-        self.extension_buttons.last_anchor =
-            Some(point(pointer.x + px(14.), px(super::TOOLBAR_HEIGHT - 4.)));
+        // The popup opens from the pointer, which is on the button, or on the extensions button's menu.
+        let anchor = self.extension_button_anchor(window);
+        self.extension_buttons.last_anchor = Some(anchor);
         engine.click_extension_action(tab, id);
         cx.notify();
+    }
+
+    /// Where a popup or a menu opens from the button under the pointer: under it in the toolbar, with its right edge by
+    /// the button's, or above it in the sidebar's footer, with its left edge by the button's.
+    fn extension_button_anchor(&self, window: &Window) -> (Point<Pixels>, Anchor) {
+        let pointer = window.mouse_position();
+        if self.toolbar_in_sidebar() {
+            let top_of_footer = window.viewport_size().height - px(super::sidebar::FOOTER_HEIGHT);
+            (
+                point(pointer.x - px(14.), top_of_footer + px(4.)),
+                Anchor::BottomLeft,
+            )
+        } else {
+            (
+                point(pointer.x + px(14.), px(super::TOOLBAR_HEIGHT - 4.)),
+                Anchor::TopRight,
+            )
+        }
     }
 
     fn show_extension_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
@@ -317,16 +340,10 @@ impl Browser {
                 this.show_extensions(&ShowExtensions, window, cx)
             }),
         ));
-        // The menu opens under the button.
-        let pointer = window.mouse_position();
-        self.extension_buttons.last_anchor =
-            Some(point(pointer.x + px(14.), px(super::TOOLBAR_HEIGHT - 4.)));
-        self.show_chrome_menu_at(
-            entries,
-            point(pointer.x - px(180.), px(super::TOOLBAR_HEIGHT - 4.)),
-            window,
-            cx,
-        );
+        // The menu opens from the button, as the popups it opens do.
+        let (position, corner) = self.extension_button_anchor(window);
+        self.extension_buttons.last_anchor = Some((position, corner));
+        self.show_chrome_menu_anchored(entries, position, corner, px(200.), window, cx);
     }
 
     pub(super) fn render_extension_toolbar_buttons(
@@ -423,7 +440,6 @@ impl Browser {
         let popup = self.extension_buttons.popup.as_ref()?;
         let view = self.extension_buttons.popup_view.as_ref()?;
         let (width, height) = (px(popup.width as f32), px(popup.height as f32));
-        let position = point(popup.anchor.x - width, popup.anchor.y);
         Some(
             deferred(
                 div()
@@ -437,7 +453,8 @@ impl Browser {
                     )
                     .child(
                         anchored()
-                            .position(position)
+                            .anchor(popup.corner)
+                            .position(popup.anchor)
                             .snap_to_window_with_margin(px(8.))
                             .child(
                                 div()

@@ -4,14 +4,16 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, DragMoveEvent, Empty, Entity,
+    Anchor, Animation, AnimationExt as _, AnyElement, Context, DragMoveEvent, Empty, Entity,
     Focusable as _, MouseButton, MouseMoveEvent, RenderImage, SharedString, Window, anchored,
     deferred, div, ease_out_quint, img, point, prelude::*, px,
 };
 use gpui_component::input::{self, Input, InputEvent, InputState};
+use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, DEFAULT_SIDEBAR_WIDTH, GroupEditor, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab, Tab,
+    Browser, DEFAULT_SIDEBAR_WIDTH, GroupEditor, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab,
+    Privacy, Tab, ToggleSidebar, toolbar_button,
 };
 use crate::{
     engine::TabId,
@@ -28,6 +30,8 @@ const TAB_HEIGHT: f32 = 32.;
 const PINNED_TILE_WIDTH: f32 = 40.;
 /// How long the sidebar takes to slide between the list and the rail.
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
+/// The height of the row of buttons at the bottom of the sidebar, when it holds the toolbar.
+pub(super) const FOOTER_HEIGHT: f32 = 40.;
 
 /// Where a tab dropped on another goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -428,6 +432,9 @@ impl Browser {
                     this.child(self.render_sidebar_header(theme, cx))
                 })
                 .child(self.render_tab_list(theme, cx))
+                .when(self.toolbar_in_sidebar(), |this| {
+                    this.child(self.render_sidebar_footer(theme, cx))
+                })
                 .child(self.render_sidebar_edge(theme, cx))
                 .into_any_element();
             (list, RAIL_WIDTH, self.sidebar_width)
@@ -484,11 +491,63 @@ impl Browser {
                     .flex()
                     .items_center()
                     .overflow_hidden()
-                    .child(self.render_nav_buttons(theme, true, cx))
+                    // The footer has the button that collapses the sidebar, and the extensions' and downloads'.
+                    .child(self.render_nav_buttons(theme, false, cx))
                     .child(div().flex_1())
-                    .children(self.render_extension_buttons(theme, cx)),
+                    .children(self.render_app_menu_button(theme, cx)),
             )
             .child(div().px_2().flex().child(self.location_bar.clone()))
+    }
+
+    /// The bottom of the open sidebar, when it holds the toolbar: the buttons that collapse it and list the bookmarks,
+    /// which have no bar, and the extensions' buttons, with the downloads' while there is a download the user has not
+    /// looked at.
+    fn render_sidebar_footer(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let tooltip = |text: &'static str| {
+            move |window: &mut Window, cx: &mut gpui::App| {
+                gpui_component::tooltip::Tooltip::new(text).build(window, cx)
+            }
+        };
+        div()
+            .id("sidebar-footer")
+            .flex_none()
+            .h(px(FOOTER_HEIGHT))
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_1()
+            .overflow_hidden()
+            .border_t_1()
+            .border_color(theme.border)
+            .child(
+                toolbar_button("sidebar-collapse", IconName::PanelLeftClose, true, theme)
+                    .tooltip(tooltip("Collapse Sidebar"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.toggle_sidebar(&ToggleSidebar, window, cx)
+                    })),
+            )
+            .child(
+                toolbar_button("sidebar-bookmarks", IconName::Bookmark, true, theme)
+                    .tooltip(tooltip("Bookmarks"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        let pointer = window.mouse_position();
+                        let top_of_footer = window.viewport_size().height - px(FOOTER_HEIGHT);
+                        this.show_bookmarks_menu(
+                            point(pointer.x - px(14.), top_of_footer + px(4.)),
+                            Anchor::BottomLeft,
+                            window,
+                            cx,
+                        )
+                    })),
+            )
+            .child(div().flex_1())
+            // NB: Extensions do not run in private windows.
+            .when(self.privacy == Privacy::Normal, |this| {
+                this.children(self.render_extension_toolbar_buttons(theme, cx))
+            })
+            .when(self.downloads.read(cx).has_unseen(), |this| {
+                this.child(self.render_downloads_button(theme, cx))
+            })
     }
 
     /// The strip along the sidebar's inner edge that resizes it, or sets it back to its first width on a double click.

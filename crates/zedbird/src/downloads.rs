@@ -1,7 +1,10 @@
 //! The downloads, and the window that lists them: each one's progress, what it can do (pause, resume, cancel, retry),
 //! and its file, which the window opens or shows in the Finder.
 
-use std::time::Duration;
+use std::{
+    collections::HashSet,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use gpui::{
     App, AppContext as _, Bounds, Context, Entity, MouseButton, SharedString, Subscription,
@@ -24,6 +27,11 @@ pub struct Downloads {
     items: Vec<Download>,
     engine: Option<Engine>,
     theme: Theme,
+    /// When the browser started, in seconds since the Unix epoch. The downloads from before are ones the user saw in an
+    /// earlier run.
+    started_at: i64,
+    /// The downloads that were listed when the user last opened the downloads window.
+    seen: HashSet<u64>,
 }
 
 impl Downloads {
@@ -32,7 +40,24 @@ impl Downloads {
             items: Vec::new(),
             engine,
             theme: Theme::default(),
+            started_at: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs() as i64),
+            seen: HashSet::new(),
         }
+    }
+
+    /// The user opened the downloads window, which shows every download there is.
+    pub fn mark_seen(&mut self, cx: &mut Context<Self>) {
+        self.seen = self.items.iter().map(|item| item.id).collect();
+        cx.notify();
+    }
+
+    /// Whether a download started since the user last opened the downloads window.
+    pub fn has_unseen(&self) -> bool {
+        self.items
+            .iter()
+            .any(|item| item.created_time >= self.started_at && !self.seen.contains(&item.id))
     }
 
     pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {

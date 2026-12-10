@@ -368,6 +368,7 @@ impl Hub {
             let hub = Self::global(cx);
             (hub.downloads_window, hub.downloads.clone())
         };
+        downloads.update(cx, |downloads, cx| downloads.mark_seen(cx));
         if crate::downloads::activate(existing, cx) {
             return;
         }

@@ -127,6 +127,9 @@ Notes:
 
 - **Where the tabs are** follows the Tabs section of `about:settings`: along the top, in a sidebar
   on the left or the right, or in a sidebar that also holds the toolbar while it is open.
+- **Everything in the sidebar.** With the toolbar in the open sidebar, its bottom row has buttons
+  that collapse the sidebar and list the bookmarks, which have no bar there, and the extensions'
+  buttons, with the downloads' while a download started since you last opened the downloads.
 - **Sidebar.** Drag its inner edge to resize it, and double-click the edge for the default width.
   Collapsed, the sidebar is a rail of the tabs' icons. With "Expand on hover" in the settings,
   resting the pointer on it slides the full list out over the page until the pointer leaves. The

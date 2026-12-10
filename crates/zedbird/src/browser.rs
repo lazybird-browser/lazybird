@@ -1371,40 +1371,42 @@ impl Browser {
             Privacy::Normal => self.render_extension_toolbar_buttons(theme, cx),
             Privacy::Private => Vec::new(),
         };
-        let downloads = self.downloads.read(cx);
-        if !downloads.is_empty() {
-            let progress = downloads.active_progress();
-            buttons.push(
-                toolbar_button("downloads", IconName::Download, true, theme)
-                    .relative()
-                    .when(progress.is_some(), |this| this.text_color(theme.accent))
-                    .when_some(progress.flatten(), |this, progress| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .left(px(6.))
-                                .bottom(px(3.))
-                                .w(px(16.))
-                                .h(px(2.))
-                                .rounded_full()
-                                .bg(theme.border)
-                                .child(
-                                    div()
-                                        .h_full()
-                                        .w(gpui::relative(progress))
-                                        .rounded_full()
-                                        .bg(theme.accent),
-                                ),
-                        )
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.show_downloads(&ShowDownloads, window, cx)
-                    }))
-                    .into_any_element(),
-            );
+        if !self.downloads.read(cx).is_empty() {
+            buttons.push(self.render_downloads_button(theme, cx));
         }
         buttons.extend(self.render_app_menu_button(theme, cx));
         buttons
+    }
+
+    /// The button that shows the downloads, with the progress of those that run.
+    fn render_downloads_button(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+        let progress = self.downloads.read(cx).active_progress();
+        toolbar_button("downloads", IconName::Download, true, theme)
+            .relative()
+            .when(progress.is_some(), |this| this.text_color(theme.accent))
+            .when_some(progress.flatten(), |this, progress| {
+                this.child(
+                    div()
+                        .absolute()
+                        .left(px(6.))
+                        .bottom(px(3.))
+                        .w(px(16.))
+                        .h(px(2.))
+                        .rounded_full()
+                        .bg(theme.border)
+                        .child(
+                            div()
+                                .h_full()
+                                .w(gpui::relative(progress))
+                                .rounded_full()
+                                .bg(theme.accent),
+                        ),
+                )
+            })
+            .on_click(
+                cx.listener(|this, _, window, cx| this.show_downloads(&ShowDownloads, window, cx)),
+            )
+            .into_any_element()
     }
 
     /// Brings the downloads window to the front, opening it if it is not open.
