@@ -1,0 +1,207 @@
+# Developing Zadybird
+
+How Zadybird is put together, how to build it, and how its parts work. [README.md](README.md) is for
+people who use the browser. [AGENTS.md](AGENTS.md) has the rules for working in the code.
+
+## How it works
+
+```
+┌──────────────────────── zadybird process ────────────────────────┐
+│  main thread: GPUI                  "ladybird" thread            │
+│  ┌──────────────────────┐ commands  ┌──────────────────────────┐ │
+│  │ Browser (sidebar,    │ ────────► │ Zadybird::Engine         │ │
+│  │ toolbar)             │           │  (WebView::Application)  │ │
+│  │ ┌──────────────────┐ │ ◄──────── │ Zadybird::View per tab   │ │
+│  │ │ page: NSView +   │ │  events   │  (HeadlessWebView)       │ │
+│  │ │ CALayerHost      │ │           └────────────┬─────────────┘ │
+│  │ └────────▲─────────┘ │                        │               │
+│  └──────────┼───────────┘                        │               │
+└─────────────┼────────────────────────────────────┼───────────────┘
+              │ CoreAnimation context              │ IPC
+              │ (through the window server)        │
+              └──────────── ladybird-gpu (Compositor), ladybird-render, ladybird-net, …
+```
+
+The engine runs inside Zadybird's own process, in place of the Hub process that Ladybird's Qt UI
+talks to. It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird build
+makes.
+
+- **`third_party/ladybird`** is Ladybird as a git submodule, unchanged.
+- **`bridge/`** is C++ against Ladybird's `LibWebView`. `Engine` subclasses `WebView::Application`,
+  the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView`. Each
+  window has three `WebView::PageHost`s, each with a remote layer of Ladybird's Compositor: one shows
+  the active tab, one the second pane of a split, and one the popup of an extension's toolbar
+  button. `zadybird_bridge.h` is the C interface to it. The bridge builds as part of Ladybird's own
+  CMake build (see `bridge/inject.cmake`), so it compiles with the same flags as Ladybird's
+  libraries.
+- **`crates/ladybird_sys`** is the hand-written Rust declaration of that C interface, and links the
+  bridge.
+- **`crates/zadybird`** is the GPUI app. It runs the engine on a thread of its own, and shows the
+  page in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a `CALayerHost` for
+  the Compositor's CoreAnimation context. The Compositor commits the page's frames into that
+  context, so they go to the screen through the window server, and never pass through Zadybird.
+
+  Where there is no remote layer, or with `ZADYBIRD_COPY_FRAMES=1`, the page's frames are copied
+  out of CPU memory and painted as GPUI images instead (`page.rs`).
+- **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
+  1.0.0, Longbridge's component library, which the text inputs and menus come from. It is built
+  against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release at the
+  GPUI commit Zadybird pins, so there is one GPUI in the build. The copy has the few changes that
+  Zadybird needs, each marked `ZADYBIRD:`.
+
+## Building
+
+You need Xcode 26 or newer, [mise](https://mise.jdx.dev), and the Ladybird build tools that mise
+has no builds of:
+
+```sh
+brew install autoconf autoconf-archive automake ccache libtool make nasm pkg-config
+```
+
+mise installs the rest (Rust, Python, CMake, Ninja) from `mise.toml`. Then build Ladybird and the
+bridge, and run Zadybird:
+
+```sh
+git submodule update --init
+mise install
+mise run ladybird   # The first build takes an hour or more, and needs about 50 GB of disk.
+mise run dev        # Or: mise run dev https://ladybird.org
+```
+
+After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes: the build
+script of `ladybird_sys` runs Ninja on the `zadybird_bridge` target. `mise tasks` lists the tasks:
+
+| Task        | What it does                                                             |
+| ----------- | ------------------------------------------------------------------------ |
+| `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                 |
+| `build`     | Builds Zadybird                                                          |
+| `dev`       | Runs Zadybird, with any URLs to open                                     |
+| `dev:debug` | Runs Zadybird, logging every event the engine reports                    |
+| `dev:copy`  | Runs Zadybird, painting copies of the frames instead of the remote layer |
+| `fmt`       | Formats the Rust and the bridge's C++                                    |
+| `lint`      | Checks formatting and runs Clippy                                        |
+
+`cargo test -p zadybird` runs the tests.
+
+Notes:
+
+- `script/build-ladybird` stops with the `brew install` line if a build tool is missing, and installs
+  the Rust toolchain that Ladybird pins, which differs from Zadybird's.
+- mise sets `RUSTUP_TOOLCHAIN` to Zadybird's toolchain in this directory, over any Rust that a global
+  mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
+- `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`.
+- vcpkg hashes the CMake version into every dependency it builds, so changing the CMake version in
+  `mise.toml` rebuilds all of Ladybird's dependencies.
+
+### Environment variables
+
+| Variable                      | What it does                                                                      |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| `ZADYBIRD_PROFILE_DIR`        | Where the profile is, instead of `~/Library/Application Support/Zadybird/Profile` |
+| `ZADYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of showing the remote layers           |
+| `ZADYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `ZADYBIRD_LADYBIRD_ARGS=--devtools`            |
+| `ZADYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`                 |
+| `ZADYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of having Ninja bring it up to date           |
+| `ZADYBIRD_LADYBIRD_PRESET`    | The preset that `script/build-ladybird` builds by default                         |
+| `RUST_LOG=zadybird=debug`     | Logs every event the engine reports                                               |
+
+## The source
+
+`crates/zadybird/src`:
+
+| File              | What it holds                                                         |
+| ----------------- | --------------------------------------------------------------------- |
+| `main.rs`         | Startup, the key bindings and the menu bar                            |
+| `engine.rs`       | Commands to the engine, and its callbacks as `EngineEvent`s           |
+| `hub.rs`          | What the windows share, and the routing of the engine's events        |
+| `browser.rs`      | A browser window: its tabs, toolbar and page area                     |
+| `browser/*.rs`    | The parts of a window: sidebar, tab strip, menus, dialogs, find bar … |
+| `page_view.rs`    | The native view that shows a page's remote layer                      |
+| `page.rs`         | The page area that paints copies of the frames                        |
+| `resize_sync.rs`  | Resizing the page together with its window                            |
+| `location_bar.rs` | The location bar and its suggestions                                  |
+| `downloads.rs`    | The downloads, and their window                                       |
+| `bookmarks.rs`    | The bookmarks                                                         |
+| `session.rs`      | The session, which restores the windows and tabs                      |
+| `ui_state.rs`     | What the interface remembers of itself, such as the chosen themes     |
+| `theme.rs`        | The chrome's colors: Ladybird's color themes and Zed's themes         |
+
+## How the parts work
+
+### The engine and its events
+
+- The engine runs on its own thread, which `zb_engine_run()` starts. The shell's commands go to it
+  through `run_on_engine` and `run_on_tab` in `zadybird_bridge.cpp`, which drop a command that
+  comes before the engine runs. A window tells the engine of itself again once the engine is ready.
+- The engine's callbacks (`ZbCallbacks`) become `EngineEvent`s, which `Hub::dispatch` sends to the
+  window they are for: a tab's events to the window that has the tab, a window's to that window, and
+  the rest to the focused window or to every window.
+
+### Windows
+
+- The `Hub` is a GPUI global that owns the engine and what the windows share. Each window is a
+  `Browser`, with an ID that the engine knows it by, and page hosts of its own.
+- `browser/windows.rs` holds what a window opens with, moving tabs between windows, and the tabs and
+  windows that the user closed. Tabs of a restored session wait for the engine until they are first
+  shown.
+- A private window's tabs are views in Ladybird's private browsing session. The engine opens the tabs
+  that pages open in a window as private as the page, or has the shell open one for them. When the
+  last private window closes, the engine resets the private session, which discards its downloads
+  and its sites' zoom levels. Private windows are left out of the session and of the closed tabs.
+
+### Showing pages
+
+- `page_view.rs` sends the mouse input over the page to the engine itself, and the key releases,
+  which GPUI never hears of. It leaves key presses to GPUI, so key bindings work over the page as
+  anywhere else, and the page area sends GPUI's key presses on to the engine.
+- Input methods compose text through GPUI's `EntityInputHandler` (`browser/text_input.rs`), which
+  hands the page's focused field the marked and committed text.
+- `resize_sync.rs` resizes the page together with the window, as Ladybird's own macOS window does:
+  the page host holds the Compositor's changes, and the window's CoreAnimation commit waits up to a
+  frame for the page's frame at the new size. Only the main pane does this so far.
+- Everything a page asks the browser to show, such as context menus, `<select>` options, dialogs,
+  pickers and permission prompts, is drawn in GPUI over the page's native view.
+
+### Features with details of their own
+
+- **History.** Ladybird leaves keeping the history to its UI, so the bridge keeps it as Ladybird's Qt
+  UI does, in the profile's `History.db` (`bridge/Places.cpp`), which also answers the location
+  bar's suggestions.
+- **Find in page.** Plain text is found by the engine. Whole words and regular expressions are found
+  by `browser/find_in_page.js`, a script in the page, which highlights the matches with the CSS
+  Custom Highlight API. It finds matches across the elements of a block and in the page's frames of
+  its own origin.
+- **Extensions.** `bridge/Extensions.cpp` sends the shell the toolbar buttons of the extensions for
+  the focused window's tab. A popup is a view of its own in its window's popup page host, which a
+  native view under its button shows.
+- **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
+- **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
+  (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
+
+### The profile
+
+The profile is in `~/Library/Application Support/Zadybird/Profile`, apart from Ladybird's own.
+Ladybird keeps its settings, cookies, history and extensions there, and Zadybird keeps its own files
+beside them:
+
+| File                      | What it holds                                                  |
+| ------------------------- | -------------------------------------------------------------- |
+| `zadybird-session.json`   | The windows, tabs and groups, to restore                       |
+| `zadybird-bookmarks.json` | The bookmarks, migrated from an older `zadybird-bookmarks.tsv` |
+| `zadybird-ui.json`        | The interface's own state, such as the chosen themes           |
+
+The engine owns its profile, as Ladybird does: a second Zadybird started with the same profile hands
+its URLs to the first and quits. Zadybird was called Zedbird: `migrate_profile_from_zedbird()` in
+`engine.rs` moves an old profile and renames its `zedbird-*` files at startup.
+
+## Known gaps
+
+- Context menus lack Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight", playback
+  speed and extension items. `data:` URLs can't be saved, as in Ladybird's own UI.
+- Pinch gestures aren't sent to the page.
+- The split pane's resizing isn't synchronized with the window, as the main pane's is.
+- The extensions' buttons in a window that isn't focused show what the extensions set for the
+  focused window's tab, as the engine sends them for that tab only.
+- Find doesn't reach frames of other origins, which the script can't read.
+- Closed tabs open again at their last page, without their session history.
+- A popup dialog of an extension says "This page says" rather than the extension's name.
