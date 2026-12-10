@@ -49,6 +49,7 @@ makes.
   against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release at the
   GPUI commit Zanybird pins, so there is one GPUI in the build. The copy has the few changes that
   Zanybird needs, each marked `ZANYBIRD:`.
+  `.agents/skills/update-gpui/SKILL.md` says how to update GPUI and the copy.
 
 ## Building
 
