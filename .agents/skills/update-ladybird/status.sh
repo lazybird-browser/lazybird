@@ -1,0 +1,27 @@
+#!/bin/sh
+# Says where the Ladybird submodule is pinned, against Ladybird's newest release and its master branch, and how much of
+# what changed since is in the code the bridge builds on. Run it from anywhere in the Zanybird checkout.
+set -e
+cd "$(git rev-parse --show-toplevel)/third_party/ladybird"
+GIT_TERMINAL_PROMPT=0 git fetch -q --tags origin master '+refs/heads/release/*:refs/remotes/origin/release/*'
+
+pin=$(git rev-parse HEAD)
+release=$(git tag --list '20[0-9][0-9].*' --sort=-version:refname | head -1)
+echo "Pinned:         $(git log -1 --format='%h %cd %s' --date=short "$pin")"
+pinned_tag=$(git tag --points-at "$pin" | head -1)
+[ -n "$pinned_tag" ] && echo "                which is the release $pinned_tag"
+echo "Newest release: $release, $(git log -1 --format='%h %cd' --date=short "$release")"
+echo "master:         $(git log -1 --format='%h %cd' --date=short origin/master)"
+echo
+
+# The parts of Ladybird that the bridge and the build script use.
+paths="Libraries/LibWebView Libraries/LibWebCommon Meta/ladybird.py Meta/CMake vcpkg.json rust-toolchain.toml"
+for target in "$release" origin/master; do
+    ahead=$(git rev-list --count "$pin..$target")
+    behind=$(git rev-list --count "$target..$pin")
+    touching=$(git rev-list --count "$pin..$target" -- $paths)
+    echo "$target: $ahead commits the pin lacks ($touching in what the bridge uses), $behind the pin has that it lacks"
+done
+echo
+echo "Changes that rebuild Ladybird's dependencies (vcpkg) or its Rust toolchain on the way to $release:"
+git diff --stat "$pin" "$release" -- vcpkg.json Meta/CMake/vcpkg rust-toolchain.toml | tail -1

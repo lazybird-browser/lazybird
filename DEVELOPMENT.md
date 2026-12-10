@@ -93,6 +93,9 @@ Notes:
 - `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`.
 - vcpkg hashes the CMake version into every dependency it builds, so changing the CMake version in
   `mise.toml` rebuilds all of Ladybird's dependencies.
+- Ladybird is pinned to one commit of its `master` branch. `.agents/skills/update-ladybird/SKILL.md`
+  says how to move the pin to a newer commit or a release, and what to check when the bridge
+  stops building.
 
 ### Environment variables
 

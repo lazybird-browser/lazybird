@@ -1,0 +1,101 @@
+---
+name: update-ladybird
+description: Update the Ladybird engine that Zanybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test and commit. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
+---
+
+# Updating Ladybird
+
+Zanybird builds on Ladybird from the submodule in `third_party/ladybird`, pinned to one commit. Updating Ladybird is
+moving that pin, rebuilding Ladybird, and fixing the bridge (`bridge/`) where Ladybird's API changed. The submodule is
+never edited: whatever breaks is worked around in `bridge/`.
+
+## 1. See where the pin is
+
+Run `sh .agents/skills/update-ladybird/status.sh`. It fetches Ladybird's tags, `master` and release branches, and
+prints the pinned commit, the newest release and `master`, how many commits each is ahead of the pin and how many of
+those touch what the bridge uses, and whether the vcpkg dependencies or the Rust toolchain change.
+
+## 2. Choose what to move to
+
+Ladybird has two lines. Say which one you chose, and why, before moving the pin, and ask the user when they didn't say.
+
+- **`master`**: what the project has followed so far. Each update takes everything Ladybird merged since the pin.
+- **A release**, tagged `YYYY.WW.N` (as `2026.51.1`) on a `release/YYYY.WW` branch. A release branch is cut from
+  `master` and then only gets fixes picked from it. So a release can be **older than a pin on `master`**: the status
+  script's "commits the pin has that it lacks" counts what moving to it would drop. Dropping work can lose engine
+  features or APIs the bridge uses, and a profile that the newer Ladybird migrated may not open in the older one (see
+  step 6). Move to a release only when it is newer than the pin, or when the user asks for releases knowingly.
+
+## 3. Move the pin
+
+The checkout must be clean first: `git status` in the superproject and in `third_party/ladybird` shows nothing.
+
+```sh
+git -C third_party/ladybird fetch --tags origin master
+git -C third_party/ladybird checkout --detach origin/master   # or: checkout --detach 2026.51.1
+```
+
+## 4. Read what changed in what the bridge uses
+
+Before building, look over what changed between the old pin and the new one in the parts of Ladybird that Zanybird
+uses, so a break in the build is no surprise:
+
+```sh
+cd third_party/ladybird
+git log --oneline OLD..NEW -- Libraries/LibWebView Libraries/LibWebCommon
+git diff OLD NEW -- Libraries/LibWebView/ViewImplementation.h Libraries/LibWebView/HeadlessWebView.h \
+    Libraries/LibWebView/Application.h Libraries/LibWebView/Settings.h
+git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-toolchain.toml
+```
+
+- `bridge/View.cpp` subclasses `WebView::HeadlessWebView` and sets the `on_*` hooks of `ViewImplementation`, and
+  `bridge/Engine.cpp` subclasses `WebView::Application`. Renamed hooks, changed signatures and new pure virtual
+  functions there break the bridge first.
+- `script/build-ladybird` calls Ladybird's build tooling in `Meta/ladybird.py`: `find_main_ladybird_source_dir`,
+  `configure_build_env`, `validate_cmake_version` and `build_main`, and the platform, vcpkg and dependency helpers.
+  A change to their names or arguments breaks `mise run ladybird` before any compiling.
+- A change to `vcpkg.json` or `Meta/CMake/vcpkg` rebuilds the dependencies it touches, and a change to
+  `rust-toolchain.toml` installs another Rust toolchain. Both make the build longer.
+
+## 5. Build Ladybird
+
+Run `mise run ladybird`, not only `cargo build`: it updates vcpkg's dependencies, the Rust toolchain that Ladybird pins
+and the CMake configuration, then builds Ladybird and the bridge. Give it a long timeout. A build after a small update
+takes minutes; one after dependency changes or many commits can take an hour. Don't change the CMake version in
+`mise.toml` to fix a build: that rebuilds every dependency.
+
+When the bridge doesn't compile, fix it in `bridge/`, never in the submodule:
+
+- Find how Ladybird's own UI adapted: `UI/Qt` uses the same `LibWebView` API. `git log -S'old_name' OLD..NEW` finds
+  the commit that changed a name, and its diff to `UI/Qt` shows the new way.
+- The bridge builds with Ladybird's warnings as errors, including `-Wmissing-designated-field-initializers`.
+- If a fix changes the bridge's C interface (`bridge/zanybird_bridge.h`), change `crates/ladybird_sys/src/lib.rs` to
+  match exactly, as AGENTS.md says.
+
+Then build the shell with `cargo build`.
+
+## 6. Test
+
+- `mise run fmt`, `mise run lint` and `mise run test`.
+- `mise run test:e2e`, which runs the real engine: the part of the testing that an update to Ladybird needs most. The
+  clipboard test needs text on the system clipboard.
+- Run the browser, `mise run dev:copy`, and use it as a person would: load a few real sites, open a tab and a private
+  window, use the site settings panel and the downloads window. Drive and capture it through the automation channel, as
+  DEVELOPMENT.md describes, rather than by eye alone.
+- Read the log for warnings Ladybird gives at startup. `bridge/Places.cpp` warns when the History database is from a
+  newer Ladybird than the pin, which happens after moving the pin back: Ladybird migrates its databases forward only.
+
+## 7. Commit
+
+Commit the submodule with the bridge's fixes, so every commit builds:
+
+```sh
+git add third_party/ladybird bridge crates/ladybird_sys
+git commit
+```
+
+Name what the pin moved to in the subject, as "Update Ladybird to 2026.51.1" or "Update Ladybird to master of
+2026-12-17", and in the body the bridge changes the update needed and why. Update DEVELOPMENT.md when the build
+changed, and README.md when users will notice something new from Ladybird, such as a setting.
+
+Others take the update with `git pull`, `git submodule update` and `mise run ladybird`.

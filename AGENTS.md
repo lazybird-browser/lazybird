@@ -14,6 +14,7 @@ Zanybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
   `mise run test:e2e`, which starts the real browser and shows its windows.
 - `mise run ladybird` rebuilds all of Ladybird, which takes an hour or more. Don't run it unless
   Ladybird itself must change; `cargo build` is enough for the bridge.
+- To update Ladybird, follow the `update-ladybird` skill in `.agents/skills/`.
 
 ## Where changes go
 
