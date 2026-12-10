@@ -15,6 +15,7 @@
 
 #include "Clipboard.h"
 #include "Engine.h"
+#include "ExternalURLHandler.h"
 #include "View.h"
 
 #include <stdlib.h>
@@ -604,6 +605,11 @@ void Engine::did_clear_history_since(UnixDateTime since) const
 {
     if (m_places)
         m_places->clear_history_since(since);
+}
+
+void Engine::resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandlerCallback callback) const
+{
+    Zadybird::resolve_external_url_handler(url, move(callback));
 }
 
 void Engine::choose_extension_to_install()

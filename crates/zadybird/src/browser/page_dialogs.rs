@@ -15,7 +15,7 @@ use jiff::civil;
 
 use super::Browser;
 use crate::{
-    engine::{DatePickerRequest, Dialog, DialogKind, TabId},
+    engine::{DatePickerRequest, Dialog, DialogKind, ExternalUrlRequest, TabId},
     theme::Theme,
 };
 
@@ -52,6 +52,14 @@ pub(super) enum PageDialog {
         focus: FocusHandle,
         _subscription: Subscription,
     },
+    /// Whether the page may open a link with another application, as a mailto: link with Mail.
+    ExternalUrl {
+        request: u64,
+        url: SharedString,
+        initiator: Option<SharedString>,
+        application: Option<SharedString>,
+        focus: FocusHandle,
+    },
 }
 
 impl PageDialog {
@@ -67,7 +75,8 @@ impl PageDialog {
             } => time.focus_handle(cx),
             PageDialog::Message { focus, .. }
             | PageDialog::Date { focus, .. }
-            | PageDialog::Color { focus, .. } => focus.clone(),
+            | PageDialog::Color { focus, .. }
+            | PageDialog::ExternalUrl { focus, .. } => focus.clone(),
         }
     }
 }
@@ -116,6 +125,45 @@ impl Browser {
                 input,
                 focus: cx.focus_handle(),
                 _subscription: subscription,
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn show_external_url_confirmation(
+        &mut self,
+        tab: TabId,
+        request: ExternalUrlRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let ExternalUrlRequest {
+            request,
+            url,
+            initiator,
+            application,
+        } = request;
+        // NB: The page's own dialog goes first, as in Ladybird's UI, and the link stays closed.
+        let busy = self
+            .tabs
+            .iter()
+            .find(|candidate| candidate.id == tab)
+            .is_none_or(|tab| tab.dialog.is_some());
+        if busy {
+            if let Some(engine) = &self.engine {
+                engine.answer_external_url(tab, request, false);
+            }
+            return;
+        }
+        self.set_page_dialog(
+            tab,
+            PageDialog::ExternalUrl {
+                request,
+                url: url.into(),
+                initiator: initiator.map(Into::into),
+                application: application.map(Into::into),
+                focus: cx.focus_handle(),
             },
             window,
             cx,
@@ -394,6 +442,9 @@ impl Browser {
                     true,
                 );
             }
+            PageDialog::ExternalUrl { request, .. } => {
+                engine.answer_external_url(tab, *request, accepted);
+            }
         }
         self.focus_after_dialog(tab, window, cx);
         cx.notify();
@@ -646,12 +697,71 @@ impl Browser {
                     ];
                     (Some("Choose a Color".into()), body, buttons)
                 }
+                PageDialog::ExternalUrl {
+                    url,
+                    initiator,
+                    application,
+                    ..
+                } => {
+                    let scheme = url.split(':').next().unwrap_or_default().to_owned();
+                    let who = initiator.clone().unwrap_or_else(|| "This page".into());
+                    let (title, with, open): (SharedString, SharedString, SharedString) =
+                        match application {
+                            Some(application) => (
+                                format!("Open {application}?").into(),
+                                application.clone(),
+                                format!("Open {application}").into(),
+                            ),
+                            None => (
+                                "Open another application?".into(),
+                                "another application".into(),
+                                "Open".into(),
+                            ),
+                        };
+                    let body = div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(
+                            div()
+                                .whitespace_normal()
+                                .child(format!("{who} wants to open a {scheme} link with {with}.")),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(theme.muted_text)
+                                .whitespace_normal()
+                                .child(url.clone()),
+                        )
+                        .into_any_element();
+                    let buttons = vec![
+                        Button::new("external-url-cancel")
+                            .label("Cancel")
+                            .ghost()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.close_page_dialog(tab_id, false, window, cx)
+                            }))
+                            .into_any_element(),
+                        Button::new("external-url-open")
+                            .label(open)
+                            .primary()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.close_page_dialog(tab_id, true, window, cx)
+                            }))
+                            .into_any_element(),
+                    ];
+                    (Some(title), body, buttons)
+                }
             };
+        // Enter doesn't open another application, which a key press meant for the page could otherwise do.
+        let enter_accepts = !matches!(dialog, PageDialog::ExternalUrl { .. });
 
         let focus = match dialog {
             PageDialog::Message { focus, .. }
             | PageDialog::Date { focus, .. }
-            | PageDialog::Color { focus, .. } => focus.clone(),
+            | PageDialog::Color { focus, .. }
+            | PageDialog::ExternalUrl { focus, .. } => focus.clone(),
         };
         div()
             .id("page-dialog")
@@ -675,7 +785,7 @@ impl Browser {
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 match event.keystroke.key.as_str() {
                     "escape" => this.close_page_dialog(tab_id, false, window, cx),
-                    "enter" => this.close_page_dialog(tab_id, true, window, cx),
+                    "enter" if enter_accepts => this.close_page_dialog(tab_id, true, window, cx),
                     _ => return,
                 }
                 cx.stop_propagation();

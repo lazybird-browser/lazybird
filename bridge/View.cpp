@@ -306,6 +306,34 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
 
     on_tab_indicator_change = [this](WebView::TabIndicator, bool) { send_tab_indicators(); };
 
+    on_request_external_url_confirmation = [this, &callbacks](URL::URL const& url, URL::Origin const& initiator_origin, WebView::ExternalURLHandler const& handler, Function<void(bool)> on_complete) {
+        // NB: A question that the shell left unanswered is answered no before the next one.
+        if (m_external_url_question.has_value())
+            m_external_url_question.release_value().callback(false);
+        auto id = m_next_question_id++;
+        m_external_url_question = PendingQuestion { .id = id, .callback = move(on_complete) };
+        auto serialized_url = url.serialize().to_byte_string();
+        auto initiator = initiator_origin.is_opaque() ? ByteString {} : initiator_origin.serialize().to_byte_string();
+        auto application = handler.application_name().to_byte_string();
+        auto zb = [](ByteString const& string) { return ZbString { string.characters(), string.length() }; };
+        callbacks.external_url_confirmation(callbacks.context, m_tab_id, id, zb(serialized_url), zb(initiator), zb(application));
+    };
+
+    on_request_paste_confirmation = [this, &callbacks](Function<void(bool)> on_answer) {
+        if (m_paste_question.has_value())
+            m_paste_question.release_value().callback(false);
+        auto id = m_next_question_id++;
+        m_paste_question = PendingQuestion { .id = id, .callback = move(on_answer) };
+        callbacks.paste_confirmation(callbacks.context, m_tab_id, id, m_last_mouse_position.x(), m_last_mouse_position.y());
+    };
+    on_cancel_paste_confirmation = [this, &callbacks] {
+        if (!m_paste_question.has_value())
+            return;
+        auto id = m_paste_question->id;
+        m_paste_question.clear();
+        callbacks.paste_confirmation_cancelled(callbacks.context, m_tab_id, id);
+    };
+
     on_show_validation_message = [this, &callbacks](Gfx::IntPoint position, Utf16String const& message) {
         auto utf8 = message.to_byte_string();
         callbacks.validation_message(callbacks.context, m_tab_id, position.x(), position.y(), utf8.characters(), utf8.length());
@@ -600,6 +628,22 @@ void View::set_muted(bool muted)
 {
     set_page_mute_state(muted ? Web::HTML::MuteState::Muted : Web::HTML::MuteState::Unmuted);
     send_tab_indicators();
+}
+
+void View::answer_external_url(u64 request_id, bool accepted)
+{
+    if (!m_external_url_question.has_value() || m_external_url_question->id != request_id)
+        return;
+    auto question = m_external_url_question.release_value();
+    question.callback(accepted);
+}
+
+void View::answer_paste(u64 request_id, bool accepted)
+{
+    if (!m_paste_question.has_value() || m_paste_question->id != request_id)
+        return;
+    auto question = m_paste_question.release_value();
+    question.callback(accepted);
 }
 
 void View::send_tab_indicators()

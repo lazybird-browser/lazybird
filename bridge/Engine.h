@@ -163,6 +163,7 @@ private:
     virtual void display_error_dialog(StringView error_message) const override;
     virtual Web::CSS::PreferredColorScheme interface_color_scheme() const override;
     virtual void did_clear_history_since(UnixDateTime) const override;
+    virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
     virtual void choose_extension_to_install() override;
     virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const&) override;
     virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const&) override;

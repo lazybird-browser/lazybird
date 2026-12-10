@@ -159,6 +159,11 @@ about the build.
 - **Form checks.** A field that doesn't take what you entered, as a required field left empty, says
   why in a bubble under it. The bubble goes away when you type, or after a few seconds.
 - **Tooltips.** Rest the pointer on an element with a title to see it.
+- **Links to other apps.** A link that another app opens, such as a Zoom or Slack link, asks before
+  it opens the app. Email links open your mail app straight away, as in other browsers.
+- **Reading the clipboard.** A page that wants to read what you copied shows a Paste button where
+  you clicked. Only clicking it lets the page read the clipboard. It can be clicked a moment after it
+  shows, so that a click meant for the page can't press it.
 - **Permissions.** A site that asks for the camera, the microphone, your location or notifications
   shows a card at the top of the page, with the devices to choose from where there are several.
 - **Pickers.** Date, month, week and date-and-time fields open a calendar, and time fields take a

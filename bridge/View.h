@@ -62,6 +62,10 @@ public:
     // The shell shows a permission prompt of the page, or the user answered it.
     void set_muted(bool);
 
+    // The user answered whether the page may open its link with another application, or read the clipboard.
+    void answer_external_url(u64 request_id, bool accepted);
+    void answer_paste(u64 request_id, bool accepted);
+
     void permission_prompt_shown(u64 request_id);
     void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
 
@@ -113,6 +117,15 @@ private:
     };
     Vector<PendingPermissionPrompt> m_permission_prompts;
     u64 m_next_permission_prompt_id { 1 };
+    // The questions about opening an external application and reading the clipboard, each with the ID the shell
+    // answers it with. The engine asks one of each at a time.
+    struct PendingQuestion {
+        u64 id { 0 };
+        Function<void(bool)> callback;
+    };
+    Optional<PendingQuestion> m_external_url_question;
+    Optional<PendingQuestion> m_paste_question;
+    u64 m_next_question_id { 1 };
     // Where the pointer last was over the page, in device pixels, which a tooltip shows next to.
     Gfx::IntPoint m_last_mouse_position;
 };

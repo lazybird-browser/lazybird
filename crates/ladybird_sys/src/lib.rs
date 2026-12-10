@@ -398,6 +398,18 @@ pub struct ZbCallbacks {
     ),
     pub tab_indicators_changed:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, indicators: u32, muted: bool),
+    pub external_url_confirmation: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        request_id: u64,
+        url: ZbString,
+        initiator: ZbString,
+        application: ZbString,
+    ),
+    pub paste_confirmation:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64, x: i32, y: i32),
+    pub paste_confirmation_cancelled:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64),
 }
 
 pub const ZB_TAB_INDICATOR_PLAYING_AUDIO: u32 = 1 << 0;
@@ -638,6 +650,8 @@ unsafe extern "C" {
     pub safe fn zb_tab_reload(tab: ZbTabId);
     pub safe fn zb_tab_stop(tab: ZbTabId);
     pub safe fn zb_tab_set_muted(tab: ZbTabId, muted: bool);
+    pub safe fn zb_tab_answer_external_url(tab: ZbTabId, request_id: u64, accepted: bool);
+    pub safe fn zb_tab_answer_paste(tab: ZbTabId, request_id: u64, accepted: bool);
     pub safe fn zb_tab_zoom(tab: ZbTabId, zoom: u32);
     pub safe fn zb_tab_edit(tab: ZbTabId, command: u32);
     pub fn zb_tab_mouse_event(tab: ZbTabId, event: *const ZbMouseEvent);

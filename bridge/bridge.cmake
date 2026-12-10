@@ -8,6 +8,7 @@ set(zadybird_bridge_sources
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
+    "${ZADYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
@@ -17,6 +18,7 @@ add_library(zadybird_bridge SHARED ${zadybird_bridge_sources})
 
 set_source_files_properties(
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
+    "${ZADYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
     "${ZADYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     PROPERTIES COMPILE_FLAGS "-fobjc-arc"
 )

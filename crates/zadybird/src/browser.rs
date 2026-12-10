@@ -266,6 +266,8 @@ pub struct Browser {
     /// the user entered.
     tooltip: Option<page_bubbles::PageBubble>,
     validation_message: Option<page_bubbles::PageBubble>,
+    /// The Paste button of a page that asks to read the clipboard.
+    paste_prompt: Option<page_bubbles::PastePrompt>,
     /// A swipe through the active tab's history, while the user makes it.
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
@@ -435,6 +437,7 @@ impl Browser {
             notice: None,
             tooltip: None,
             validation_message: None,
+            paste_prompt: None,
             swipe: None,
             find_bar: None,
             split: None,
@@ -732,6 +735,17 @@ impl Browser {
                     tab.indicators = indicators;
                     tab.muted = muted;
                 }
+            }
+            EngineEvent::ExternalUrlConfirmation(tab, request) => {
+                self.show_external_url_confirmation(tab, request, window, cx)
+            }
+            EngineEvent::PasteConfirmation {
+                tab,
+                request,
+                position,
+            } => self.show_paste_prompt(tab, request, position, window, cx),
+            EngineEvent::PasteConfirmationCancelled { tab, request } => {
+                self.cancel_paste_prompt(tab, request)
             }
             EngineEvent::ValidationMessage {
                 tab,
@@ -1936,7 +1950,7 @@ impl Render for Browser {
             .children(self.render_extension_popup(theme, cx))
             .children(self.render_extension_popup_dialog(theme, cx))
             .children(self.render_permission_prompt(theme, window, cx))
-            .children(self.render_page_bubbles(theme))
+            .children(self.render_page_bubbles(theme, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

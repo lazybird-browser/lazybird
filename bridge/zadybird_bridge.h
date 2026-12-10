@@ -573,6 +573,14 @@ typedef struct {
     // What the tab shows that its page does (ZB_TAB_INDICATOR_*), and whether its sound is muted, each time either
     // changes.
     void (*tab_indicators_changed)(void* context, ZbTabId tab, uint32_t indicators, bool muted);
+    // The page wants to open a link with another application, as a mailto: link, which zb_tab_answer_external_url()
+    // answers. `initiator` is the origin of the page that asks, or empty for an opaque one. `application` is the name of
+    // the application, or empty when unknown.
+    void (*external_url_confirmation)(void* context, ZbTabId tab, uint64_t request_id, ZbString url, ZbString initiator, ZbString application);
+    // The page wants to read the clipboard, which the user allows with a Paste button shown at (x, y) in device pixels
+    // of the page, and zb_tab_answer_paste() answers. The page may stop asking before then.
+    void (*paste_confirmation)(void* context, ZbTabId tab, uint64_t request_id, int32_t x, int32_t y);
+    void (*paste_confirmation_cancelled)(void* context, ZbTabId tab, uint64_t request_id);
 } ZbCallbacks;
 
 typedef struct {
@@ -668,6 +676,10 @@ ZB_API void zb_tab_permission_prompt_shown(ZbTabId tab, uint64_t request_id);
 // Answers the permission prompt, allowing it with the device of this ID if it offered a choice. A system notice's
 // "Open Settings" opens the system's privacy settings.
 ZB_API void zb_tab_answer_permission_prompt(ZbTabId tab, uint64_t request_id, uint32_t outcome, char const* device_id, size_t device_id_length, bool open_system_settings);
+// Whether the user lets the page open its link with another application.
+ZB_API void zb_tab_answer_external_url(ZbTabId tab, uint64_t request_id, bool accepted);
+// Whether the user lets the page read the clipboard.
+ZB_API void zb_tab_answer_paste(ZbTabId tab, uint64_t request_id, bool accepted);
 // The files the user picked, as absolute paths, or none when they cancelled.
 ZB_API void zb_tab_file_picker_closed(ZbTabId tab, ZbString const* paths, size_t path_count);
 // The value the user picked, in the input's format, or none when `has_value` is false.

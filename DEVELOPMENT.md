@@ -180,6 +180,12 @@ Notes:
   the focused window's tab. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
+- **Links to other applications.** Ladybird leaves finding the application that opens a URL to its
+  UI. `bridge/ExternalURLHandlerMacOS.mm` asks `NSWorkspace`, as Ladybird's macOS UI does, and
+  hands the launch's answer back to the engine's thread. Ladybird decides when to ask the user
+  (`external_url_confirmation`), which the shell does with a page dialog.
+- **Clipboard reads.** A page's `navigator.clipboard.read()` waits for the user to press a Paste
+  button (`paste_confirmation`), which stays disabled for a second, as in Ladybird's UI.
 - **Tab indicators.** `View` reports Ladybird's tab indicators (playing audio, using the location,
   the microphone or the camera) and the tab's mute state together, whenever either changes
   (`tab_indicators_changed`). It also checks in `did_change_state()`, as an extension can mute a

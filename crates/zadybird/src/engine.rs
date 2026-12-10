@@ -173,6 +173,30 @@ pub enum EngineEvent {
         indicators: TabIndicators,
         muted: bool,
     },
+    /// The page wants to open a link with another application, which [`Engine::answer_external_url`] answers.
+    ExternalUrlConfirmation(TabId, ExternalUrlRequest),
+    /// The page wants to read the clipboard, which the user allows with a Paste button at this position in device
+    /// pixels of the page, and [`Engine::answer_paste`] answers.
+    PasteConfirmation {
+        tab: TabId,
+        request: u64,
+        position: (f32, f32),
+    },
+    PasteConfirmationCancelled {
+        tab: TabId,
+        request: u64,
+    },
+}
+
+/// A page's request to open a link with another application.
+#[derive(Clone, Debug)]
+pub struct ExternalUrlRequest {
+    pub request: u64,
+    pub url: String,
+    /// The origin of the page that asks, unless it is opaque.
+    pub initiator: Option<String>,
+    /// The application that would open the link, if known.
+    pub application: Option<String>,
 }
 
 /// What a tab shows that its page does. Each lingers a few seconds after the page stops.
@@ -835,6 +859,14 @@ impl Engine {
         sys::zb_tab_stop(tab);
     }
 
+    pub fn answer_external_url(&self, tab: TabId, request: u64, accepted: bool) {
+        sys::zb_tab_answer_external_url(tab, request, accepted);
+    }
+
+    pub fn answer_paste(&self, tab: TabId, request: u64, accepted: bool) {
+        sys::zb_tab_answer_paste(tab, request, accepted);
+    }
+
     pub fn set_muted(&self, tab: TabId, muted: bool) {
         sys::zb_tab_set_muted(tab, muted);
     }
@@ -1317,6 +1349,9 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         validation_message: on_validation_message,
         tooltip_changed: on_tooltip_changed,
         tab_indicators_changed: on_tab_indicators_changed,
+        external_url_confirmation: on_external_url_confirmation,
+        paste_confirmation: on_paste_confirmation,
+        paste_confirmation_cancelled: on_paste_confirmation_cancelled,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -1949,6 +1984,55 @@ unsafe extern "C" fn on_tab_indicators_changed(
         },
         muted,
     });
+}
+
+unsafe extern "C" fn on_external_url_confirmation(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+    url: sys::ZbString,
+    initiator: sys::ZbString,
+    application: sys::ZbString,
+) {
+    // SAFETY: The engine calls back with its context and strings that are valid for the call.
+    let shared = unsafe { shared(context) };
+    // SAFETY: As above.
+    let text = |string| unsafe { zb_string(string) }.filter(|text| !text.is_empty());
+    shared.send(EngineEvent::ExternalUrlConfirmation(
+        tab,
+        ExternalUrlRequest {
+            request,
+            url: text(url).unwrap_or_default(),
+            initiator: text(initiator),
+            application: text(application),
+        },
+    ));
+}
+
+unsafe extern "C" fn on_paste_confirmation(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+    x: i32,
+    y: i32,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::PasteConfirmation {
+        tab,
+        request,
+        position: (x as f32, y as f32),
+    });
+}
+
+unsafe extern "C" fn on_paste_confirmation_cancelled(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::PasteConfirmationCancelled { tab, request });
 }
 
 unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {

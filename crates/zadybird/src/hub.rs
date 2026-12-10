@@ -615,7 +615,12 @@ impl Hub {
             | EngineEvent::ZoomChanged(tab, _)
             | EngineEvent::ValidationMessage { tab, .. }
             | EngineEvent::TooltipChanged { tab, .. }
-            | EngineEvent::TabIndicators { tab, .. } => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::TabIndicators { tab, .. }
+            | EngineEvent::ExternalUrlConfirmation(tab, _)
+            | EngineEvent::PasteConfirmation { tab, .. }
+            | EngineEvent::PasteConfirmationCancelled { tab, .. } => {
+                Self::send_to_owner(tab, event, cx)
+            }
         }
     }
 

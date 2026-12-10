@@ -1,12 +1,15 @@
-//! Small bubbles over the page: the tooltip of the element the pointer rests on, from its title, and the message of a
-//! form control that did not take what the user entered.
+//! Small bubbles over the page: the tooltip of the element the pointer rests on, from its title, the message of a form
+//! control that did not take what the user entered, and the Paste button that lets a page read the clipboard.
 
 use std::time::Duration;
 
 use gpui::{
     AnyElement, Context, SharedString, Task, Window, anchored, deferred, div, point, prelude::*, px,
 };
-use gpui_component::Icon;
+use gpui_component::{
+    Disableable as _, Icon,
+    button::{Button, ButtonVariants as _},
+};
 use gpui_kit_assets::IconName;
 
 use super::Browser;
@@ -16,6 +19,19 @@ use crate::{engine::TabId, theme::Theme};
 const TOOLTIP_DELAY: Duration = Duration::from_millis(700);
 /// How long a form control's message shows, unless another replaces it.
 const VALIDATION_MESSAGE_DURATION: Duration = Duration::from_secs(5);
+
+/// How long the Paste button stays disabled after it shows, so that a click or a key press meant for the page can't
+/// press it, as in Ladybird's UI.
+const PASTE_BUTTON_DELAY: Duration = Duration::from_secs(1);
+
+/// The page asks to read the clipboard, which the user allows with a Paste button where they clicked.
+pub(super) struct PastePrompt {
+    tab: TabId,
+    request: u64,
+    position: (f32, f32),
+    enabled: bool,
+    _timer: Task<()>,
+}
 
 /// A bubble over a tab's page, at a position in device pixels of the page.
 pub(super) struct PageBubble {
@@ -100,6 +116,53 @@ impl Browser {
         });
     }
 
+    pub(super) fn show_paste_prompt(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        position: (f32, f32),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.answer_paste_prompt(false);
+        let timer = cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(PASTE_BUTTON_DELAY).await;
+            this.update(cx, |this, cx| {
+                if let Some(prompt) = &mut this.paste_prompt {
+                    prompt.enabled = true;
+                }
+                cx.notify();
+            })
+            .ok();
+        });
+        self.paste_prompt = Some(PastePrompt {
+            tab,
+            request,
+            position,
+            enabled: false,
+            _timer: timer,
+        });
+    }
+
+    pub(super) fn cancel_paste_prompt(&mut self, tab: TabId, request: u64) {
+        if self
+            .paste_prompt
+            .as_ref()
+            .is_some_and(|prompt| prompt.tab == tab && prompt.request == request)
+        {
+            self.paste_prompt = None;
+        }
+    }
+
+    /// Answers the page that asked to read the clipboard, if one did, and takes the button away.
+    fn answer_paste_prompt(&mut self, accepted: bool) {
+        if let Some(prompt) = self.paste_prompt.take()
+            && let Some(engine) = &self.engine
+        {
+            engine.answer_paste(prompt.tab, prompt.request, accepted && prompt.enabled);
+        }
+    }
+
     /// Takes away the bubbles of a page that the user goes on in, as by typing, which makes them out of date.
     pub(super) fn dismiss_page_bubbles(&mut self) {
         self.tooltip = None;
@@ -111,8 +174,51 @@ impl Browser {
         self.active_tab == Some(tab) || self.split.as_ref().is_some_and(|split| split.right == tab)
     }
 
-    pub(super) fn render_page_bubbles(&self, theme: Theme) -> Vec<AnyElement> {
+    pub(super) fn render_page_bubbles(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let mut bubbles = Vec::new();
+        if let Some(prompt) = &self.paste_prompt
+            && self.shows_page_of(prompt.tab)
+            && let Some(position) =
+                self.page_to_window(prompt.tab, prompt.position.0, prompt.position.1)
+        {
+            let card = div()
+                .id("paste-prompt")
+                .occlude()
+                .p_1p5()
+                .rounded_lg()
+                .bg(theme.surface)
+                .border_1()
+                .border_color(theme.border)
+                .shadow_lg()
+                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                    this.answer_paste_prompt(false);
+                    cx.notify();
+                }))
+                .child(
+                    Button::new("paste-prompt-paste")
+                        .label("Paste")
+                        .primary()
+                        .disabled(!prompt.enabled)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.answer_paste_prompt(true);
+                            cx.notify();
+                        })),
+                );
+            bubbles.push(
+                deferred(
+                    anchored()
+                        .position(position + point(px(0.), px(8.)))
+                        .snap_to_window_with_margin(px(8.))
+                        .child(card),
+                )
+                .with_priority(2)
+                .into_any_element(),
+            );
+        }
         if let Some(message) = &self.validation_message
             && self.shows_page_of(message.tab)
             && let Some(position) =
