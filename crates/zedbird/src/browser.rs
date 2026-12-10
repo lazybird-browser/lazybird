@@ -1170,11 +1170,12 @@ impl Browser {
     fn handle_page_key_down(
         &mut self,
         event: &KeyDownEvent,
-        _: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // An input method that composes text has the keys until it settles.
-        if self.is_composing() {
+        // The keys of the fields over the page, as the find bar's, are theirs. An input method that composes text has
+        // the keys until it settles.
+        if !self.active_pane_focus(cx).is_focused(window) || self.is_composing() {
             return;
         }
         let keystroke = &event.keystroke;
@@ -1205,7 +1206,15 @@ impl Browser {
         });
     }
 
-    fn handle_page_key_up(&mut self, event: &KeyUpEvent, _: &mut Window, _: &mut Context<Self>) {
+    fn handle_page_key_up(
+        &mut self,
+        event: &KeyUpEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !self.active_pane_focus(cx).is_focused(window) {
+            return;
+        }
         let keystroke = &event.keystroke;
         self.with_active_tab(|engine, tab| {
             engine.key_event(
