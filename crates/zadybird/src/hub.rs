@@ -481,6 +481,11 @@ impl Hub {
         self.windows.iter().map(|window| window.handle).collect()
     }
 
+    /// The browser window that the user works in.
+    pub fn focused_window(&self) -> Option<WindowHandle<Browser>> {
+        self.focused_handle()
+    }
+
     fn focused_handle(&self) -> Option<WindowHandle<Browser>> {
         self.focused
             .and_then(|id| self.handle_of(id))
@@ -541,6 +546,14 @@ impl Hub {
 
     pub fn dispatch(event: EngineEvent, cx: &mut App) {
         if !cx.has_global::<Self>() {
+            return;
+        }
+        crate::browser::Automation::record(&event, cx);
+        if let EngineEvent::ScriptResult {
+            request_id, text, ..
+        } = &event
+            && crate::browser::Automation::take_script_result(*request_id, text, cx)
+        {
             return;
         }
         match event {

@@ -53,6 +53,7 @@ objc2-quartz-core = { version = "=0.3.2", default-features = false, features = [
 parking_lot = "0.12"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+tempfile = "3.27.0"
 
 # gpui-component depends on GPUI's crates.io release, which comes from the same repository as the GPUI that Zadybird
 # pins. Patching that release to the pinned commit keeps one GPUI in the build, so the components are elements of

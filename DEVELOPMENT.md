@@ -105,6 +105,7 @@ Notes:
 | `ZADYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of having Ninja bring it up to date           |
 | `ZADYBIRD_LADYBIRD_PRESET`    | The preset that `script/build-ladybird` builds by default                         |
 | `RUST_LOG=zadybird=debug`     | Logs every event the engine reports                                               |
+| `ZADYBIRD_AUTOMATION_SOCKET`  | A Unix socket that the end-to-end tests drive the browser through                 |
 
 ## The source
 
@@ -254,6 +255,32 @@ copies of their frames, which no test sends.
 
 The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p zadybird ui_tests`
 runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
+
+### End-to-end tests
+
+`mise run test:e2e` runs the tests in `crates/zadybird/tests/e2e/`, which start the browser with
+the Ladybird engine. They check what the fake engine can't: that the bridge's callbacks and
+commands match, and that Ladybird sends the events the browser expects. They need the Ladybird
+build and a macOS session that can show windows, so `cargo test` skips them (`#[ignore]`). Each
+takes about a second.
+
+Each test starts its own browser, with a temporary profile and home directory, on pages that a
+server in the test serves. It drives the browser through the automation channel
+(`browser/automation.rs`), which the browser opens only when `ZADYBIRD_AUTOMATION_SOCKET` names a
+Unix socket. The channel takes a JSON request per line and answers each on a line:
+
+| Request                                         | What it does                                                |
+| ----------------------------------------------- | ----------------------------------------------------------- |
+| `state`                                         | The window's tabs, and what shows over the page             |
+| `events`                                        | The names of the engine's events since the last request     |
+| `action`, `name`                                | Dispatches an action, as `zadybird::ViewSource`             |
+| `eval`, `script`                                | Runs a script in the active tab's page, returning its value |
+| `click_page`, `selector`                        | Clicks the page's element, with real mouse events           |
+| `tab_menu`, then `menu`, `item`                 | Opens the active tab's menu, and picks an item of it        |
+| `answer`, `prompt`, `accept`, `choice` or `pin` | Answers a dialog, passkey step, Paste button or permission  |
+
+The tests check state, not pixels. `state` says both what a tab shows (`muted`) and what the engine
+said last (`engine_muted`), so a test sees whether a command reached the engine.
 
 ## Known gaps
 

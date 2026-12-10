@@ -28,6 +28,11 @@ serde_json.workspace = true
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[[test]]
+name = "e2e"
+path = "tests/e2e/main.rs"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true

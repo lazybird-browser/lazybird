@@ -2,6 +2,7 @@
 //! active tab's page.
 
 mod app_menu;
+mod automation;
 mod bookmarks_bar;
 mod extension_buttons;
 mod extensions;
@@ -22,6 +23,7 @@ mod text_input;
 mod theme_picker;
 mod windows;
 
+pub use automation::Automation;
 pub use windows::{Privacy, WindowContents};
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
@@ -152,8 +154,10 @@ struct Tab {
     zoom: f64,
     /// What the tab shows that its page does, as play sound or use the camera.
     indicators: crate::engine::TabIndicators,
-    /// Whether the tab's sound is muted.
+    /// Whether the tab's sound is muted, as it shows, which changes as soon as the user mutes the tab.
     muted: bool,
+    /// Whether the engine said last that the tab's sound is muted.
+    engine_muted: bool,
     /// The step of a WebAuthn ceremony of the page, as signing in with a passkey, which shows while the tab does.
     passkey: Option<passkey_prompt::PasskeyState>,
 }
@@ -191,6 +195,7 @@ impl Tab {
             zoom: 1.,
             indicators: Default::default(),
             muted: false,
+            engine_muted: false,
             passkey: None,
         }
     }
@@ -763,6 +768,7 @@ impl Browser {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.indicators = indicators;
                     tab.muted = muted;
+                    tab.engine_muted = muted;
                 }
             }
             EngineEvent::ExternalUrlConfirmation(tab, request) => {

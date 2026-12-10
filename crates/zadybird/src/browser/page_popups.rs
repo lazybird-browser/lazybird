@@ -37,9 +37,8 @@ pub(super) struct PagePopup {
     /// What the user typed to find an option, and when they typed it last.
     typed: String,
     typed_at: Option<Instant>,
-    /// What the menu holds, for a test to read and pick from.
-    #[cfg(test)]
-    pub(super) entries: Vec<Entry>,
+    /// What the menu holds, which tests and the automation channel read and pick from.
+    entries: Rc<Vec<Entry>>,
     _subscription: Subscription,
 }
 
@@ -139,7 +138,18 @@ impl Entry {
     }
 }
 
+impl PagePopup {
+    pub(super) fn entries(&self) -> Rc<Vec<Entry>> {
+        self.entries.clone()
+    }
+}
+
 impl Browser {
+    /// The message of the notice that shows, if one does.
+    pub(super) fn notice_message(&self) -> Option<&str> {
+        self.notice.as_ref().map(|notice| notice.message.as_ref())
+    }
+
     /// The tab whose `<select>` the open menu shows the options of, if it does.
     pub(super) fn page_popup_tab(&self) -> Option<TabId> {
         match self.page_popup.as_ref()?.kind {
@@ -348,8 +358,7 @@ impl Browser {
             engine.select_dropdown_closed(tab, request, None);
         }
 
-        #[cfg(test)]
-        let test_entries = entries.clone();
+        let kept_entries = Rc::new(entries.clone());
         let page_focus = self.page_focus.clone();
         let is_select = matches!(kind, PagePopupKind::Select { .. });
         let menu = PopupMenu::build(window, cx, move |mut menu, window, cx| {
@@ -384,8 +393,7 @@ impl Browser {
             anchor,
             typed: String::new(),
             typed_at: None,
-            #[cfg(test)]
-            entries: test_entries,
+            entries: kept_entries,
             _subscription: subscription,
         });
         cx.notify();

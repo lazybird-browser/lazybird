@@ -44,6 +44,10 @@ pub(super) struct PasskeyState {
 }
 
 impl PasskeyState {
+    pub(super) fn prompt(&self) -> &PasskeyPrompt {
+        &self.prompt
+    }
+
     fn focus_target(&self, cx: &gpui::App) -> FocusHandle {
         match &self.pin {
             Some(pin) => pin.focus_handle(cx),
@@ -164,7 +168,7 @@ impl Browser {
         cx.notify();
     }
 
-    fn answer_passkey_prompt(
+    pub(super) fn answer_passkey_prompt(
         &mut self,
         tab: TabId,
         answer: PasskeyAnswer,

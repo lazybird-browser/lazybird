@@ -9,8 +9,9 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
   Without mise, set `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run dev` runs it. `mise run dev:copy` paints copies of the frames, which screenshots and
   screen recordings can see; the remote layers show blank in them.
-- Before each commit, run `mise run fmt`, `mise run lint` and `cargo test -p zadybird`, and fix what
-  they report.
+- Before each commit, run `mise run fmt`, `mise run lint` and `mise run test`, and fix what they
+  report. After a change to the bridge or to how the browser handles the engine's events, also run
+  `mise run test:e2e`, which starts the real browser and shows its windows.
 - `mise run ladybird` rebuilds all of Ladybird, which takes an hour or more. Don't run it unless
   Ladybird itself must change; `cargo build` is enough for the bridge.
 
@@ -69,6 +70,12 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
 - Wait with `BrowserTest::wait`, which moves the test clock, and write timers with
   `cx.background_executor().timer(...)`, which that clock drives. Never sleep in a test.
 - After writing a test, break the code it covers by hand and watch it fail.
+- An end-to-end test (`tests/e2e/`) checks what only the real engine shows: that a command reaches
+  the bridge, or that Ladybird sends an event. Wait for a state with `wait_for` or `wait_for_eval`,
+  never for a fixed time, and check what the engine reported, not what the browser shows before the
+  engine answers. What the browser shows itself belongs in a UI test.
+- What the automation channel can do grows with the tests that need it. It is off unless
+  `ZADYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
 
 ## Writing
 

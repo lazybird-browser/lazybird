@@ -54,3 +54,11 @@ run = [
     "xcrun clang-format --dry-run -Werror bridge/*.cpp bridge/*.h bridge/*.mm",
     "cargo clippy --workspace -- -D warnings",
 ]
+
+[tasks.test]
+description = "Run the unit tests and the tests of the browser window's interface"
+run = "cargo test -p zadybird --bins"
+
+[tasks."test:e2e"]
+description = "Run the end-to-end tests, which start the browser with the Ladybird engine and show its windows"
+run = "cargo test -p zadybird --test e2e -- --ignored --test-threads=1"

@@ -45,6 +45,7 @@ fn main() {
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
             init_app(cx);
+            browser::Automation::start(cx);
             hub::Hub::init(startup_urls, cx);
 
             // The app ends with the last browser window, whatever other windows are open.

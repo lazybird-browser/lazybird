@@ -24,6 +24,12 @@ pub(super) struct PendingPermission {
     device: Option<String>,
 }
 
+impl PendingPermission {
+    pub(super) fn prompt(&self) -> &PermissionPrompt {
+        &self.prompt
+    }
+}
+
 /// What the site would do, as the prompt says it.
 fn feature_text(permission: Permission) -> &'static str {
     match permission {
@@ -101,7 +107,7 @@ impl Browser {
         }
     }
 
-    fn answer_permission_prompt(
+    pub(super) fn answer_permission_prompt(
         &mut self,
         tab: TabId,
         outcome: PermissionOutcome,

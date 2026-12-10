@@ -190,7 +190,7 @@ impl BrowserTest {
         self.read(|browser, _| {
             let mut items = Vec::new();
             if let Some(popup) = &browser.page_popup {
-                collect(&popup.entries, "", &mut items);
+                collect(&popup.entries(), "", &mut items);
             }
             items
         })
@@ -220,7 +220,7 @@ impl BrowserTest {
             browser
                 .page_popup
                 .as_ref()
-                .and_then(|popup| find(&popup.entries, "", path))
+                .and_then(|popup| find(&popup.entries(), "", path))
         });
         let Some(Entry::Item {
             enabled, on_click, ..

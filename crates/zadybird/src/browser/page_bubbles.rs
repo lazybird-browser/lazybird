@@ -43,6 +43,20 @@ pub(super) struct PageBubble {
     _timer: Task<()>,
 }
 
+impl PastePrompt {
+    /// Whether the Paste button can be pressed yet.
+    pub(super) fn enabled(&self) -> bool {
+        self.enabled
+    }
+}
+
+impl PageBubble {
+    /// What the bubble says, once it shows.
+    pub(super) fn shown_text(&self) -> Option<&str> {
+        self.shown.then_some(self.text.as_ref())
+    }
+}
+
 impl Browser {
     pub(super) fn tooltip_changed(
         &mut self,
@@ -155,7 +169,7 @@ impl Browser {
     }
 
     /// Answers the page that asked to read the clipboard, if one did, and takes the button away.
-    fn answer_paste_prompt(&mut self, accepted: bool) {
+    pub(super) fn answer_paste_prompt(&mut self, accepted: bool) {
         if let Some(prompt) = self.paste_prompt.take()
             && let Some(engine) = &self.engine
         {

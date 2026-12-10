@@ -1,0 +1,110 @@
+//! What a page asks the user, with the engine's real events and the real answers to them.
+
+use serde_json::{Value, json};
+
+use crate::support::{Browser, Pages};
+
+const FORM: &str = r#"<!doctype html><title>form</title>
+<form><input id=email type=email required><button id=submit>Submit</button></form>"#;
+
+const LINKS: &str = r#"<!doctype html><title>links</title>
+<a id=settings href="x-apple.systempreferences:com.apple.preference.security">Open Settings</a>"#;
+
+const CLIPBOARD: &str = r#"<!doctype html><title>clipboard</title>
+<button id=read onclick="navigator.clipboard.readText().then(() => document.title = 'read', e => document.title = 'refused: ' + e.name)">Read</button>"#;
+
+const PASSKEY: &str = r#"<!doctype html><title>passkey</title>
+<button id=get onclick="navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: 'localhost' } }).then(() => document.title = 'signed in', e => document.title = 'get: ' + e.name)">Sign in</button>"#;
+
+const ALERT: &str = r#"<!doctype html><title>alert</title>
+<button id=ask onclick="document.title = confirm('Sure?') ? 'yes' : 'no'">Ask</button>"#;
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn submitting_an_empty_required_field_shows_its_message() {
+    let pages = Pages::serve(&[("/form.html", FORM)]);
+    let mut browser = Browser::start(&[pages.url("/form.html")]);
+    browser.click_page("#submit");
+    let state = browser.wait_for("the field's message", |state| {
+        state["validation_message"].is_string()
+    });
+    assert!(
+        state["validation_message"]
+            .as_str()
+            .is_some_and(|message| !message.is_empty())
+    );
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_link_to_another_application_asks_and_cancel_leaves_it_closed() {
+    let pages = Pages::serve(&[("/links.html", LINKS)]);
+    let mut browser = Browser::start(&[pages.url("/links.html")]);
+    browser.click_page("#settings");
+    let state = browser.wait_for("the question", |state| {
+        state["dialog"]["kind"] == "ExternalUrl"
+    });
+    assert_eq!(state["dialog"]["application"], json!("System Settings"));
+    browser.answer("external_url", json!({ "accept": false }));
+    browser.wait_for("the question to go", |state| state["dialog"].is_null());
+
+    // A second click asks again.
+    browser.click_page("#settings");
+    browser.wait_for("the question again", |state| {
+        state["dialog"]["kind"] == "ExternalUrl"
+    });
+    browser.answer("external_url", json!({ "accept": false }));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn reading_the_clipboard_waits_for_the_paste_button() {
+    let pages = Pages::serve(&[("/clipboard.html", CLIPBOARD)]);
+    let mut browser = Browser::start(&[pages.url("/clipboard.html")]);
+
+    browser.click_page("#read");
+    browser.wait_for("the Paste button", |state| {
+        state["paste_prompt"]["enabled"] == true
+    });
+    browser.answer("paste", json!({ "accept": false }));
+    browser.wait_for_eval("document.title", json!("refused: NotAllowedError"));
+
+    browser.click_page("#read");
+    browser.wait_for("the Paste button", |state| {
+        state["paste_prompt"]["enabled"] == true
+    });
+    browser.answer("paste", json!({ "accept": true }));
+    browser.wait_for_eval("document.title", json!("read"));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn cancelling_a_passkey_sign_in_rejects_the_pages_request() {
+    let pages = Pages::serve(&[("/passkey.html", PASSKEY)]);
+    let mut browser = Browser::start(&[pages.url("/passkey.html")]);
+    browser.click_page("#get");
+    let state = browser.wait_for("a step of the sign-in", |state| {
+        state["passkey"].is_string()
+    });
+    assert!(
+        state["passkey"]
+            .as_str()
+            .is_some_and(|step| step.starts_with("SecurityKey")),
+        "with no passkey kept, the browser asks for a security key: {}",
+        state["passkey"]
+    );
+    browser.answer("passkey", Value::Null);
+    browser.wait_for_eval("document.title", json!("get: NotAllowedError"));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_confirm_dialog_answers_the_page() {
+    let pages = Pages::serve(&[("/alert.html", ALERT)]);
+    let mut browser = Browser::start(&[pages.url("/alert.html")]);
+    browser.click_page("#ask");
+    let state = browser.wait_for("the dialog", |state| state["dialog"]["kind"] == "Confirm");
+    assert_eq!(state["dialog"]["message"], json!("Sure?"));
+    browser.answer("dialog", json!({ "accept": true }));
+    browser.wait_for_eval("document.title", json!("yes"));
+}
