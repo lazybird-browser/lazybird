@@ -29,6 +29,12 @@ extern "C" {
 
 typedef uint64_t ZbTabId;
 
+// Where a tab shows: the page area, or the second pane of a split beside it.
+typedef enum {
+    ZB_PANE_MAIN = 0,
+    ZB_PANE_SPLIT = 1,
+} ZbPane;
+
 // The same bits as Web::UIEvents::KeyModifier.
 enum {
     ZB_MOD_ALT = 1 << 0,
@@ -395,10 +401,10 @@ typedef struct {
     void (*cursor_changed)(void* context, ZbTabId tab, uint32_t cursor);
     // The URL of the link under the pointer, or none when `url` is null.
     void (*link_hovered)(void* context, ZbTabId tab, char const* url, size_t url_length);
-    // The CoreAnimation context that the Compositor commits the active tab's frames into, which a CALayerHost shows
-    // given its ID, so that the frames reach the screen without passing through the shell. It is 0 while there is none,
-    // and the frames come through `frame` instead.
-    void (*remote_layer_changed)(void* context, uint32_t context_id);
+    // The CoreAnimation context that the Compositor commits the frames of the pane's tab into, which a CALayerHost
+    // shows given its ID, so that the frames reach the screen without passing through the shell. It is 0 while there is
+    // none, and the frames of the main pane come through `frame` instead.
+    void (*remote_layer_changed)(void* context, uint32_t pane, uint32_t context_id);
     // The user asked for a context menu.
     void (*context_menu)(void* context, ZbTabId tab, ZbContextMenu const* menu);
     // A <select> or a text field with a <datalist> wants its options shown under the rectangle, until the user picks
@@ -473,6 +479,8 @@ ZB_API void zb_tab_create(ZbTabId tab, char const* text, size_t text_length, uin
 ZB_API void zb_tab_close(ZbTabId tab);
 ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
 ZB_API void zb_tab_set_focused(ZbTabId tab, bool focused);
+// Shows the tab in the split's second pane, which keeps it shown beside the active tab, or ends the split with 0.
+ZB_API void zb_engine_set_split_tab(ZbTabId tab);
 ZB_API void zb_tab_resize(ZbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
 // Loads what the user typed: a URL, or a search for the text.
 ZB_API void zb_tab_load(ZbTabId tab, char const* text, size_t text_length);

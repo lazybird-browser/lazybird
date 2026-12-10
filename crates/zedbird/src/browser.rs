@@ -8,6 +8,7 @@ mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
 mod sidebar;
+mod split;
 mod swipe;
 mod tab_strip;
 mod tabs;
@@ -76,6 +77,7 @@ actions!(
         FindNext,
         FindPrevious,
         ShowDownloads,
+        ToggleSplitView,
     ]
 );
 
@@ -214,6 +216,10 @@ pub struct Browser {
     /// A swipe through the active tab's history, while the user makes it.
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
+    split: Option<split::Split>,
+    split_pane: Option<split::SplitPane>,
+    /// The tabs that were active before, the latest last, which a split shows beside the active one.
+    previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
     downloads_window: Option<gpui::WindowHandle<crate::downloads::DownloadsWindow>>,
     /// What the find bar looked for last, which it starts with when it opens again.
@@ -271,7 +277,14 @@ impl Browser {
 
         let mut subscriptions = vec![
             cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
-            cx.on_focus(&page_focus, window, |this, _, _| {
+            cx.on_focus(&page_focus, window, |this, window, cx| {
+                // Clicking into the left pane of a split makes its tab the active one.
+                if let Some(split) = &this.split
+                    && this.active_tab == Some(split.right)
+                {
+                    let left = split.left;
+                    this.activate_tab(left, window, cx);
+                }
                 if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
                     engine.set_tab_focused(tab, true);
                 }
@@ -341,6 +354,9 @@ impl Browser {
             notice: None,
             swipe: None,
             find_bar: None,
+            split: None,
+            split_pane: None,
+            previous_active_tabs: Vec::new(),
             downloads,
             downloads_window: None,
             last_find_query: None,
@@ -528,11 +544,12 @@ impl Browser {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.cursor = cursor;
                 }
-                if self.active_tab == Some(tab)
+                if self.main_pane_tab() == Some(tab)
                     && let Some(page_view) = &self.page_view
                 {
                     page_view.set_cursor(cursor);
                 }
+                self.split_tab_cursor_changed(tab, cursor);
             }
             EngineEvent::RemoteLayerChanged(context_id) => {
                 match &self.page_view {
@@ -554,6 +571,7 @@ impl Browser {
                     self.drop_frames(window, cx);
                 }
             }
+            EngineEvent::SplitLayerChanged(layer) => self.split_layer_changed(layer),
             EngineEvent::LinkHovered(tab, url) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.hovered_link = url.map(Into::into);
@@ -882,28 +900,52 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
+        // A tab outside the split ends it.
+        if self
+            .split
+            .as_ref()
+            .is_some_and(|split| !split.contains(tab))
+        {
+            self.close_split(window, cx);
+            if self.active_tab == Some(tab) {
+                return;
+            }
+        }
 
         self.close_page_popup(cx);
         self.close_find_bar(window, cx);
+        let main_pane_tab = self.main_pane_tab();
         if let Some(previous) = self.active_tab.take() {
-            engine.set_tab_active(previous, false);
-            let frame = self.tab_mut(previous).and_then(|tab| tab.frame.take());
-            if let Some((image, _)) = frame {
-                cx.drop_image(image, Some(window));
+            self.previous_active_tabs.retain(|other| *other != previous);
+            self.previous_active_tabs.push(previous);
+            // The two tabs of a split both stay shown.
+            if !self.is_split(previous) {
+                engine.set_tab_active(previous, false);
+                let frame = self.tab_mut(previous).and_then(|tab| tab.frame.take());
+                if let Some((image, _)) = frame {
+                    cx.drop_image(image, Some(window));
+                }
             }
         }
 
         self.active_tab = Some(tab);
         engine.set_tab_active(tab, true);
-        let cursor = self.active_tab().map(|tab| tab.cursor);
-        if let Some(page_view) = &self.page_view {
-            page_view.set_tab(Some(tab));
-            page_view.set_cursor(cursor.unwrap_or_default());
+        // The main page view shows the left tab of a split, whichever of the two is active.
+        if self.main_pane_tab() != main_pane_tab || main_pane_tab.is_none() {
+            let cursor = self
+                .tabs
+                .iter()
+                .find(|other| Some(other.id) == self.main_pane_tab())
+                .map(|tab| tab.cursor);
+            if let Some(page_view) = &self.page_view {
+                page_view.set_tab(self.main_pane_tab());
+                page_view.set_cursor(cursor.unwrap_or_default());
+            }
+            self.page_state.borrow_mut().forget_reported_size();
         }
-        if self.page_focus.is_focused(window) {
+        if self.active_pane_focus(cx).is_focused(window) {
             engine.set_tab_focused(tab, true);
         }
-        self.page_state.borrow_mut().forget_reported_size();
 
         let url = self
             .active_tab()
@@ -933,6 +975,24 @@ impl Browser {
         };
         let removed = self.tabs.remove(index);
         self.prune_groups();
+        self.previous_active_tabs.retain(|other| *other != tab);
+        // A split ends with either of its tabs. The other one stays shown if it was the active one.
+        if self.split.as_ref().is_some_and(|split| split.contains(tab)) {
+            self.split = None;
+            if let Some(engine) = &self.engine {
+                engine.set_split_tab(None);
+                if let Some(active) = self.active_tab.filter(|active| *active != tab) {
+                    engine.set_tab_active(active, true);
+                    if let Some(page_view) = &self.page_view {
+                        page_view.set_tab(Some(active));
+                    }
+                    self.page_state.borrow_mut().forget_reported_size();
+                }
+            }
+            if let Some(pane) = &self.split_pane {
+                pane.view.set_tab(None);
+            }
+        }
         if self
             .find_bar
             .as_ref()
@@ -975,7 +1035,8 @@ impl Browser {
     /// Gives the keyboard to the active tab: to the dialog its page asked for, if any, or to the page.
     pub(super) fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus_page_dialog(window, cx) {
-            window.focus(&self.page_focus, cx);
+            let focus = self.active_pane_focus(cx);
+            window.focus(&focus, cx);
         }
     }
 
@@ -1210,6 +1271,17 @@ impl Browser {
         // The page view tracks the page's focus itself where it is shown, and the page area does everywhere else.
         let mut shows_page_view = false;
         let content: AnyElement = match (&self.engine_state, &self.engine, self.active_tab()) {
+            (EngineState::Running, Some(_), Some(_)) if self.split.is_some() => {
+                shows_page_view = true;
+                div()
+                    .size_full()
+                    .relative()
+                    .children(self.render_split(theme, cx))
+                    .children(self.render_swipe_indicator(theme))
+                    .children(self.render_page_dialog(theme, cx))
+                    .children(self.render_notice(theme, cx))
+                    .into_any_element()
+            }
             (EngineState::Running, Some(_), Some(tab))
                 if new_tab_page::is_new_tab_page(&tab.url) =>
             {
@@ -1257,6 +1329,7 @@ impl Browser {
                     .relative()
                     .child(page)
                     .children(self.render_find_markers(theme))
+                    .children(self.render_split_drop_zone(theme, cx))
                     .children(self.render_find_bar(theme, cx))
                     .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
@@ -1517,6 +1590,7 @@ impl Render for Browser {
                 cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
             )
             .on_action(cx.listener(Self::show_downloads))
+            .on_action(cx.listener(Self::toggle_split_view))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {

@@ -56,6 +56,10 @@ impl Browser {
             .any(|other| other.id != tab && !other.pinned);
         let has_below = self.tabs[index + 1..].iter().any(|other| !other.pinned);
         let in_group = self.tabs[index].group.is_some();
+        let in_split = self.is_split(tab);
+        let can_split = !in_split
+            && self.active_tab.is_some_and(|active| active != tab)
+            && self.page_view.is_some();
         let browser = cx.entity().downgrade();
 
         let entries = vec![
@@ -96,6 +100,21 @@ impl Browser {
                     }),
                 )
                 .enabled(!pinned)
+            },
+            if in_split {
+                Entry::item(
+                    "Close Split View",
+                    on_browser(&browser, |this, window, cx| this.close_split(window, cx)),
+                )
+                .shortcut(super::ToggleSplitView)
+            } else {
+                Entry::item(
+                    "Open in Split View",
+                    on_browser(&browser, move |this, window, cx| {
+                        this.open_split(tab, window, cx)
+                    }),
+                )
+                .enabled(can_split)
             },
             Entry::Separator,
             Entry::item(

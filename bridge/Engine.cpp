@@ -23,6 +23,8 @@ namespace Zedbird {
 
 // The window has one page area, which shows the active tab.
 static constexpr u64 PAGE_HOST_ID = 1;
+// The page host of the second pane of a split.
+static constexpr u64 SPLIT_PAGE_HOST_ID = 2;
 
 Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
     : WebView::Application(move(ladybird_app_directory))
@@ -160,11 +162,20 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     if (!active) {
         if (m_active_tab == tab_id)
             m_active_tab.clear();
-        view->set_active(false);
+        // NB: The tab in the split's second pane shows for as long as the split does.
+        if (m_split_tab != tab_id)
+            view->set_active(false);
         return;
     }
 
-    if (m_active_tab.has_value() && *m_active_tab != tab_id) {
+    // The user moved between the two panes of the split, which both show.
+    if (m_split_tab == tab_id) {
+        m_active_tab = tab_id;
+        view->set_active(true);
+        return;
+    }
+
+    if (m_active_tab.has_value() && *m_active_tab != tab_id && m_active_tab != m_split_tab) {
         if (auto* previous_view = find_tab(*m_active_tab))
             previous_view->set_active(false);
     }
@@ -176,6 +187,55 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
         page_host->show_view(view);
 }
 
+void Engine::set_split_tab(Optional<ZbTabId> tab_id)
+{
+    if (m_split_tab == tab_id)
+        return;
+
+    // The tab that was in the second pane goes back to the first page host, hidden unless it is the active one.
+    if (m_split_tab.has_value()) {
+        if (auto* view = find_tab(*m_split_tab)) {
+            if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID))
+                page_host->remove_view(*view);
+            if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
+                page_host->add_view(*view);
+            if (m_active_tab != m_split_tab)
+                view->set_active(false);
+        }
+    }
+    m_split_tab = tab_id;
+
+    auto* view = tab_id.has_value() ? find_tab(*tab_id) : nullptr;
+    if (!view) {
+        m_split_tab.clear();
+        if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID))
+            page_host->show_view(nullptr);
+        return;
+    }
+
+    if (!WebView::PageHost::find(SPLIT_PAGE_HOST_ID)) {
+        WebView::PageHost::create(SPLIT_PAGE_HOST_ID,
+            {
+                .on_remote_layer_change = [this](auto host_handle) {
+                    u32 context_id = 0;
+                    if (host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext)
+                        context_id = static_cast<u32>(host_handle.id);
+                    m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_SPLIT, context_id); },
+                .on_synchronized_resize_frame_held = [](u64) {},
+                .on_synchronized_resize_committed = [](u64) {},
+            });
+    }
+    if (m_active_tab == tab_id)
+        m_active_tab.clear();
+    if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
+        page_host->remove_view(*view);
+    if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID)) {
+        page_host->add_view(*view);
+        page_host->show_view(view);
+    }
+    view->set_active(true);
+}
+
 void Engine::add_to_page_host(View& view)
 {
     if (!m_page_host_created) {
@@ -183,7 +243,7 @@ void Engine::add_to_page_host(View& view)
         // ZEDBIRD_COPY_FRAMES=1 has the shell paint copies of the frames instead, as where there are no remote layers.
         if (auto copy_frames = getenv("ZEDBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
             dbgln("Zedbird: Copying the frames of pages to the shell");
-            m_callbacks.remote_layer_changed(m_callbacks.context, 0);
+            m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_MAIN, 0);
             return;
         }
         WebView::PageHost::create(PAGE_HOST_ID,
@@ -209,7 +269,7 @@ void Engine::remote_layer_changed(Compositing::RemoteLayerHostHandle host_handle
     // The Compositor only commits frames into the layer that it can leave on the GPU.
     for (auto& [_, view] : m_tabs)
         view->set_presents_from_cpu_memory(!shows_remote_layer());
-    m_callbacks.remote_layer_changed(m_callbacks.context, context_id);
+    m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_MAIN, context_id);
 
     if (!shows_remote_layer() && m_active_tab.has_value()) {
         if (auto* view = find_tab(*m_active_tab))
@@ -232,6 +292,11 @@ void Engine::tab_did_close(View& view)
     auto tab_id = view.tab_id();
     if (m_active_tab == tab_id)
         m_active_tab.clear();
+    if (m_split_tab == tab_id) {
+        m_split_tab.clear();
+        if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID))
+            page_host->show_view(nullptr);
+    }
     m_callbacks.tab_closed(m_callbacks.context, tab_id);
 
     // NB: The view is in the middle of telling us, so it goes once it is done.

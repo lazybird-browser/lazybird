@@ -151,6 +151,9 @@ pub struct ZbMouseEvent {
     pub gesture: u64,
 }
 
+pub const ZB_PANE_MAIN: u32 = 0;
+pub const ZB_PANE_SPLIT: u32 = 1;
+
 pub const ZB_WHEEL_PHASE_NONE: u32 = 0;
 pub const ZB_WHEEL_PHASE_ONGOING: u32 = 1;
 pub const ZB_WHEEL_PHASE_MOMENTUM: u32 = 2;
@@ -225,7 +228,8 @@ pub struct ZbCallbacks {
         url: *const c_char,
         url_length: usize,
     ),
-    pub remote_layer_changed: unsafe extern "C" fn(context: *mut c_void, context_id: u32),
+    pub remote_layer_changed:
+        unsafe extern "C" fn(context: *mut c_void, pane: u32, context_id: u32),
     pub context_menu:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, menu: *const ZbContextMenu),
     pub select_dropdown: unsafe extern "C" fn(
@@ -464,6 +468,7 @@ unsafe extern "C" {
     pub safe fn zb_tab_close(tab: ZbTabId);
     pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);
     pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
+    pub safe fn zb_engine_set_split_tab(tab: ZbTabId);
     pub safe fn zb_tab_resize(tab: ZbTabId, width: u32, height: u32, device_pixel_ratio: f64);
     pub fn zb_tab_load(tab: ZbTabId, text: *const c_char, text_length: usize);
     pub safe fn zb_tab_go_back(tab: ZbTabId);

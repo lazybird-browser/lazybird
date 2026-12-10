@@ -170,6 +170,13 @@ void zb_tab_set_active(ZbTabId tab_id, bool active)
     });
 }
 
+void zb_engine_set_split_tab(ZbTabId tab_id)
+{
+    run_on_engine([tab_id](Zedbird::Engine& engine) {
+        engine.set_split_tab(tab_id == 0 ? Optional<ZbTabId> {} : Optional<ZbTabId> { tab_id });
+    });
+}
+
 void zb_tab_set_focused(ZbTabId tab_id, bool focused)
 {
     run_on_tab(tab_id, [focused](Zedbird::View& view) {

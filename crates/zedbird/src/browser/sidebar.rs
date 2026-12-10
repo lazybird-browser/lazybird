@@ -923,6 +923,14 @@ impl Browser {
                     .text_ellipsis()
                     .child(title),
             )
+            // The two tabs of a split are marked as such.
+            .when(self.is_split(id), |this| {
+                this.child(
+                    gpui_component::Icon::new(gpui_kit_assets::IconName::Columns2)
+                        .size(px(13.))
+                        .text_color(theme.accent),
+                )
+            })
             .child(
                 div()
                     .id(("close-tab", id))

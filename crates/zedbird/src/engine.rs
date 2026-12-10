@@ -49,6 +49,8 @@ pub enum EngineEvent {
     /// The CoreAnimation context that the active tab's frames are committed into, or `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.
     RemoteLayerChanged(Option<NonZeroU32>),
+    /// The CoreAnimation context that shows the tab in the split's second pane.
+    SplitLayerChanged(Option<NonZeroU32>),
     /// The user asked for a context menu in the tab's page.
     ContextMenu(TabId, ContextMenu),
     /// The tab's page wants the options of a `<select>`, or the suggestions of a text field, shown.
@@ -865,6 +867,11 @@ impl Engine {
         });
     }
 
+    /// Shows the tab in the second pane of a split, beside the active tab, or ends the split.
+    pub fn set_split_tab(&self, tab: Option<TabId>) {
+        sys::zb_engine_set_split_tab(tab.unwrap_or(0));
+    }
+
     pub fn download_action(&self, id: u64, action: DownloadAction) {
         sys::zb_engine_download_action(
             id,
@@ -1495,10 +1502,15 @@ unsafe extern "C" fn on_link_hovered(
     shared.send(EngineEvent::LinkHovered(tab, url));
 }
 
-unsafe extern "C" fn on_remote_layer_changed(context: *mut c_void, context_id: u32) {
+unsafe extern "C" fn on_remote_layer_changed(context: *mut c_void, pane: u32, context_id: u32) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
-    shared.send(EngineEvent::RemoteLayerChanged(NonZeroU32::new(context_id)));
+    let context_id = NonZeroU32::new(context_id);
+    shared.send(if pane == sys::ZB_PANE_SPLIT {
+        EngineEvent::SplitLayerChanged(context_id)
+    } else {
+        EngineEvent::RemoteLayerChanged(context_id)
+    });
 }
 
 /// # Safety

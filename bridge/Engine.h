@@ -72,6 +72,8 @@ public:
     void create_tab(ZbTabId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
     void close_tab(ZbTabId);
     void set_tab_active(ZbTabId, bool);
+    // Shows the tab in the second pane of a split, beside the active one, or ends the split.
+    void set_split_tab(Optional<ZbTabId>);
     View* find_tab(ZbTabId);
 
     // A tab that the engine opened for a page, as one that the page opened with window.open().
@@ -149,6 +151,7 @@ private:
     Core::AnonymousBuffer m_theme;
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
     Optional<ZbTabId> m_active_tab;
+    Optional<ZbTabId> m_split_tab;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };
     bool m_page_host_created { false };

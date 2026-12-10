@@ -146,7 +146,7 @@ impl Browser {
             return;
         }
         let (x, y) = context_menu.position;
-        let Some(position) = self.page_state.borrow().to_window(x, y) else {
+        let Some(position) = self.page_to_window(tab, x, y) else {
             return;
         };
         let (can_go_back, can_go_forward) = self
@@ -207,7 +207,7 @@ impl Browser {
             return;
         };
         let (x, y, width, height) = dropdown.rect;
-        let position = self.page_state.borrow().to_window(x, y + height);
+        let position = self.page_to_window(tab, x, y + height);
         let (Some(position), true) = (position, self.active_tab == Some(tab)) else {
             engine.select_dropdown_closed(tab, dropdown.request, None);
             return;
