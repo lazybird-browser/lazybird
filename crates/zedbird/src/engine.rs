@@ -74,6 +74,17 @@ pub enum EngineEvent {
         gesture: u64,
         back: bool,
     },
+    /// Which match of the text the tab's page found it shows, of how many, if it knows yet.
+    FindResult {
+        tab: TabId,
+        current_match: usize,
+        match_count: Option<usize>,
+    },
+    ScriptResult {
+        tab: TabId,
+        request_id: u64,
+        text: Option<String>,
+    },
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
     Dialog(TabId, Dialog),
     /// The page wants files picked, which [`Engine::file_picker_closed`] answers.
@@ -583,6 +594,30 @@ impl Engine {
         sys::zb_tab_reload(tab);
     }
 
+    /// Finds the text in the tab's page, which highlights the matches and shows the first; `FindResult` says which.
+    pub fn find(&self, tab: TabId, text: &str, case_sensitive: bool) {
+        // SAFETY: The text is valid for the call, which copies it.
+        unsafe { sys::zb_tab_find(tab, text.as_ptr().cast(), text.len(), case_sensitive) };
+    }
+
+    pub fn find_next(&self, tab: TabId) {
+        sys::zb_tab_find_next(tab);
+    }
+
+    pub fn find_previous(&self, tab: TabId) {
+        sys::zb_tab_find_previous(tab);
+    }
+
+    pub fn find_end(&self, tab: TabId) {
+        sys::zb_tab_find_end(tab);
+    }
+
+    /// Runs the script in the tab's page, as its console would, which `ScriptResult` answers with the same ID.
+    pub fn evaluate(&self, tab: TabId, request_id: u64, script: &str) {
+        // SAFETY: The script is valid for the call, which copies it.
+        unsafe { sys::zb_tab_evaluate(tab, request_id, script.as_ptr().cast(), script.len()) };
+    }
+
     pub fn stop(&self, tab: TabId) {
         sys::zb_tab_stop(tab);
     }
@@ -872,7 +907,40 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         notice: on_notice,
         tab_settings_changed: on_tab_settings_changed,
         swipe_available: on_swipe_available,
+        find_result: on_find_result,
+        script_result: on_script_result,
     }
+}
+
+unsafe extern "C" fn on_find_result(
+    context: *mut c_void,
+    tab: TabId,
+    current_match: u64,
+    match_count: i64,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::FindResult {
+        tab,
+        current_match: current_match as usize,
+        match_count: usize::try_from(match_count).ok(),
+    });
+}
+
+unsafe extern "C" fn on_script_result(
+    context: *mut c_void,
+    tab: TabId,
+    request_id: u64,
+    text: *const c_char,
+    text_length: usize,
+) {
+    // SAFETY: The engine calls back with its context and a string that is valid for the call, if any.
+    let (shared, text) = unsafe { (shared(context), string(text, text_length)) };
+    shared.send(EngineEvent::ScriptResult {
+        tab,
+        request_id,
+        text,
+    });
 }
 
 unsafe extern "C" fn on_swipe_available(

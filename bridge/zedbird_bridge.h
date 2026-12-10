@@ -402,6 +402,10 @@ typedef struct {
     // No scroller of the page could take the first step of the touchpad gesture, which the page did not cancel either,
     // so the shell may track it as a swipe through the tab's history, back or forward, which the tab can go.
     void (*swipe_available)(void* context, ZbTabId tab, uint64_t gesture, bool back);
+    // Which match of zb_tab_find() the page shows, counting from 0, of how many, or -1 while it does not know yet.
+    void (*find_result)(void* context, ZbTabId tab, uint64_t current_match, int64_t match_count);
+    // What the script that zb_tab_evaluate() ran with this ID came to, as a string, or none when it was no string.
+    void (*script_result)(void* context, ZbTabId tab, uint64_t request_id, char const* text, size_t text_length);
 } ZbCallbacks;
 
 typedef struct {
@@ -437,6 +441,13 @@ ZB_API void zb_tab_stop(ZbTabId tab);
 ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);
 ZB_API void zb_tab_edit(ZbTabId tab, uint32_t command);
 ZB_API void zb_tab_mouse_event(ZbTabId tab, ZbMouseEvent const* event);
+// Finds the text in the page, which highlights the matches and shows the first one; find_result() says which.
+ZB_API void zb_tab_find(ZbTabId tab, char const* text, size_t text_length, bool case_sensitive);
+ZB_API void zb_tab_find_next(ZbTabId tab);
+ZB_API void zb_tab_find_previous(ZbTabId tab);
+ZB_API void zb_tab_find_end(ZbTabId tab);
+// Runs the script in the page's top-level document, as its console would, and answers with script_result().
+ZB_API void zb_tab_evaluate(ZbTabId tab, uint64_t request_id, char const* script, size_t script_length);
 ZB_API void zb_tab_key_event(ZbTabId tab, ZbKeyEvent const* event);
 // Does what the user picked from the tab's last context menu.
 ZB_API void zb_tab_context_menu_action(ZbTabId tab, uint32_t action, uint32_t argument);

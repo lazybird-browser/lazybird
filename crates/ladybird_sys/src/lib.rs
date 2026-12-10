@@ -301,6 +301,19 @@ pub struct ZbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, settings: *const ZbTabSettings),
     pub swipe_available:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, gesture: u64, back: bool),
+    pub find_result: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        current_match: u64,
+        match_count: i64,
+    ),
+    pub script_result: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        request_id: u64,
+        text: *const c_char,
+        text_length: usize,
+    ),
 }
 
 pub const ZB_EXTENSION_PROMPT_INSTALL: u32 = 0;
@@ -459,6 +472,21 @@ unsafe extern "C" {
     pub safe fn zb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
+    pub unsafe fn zb_tab_find(
+        tab: ZbTabId,
+        text: *const c_char,
+        text_length: usize,
+        case_sensitive: bool,
+    );
+    pub safe fn zb_tab_find_next(tab: ZbTabId);
+    pub safe fn zb_tab_find_previous(tab: ZbTabId);
+    pub safe fn zb_tab_find_end(tab: ZbTabId);
+    pub unsafe fn zb_tab_evaluate(
+        tab: ZbTabId,
+        request_id: u64,
+        script: *const c_char,
+        script_length: usize,
+    );
     pub unsafe fn zb_engine_set_tab_settings(settings: *const ZbTabSettings);
     pub safe fn zb_system_accent_color() -> u32;
 }

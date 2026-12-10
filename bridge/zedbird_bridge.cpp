@@ -214,6 +214,35 @@ void zb_tab_go_forward(ZbTabId tab_id)
     });
 }
 
+void zb_tab_find(ZbTabId tab_id, char const* text, size_t text_length, bool case_sensitive)
+{
+    run_on_tab(tab_id, [text = copy_string(text, text_length), case_sensitive](Zedbird::View& view) {
+        view.find_in_page(Utf16String::from_utf8_with_replacement_character(text.view()), case_sensitive ? CaseSensitivity::CaseSensitive : CaseSensitivity::CaseInsensitive);
+    });
+}
+
+void zb_tab_find_next(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) { view.find_in_page_next_match(); });
+}
+
+void zb_tab_find_previous(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) { view.find_in_page_previous_match(); });
+}
+
+void zb_tab_find_end(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) { view.find_in_page_end(); });
+}
+
+void zb_tab_evaluate(ZbTabId tab_id, uint64_t request_id, char const* script, size_t script_length)
+{
+    run_on_tab(tab_id, [request_id, script = copy_string(script, script_length)](Zedbird::View& view) {
+        view.evaluate(request_id, script);
+    });
+}
+
 void zb_tab_reload(ZbTabId tab_id)
 {
     run_on_tab(tab_id, [](Zedbird::View& view) {

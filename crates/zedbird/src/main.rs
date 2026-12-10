@@ -17,11 +17,12 @@ use gpui::{
 
 use crate::{
     browser::{
-        AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward,
-        Minimize, NeverShowBookmarksBar, NewTab, NextTab, OpenLadybirdWebsite, OpenSettings, Paste,
-        PreviousTab, Redo, Reload, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
-        ShowBookmarksBarOnNewTabPage, ShowExtensions, ShowHistory, Stop, ToggleBookmark,
-        ToggleBookmarksBar, ToggleSidebar, Undo, ZoomIn, ZoomOut,
+        AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FindInPage, FindNext, FindPrevious,
+        FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewTab, NextTab,
+        OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ResetZoom, SelectAll,
+        SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowExtensions,
+        ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, Undo, ZoomIn,
+        ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -114,6 +115,9 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-,", OpenSettings, None),
         KeyBinding::new("cmd-y", ShowHistory, None),
         KeyBinding::new("cmd-k cmd-t", SelectTheme, None),
+        KeyBinding::new("cmd-f", FindInPage, None),
+        KeyBinding::new("cmd-g", FindNext, None),
+        KeyBinding::new("cmd-shift-g", FindPrevious, None),
     ]);
 }
 
@@ -158,6 +162,12 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             MenuItem::action("Copy", Copy),
             MenuItem::action("Paste", Paste),
             MenuItem::action("Select All", SelectAll),
+            MenuItem::separator(),
+            MenuItem::submenu(Menu::new("Find").items([
+                MenuItem::action("Find in Page", FindInPage),
+                MenuItem::action("Find Next", FindNext),
+                MenuItem::action("Find Previous", FindPrevious),
+            ])),
         ]),
         Menu::new("View").items([
             MenuItem::action("Toggle Sidebar", ToggleSidebar),

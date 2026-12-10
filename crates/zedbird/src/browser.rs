@@ -3,6 +3,7 @@
 
 mod bookmarks_bar;
 mod extensions;
+mod find_bar;
 mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
@@ -71,6 +72,9 @@ actions!(
         OpenSettings,
         ShowHistory,
         ShowExtensions,
+        FindInPage,
+        FindNext,
+        FindPrevious,
     ]
 );
 
@@ -208,6 +212,11 @@ pub struct Browser {
     notice: Option<page_popups::Notice>,
     /// A swipe through the active tab's history, while the user makes it.
     swipe: Option<swipe::Swipe>,
+    find_bar: Option<find_bar::FindBar>,
+    /// What the find bar looked for last, which it starts with when it opens again.
+    last_find_query: Option<String>,
+    /// Numbers the scripts run in pages, whose results come back with the number.
+    next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
     ui_state: UiState,
     save_ui_state: Option<Task<()>>,
@@ -326,6 +335,9 @@ impl Browser {
             page_popup: None,
             notice: None,
             swipe: None,
+            find_bar: None,
+            last_find_query: None,
+            next_script_request: 0,
             page_state: Rc::default(),
             ui_state,
             save_ui_state: None,
@@ -343,7 +355,11 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !matches!(event, EngineEvent::FrameReady(_)) {
+        // Frames come too often to log, and scripts' results can be long.
+        if !matches!(
+            event,
+            EngineEvent::FrameReady(_) | EngineEvent::ScriptResult { .. }
+        ) {
             log::debug!("{event:?}");
         }
         match event {
@@ -443,6 +459,10 @@ impl Browser {
             EngineEvent::LoadingChanged(tab, is_loading) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.is_loading = is_loading;
+                }
+                // A page that loaded has other matches.
+                if !is_loading {
+                    self.refresh_find(tab, cx);
                 }
             }
             EngineEvent::NavigationChanged {
@@ -590,6 +610,18 @@ impl Browser {
             EngineEvent::TabSettings(settings) => self.tab_settings_changed(settings, cx),
             EngineEvent::SwipeAvailable { tab, gesture, back } => {
                 self.swipe_available(tab, gesture, back, window, cx)
+            }
+            EngineEvent::FindResult {
+                tab,
+                current_match,
+                match_count,
+            } => self.find_result(tab, current_match, match_count, cx),
+            EngineEvent::ScriptResult {
+                tab,
+                request_id,
+                text,
+            } => {
+                self.script_result(tab, request_id, text, cx);
             }
         }
         self.sync_location_bar(cx);
@@ -836,6 +868,7 @@ impl Browser {
         };
 
         self.close_page_popup(cx);
+        self.close_find_bar(window, cx);
         if let Some(previous) = self.active_tab.take() {
             engine.set_tab_active(previous, false);
             let frame = self.tab_mut(previous).and_then(|tab| tab.frame.take());
@@ -884,6 +917,13 @@ impl Browser {
         };
         let removed = self.tabs.remove(index);
         self.prune_groups();
+        if self
+            .find_bar
+            .as_ref()
+            .is_some_and(|bar| bar.tab_id() == tab)
+        {
+            self.find_bar = None;
+        }
         for image in removed
             .frame
             .map(|(image, _)| image)
@@ -1151,6 +1191,8 @@ impl Browser {
                     .size_full()
                     .relative()
                     .child(page)
+                    .children(self.render_find_markers(theme))
+                    .children(self.render_find_bar(theme, cx))
                     .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))
@@ -1406,6 +1448,11 @@ impl Render for Browser {
             .on_action(cx.listener(Self::show_history))
             .on_action(cx.listener(Self::show_extensions))
             .on_action(cx.listener(Self::toggle_theme_picker))
+            .on_action(
+                cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
+            )
+            .on_action(cx.listener(Self::find_next))
+            .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {
                 this.set_show_bookmarks_bar(ShowBookmarksBar::Always)
             }))

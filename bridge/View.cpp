@@ -16,6 +16,7 @@
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/PageBackingStores.h>
 #include <LibWebView/SearchEngine.h>
@@ -105,6 +106,23 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
         gesture_end.scroll_gesture_phase = Web::ScrollGesturePhase::Ended;
         enqueue_input_event(move(gesture_end));
         callbacks.swipe_available(callbacks.context, m_tab_id, as<ShellGestureData>(*event.browser_data).gesture, back);
+    };
+
+    on_find_in_page = [this, &callbacks](size_t current_match_index, Optional<size_t> const& total_match_count) {
+        auto count = total_match_count.has_value() ? static_cast<i64>(*total_match_count) : -1;
+        callbacks.find_result(callbacks.context, m_tab_id, current_match_index, count);
+    };
+
+    on_received_js_console_result = [this, &callbacks](WebView::DebuggerValue result) {
+        if (m_pending_evaluations.is_empty())
+            return;
+        auto request_id = m_pending_evaluations.take_first();
+        if (result.type != WebView::DebuggerValueType::String) {
+            callbacks.script_result(callbacks.context, m_tab_id, request_id, nullptr, 0);
+            return;
+        }
+        auto text = result.text.to_utf8();
+        callbacks.script_result(callbacks.context, m_tab_id, request_id, text.bytes_as_string_view().characters_without_null_termination(), text.bytes().size());
     };
 
     on_top_level_navigation_commit = [this] { send_navigation_state(); };
@@ -679,6 +697,17 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
         static_cast<float>(select_rect.x()), static_cast<float>(select_rect.y()),
         static_cast<float>(select_rect.width()), static_cast<float>(select_rect.height()),
         shell_items.data(), shell_items.size());
+}
+
+void View::evaluate(u64 request_id, ByteString const& script)
+{
+    auto source = String::from_utf8(script.view());
+    if (source.is_error()) {
+        m_engine.callbacks().script_result(m_engine.callbacks().context, m_tab_id, request_id, nullptr, 0);
+        return;
+    }
+    m_pending_evaluations.append(request_id);
+    js_console_input(source.release_value());
 }
 
 void View::handle_mouse_event(ZbMouseEvent const& shell_event)

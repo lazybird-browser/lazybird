@@ -42,6 +42,9 @@ public:
 
     // The user answered the dialog the page asked for.
     void dialog_closed(bool accepted, Optional<ByteString> text);
+
+    // Runs the script as the page's console would, and hands the shell what it came to.
+    void evaluate(u64 request_id, ByteString const& script);
     bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
 
 private:
@@ -76,6 +79,8 @@ private:
     Optional<URL::URL> m_context_menu_search_url;
     Optional<ZbDialogKind> m_pending_dialog;
     Function<void(bool)> m_before_unload_callback;
+    // The scripts that evaluate() ran, oldest first, whose results come back in order.
+    Vector<u64> m_pending_evaluations;
 };
 
 }
