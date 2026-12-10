@@ -7,7 +7,6 @@ mod location_bar;
 mod page;
 mod page_view;
 mod tab_groups;
-mod text_field;
 mod theme;
 mod ui_state;
 
@@ -16,10 +15,15 @@ use gpui::{
     TitlebarOptions, WindowBounds, WindowOptions, actions, point, px, size,
 };
 
-use crate::browser::{
-    Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward, Minimize, NewTab, NextTab,
-    OpenLadybirdWebsite, Paste, PreviousTab, Redo, Reload, ResetZoom, SelectAll, Stop,
-    ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, Undo, ZoomIn, ZoomOut,
+use crate::{
+    browser::{
+        AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward,
+        Minimize, NeverShowBookmarksBar, NewTab, NextTab, OpenLadybirdWebsite, OpenSettings, Paste,
+        PreviousTab, Redo, Reload, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
+        ShowBookmarksBarOnNewTabPage, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar,
+        Undo, ZoomIn, ZoomOut,
+    },
+    engine::ShowBookmarksBar,
 };
 
 actions!(zedbird, [Quit, About]);
@@ -40,7 +44,7 @@ fn main() {
                 log::info!("Zedbird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
             });
             bind_keys(cx);
-            set_menus(cx);
+            set_menus(cx, &MenuState::default());
 
             let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
             let options = WindowOptions {
@@ -107,13 +111,32 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-z", Undo, None),
         KeyBinding::new("cmd-shift-z", Redo, None),
         KeyBinding::new("cmd-m", Minimize, None),
+        KeyBinding::new("cmd-,", OpenSettings, None),
+        KeyBinding::new("cmd-k cmd-t", SelectTheme, None),
     ]);
 }
 
-fn set_menus(cx: &mut App) {
+/// What the native menus show of the browser's state.
+#[derive(Default)]
+pub struct MenuState {
+    pub show_bookmarks_bar: ShowBookmarksBar,
+}
+
+pub fn set_menus(cx: &mut App, state: &MenuState) {
+    let bookmarks_bar_item =
+        |name: &'static str, action: Box<dyn gpui::Action>, show| MenuItem::Action {
+            name: name.into(),
+            action,
+            os_action: None,
+            checked: state.show_bookmarks_bar == show,
+            disabled: false,
+        };
     cx.set_menus([
         Menu::new("Zedbird").items([
             MenuItem::action("About Zedbird", About),
+            MenuItem::separator(),
+            MenuItem::action("Settings…", OpenSettings),
+            MenuItem::action("Theme…", SelectTheme),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
@@ -146,7 +169,30 @@ fn set_menus(cx: &mut App) {
         ]),
         Menu::new("Bookmarks").items([
             MenuItem::action("Bookmark This Page", ToggleBookmark),
+            MenuItem::separator(),
             MenuItem::action("Toggle Bookmarks Bar", ToggleBookmarksBar),
+            MenuItem::submenu(Menu::new("Show Bookmarks Bar").items([
+                bookmarks_bar_item(
+                    "Always",
+                    Box::new(AlwaysShowBookmarksBar),
+                    ShowBookmarksBar::Always,
+                ),
+                bookmarks_bar_item(
+                    "On the New Tab Page",
+                    Box::new(ShowBookmarksBarOnNewTabPage),
+                    ShowBookmarksBar::OnNewTabPage,
+                ),
+                bookmarks_bar_item(
+                    "When Hovering the Toolbar",
+                    Box::new(ShowBookmarksBarOnHover),
+                    ShowBookmarksBar::OnHover,
+                ),
+                bookmarks_bar_item(
+                    "Never",
+                    Box::new(NeverShowBookmarksBar),
+                    ShowBookmarksBar::Never,
+                ),
+            ])),
         ]),
         Menu::new("History").items([
             MenuItem::action("Back", GoBack),

@@ -7,12 +7,17 @@
 set(zedbird_bridge_sources
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
+    "${ZEDBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/zedbird_bridge.cpp"
 )
 add_library(zedbird_bridge SHARED ${zedbird_bridge_sources})
 
-set_source_files_properties("${ZEDBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm" PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+set_source_files_properties(
+    "${ZEDBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
+    "${ZEDBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
+    PROPERTIES COMPILE_FLAGS "-fobjc-arc"
+)
 
 target_include_directories(zedbird_bridge PRIVATE
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}"

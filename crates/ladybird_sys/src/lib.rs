@@ -248,6 +248,27 @@ pub struct ZbCallbacks {
     ),
     pub error:
         unsafe extern "C" fn(context: *mut c_void, message: *const c_char, message_length: usize),
+    pub appearance_settings_changed:
+        unsafe extern "C" fn(context: *mut c_void, settings: *const ZbAppearanceSettings),
+}
+
+pub const ZB_THEME_PREFERENCE_SYSTEM: u32 = 0;
+pub const ZB_THEME_PREFERENCE_LIGHT: u32 = 1;
+pub const ZB_THEME_PREFERENCE_DARK: u32 = 2;
+
+pub const ZB_SHOW_BOOKMARKS_BAR_ALWAYS: u32 = 0;
+pub const ZB_SHOW_BOOKMARKS_BAR_NEVER: u32 = 1;
+pub const ZB_SHOW_BOOKMARKS_BAR_ON_HOVER: u32 = 2;
+pub const ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE: u32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbAppearanceSettings {
+    pub interface_theme: u32,
+    pub website_color_scheme: u32,
+    pub color_theme: ZbString,
+    pub show_bookmarks_bar: u32,
+    pub show_home_button: bool,
 }
 
 #[repr(C)]
@@ -294,4 +315,7 @@ unsafe extern "C" {
         item_id: u32,
     );
     pub fn zb_engine_save_path_chosen(request_id: u64, path: *const c_char, path_length: usize);
+    pub safe fn zb_engine_set_system_appearance(dark: bool);
+    pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
+    pub safe fn zb_system_accent_color() -> u32;
 }

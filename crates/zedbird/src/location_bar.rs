@@ -65,7 +65,12 @@ impl LocationBar {
         match event {
             // The field shows the whole URL while it is edited, all selected, so that typing replaces it.
             InputEvent::Focus => {
-                let url = self.url.clone();
+                // The new tab page is left out, so that the field is ready to take what to load.
+                let url = if display_url(&self.url).is_empty() {
+                    String::new()
+                } else {
+                    self.url.clone()
+                };
                 self.set_value(url, window, cx);
                 input.update(cx, |input, cx| input.select_all(window, cx));
                 cx.notify();
@@ -126,19 +131,6 @@ impl LocationBar {
     pub fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, cx| input.select_all(window, cx));
-    }
-
-    /// Carries out an edit from the Edit menu, which the field's own key bindings already cover.
-    pub fn edit(&mut self, command: EditCommand, window: &mut Window, cx: &mut Context<Self>) {
-        let action: Box<dyn gpui::Action> = match command {
-            EditCommand::Cut => Box::new(input::Cut),
-            EditCommand::Copy => Box::new(input::Copy),
-            EditCommand::Paste => Box::new(input::Paste),
-            EditCommand::SelectAll => Box::new(input::SelectAll),
-            EditCommand::Undo => Box::new(input::Undo),
-            EditCommand::Redo => Box::new(input::Redo),
-        };
-        window.dispatch_action(action, cx);
     }
 
     fn render_security(&self, is_focused: bool) -> Option<impl IntoElement + use<>> {
@@ -243,6 +235,20 @@ impl Focusable for LocationBar {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.input.focus_handle(cx)
     }
+}
+
+/// Carries out an edit from the Edit menu in the gpui-component field that has the keyboard, whose own key bindings
+/// already cover it.
+pub fn edit_focused_input(command: EditCommand, window: &mut Window, cx: &mut App) {
+    let action: Box<dyn gpui::Action> = match command {
+        EditCommand::Cut => Box::new(input::Cut),
+        EditCommand::Copy => Box::new(input::Copy),
+        EditCommand::Paste => Box::new(input::Paste),
+        EditCommand::SelectAll => Box::new(input::SelectAll),
+        EditCommand::Undo => Box::new(input::Undo),
+        EditCommand::Redo => Box::new(input::Redo),
+    };
+    window.dispatch_action(action, cx);
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]

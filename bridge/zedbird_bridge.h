@@ -206,6 +206,31 @@ typedef struct {
     ZbString value;
 } ZbSelectItem;
 
+// The same values as WebView::ThemePreference.
+typedef enum {
+    ZB_THEME_PREFERENCE_SYSTEM = 0,
+    ZB_THEME_PREFERENCE_LIGHT = 1,
+    ZB_THEME_PREFERENCE_DARK = 2,
+} ZbThemePreference;
+
+// The same values as WebView::ShowBookmarksBar.
+typedef enum {
+    ZB_SHOW_BOOKMARKS_BAR_ALWAYS = 0,
+    ZB_SHOW_BOOKMARKS_BAR_NEVER = 1,
+    ZB_SHOW_BOOKMARKS_BAR_ON_HOVER = 2,
+    ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE = 3,
+} ZbShowBookmarksBar;
+
+// What the Appearance section of about:settings holds, which the shell's own interface follows.
+typedef struct {
+    uint32_t interface_theme;      // ZbThemePreference
+    uint32_t website_color_scheme; // ZbThemePreference
+    // Which of Ladybird's color themes tints the interface, by its name in the settings: "neutral", "harbor", ...
+    ZbString color_theme;
+    uint32_t show_bookmarks_bar; // ZbShowBookmarksBar
+    bool show_home_button;
+} ZbAppearanceSettings;
+
 typedef struct {
     void* context;
 
@@ -243,6 +268,8 @@ typedef struct {
     void (*choose_save_path)(void* context, uint64_t request_id, char const* suggested_path, size_t suggested_path_length);
     void (*download_finished)(void* context, char const* name, size_t name_length, char const* path, size_t path_length);
     void (*error)(void* context, char const* message, size_t message_length);
+    // The appearance settings, once the engine starts and each time they change.
+    void (*appearance_settings_changed)(void* context, ZbAppearanceSettings const* settings);
 } ZbCallbacks;
 
 typedef struct {
@@ -286,6 +313,14 @@ ZB_API void zb_tab_select_dropdown_closed(ZbTabId tab, uint64_t request_id, bool
 
 // Where to save the download that `choose_save_path` asked about, or nowhere, when `path` is null.
 ZB_API void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);
+
+// Whether the system's appearance is dark, which pages follow unless the settings say otherwise. Call it on the main
+// thread, as it also reads the system's colors.
+ZB_API void zb_engine_set_system_appearance(bool dark);
+// Changes when the bookmarks bar shows, in the settings.
+ZB_API void zb_engine_set_show_bookmarks_bar(uint32_t show);
+// The user's accent color as 0xRRGGBBAA. Call it on the main thread.
+ZB_API uint32_t zb_system_accent_color(void);
 
 #ifdef __cplusplus
 }

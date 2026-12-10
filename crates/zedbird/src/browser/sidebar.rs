@@ -4,9 +4,10 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, Empty, Focusable as _, MouseButton, MouseMoveEvent,
+    AnyElement, Context, DragMoveEvent, Empty, Entity, Focusable as _, MouseButton, MouseMoveEvent,
     RenderImage, SharedString, Window, anchored, deferred, div, img, point, prelude::*, px,
 };
+use gpui_component::input::{self, Input, InputEvent, InputState};
 
 use super::{
     Browser, DEFAULT_SIDEBAR_WIDTH, GroupEditor, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab, Tab,
@@ -14,7 +15,6 @@ use super::{
 use crate::{
     engine::TabId,
     tab_groups::{GroupColor, GroupId, TabGroup},
-    text_field::{TextField, TextFieldEvent},
     theme::Theme,
 };
 
@@ -221,24 +221,28 @@ impl Browser {
             return;
         };
         let name = group.name.to_string();
-        let name_field = cx.new(|cx| TextField::new(name, "Name this group", cx));
+        let name_field = cx.new(|cx| {
+            let mut field = InputState::new(window, cx).placeholder("Name this group");
+            field.set_value(name, window, cx);
+            field
+        });
         let subscription = cx.subscribe_in(
             &name_field,
             window,
-            move |this, _, event: &TextFieldEvent, window, cx| match event {
-                TextFieldEvent::Changed(name) => {
+            move |this, field: &Entity<InputState>, event: &InputEvent, window, cx| match event {
+                InputEvent::Change => {
+                    let name = field.read(cx).value().trim().to_owned();
                     if let Some(group) = this.group_mut(id) {
-                        group.name = name.trim().to_owned().into();
+                        group.name = name.into();
                         cx.notify();
                     }
                 }
-                TextFieldEvent::Submit | TextFieldEvent::Cancel => {
-                    this.close_group_editor(window, cx)
-                }
+                InputEvent::PressEnter { .. } => this.close_group_editor(window, cx),
+                InputEvent::Focus | InputEvent::Blur => {}
             },
         );
         window.focus(&name_field.focus_handle(cx), cx);
-        name_field.update(cx, |field, cx| field.select_all(cx));
+        name_field.update(cx, |field, cx| field.select_all(window, cx));
         // The editor opens where the pointer is: on the group's menu button, or where a tab was dropped to make it.
         let position = window.mouse_position() + point(px(-12.), px(14.));
         self.group_editor = Some(GroupEditor {
@@ -254,7 +258,7 @@ impl Browser {
         let Some(editor) = self.group_editor.take() else {
             return;
         };
-        if editor.name_field.read(cx).is_focused(window) {
+        if editor.name_field.focus_handle(cx).is_focused(window) {
             window.focus(&self.page_focus, cx);
         }
         cx.notify();
@@ -663,7 +667,10 @@ impl Browser {
                         )
                         // Clicks in the editor are not clicks on the group's header.
                         .on_click(|_, _, cx| cx.stop_propagation())
-                        .child(editor.name_field.clone())
+                        .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
+                            this.close_group_editor(window, cx)
+                        }))
+                        .child(Input::new(&editor.name_field).h(px(28.)))
                         .child(div().flex().justify_between().px_0p5().children(
                             GroupColor::ALL.into_iter().map(|color| {
                                 let is_selected = color == group.color;

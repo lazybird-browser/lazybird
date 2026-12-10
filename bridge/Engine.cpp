@@ -6,6 +6,7 @@
 
 #include <AK/LexicalPath.h>
 #include <LibCore/EventLoop.h>
+#include <LibGfx/Palette.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/PageHost.h>
@@ -300,6 +301,127 @@ void Engine::display_download_confirmation_dialog(StringView download_name, Lexi
 void Engine::display_error_dialog(StringView error_message) const
 {
     m_callbacks.error(m_callbacks.context, error_message.characters_without_null_termination(), error_message.length());
+}
+
+AppearanceObserver::AppearanceObserver(Engine& engine)
+    : WebView::SettingsObserver(WebView::Application::settings())
+    , m_engine(engine)
+{
+}
+
+void AppearanceObserver::appearance_changed()
+{
+    m_engine.appearance_settings_changed();
+}
+
+void Engine::did_start()
+{
+    m_appearance_observer = make<AppearanceObserver>(*this);
+    update_theme();
+    send_appearance_settings();
+}
+
+void Engine::set_system_appearance(bool dark, SystemColors colors)
+{
+    m_system_prefers_dark = dark;
+    m_system_colors = colors;
+    // NB: The selection colors may have changed even where the appearance has not.
+    m_theme_is_dark.clear();
+    update_theme();
+}
+
+void Engine::appearance_settings_changed()
+{
+    update_theme();
+    send_appearance_settings();
+}
+
+bool Engine::websites_prefer_dark() const
+{
+    auto const& appearance = settings().appearance();
+    switch (appearance.website_color_scheme) {
+    case WebView::ThemePreference::System:
+        if (appearance.interface_theme != WebView::ThemePreference::System)
+            return appearance.interface_theme == WebView::ThemePreference::Dark;
+        return m_system_prefers_dark;
+    case WebView::ThemePreference::Light:
+        return false;
+    case WebView::ThemePreference::Dark:
+        return true;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+// The browser's own pages follow the interface, whose System preference is the system's appearance.
+Web::CSS::PreferredColorScheme Engine::interface_color_scheme() const
+{
+    switch (settings().appearance().interface_theme) {
+    case WebView::ThemePreference::System:
+        return m_system_prefers_dark ? Web::CSS::PreferredColorScheme::Dark : Web::CSS::PreferredColorScheme::Light;
+    case WebView::ThemePreference::Light:
+        return Web::CSS::PreferredColorScheme::Light;
+    case WebView::ThemePreference::Dark:
+        return Web::CSS::PreferredColorScheme::Dark;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+void Engine::update_theme()
+{
+    auto dark = websites_prefer_dark();
+    if (m_theme_is_dark == dark) {
+        // NB: The browser's own pages follow the interface, which may have changed on its own.
+        for (auto& [_, view] : m_tabs)
+            view->update_interface_color_scheme();
+        return;
+    }
+
+    auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, dark ? "Dark.ini"sv : "Default.ini"sv);
+    auto theme = Gfx::load_system_theme(theme_path.string());
+    if (theme.is_error()) {
+        warnln("Zedbird: Unable to load the theme at {}: {}", theme_path, theme.error());
+        return;
+    }
+    m_theme_is_dark = dark;
+
+    // NB: The palette writes into the theme's buffer, which is what the pages get.
+    auto palette = Gfx::Palette(Gfx::PaletteImpl::create_with_anonymous_buffer(theme.value()));
+    palette.set_color(Gfx::ColorRole::Selection, dark ? m_system_colors.dark_selection : m_system_colors.light_selection);
+    palette.set_color(Gfx::ColorRole::LightSelection, m_system_colors.light_selection);
+    palette.set_color(Gfx::ColorRole::DarkSelection, m_system_colors.dark_selection);
+    palette.set_color(Gfx::ColorRole::InactiveSelection, Gfx::Color(183, 183, 183, 153));
+    palette.set_flag(Gfx::FlagRole::IsDark, dark);
+
+    m_theme = theme.release_value();
+    set_browser_system_theme(m_theme);
+    for (auto& [_, view] : m_tabs)
+        view->apply_theme(m_theme, dark);
+}
+
+static StringView color_theme_name(WebView::ColorTheme color_theme)
+{
+    switch (color_theme) {
+#define __ENUMERATE_COLOR_THEME(name, string) \
+    case WebView::ColorTheme::name:           \
+        return string##sv;
+        ENUMERATE_COLOR_THEMES(__ENUMERATE_COLOR_THEME)
+#undef __ENUMERATE_COLOR_THEME
+    }
+    VERIFY_NOT_REACHED();
+}
+
+void Engine::send_appearance_settings() const
+{
+    auto const& appearance = settings().appearance();
+    auto color_theme = color_theme_name(appearance.color_theme);
+    ZbAppearanceSettings shell_settings {
+        .interface_theme = static_cast<u32>(appearance.interface_theme),
+        .website_color_scheme = static_cast<u32>(appearance.website_color_scheme),
+        .color_theme = { color_theme.characters_without_null_termination(), color_theme.length() },
+        .show_bookmarks_bar = static_cast<u32>(appearance.show_bookmarks_bar),
+        .show_home_button = appearance.show_home_button,
+    };
+    m_callbacks.appearance_settings_changed(m_callbacks.context, &shell_settings);
 }
 
 }

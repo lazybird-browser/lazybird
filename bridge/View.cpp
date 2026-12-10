@@ -39,7 +39,15 @@ ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, Web::D
     // Without a remote layer the shell paints the frames itself, so the Compositor has to leave them where the CPU can
     // read them.
     view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
+    view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
     return view;
+}
+
+void View::apply_theme(Core::AnonymousBuffer const& theme, bool dark)
+{
+    update_system_theme(theme);
+    set_page_background_color_to_system_canvas(dark);
+    update_interface_color_scheme();
 }
 
 View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)

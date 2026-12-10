@@ -37,6 +37,9 @@ public:
     // Hands the shell the frame on display, unless the frames go through the remote layer.
     void send_frame();
 
+    // Gives the page the palette of the appearance it follows.
+    void apply_theme(Core::AnonymousBuffer const& theme, bool dark);
+
 private:
     View(Engine&, ZbTabId, Web::DevicePixelSize, double device_pixel_ratio);
 

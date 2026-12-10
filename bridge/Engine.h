@@ -11,12 +11,28 @@
 #include <LibCore/AnonymousBuffer.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/FileDownloader.h>
+#include <LibWebView/Settings.h>
 
+#include "SystemColors.h"
 #include "zedbird_bridge.h"
 
 namespace Zedbird {
 
+class Engine;
 class View;
+
+// Tells the engine when the settings that the shell's interface follows change.
+class AppearanceObserver final : public WebView::SettingsObserver {
+    AK_ALLOC_WITH_KMALLOC;
+
+public:
+    explicit AppearanceObserver(Engine& engine);
+
+private:
+    virtual void appearance_changed() override;
+
+    Engine& m_engine;
+};
 
 // Tells the shell when a download finishes or fails.
 class DownloadObserver final : public WebView::FileDownloaderObserver {
@@ -57,6 +73,7 @@ public:
     void tab_did_close(View&);
 
     Core::AnonymousBuffer const& theme() const { return m_theme; }
+    bool theme_is_dark() const { return m_theme_is_dark.value_or(false); }
 
     // The viewport of the tab the shell opened last, which the tabs that pages open start out with.
     void set_last_viewport(Web::DevicePixelSize size, double device_pixel_ratio)
@@ -72,6 +89,11 @@ public:
 
     // The user chose where to save a download, or chose not to save it.
     void save_path_chosen(u64 request_id, Optional<ByteString> path);
+
+    // Starts what needs the settings, which the application reads once it is created.
+    void did_start();
+    void set_system_appearance(bool dark, SystemColors);
+    void appearance_settings_changed();
 
 private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
@@ -92,6 +114,13 @@ private:
     virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override;
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;
     virtual void display_error_dialog(StringView error_message) const override;
+    virtual Web::CSS::PreferredColorScheme interface_color_scheme() const override;
+
+    // Whether pages get the dark palette: as the settings say, or as the system's appearance is.
+    bool websites_prefer_dark() const;
+    // Gives every page the palette of the appearance they follow.
+    void update_theme();
+    void send_appearance_settings() const;
 
     // Puts a tab in the page host, which shows the active one in its remote layer.
     void add_to_page_host(View&);
@@ -108,6 +137,10 @@ private:
     OwnPtr<DownloadObserver> m_download_observer;
     mutable HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_save_paths;
     mutable u64 m_next_save_path_request_id { 1 };
+    OwnPtr<AppearanceObserver> m_appearance_observer;
+    bool m_system_prefers_dark { false };
+    SystemColors m_system_colors;
+    Optional<bool> m_theme_is_dark;
 };
 
 }

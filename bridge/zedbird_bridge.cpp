@@ -13,6 +13,7 @@
 #include <LibWebView/URL.h>
 
 #include "Engine.h"
+#include "SystemColors.h"
 #include "View.h"
 #include "zedbird_bridge.h"
 
@@ -109,6 +110,7 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
         s_engine_event_loop = Core::EventLoop::current_weak();
     }
 
+    engine->did_start();
     callbacks->ready(callbacks->context, true, nullptr, 0);
     auto result = engine->execute();
 
@@ -280,6 +282,32 @@ void zb_tab_select_dropdown_closed(ZbTabId tab_id, uint64_t request_id, bool has
     run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Zedbird::View& view) {
         view.select_dropdown_closed(request_id, item);
     });
+}
+
+void zb_engine_set_system_appearance(bool dark)
+{
+    auto colors = Zedbird::read_system_colors();
+    run_on_engine([dark, colors](Zedbird::Engine& engine) {
+        engine.set_system_appearance(dark, colors);
+    });
+}
+
+void zb_engine_set_show_bookmarks_bar(uint32_t show)
+{
+    if (show > ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE)
+        return;
+    run_on_engine([show](Zedbird::Engine&) {
+        auto& settings = WebView::Application::settings();
+        auto appearance = settings.appearance();
+        appearance.show_bookmarks_bar = static_cast<WebView::ShowBookmarksBar>(show);
+        settings.set_appearance(appearance);
+    });
+}
+
+uint32_t zb_system_accent_color(void)
+{
+    auto accent = Zedbird::read_system_colors().accent;
+    return (static_cast<u32>(accent.red()) << 24) | (static_cast<u32>(accent.green()) << 16) | (static_cast<u32>(accent.blue()) << 8) | accent.alpha();
 }
 
 void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length)

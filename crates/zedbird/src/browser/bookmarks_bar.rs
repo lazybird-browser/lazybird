@@ -1,9 +1,12 @@
 //! The bookmarks bar under the toolbar.
 
-use gpui::{AnyElement, Context, MouseButton, SharedString, Window, div, img, prelude::*, px};
+use gpui::{
+    AnyElement, Context, MouseButton, MouseMoveEvent, SharedString, Window, div, img, prelude::*,
+    px,
+};
 
 use super::{Browser, ToggleBookmark};
-use crate::theme::Theme;
+use crate::{engine::ShowBookmarksBar, theme::Theme};
 
 pub const BOOKMARKS_BAR_HEIGHT: f32 = 30.;
 
@@ -48,13 +51,71 @@ impl Browser {
         }
     }
 
-    /// The bookmarks bar, while it is open and has bookmarks to show.
+    /// Whether the bookmarks bar shows, as the settings say, when there are bookmarks to show in it.
+    pub(super) fn shows_bookmarks_bar(&self) -> bool {
+        if self.bookmarks.is_empty() {
+            return false;
+        }
+        match self.appearance_settings.show_bookmarks_bar {
+            ShowBookmarksBar::Always => true,
+            ShowBookmarksBar::Never => false,
+            ShowBookmarksBar::OnNewTabPage => self.active_tab_is_new_tab_page(),
+            ShowBookmarksBar::OnHover => self.bookmarks_bar_hovered,
+        }
+    }
+
+    /// Changes when the bookmarks bar shows, in the settings, which tell the browser back.
+    pub(super) fn set_show_bookmarks_bar(&mut self, show: ShowBookmarksBar) {
+        if let Some(engine) = &self.engine {
+            engine.set_show_bookmarks_bar(show);
+        }
+    }
+
+    /// The bookmarks bar floating over the page while the pointer is over the toolbar or the bar, when the settings say to
+    /// show it on hover. The rest of the row under it notices the pointer leave, which GPUI does not hear over the page's
+    /// native view.
+    pub(super) fn render_hovered_bookmarks_bar(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        if self.appearance_settings.show_bookmarks_bar != ShowBookmarksBar::OnHover {
+            return Vec::new();
+        }
+        let Some(bar) = self.render_bookmarks_bar(theme, cx) else {
+            return Vec::new();
+        };
+        let end_hover = cx.listener(|this: &mut Self, _: &MouseMoveEvent, _, cx| {
+            this.bookmarks_bar_hovered = false;
+            cx.notify();
+        });
+        vec![
+            div()
+                .id("bookmarks-bar-scrim")
+                .absolute()
+                .inset_0()
+                .occlude()
+                .on_mouse_move(end_hover)
+                .into_any_element(),
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .right_0()
+                .shadow_md()
+                .occlude()
+                .child(bar)
+                .into_any_element(),
+        ]
+    }
+
+    /// The bookmarks bar, while it shows.
     pub(super) fn render_bookmarks_bar(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.bookmarks_bar_open || self.bookmarks.is_empty() {
+        if !self.shows_bookmarks_bar() {
             return None;
         }
         let bar = div()

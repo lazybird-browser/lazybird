@@ -4,6 +4,7 @@
 mod bookmarks_bar;
 mod page_popups;
 mod sidebar;
+mod theme_picker;
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 
@@ -13,21 +14,20 @@ use gpui::{
     KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
     actions, div, prelude::*, px,
 };
-use gpui_component::Icon;
+use gpui_component::{Icon, WindowExt as _, input::InputState};
 use gpui_kit_assets::IconName;
 
 use crate::{
     bookmarks::Bookmarks,
     engine::{
-        DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind, TabId, Zoom,
-        profile_directory,
+        AppearanceSettings, DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind,
+        ShowBookmarksBar, TabId, Zoom, profile_directory, system_accent_color,
     },
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
     page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
-    text_field::TextField,
-    theme::Theme,
+    theme::{LADYBIRD_DARK, LADYBIRD_LIGHT, Theme, ThemeRegistry, appearance_is_dark},
     ui_state::UiState,
 };
 
@@ -57,6 +57,12 @@ actions!(
         Redo,
         OpenLadybirdWebsite,
         Minimize,
+        AlwaysShowBookmarksBar,
+        ShowBookmarksBarOnNewTabPage,
+        ShowBookmarksBarOnHover,
+        NeverShowBookmarksBar,
+        SelectTheme,
+        OpenSettings,
     ]
 );
 
@@ -134,9 +140,16 @@ pub struct Browser {
     sidebar_peek: bool,
     peek_task: Option<Task<()>>,
     bookmarks: Bookmarks,
-    bookmarks_bar_open: bool,
+    /// Whether the pointer is over the toolbar or the bookmarks bar, which shows the bar when the settings say to show it
+    /// on hover.
+    bookmarks_bar_hovered: bool,
     location_bar: Entity<LocationBar>,
     theme: Theme,
+    themes: Rc<ThemeRegistry>,
+    theme_picker: Option<theme_picker::ThemePicker>,
+    /// The Appearance section of the settings, which the chrome follows.
+    appearance_settings: AppearanceSettings,
+    system_accent: gpui::Hsla,
     /// The native view that shows the active tab's page from the Compositor's remote layer.
     page_view: Option<PageView>,
     /// The CoreAnimation context the page view shows, if any. Without one, the page area paints copies of the frames.
@@ -160,7 +173,7 @@ struct GroupEditor {
     group: GroupId,
     /// Where the editor's top left corner is, in the window.
     position: gpui::Point<gpui::Pixels>,
-    name_field: Entity<TextField>,
+    name_field: Entity<InputState>,
     _subscription: Subscription,
 }
 
@@ -215,12 +228,10 @@ impl Browser {
                 this.appearance_changed(window, cx);
             }),
         ];
-        gpui_component::Theme::sync_system_appearance(Some(window), cx);
-        let theme = Theme::for_appearance(window.appearance());
-        location_bar.update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
+        let theme = Theme::default();
         let ui_state = UiState::load();
 
-        Self {
+        let mut this = Self {
             engine,
             engine_state,
             tabs: Vec::new(),
@@ -240,9 +251,13 @@ impl Browser {
                     .ok()
                     .map(|directory| directory.join("zedbird-bookmarks.tsv")),
             ),
-            bookmarks_bar_open: true,
+            bookmarks_bar_hovered: false,
             location_bar,
             theme,
+            themes: Rc::new(ThemeRegistry::load()),
+            theme_picker: None,
+            appearance_settings: AppearanceSettings::default(),
+            system_accent: system_accent_color(),
             page_view,
             remote_layer: None,
             page_focus,
@@ -254,7 +269,9 @@ impl Browser {
             startup_urls,
             _engine_events: engine_events,
             _subscriptions: subscriptions,
-        }
+        };
+        this.update_theme(window, cx);
+        this
     }
 
     fn handle_engine_event(
@@ -269,6 +286,9 @@ impl Browser {
         match event {
             EngineEvent::Ready(Ok(())) => {
                 self.engine_state = EngineState::Running;
+                if let Some(engine) = &self.engine {
+                    engine.set_system_appearance(window_is_dark(window));
+                }
                 let urls = std::mem::take(&mut self.startup_urls);
                 if urls.is_empty() {
                     self.open_tab("", window, cx);
@@ -449,15 +469,75 @@ impl Browser {
                 log::error!("{message}");
                 self.show_notice(message, None, window, cx);
             }
+            EngineEvent::AppearanceSettings(settings) => {
+                self.appearance_settings = settings;
+                self.update_theme(window, cx);
+                self.update_menus(cx);
+            }
         }
         self.sync_location_bar(cx);
         cx.notify();
     }
 
     fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        gpui_component::Theme::sync_system_appearance(Some(window), cx);
-        self.theme = Theme::for_appearance(window.appearance());
-        let theme = self.theme;
+        // The user may have changed the accent color along with the appearance.
+        self.system_accent = system_accent_color();
+        if let Some(engine) = &self.engine {
+            engine.set_system_appearance(window_is_dark(window));
+        }
+        self.update_theme(window, cx);
+    }
+
+    /// Whether the chrome takes the dark appearance, as the settings and the system say.
+    fn chrome_is_dark(&self, window: &Window) -> bool {
+        appearance_is_dark(
+            self.appearance_settings.interface_theme,
+            window.appearance(),
+        )
+    }
+
+    /// The name of the theme chosen for the appearance the chrome takes.
+    pub(super) fn chosen_theme_name(&self, window: &Window) -> SharedString {
+        if self.chrome_is_dark(window) {
+            self.ui_state
+                .dark_theme
+                .clone()
+                .unwrap_or_else(|| LADYBIRD_DARK.into())
+                .into()
+        } else {
+            self.ui_state
+                .light_theme
+                .clone()
+                .unwrap_or_else(|| LADYBIRD_LIGHT.into())
+                .into()
+        }
+    }
+
+    /// The colors of the theme with this name, or of Ladybird's own theme for the chrome's appearance.
+    pub(super) fn theme_named(&self, name: &str, window: &Window) -> Theme {
+        let is_dark = self.chrome_is_dark(window);
+        let entry = self.themes.find(name);
+        match entry.and_then(|entry| entry.colors) {
+            Some(colors) => colors,
+            None => Theme::ladybird(
+                entry.map_or(is_dark, |entry| entry.is_dark),
+                Some(&self.appearance_settings.color_theme),
+                self.system_accent,
+            ),
+        }
+    }
+
+    /// Shows the chrome in the theme chosen for its appearance.
+    pub(super) fn update_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let name = self.chosen_theme_name(window);
+        let theme = self.theme_named(&name, window);
+        self.set_theme(theme, cx);
+    }
+
+    /// Shows the chrome in these colors, as the theme picker does while the user moves through the themes.
+    pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+        self.theme = theme;
+        theme.apply_to_components(cx);
         self.location_bar
             .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
         cx.notify();
@@ -647,23 +727,10 @@ impl Browser {
         }
     }
 
+    /// Carries out an edit from the Edit menu in the field that has the keyboard, or else in the page.
     fn edit(&mut self, command: EditCommand, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(editor) = &self.group_editor
-            && editor.name_field.read(cx).is_focused(window)
-        {
-            editor.name_field.update(cx, |field, cx| match command {
-                EditCommand::Cut => field.cut(cx),
-                EditCommand::Copy => field.copy(cx),
-                EditCommand::Paste => field.paste(cx),
-                EditCommand::SelectAll => field.select_all(cx),
-                EditCommand::Undo | EditCommand::Redo => {}
-            });
-            return;
-        }
-        if self.location_bar.read(cx).is_focused(window, cx) {
-            self.location_bar.update(cx, |location_bar, cx| {
-                location_bar.edit(command, window, cx)
-            });
+        if window.has_focused_input(cx) {
+            crate::location_bar::edit_focused_input(command, window, cx);
             return;
         }
         self.with_active_tab(|engine, tab| engine.edit(tab, command));
@@ -983,7 +1050,12 @@ impl Browser {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.bookmarks_bar_open = !self.bookmarks_bar_open;
+        let show = if self.appearance_settings.show_bookmarks_bar == ShowBookmarksBar::Never {
+            ShowBookmarksBar::Always
+        } else {
+            ShowBookmarksBar::Never
+        };
+        self.set_show_bookmarks_bar(show);
         cx.notify();
     }
 
@@ -994,6 +1066,37 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         self.open_tab("https://ladybird.org", window, cx);
+    }
+
+    /// Shows the settings in a tab, switching to the tab that has them open already.
+    fn open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
+        let existing = self
+            .tabs
+            .iter()
+            .find(|tab| tab.url.starts_with("about:settings"))
+            .map(|tab| tab.id);
+        match existing {
+            Some(tab) => {
+                self.activate_tab(tab, window, cx);
+                window.focus(&self.page_focus, cx);
+            }
+            None => self.open_tab("about:settings", window, cx),
+        }
+    }
+
+    /// Puts the native menus in step with the settings they show.
+    fn update_menus(&self, cx: &mut Context<Self>) {
+        crate::set_menus(
+            cx,
+            &crate::MenuState {
+                show_bookmarks_bar: self.appearance_settings.show_bookmarks_bar,
+            },
+        );
+    }
+
+    pub(super) fn active_tab_is_new_tab_page(&self) -> bool {
+        self.active_tab()
+            .is_some_and(|tab| tab.url.is_empty() || tab.url == "about:newtab")
     }
 }
 
@@ -1034,6 +1137,20 @@ impl Render for Browser {
             .on_action(cx.listener(Self::toggle_bookmark))
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::open_ladybird_website))
+            .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::toggle_theme_picker))
+            .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {
+                this.set_show_bookmarks_bar(ShowBookmarksBar::Always)
+            }))
+            .on_action(cx.listener(|this, _: &ShowBookmarksBarOnNewTabPage, _, _| {
+                this.set_show_bookmarks_bar(ShowBookmarksBar::OnNewTabPage)
+            }))
+            .on_action(cx.listener(|this, _: &ShowBookmarksBarOnHover, _, _| {
+                this.set_show_bookmarks_bar(ShowBookmarksBar::OnHover)
+            }))
+            .on_action(cx.listener(|this, _: &NeverShowBookmarksBar, _, _| {
+                this.set_show_bookmarks_bar(ShowBookmarksBar::Never)
+            }))
             .on_action(
                 cx.listener(|this, _: &Cut, window, cx| this.edit(EditCommand::Cut, window, cx)),
             )
@@ -1055,8 +1172,27 @@ impl Render for Browser {
                 cx.listener(|this, _: &Redo, window, cx| this.edit(EditCommand::Redo, window, cx)),
             )
             .on_action(|_: &Minimize, window, _| window.minimize_window())
-            .child(self.render_toolbar(theme, cx))
-            .children(self.render_bookmarks_bar(theme, cx))
+            .child(
+                div()
+                    .id("top-bars")
+                    .flex_none()
+                    .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                        if *hovered
+                            && !this.bookmarks_bar_hovered
+                            && this.appearance_settings.show_bookmarks_bar
+                                == ShowBookmarksBar::OnHover
+                        {
+                            this.bookmarks_bar_hovered = true;
+                            cx.notify();
+                        }
+                    }))
+                    .child(self.render_toolbar(theme, cx))
+                    // A bar that shows on hover floats over the page, rather than pushing it down.
+                    .when(
+                        self.appearance_settings.show_bookmarks_bar != ShowBookmarksBar::OnHover,
+                        |this| this.children(self.render_bookmarks_bar(theme, cx)),
+                    ),
+            )
             .child(
                 div()
                     .relative()
@@ -1070,9 +1206,11 @@ impl Render for Browser {
                     ))
                     .child(self.render_sidebar(theme, cx))
                     .child(self.render_page_area(theme, cx))
-                    .children(self.render_sidebar_peek(theme, cx)),
+                    .children(self.render_sidebar_peek(theme, cx))
+                    .children(self.render_hovered_bookmarks_bar(theme, cx)),
             )
             .children(self.render_page_popup())
+            .children(self.render_theme_picker(theme, window, cx))
     }
 }
 
@@ -1100,6 +1238,13 @@ fn toolbar_button(
             this.text_color(theme.muted_text).opacity(0.5)
         })
         .child(Icon::new(icon).size(px(16.)))
+}
+
+fn window_is_dark(window: &Window) -> bool {
+    matches!(
+        window.appearance(),
+        gpui::WindowAppearance::Dark | gpui::WindowAppearance::VibrantDark
+    )
 }
 
 /// Whether a page can be bookmarked: not the new tab page, nor a tab with nothing in it yet.

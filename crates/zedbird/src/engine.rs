@@ -65,6 +65,39 @@ pub enum EngineEvent {
         path: PathBuf,
     },
     Error(String),
+    /// The Appearance section of the settings, once the engine starts and each time it changes.
+    AppearanceSettings(AppearanceSettings),
+}
+
+/// Whether something follows the system's light or dark appearance, or always uses one of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ThemePreference {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+/// When the bookmarks bar shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShowBookmarksBar {
+    #[default]
+    Always,
+    Never,
+    /// While the pointer is near the top of the window.
+    OnHover,
+    OnNewTabPage,
+}
+
+/// What the Appearance section of about:settings holds.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AppearanceSettings {
+    pub interface_theme: ThemePreference,
+    pub website_color_scheme: ThemePreference,
+    /// Which of Ladybird's color themes tints the interface, by its name in the settings: "neutral", "harbor", ...
+    pub color_theme: String,
+    pub show_bookmarks_bar: ShowBookmarksBar,
+    pub show_home_button: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -455,6 +488,20 @@ impl Engine {
         unsafe { sys::zb_engine_save_path_chosen(request, characters, length) };
     }
 
+    /// Tells the engine whether the system's appearance is dark, which pages follow unless the settings say otherwise.
+    pub fn set_system_appearance(&self, dark: bool) {
+        sys::zb_engine_set_system_appearance(dark);
+    }
+
+    pub fn set_show_bookmarks_bar(&self, show: ShowBookmarksBar) {
+        sys::zb_engine_set_show_bookmarks_bar(match show {
+            ShowBookmarksBar::Always => sys::ZB_SHOW_BOOKMARKS_BAR_ALWAYS,
+            ShowBookmarksBar::Never => sys::ZB_SHOW_BOOKMARKS_BAR_NEVER,
+            ShowBookmarksBar::OnHover => sys::ZB_SHOW_BOOKMARKS_BAR_ON_HOVER,
+            ShowBookmarksBar::OnNewTabPage => sys::ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE,
+        });
+    }
+
     /// The tab's newest frame, if it sent one since the last time this was called.
     pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
         self.shared.frames.lock().remove(&tab)
@@ -489,6 +536,11 @@ pub fn quit() {
     sys::zb_engine_quit();
 }
 
+/// The user's accent color, from the system's settings.
+pub fn system_accent_color() -> gpui::Hsla {
+    gpui::rgba(sys::zb_system_accent_color()).into()
+}
+
 pub fn profile_directory() -> Result<PathBuf> {
     if let Some(directory) = std::env::var_os("ZEDBIRD_PROFILE_DIR") {
         return Ok(PathBuf::from(directory));
@@ -518,6 +570,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         choose_save_path: on_choose_save_path,
         download_finished: on_download_finished,
         error: on_error,
+        appearance_settings_changed: on_appearance_settings_changed,
     }
 }
 
@@ -919,6 +972,33 @@ unsafe extern "C" fn on_download_finished(
         name: name.unwrap_or_default(),
         path: path.unwrap_or_default().into(),
     });
+}
+
+unsafe extern "C" fn on_appearance_settings_changed(
+    context: *mut c_void,
+    settings: *const sys::ZbAppearanceSettings,
+) {
+    // SAFETY: The engine calls back with its context and settings whose strings are valid for the call.
+    let (shared, settings) = unsafe { (shared(context), &*settings) };
+    let theme_preference = |value| match value {
+        sys::ZB_THEME_PREFERENCE_LIGHT => ThemePreference::Light,
+        sys::ZB_THEME_PREFERENCE_DARK => ThemePreference::Dark,
+        _ => ThemePreference::System,
+    };
+    let settings = AppearanceSettings {
+        interface_theme: theme_preference(settings.interface_theme),
+        website_color_scheme: theme_preference(settings.website_color_scheme),
+        // SAFETY: The string is valid for the call.
+        color_theme: unsafe { zb_string(settings.color_theme) }.unwrap_or_default(),
+        show_bookmarks_bar: match settings.show_bookmarks_bar {
+            sys::ZB_SHOW_BOOKMARKS_BAR_NEVER => ShowBookmarksBar::Never,
+            sys::ZB_SHOW_BOOKMARKS_BAR_ON_HOVER => ShowBookmarksBar::OnHover,
+            sys::ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE => ShowBookmarksBar::OnNewTabPage,
+            _ => ShowBookmarksBar::Always,
+        },
+        show_home_button: settings.show_home_button,
+    };
+    shared.send(EngineEvent::AppearanceSettings(settings));
 }
 
 unsafe extern "C" fn on_error(context: *mut c_void, message: *const c_char, message_length: usize) {
