@@ -1,4 +1,8 @@
-//! The browser window: a toolbar across the top, the tabs in a sidebar on the left, and the active tab's page.
+//! The browser window: a toolbar across the top, the bookmarks bar under it, the tabs in a sidebar on the left, and the
+//! active tab's page.
+
+mod bookmarks_bar;
+mod sidebar;
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 
@@ -6,14 +10,20 @@ use futures::StreamExt as _;
 use gpui::{
     AnyElement, Context, CursorStyle, Entity, FocusHandle, Focusable as _, ImageFrame,
     KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
-    actions, div, img, prelude::*, px,
+    actions, div, prelude::*, px,
 };
 
 use crate::{
-    engine::{DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind, TabId, Zoom},
+    bookmarks::Bookmarks,
+    engine::{
+        DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind, TabId, Zoom,
+        profile_directory,
+    },
     location_bar::{LocationBar, LocationBarEvent},
     page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
     page_view::PageView,
+    tab_groups::{GroupId, TabGroup},
+    text_field::TextField,
     theme::Theme,
 };
 
@@ -33,6 +43,8 @@ actions!(
         NextTab,
         PreviousTab,
         ToggleSidebar,
+        ToggleBookmark,
+        ToggleBookmarksBar,
         Cut,
         Copy,
         Paste,
@@ -66,6 +78,7 @@ struct Tab {
     favicon: Option<Arc<RenderImage>>,
     cursor: CursorStyle,
     hovered_link: Option<SharedString>,
+    group: Option<GroupId>,
 }
 
 impl Tab {
@@ -81,6 +94,7 @@ impl Tab {
             favicon: None,
             cursor: CursorStyle::Arrow,
             hovered_link: None,
+            group: None,
         }
     }
 }
@@ -97,7 +111,17 @@ pub struct Browser {
     engine_state: EngineState,
     tabs: Vec<Tab>,
     active_tab: Option<TabId>,
-    sidebar_open: bool,
+    /// The groups of the tabs, in no particular order. The tabs of a group are next to each other in `tabs`.
+    groups: Vec<TabGroup>,
+    next_group_id: u64,
+    group_editor: Option<GroupEditor>,
+    /// Whether the sidebar shows the full list, rather than the rail of icons.
+    sidebar_expanded: bool,
+    /// Whether the full list floats over the page, while the pointer rests on the rail.
+    sidebar_peek: bool,
+    peek_task: Option<Task<()>>,
+    bookmarks: Bookmarks,
+    bookmarks_bar_open: bool,
     location_bar: Entity<LocationBar>,
     /// The native view that shows the active tab's page from the Compositor's remote layer.
     page_view: Option<PageView>,
@@ -110,6 +134,15 @@ pub struct Browser {
     startup_urls: Vec<String>,
     _engine_events: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
+}
+
+/// The popover that names, colors, ungroups or closes a tab group.
+struct GroupEditor {
+    group: GroupId,
+    /// Where the editor's top left corner is, in the window.
+    position: gpui::Point<gpui::Pixels>,
+    name_field: Entity<TextField>,
+    _subscription: Subscription,
 }
 
 impl Browser {
@@ -163,7 +196,18 @@ impl Browser {
             engine_state,
             tabs: Vec::new(),
             active_tab: None,
-            sidebar_open: true,
+            groups: Vec::new(),
+            next_group_id: 1,
+            group_editor: None,
+            sidebar_expanded: true,
+            sidebar_peek: false,
+            peek_task: None,
+            bookmarks: Bookmarks::load(
+                profile_directory()
+                    .ok()
+                    .map(|directory| directory.join("zedbird-bookmarks.tsv")),
+            ),
+            bookmarks_bar_open: true,
             location_bar,
             page_view,
             remote_layer: None,
@@ -212,6 +256,8 @@ impl Browser {
                 }
                 self.tabs.clear();
                 self.active_tab = None;
+                self.groups.clear();
+                self.group_editor = None;
                 if let Some(page_view) = &self.page_view {
                     page_view.set_tab(None);
                     page_view.set_remote_layer(None);
@@ -226,7 +272,12 @@ impl Browser {
                 let index = opener
                     .and_then(|opener| self.tab_index(opener))
                     .map_or(self.tabs.len(), |index| index + 1);
-                self.tabs.insert(index, Tab::new(tab));
+                // A tab that a page opens joins the group of the page's tab, next to it.
+                let mut new_tab = Tab::new(tab);
+                new_tab.group = opener
+                    .and_then(|opener| self.tabs.iter().find(|tab| tab.id == opener))
+                    .and_then(|opener| opener.group);
+                self.tabs.insert(index, new_tab);
                 if activate || self.active_tab.is_none() {
                     self.activate_tab(tab, window, cx);
                 }
@@ -467,6 +518,7 @@ impl Browser {
             return;
         };
         let removed = self.tabs.remove(index);
+        self.prune_groups();
         for image in removed
             .frame
             .map(|(image, _)| image)
@@ -512,6 +564,18 @@ impl Browser {
     }
 
     fn edit(&mut self, command: EditCommand, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(editor) = &self.group_editor
+            && editor.name_field.read(cx).is_focused(window)
+        {
+            editor.name_field.update(cx, |field, cx| match command {
+                EditCommand::Cut => field.cut(cx),
+                EditCommand::Copy => field.copy(cx),
+                EditCommand::Paste => field.paste(cx),
+                EditCommand::SelectAll => field.select_all(cx),
+                EditCommand::Undo | EditCommand::Redo => {}
+            });
+            return;
+        }
         if self.location_bar.read(cx).is_focused(window) {
             self.location_bar
                 .update(cx, |location_bar, cx| match command {
@@ -630,135 +694,20 @@ impl Browser {
                     .flex()
                     .child(self.location_bar.clone()),
             )
-            .child(
-                toolbar_button("new-tab", "+", true, theme)
-                    .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
-            )
-    }
-
-    fn render_sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("sidebar")
-            .w(px(SIDEBAR_WIDTH))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.border)
-            .child(
-                div()
-                    .id("tabs")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p_2()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .children(self.tabs.iter().map(|tab| self.render_tab(tab, theme, cx))),
-            )
-            .child(
-                div()
-                    .id("sidebar-new-tab")
-                    .m_2()
-                    .px_2()
-                    .h(px(30.))
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .rounded_md()
-                    .text_color(theme.muted_text)
-                    .hover(|this| this.bg(theme.hover))
-                    .cursor_pointer()
-                    .child(div().w(px(16.)).flex().justify_center().child("+"))
-                    .child("New Tab")
-                    .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
-            )
-    }
-
-    fn render_tab(&self, tab: &Tab, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        let id = tab.id;
-        let is_active = self.active_tab == Some(id);
-        let title = if tab.title.is_empty() {
-            tab.url.clone()
-        } else {
-            tab.title.clone()
-        };
-
-        let icon: AnyElement = match &tab.favicon {
-            Some(favicon) => img(favicon.clone()).size(px(16.)).into_any_element(),
-            None => div()
-                .size(px(8.))
-                .rounded_full()
-                .bg(if tab.is_loading {
-                    theme.accent
-                } else {
-                    theme.muted_text
-                })
-                .into_any_element(),
-        };
-
-        div()
-            .id(("tab", id))
-            .group("tab")
-            .h(px(32.))
-            .px_2()
-            .flex()
-            .items_center()
-            .gap_2()
-            .rounded_md()
-            .cursor_pointer()
-            .when(is_active, |this| this.bg(theme.selected).shadow_sm())
-            .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
-            .child(
-                div()
-                    .w(px(16.))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .child(title),
-            )
-            .child(
-                div()
-                    .id(("close-tab", id))
-                    .flex_none()
-                    .size(px(18.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_sm()
-                    .text_color(theme.muted_text)
-                    .invisible()
-                    .group_hover("tab", |this| this.visible())
-                    .when(is_active, |this| this.visible())
-                    .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                    .child("×")
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.close_tab(id, window, cx);
-                    })),
-            )
-            .on_click(cx.listener(move |this, _, window, cx| {
-                this.activate_tab(id, window, cx);
-                window.focus(&this.page_focus, cx);
-            }))
-            .on_mouse_down(
-                MouseButton::Middle,
-                cx.listener(move |this, _, window, cx| this.close_tab(id, window, cx)),
-            )
-            .into_any_element()
+            .child({
+                let is_bookmarked = self.active_tab_is_bookmarked();
+                let can_bookmark = tab.is_some_and(|tab| !tab.url.is_empty());
+                toolbar_button(
+                    "bookmark",
+                    if is_bookmarked { "★" } else { "☆" },
+                    can_bookmark,
+                    theme,
+                )
+                .when(is_bookmarked, |this| this.text_color(theme.accent))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.toggle_bookmark(&ToggleBookmark, window, cx)
+                }))
+            })
     }
 
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
@@ -899,8 +848,21 @@ impl Browser {
         self.cycle_tabs(-1, window, cx);
     }
 
+    /// Switches the sidebar between the full list and the rail of icons.
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
-        self.sidebar_open = !self.sidebar_open;
+        self.sidebar_expanded = !self.sidebar_expanded;
+        self.sidebar_peek = false;
+        self.peek_task = None;
+        cx.notify();
+    }
+
+    fn toggle_bookmarks_bar(
+        &mut self,
+        _: &ToggleBookmarksBar,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.bookmarks_bar_open = !self.bookmarks_bar_open;
         cx.notify();
     }
 
@@ -948,6 +910,8 @@ impl Render for Browser {
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_bookmark))
+            .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(
                 cx.listener(|this, _: &Cut, window, cx| this.edit(EditCommand::Cut, window, cx)),
@@ -971,15 +935,18 @@ impl Render for Browser {
             )
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .child(self.render_toolbar(theme, cx))
+            .when(self.bookmarks_bar_open, |this| {
+                this.child(self.render_bookmarks_bar(theme, cx))
+            })
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    .when(self.sidebar_open, |this| {
-                        this.child(self.render_sidebar(theme, cx))
-                    })
-                    .child(self.render_page_area(theme, cx)),
+                    .child(self.render_sidebar(theme, cx))
+                    .child(self.render_page_area(theme, cx))
+                    .children(self.render_sidebar_peek(theme, cx)),
             )
     }
 }

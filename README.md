@@ -82,15 +82,28 @@ Notes:
 
 ## Keys
 
-| Key          | Action                   |
-| ------------ | ------------------------ |
-| ⌘T / ⌘W      | New tab / close tab      |
-| ⌘L           | Focus the location bar   |
-| ⌘R / ⌘.      | Reload / stop            |
-| ⌘[ / ⌘]      | Back / forward           |
-| ⌘= / ⌘- / ⌘0 | Zoom in / out / reset    |
-| ⌃Tab / ⌃⇧Tab | Next / previous tab      |
-| ⌥⌘S          | Show or hide the sidebar |
+| Key          | Action                                    |
+| ------------ | ----------------------------------------- |
+| ⌘T / ⌘W      | New tab / close tab                       |
+| ⌘L           | Focus the location bar                    |
+| ⌘R / ⌘.      | Reload / stop                             |
+| ⌘[ / ⌘]      | Back / forward                            |
+| ⌘= / ⌘- / ⌘0 | Zoom in / out / reset                     |
+| ⌃Tab / ⌃⇧Tab | Next / previous tab                       |
+| ⌥⌘S          | Expand or collapse the sidebar            |
+| ⌘D           | Bookmark the page, or remove its bookmark |
+| ⇧⌘B          | Show or hide the bookmarks bar            |
+
+## Tabs and bookmarks
+
+- **Sidebar.** Collapsed, the sidebar is a rail of the tabs' icons. Rest the pointer on it and the
+  full list expands over the page until the pointer leaves.
+- **Tab groups.** Drag a tab onto another to put the two in a group, or onto a group's header to add
+  it to that group. Drag a tab below the list to take it out of its group. Click a group's header
+  to collapse it, and its `⋯` button to name it, color it, ungroup it, close it, or open a tab in
+  it. Tabs that a page opens join the group of the page's tab.
+- **Bookmarks** are kept in `zedbird-bookmarks.tsv` in the profile directory. Click one to open it,
+  or ⌘-click or middle-click to open it in a new tab.
 
 ## What's missing
 
@@ -106,4 +119,6 @@ Notes:
 - **Gestures.** Pinch to zoom, swipe to go back, and momentum phases of scrolling aren't sent
   to the page.
 - **The location bar** only edits at its end.
-- **Tabs and history** are not kept between runs, and there are no bookmarks or downloads UI.
+- **Tabs, groups and history** are not kept between runs, and there is no downloads UI.
+- **Reordering.** Tabs can only move by being dropped on a tab or a group, and bookmarks can't be
+  reordered or renamed.

@@ -1,10 +1,13 @@
 //! Zedbird: a web browser with a GPUI shell around the Ladybird engine.
 
+mod bookmarks;
 mod browser;
 mod engine;
 mod location_bar;
 mod page;
 mod page_view;
+mod tab_groups;
+mod text_field;
 mod theme;
 
 use gpui::{
@@ -15,7 +18,7 @@ use gpui::{
 use crate::browser::{
     Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward, Minimize, NewTab, NextTab,
     OpenLadybirdWebsite, Paste, PreviousTab, Redo, Reload, ResetZoom, SelectAll, Stop,
-    ToggleSidebar, Undo, ZoomIn, ZoomOut,
+    ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, Undo, ZoomIn, ZoomOut,
 };
 
 actions!(zedbird, [Quit, About]);
@@ -90,6 +93,8 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
         KeyBinding::new("cmd-shift-[", PreviousTab, None),
         KeyBinding::new("cmd-alt-s", ToggleSidebar, None),
+        KeyBinding::new("cmd-d", ToggleBookmark, None),
+        KeyBinding::new("cmd-shift-b", ToggleBookmarksBar, None),
         KeyBinding::new("cmd-x", Cut, None),
         KeyBinding::new("cmd-c", Copy, None),
         KeyBinding::new("cmd-v", Paste, None),
@@ -133,6 +138,10 @@ fn set_menus(cx: &mut App) {
             MenuItem::action("Zoom In", ZoomIn),
             MenuItem::action("Zoom Out", ZoomOut),
             MenuItem::action("Actual Size", ResetZoom),
+        ]),
+        Menu::new("Bookmarks").items([
+            MenuItem::action("Bookmark This Page", ToggleBookmark),
+            MenuItem::action("Toggle Bookmarks Bar", ToggleBookmarksBar),
         ]),
         Menu::new("History").items([
             MenuItem::action("Back", GoBack),

@@ -302,7 +302,7 @@ pub fn quit() {
     sys::zb_engine_quit();
 }
 
-fn profile_directory() -> Result<PathBuf> {
+pub fn profile_directory() -> Result<PathBuf> {
     if let Some(directory) = std::env::var_os("ZEDBIRD_PROFILE_DIR") {
         return Ok(PathBuf::from(directory));
     }
