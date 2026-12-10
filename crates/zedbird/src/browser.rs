@@ -188,8 +188,12 @@ impl Browser {
                     engine.set_tab_focused(tab, false);
                 }
             }),
-            cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
+            cx.observe_window_appearance(window, |_, window, cx| {
+                gpui_component::Theme::sync_system_appearance(Some(window), cx);
+                cx.notify();
+            }),
         ];
+        gpui_component::Theme::sync_system_appearance(Some(window), cx);
 
         Self {
             engine,
@@ -554,7 +558,7 @@ impl Browser {
         let focus_handle = self.location_bar.focus_handle(cx);
         window.focus(&focus_handle, cx);
         self.location_bar
-            .update(cx, |location_bar, cx| location_bar.select_all(cx));
+            .update(cx, |location_bar, cx| location_bar.select_all(window, cx));
     }
 
     fn with_active_tab(&self, action: impl FnOnce(&Engine, TabId)) {
@@ -576,15 +580,10 @@ impl Browser {
             });
             return;
         }
-        if self.location_bar.read(cx).is_focused(window) {
-            self.location_bar
-                .update(cx, |location_bar, cx| match command {
-                    EditCommand::Cut => location_bar.cut(cx),
-                    EditCommand::Copy => location_bar.copy(cx),
-                    EditCommand::Paste => location_bar.paste(cx),
-                    EditCommand::SelectAll => location_bar.select_all(cx),
-                    EditCommand::Undo | EditCommand::Redo => {}
-                });
+        if self.location_bar.read(cx).is_focused(window, cx) {
+            self.location_bar.update(cx, |location_bar, cx| {
+                location_bar.edit(command, window, cx)
+            });
             return;
         }
         self.with_active_tab(|engine, tab| engine.edit(tab, command));

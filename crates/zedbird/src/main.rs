@@ -30,6 +30,8 @@ fn main() {
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
 
     gpui_platform::application().run(move |cx: &mut App| {
+        // The components' themes and key bindings. Zedbird's own bindings come after, so they take precedence.
+        gpui_component::init(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         cx.on_action(|_: &About, _| {
             log::info!("Zedbird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));

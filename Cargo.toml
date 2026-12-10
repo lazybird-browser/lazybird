@@ -19,6 +19,11 @@ gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad
     "font-kit",
     "runtime_shaders",
 ] }
+# Longbridge's component library, for the text inputs, menus and dialogs. Its themes, syntax highlighting and other
+# extras are left out.
+gpui-component = { version = "1.0.0", default-features = false, features = [
+    "gpui-pre",
+] }
 ladybird_sys = { path = "crates/ladybird_sys" }
 log = "0.4"
 # The same versions as GPUI's, so that the crates are built once.
@@ -40,6 +45,27 @@ objc2-quartz-core = { version = "=0.3.2", default-features = false, features = [
     "objc2-core-graphics",
 ] }
 parking_lot = "0.12"
+
+# gpui-component depends on GPUI's crates.io release, which comes from the same repository as the GPUI that Zedbird
+# pins. Patching that release to the pinned commit keeps one GPUI in the build, so the components are elements of
+# Zedbird's own GPUI, which has fixes to native views that the release does not.
+[patch.crates-io]
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+# gpui-component 1.0.0, with the few changes that GPUI's main branch needs, each marked `ZEDBIRD:`.
+gpui-component = { path = "third_party/gpui-component" }
+gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+
+gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
+gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
 
 [profile.dev]
 # GPUI is too slow to be usable without optimizations, and the frames the page sends are copied every time it paints.

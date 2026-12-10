@@ -44,6 +44,12 @@ This is a proof of concept. It runs on macOS only.
   Where there is no remote layer, or with `ZEDBIRD_COPY_FRAMES=1`, the page's frames are copied
   out of CPU memory and painted as GPUI images instead (`page.rs`).
 
+- **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
+  1.0.0, Longbridge's component library, which the location bar's text input comes from. It is
+  built against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release
+  at the GPUI commit Zedbird pins, so there is one GPUI in the build. The copy has the few changes
+  that GPUI's main branch needs, each marked `ZEDBIRD:`.
+
 The engine runs inside Zedbird's own process, in place of the Hub that Ladybird's Qt UI talks to.
 It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird build makes.
 
@@ -114,11 +120,14 @@ Notes:
 - **Page dialogs and pickers.** `alert()`, `confirm()` and `prompt()` are dismissed at once.
   `<select>` dropdowns, file pickers, color and date pickers, permission prompts and context menus
   don't show yet.
-- **Input methods.** Keys reach the page as typed text, without marked text, so IME composition
-  and dead keys don't work yet. The page view would have to implement `NSTextInputClient`.
+- **Input methods in the page.** Keys reach the page as typed text, without marked text, so IME
+  composition and dead keys don't work in the page yet. The page view would have to implement
+  `NSTextInputClient`. The location bar takes them.
+- **Group names** are edited in Zedbird's own simple field (`text_field.rs`), which only edits at
+  its end, rather than in the location bar's input.
 - **Gestures.** Pinch to zoom, swipe to go back, and momentum phases of scrolling aren't sent
   to the page.
-- **The location bar** only edits at its end.
+
 - **Tabs, groups and history** are not kept between runs, and there is no downloads UI.
 - **Reordering.** Tabs can only move by being dropped on a tab or a group, and bookmarks can't be
   reordered or renamed.
