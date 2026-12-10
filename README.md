@@ -134,6 +134,9 @@ about the build.
   shows their progress). There you can pause, resume, cancel and retry them, and show their files.
 - **Swipe** two fingers left or right on the touchpad to go back or forward, where the page can't
   scroll that way.
+- **Pinch** on the touchpad to zoom into the page where your fingers are, and pinch out to go back.
+  This magnifies the page as on a phone, and is separate from the zoom that ⌘= and ⌘- set. Pages
+  that handle pinches themselves, such as maps, get them instead.
 - **Resizing** the window resizes the page with it, without white edges.
 - **Input methods** work in the page's fields, as for Japanese or Chinese, and dead keys type their
   accents.
@@ -180,7 +183,6 @@ Only one Zadybird runs with a profile at a time. Starting a second one opens its
 
 - Context menus don't yet have "Inspect Element", "View Source", "Copy Link to Highlight", playback
   speed, or extensions' items. `data:` addresses can't be saved, as in Ladybird.
-- Pinch to zoom doesn't work.
 - In split view, the pages don't resize in step with the window, as a single page does.
 - In a window that isn't the front one, the extensions' buttons show what they show for the front
   window's tab.

@@ -617,6 +617,14 @@ unsafe extern "C" {
     pub safe fn zb_tab_zoom(tab: ZbTabId, zoom: u32);
     pub safe fn zb_tab_edit(tab: ZbTabId, command: u32);
     pub fn zb_tab_mouse_event(tab: ZbTabId, event: *const ZbMouseEvent);
+    pub safe fn zb_tab_pinch_event(
+        tab: ZbTabId,
+        x: f32,
+        y: f32,
+        scale_delta: f64,
+        modifiers: u32,
+        continues_gesture: bool,
+    );
     pub fn zb_tab_key_event(tab: ZbTabId, event: *const ZbKeyEvent);
     pub safe fn zb_tab_context_menu_action(tab: ZbTabId, action: u32, argument: u32);
     pub safe fn zb_tab_select_dropdown_closed(

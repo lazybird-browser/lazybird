@@ -33,6 +33,7 @@ public:
     void close();
 
     void handle_mouse_event(ZbMouseEvent const&);
+    void handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture);
     void handle_key_event(ZbKeyEvent const&);
     void handle_edit_command(ZbEditCommand);
     void do_context_menu_action(ZbContextMenuAction, u32 argument);

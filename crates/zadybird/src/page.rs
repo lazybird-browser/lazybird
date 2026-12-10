@@ -6,8 +6,9 @@ use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
     Bounds, Corners, CursorStyle, DispatchPhase, FocusHandle, HitboxBehavior, IntoElement,
-    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point,
-    RenderImage, ScrollDelta, ScrollEvent, Styled as _, canvas, fill, px, size, white,
+    Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels,
+    Point, RenderImage, ScrollDelta, ScrollEvent, Styled as _, TouchPhase, canvas, fill, px, size,
+    white,
 };
 use ladybird_sys as sys;
 
@@ -32,6 +33,8 @@ pub struct PageState {
     /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
     control_click: bool,
     hovered: bool,
+    /// Whether the page has heard a step of the pinch the fingers are making, which the next steps continue.
+    pinching: bool,
 }
 
 impl PageState {
@@ -234,6 +237,37 @@ pub fn page(
                             },
                         );
                     }
+                }
+            });
+
+            window.on_mouse_event({
+                let engine = engine.clone();
+                let state = state.clone();
+                let hitbox = hitbox.clone();
+                move |event: &PinchEvent, phase, window, _| {
+                    if phase != DispatchPhase::Bubble {
+                        return;
+                    }
+                    let mut state = state.borrow_mut();
+                    match event.phase {
+                        TouchPhase::Started => state.pinching = false,
+                        TouchPhase::Ended | TouchPhase::Cancelled => {
+                            state.pinching = false;
+                            return;
+                        }
+                        TouchPhase::Moved => {}
+                    }
+                    if !hitbox.is_hovered(window) || event.delta == 0. || !event.delta.is_finite() {
+                        return;
+                    }
+                    let continues_gesture = std::mem::replace(&mut state.pinching, true);
+                    engine.pinch_event(
+                        tab,
+                        to_device(event.position),
+                        f64::from(event.delta),
+                        modifier_bits(&event.modifiers),
+                        continues_gesture,
+                    );
                 }
             });
 

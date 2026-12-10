@@ -925,6 +925,18 @@ void View::evaluate(u64 request_id, ByteString const& script)
     js_console_input(source.release_value());
 }
 
+void View::handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture)
+{
+    // The pinch zooms the visual viewport, as on a phone, rather than the zoom level that ⌘= sets. A page that zooms
+    // itself, as a map does, cancels the wheel event that the pinch dispatches, and the viewport stays as it is.
+    Web::PinchEvent event {};
+    event.position = Gfx::IntPoint { static_cast<int>(roundf(x)), static_cast<int>(roundf(y)) }.to_type<Web::DevicePixels>();
+    event.modifiers = static_cast<KeyModifier>(modifiers & KeyModifier::Mod_Mask);
+    event.scale_delta = scale_delta;
+    event.continues_gesture = continues_gesture;
+    enqueue_input_event(move(event));
+}
+
 void View::handle_mouse_event(ZbMouseEvent const& shell_event)
 {
     Web::MouseEvent event {};

@@ -175,6 +175,11 @@ Notes:
   the focused window's tab. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
+- **Pinches.** The page view's `magnifyWithEvent:`, and GPUI's `PinchEvent` where the frames are
+  copied, send each step of a touchpad pinch to the engine as a `Web::PinchEvent`
+  (`zb_tab_pinch_event`). Ladybird dispatches a wheel event with Control held for it, which a page
+  can cancel, and otherwise zooms the visual viewport in the Compositor. The first step of each
+  pinch starts a new gesture.
 - **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
   (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
 
@@ -198,7 +203,6 @@ its URLs to the first and quits. Zadybird was called Zedbird: `migrate_profile_f
 
 - Context menus lack Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight", playback
   speed and extension items. `data:` URLs can't be saved, as in Ladybird's own UI.
-- Pinch gestures aren't sent to the page.
 - The split pane's resizing isn't synchronized with the window, as the main pane's is.
 - The extensions' buttons in a window that isn't focused show what the extensions set for the
   focused window's tab, as the engine sends them for that tab only.

@@ -832,6 +832,19 @@ impl Engine {
         unsafe { sys::zb_tab_mouse_event(tab, event) };
     }
 
+    /// Sends a step of a touchpad pinch to the page, centered at a point in device pixels. The page's scale grows by
+    /// `scale_delta`, which the first step of each pinch says by `continues_gesture` being false.
+    pub fn pinch_event(
+        &self,
+        tab: TabId,
+        (x, y): (f32, f32),
+        scale_delta: f64,
+        modifiers: u32,
+        continues_gesture: bool,
+    ) {
+        sys::zb_tab_pinch_event(tab, x, y, scale_delta, modifiers, continues_gesture);
+    }
+
     /// Sends a key to the page: `key` as GPUI names it, and the text it types.
     pub fn key_event(
         &self,

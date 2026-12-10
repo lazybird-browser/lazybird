@@ -421,6 +421,13 @@ void zb_tab_edit(ZbTabId tab_id, uint32_t command)
     });
 }
 
+void zb_tab_pinch_event(ZbTabId tab_id, float x, float y, double scale_delta, uint32_t modifiers, bool continues_gesture)
+{
+    run_on_tab(tab_id, [x, y, scale_delta, modifiers, continues_gesture](Zadybird::View& view) {
+        view.handle_pinch_event(x, y, scale_delta, modifiers, continues_gesture);
+    });
+}
+
 void zb_tab_mouse_event(ZbTabId tab_id, ZbMouseEvent const* event)
 {
     run_on_tab(tab_id, [copy = *event](Zadybird::View& view) {

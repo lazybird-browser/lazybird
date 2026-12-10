@@ -75,6 +75,8 @@ struct State {
     /// The last scroll event of the current gesture while the fingers are on the touchpad, which is the one AppKit can
     /// track a swipe from.
     latest_finger_event: RefCell<Option<Retained<AnyObject>>>,
+    /// Whether the page has heard a step of the pinch the fingers are making, which the next steps continue.
+    pinching: Cell<bool>,
 }
 
 /// How far a swipe through the history has gone, from 0 to 1, as the fingers move; and once they lift, whether it goes.
@@ -141,6 +143,7 @@ impl PageView {
             control_click: Cell::new(false),
             hovered: Cell::new(false),
             gesture: Cell::new(0),
+            pinching: Cell::new(false),
             latest_finger_event: RefCell::default(),
         });
         STATES.with_borrow_mut(|states| {
@@ -347,6 +350,7 @@ fn page_view_class() -> &'static AnyClass {
             builder.add_method(sel!(mouseEntered:), mouse_entered as extern "C" fn(_, _, _));
             builder.add_method(sel!(mouseExited:), mouse_exited as extern "C" fn(_, _, _));
             builder.add_method(sel!(scrollWheel:), scroll_wheel as extern "C" fn(_, _, _));
+            builder.add_method(sel!(magnifyWithEvent:), magnify as extern "C" fn(_, _, _));
             builder.add_method(sel!(keyUp:), key_up as extern "C" fn(_, _, _));
         }
         builder.register()
@@ -640,6 +644,39 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
             },
             ..Default::default()
         },
+    );
+}
+
+/// A touchpad pinch over the page, which zooms it.
+extern "C" fn magnify(this: &AnyObject, _: Sel, event: &AnyObject) {
+    // SAFETY: AppKit sends a page view its gesture events.
+    let Some(input) = (unsafe { mouse_input(this, event) }) else {
+        return;
+    };
+    // SAFETY: As above.
+    let (magnification, phase) = unsafe {
+        let magnification: f64 = msg_send![event, magnification];
+        let phase: usize = msg_send![event, phase];
+        (magnification, phase)
+    };
+    let state = &input.state;
+    if phase & PHASE_BEGAN != 0 {
+        state.pinching.set(false);
+    }
+    if phase & (PHASE_ENDED | PHASE_CANCELLED) != 0 {
+        state.pinching.set(false);
+        return;
+    }
+    if magnification == 0. || !magnification.is_finite() {
+        return;
+    }
+    let continues_gesture = state.pinching.replace(true);
+    state.engine.pinch_event(
+        input.tab,
+        (input.x, input.y),
+        magnification,
+        input.modifiers,
+        continues_gesture,
     );
 }
 

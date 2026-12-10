@@ -623,6 +623,9 @@ ZB_API void zb_tab_stop(ZbTabId tab);
 ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);
 ZB_API void zb_tab_edit(ZbTabId tab, uint32_t command);
 ZB_API void zb_tab_mouse_event(ZbTabId tab, ZbMouseEvent const* event);
+// A step of a touchpad pinch over the page, centered at x, y in device pixels: the page's scale grows by `scale_delta`,
+// so that 0.1 is 10% more. `continues_gesture` is false for the first step of each pinch.
+ZB_API void zb_tab_pinch_event(ZbTabId tab, float x, float y, double scale_delta, uint32_t modifiers, bool continues_gesture);
 // Finds the text in the page, which highlights the matches and shows the first one; find_result() says which.
 ZB_API void zb_tab_find(ZbTabId tab, char const* text, size_t text_length, bool case_sensitive);
 ZB_API void zb_tab_find_next(ZbTabId tab);
