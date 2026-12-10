@@ -141,6 +141,32 @@ impl Theme {
         theme
     }
 
+    /// The chrome of a private window, in the dark violet of Ladybird's, with this theme's accent.
+    pub fn private(&self) -> Self {
+        // A dark accent would be lost on the violet.
+        let accent = if self.accent.l < 0.45 {
+            rgb(0xa58bff).into()
+        } else {
+            self.accent
+        };
+        Self {
+            is_dark: true,
+            chrome: rgb(0x2f2347).into(),
+            sidebar: rgb(0x251b3a).into(),
+            border: rgb(0x4a3d63).into(),
+            text: rgb(0xf3f0fa).into(),
+            muted_text: rgb(0xb3aac4).into(),
+            hover: rgba(0xffffff12).into(),
+            selected: rgb(0x3b2e55).into(),
+            field: rgb(0x1c1430).into(),
+            accent,
+            selection: accent.opacity(0.4),
+            surface: rgb(0x352950).into(),
+            status: rgb(0x352950).into(),
+            warning: rgb(0xf2a33a).into(),
+        }
+    }
+
     /// Makes gpui-component's components, such as the location bar and the menus, look like the rest of the chrome.
     pub fn apply_to_components(&self, cx: &mut App) {
         let theme = *self;

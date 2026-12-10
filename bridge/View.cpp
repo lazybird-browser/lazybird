@@ -45,9 +45,9 @@ struct ShellGestureData : Web::BrowserInputData {
     u64 gesture { 0 };
 };
 
-ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
+ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, WebView::IsPrivate is_private, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
 {
-    auto view = adopt_own(*new View(engine, tab_id, viewport_size, device_pixel_ratio));
+    auto view = adopt_own(*new View(engine, tab_id, is_private, viewport_size, device_pixel_ratio));
     // A tab starts hidden, and is shown once the shell makes it the active one.
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Hidden, traversable));
     view->set_current_tab_of_window(false);
@@ -63,7 +63,7 @@ ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, ZbTabI
     auto device_pixel_ratio = owner_view.device_pixel_ratio();
     // NB: The page is laid out at the popup's least size until it asks for another.
     auto size = (WebView::ExtensionPopup::minimum_size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
-    auto view = adopt_own(*new View(engine, tab_id, size, device_pixel_ratio));
+    auto view = adopt_own(*new View(engine, tab_id, owner_view.is_private(), size, device_pixel_ratio));
     view->m_is_extension_popup = true;
     view->set_owner_view(owner_view);
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Visible));
@@ -79,8 +79,8 @@ void View::apply_theme(Core::AnonymousBuffer const& theme, bool dark)
     update_interface_color_scheme();
 }
 
-View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)
-    : HeadlessWebView(engine.theme(), initial_viewport_size)
+View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)
+    : HeadlessWebView(engine.theme(), initial_viewport_size, private_session)
     , m_engine(engine)
     , m_tab_id(tab_id)
 {
@@ -218,7 +218,7 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
 
     // A page opened a window of its own, which gets a tab here.
     on_new_web_view = [this](Web::HTML::ActivateTab activate_tab, auto, WebView::CanonicalTraversable& traversable) -> String {
-        auto view = View::create(m_engine, zb_allocate_tab_id(), viewport_size(), m_device_pixel_ratio, traversable);
+        auto view = View::create(m_engine, zb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
         if (view.is_error()) {
             dbgln("Zedbird: Unable to open a tab for a new window: {}", view.error());
             return {};
@@ -563,9 +563,33 @@ void View::send_navigation_state()
     callbacks.navigation_changed(callbacks.context, m_tab_id, can_go_back, can_go_forward);
 }
 
-WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::IsPrivate)
+void View::send_state()
 {
-    auto view = View::create(m_engine, zb_allocate_tab_id(), viewport_size(), m_device_pixel_ratio);
+    auto const& callbacks = m_engine.callbacks();
+    auto serialized = url().serialize();
+    auto url_bytes = serialized.bytes_as_string_view();
+    callbacks.url_changed(callbacks.context, m_tab_id, url_bytes.characters_without_null_termination(), url_bytes.length());
+    if (!title().is_empty()) {
+        auto title_utf8 = title().to_byte_string();
+        callbacks.title_changed(callbacks.context, m_tab_id, title_utf8.characters(), title_utf8.length());
+    }
+    callbacks.loading_changed(callbacks.context, m_tab_id, is_loading());
+    m_reported_can_go_back.clear();
+    m_reported_can_go_forward.clear();
+    send_navigation_state();
+    callbacks.zoom_changed(callbacks.context, m_tab_id, zoom_level());
+}
+
+void View::update_zoom()
+{
+    HeadlessWebView::update_zoom();
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.zoom_changed(callbacks.context, m_tab_id, zoom_level());
+}
+
+WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::IsPrivate is_private)
+{
+    auto view = View::create(m_engine, zb_allocate_tab_id(), is_private, viewport_size(), m_device_pixel_ratio);
     if (view.is_error()) {
         dbgln("Zedbird: Unable to open a tab: {}", view.error());
         return nullptr;

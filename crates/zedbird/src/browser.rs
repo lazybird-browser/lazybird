@@ -1,6 +1,7 @@
 //! The browser window: a toolbar across the top, the bookmarks bar under it, the tabs in a sidebar on the left, and the
 //! active tab's page.
 
+mod app_menu;
 mod bookmarks_bar;
 mod extension_buttons;
 mod extensions;
@@ -19,7 +20,7 @@ mod text_input;
 mod theme_picker;
 mod windows;
 
-pub use windows::WindowContents;
+pub use windows::{Privacy, WindowContents};
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 
@@ -51,6 +52,7 @@ actions!(
     [
         NewTab,
         NewWindow,
+        NewPrivateWindow,
         CloseTab,
         FocusLocation,
         Reload,
@@ -141,6 +143,8 @@ struct Tab {
     permission_prompts: Vec<permission_prompts::PendingPermission>,
     /// What the page's focused field tells an input method.
     input_method: crate::engine::InputMethodState,
+    /// How much the page is zoomed, as a factor of its size.
+    zoom: f64,
 }
 
 /// Where a new tab goes, and how it starts.
@@ -173,6 +177,7 @@ impl Tab {
             unloaded: false,
             permission_prompts: Vec::new(),
             input_method: Default::default(),
+            zoom: 1.,
         }
     }
 }
@@ -198,6 +203,8 @@ enum EngineState {
 pub struct Browser {
     /// The window's name for the engine, whose tabs it shows.
     window_id: WindowId,
+    /// Whether the window's tabs are in the private session.
+    privacy: Privacy,
     /// What the window opens once the engine is ready.
     pending_contents: Option<WindowContents>,
     engine: Option<Engine>,
@@ -257,6 +264,7 @@ pub struct Browser {
     /// Where the tab being dragged in the sidebar would go, which the tab under the pointer says.
     tab_drop_hint: Option<(TabId, sidebar::DropPlace)>,
     extension_buttons: extension_buttons::ExtensionButtons,
+    app_menu: app_menu::AppMenu,
     /// The tabs that were active before, the latest last, which a split shows beside the active one.
     previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
@@ -288,6 +296,7 @@ impl Browser {
     pub fn new(
         window_id: WindowId,
         contents: WindowContents,
+        privacy: Privacy,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -305,7 +314,7 @@ impl Browser {
         let ui_state = hub.ui_state();
         let engine_is_running = hub.is_running();
         if let Some(engine) = &engine {
-            engine.open_window(window_id);
+            engine.open_window(window_id, privacy.is_private());
         }
         if let Some(handle) = window.window_handle().downcast::<Self>() {
             Hub::register_window(window_id, handle, cx);
@@ -354,6 +363,9 @@ impl Browser {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     Hub::window_activated(this.window_id, cx);
+                    // The menus and fields take their colors from the window the user works in, which may be private.
+                    this.theme.apply_to_components(cx);
+                    cx.refresh_windows();
                 }
             }),
         ];
@@ -368,6 +380,7 @@ impl Browser {
 
         let mut this = Self {
             window_id,
+            privacy,
             pending_contents: Some(contents),
             engine,
             engine_state,
@@ -416,6 +429,7 @@ impl Browser {
             hovered_tab: None,
             tab_drop_hint: None,
             extension_buttons: Default::default(),
+            app_menu: Default::default(),
             previous_active_tabs: Vec::new(),
             downloads,
             last_find_query: None,
@@ -448,6 +462,8 @@ impl Browser {
             EngineEvent::Ready(Ok(())) => {
                 self.engine_state = EngineState::Running;
                 if let Some(engine) = &self.engine {
+                    // The engine did not hear of the window before it ran.
+                    engine.open_window(self.window_id, self.privacy.is_private());
                     engine.set_system_appearance(window_is_dark(window));
                     engine.send_downloads();
                 }
@@ -479,8 +495,8 @@ impl Browser {
             EngineEvent::TabOpened {
                 tab,
                 opener,
-                window: _,
                 activate,
+                ..
             } => {
                 let index = opener
                     .and_then(|opener| self.tab_index(opener))
@@ -689,6 +705,11 @@ impl Browser {
             EngineEvent::InputMethodState(tab, state) => {
                 self.input_method_state_changed(tab, state)
             }
+            EngineEvent::ZoomChanged(tab, zoom) => {
+                if let Some(tab) = self.tab_mut(tab) {
+                    tab.zoom = zoom;
+                }
+            }
             EngineEvent::PermissionPrompt(tab, prompt) => {
                 self.show_permission_prompt(tab, prompt, cx)
             }
@@ -790,10 +811,17 @@ impl Browser {
 
     /// Shows the chrome in these colors, as the theme picker does while the user moves through the themes.
     pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+        // A private window is violet whatever the theme, as Ladybird's are, and leaves the downloads window be.
+        let theme = match self.privacy {
+            Privacy::Normal => {
+                self.downloads
+                    .update(cx, |downloads, cx| downloads.set_theme(theme, cx));
+                theme
+            }
+            Privacy::Private => theme.private(),
+        };
         self.theme = theme;
         theme.apply_to_components(cx);
-        self.downloads
-            .update(cx, |downloads, cx| downloads.set_theme(theme, cx));
         self.location_bar
             .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
         cx.notify();
@@ -1336,8 +1364,13 @@ impl Browser {
             )
     }
 
+    /// The buttons at the end of the toolbar: the extensions', the downloads' and the browser menu's.
     fn render_extension_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut buttons = self.render_extension_toolbar_buttons(theme, cx);
+        // NB: Extensions do not run in private windows.
+        let mut buttons = match self.privacy {
+            Privacy::Normal => self.render_extension_toolbar_buttons(theme, cx),
+            Privacy::Private => Vec::new(),
+        };
         let downloads = self.downloads.read(cx);
         if !downloads.is_empty() {
             let progress = downloads.active_progress();
@@ -1370,6 +1403,7 @@ impl Browser {
                     .into_any_element(),
             );
         }
+        buttons.extend(self.render_app_menu_button(theme, cx));
         buttons
     }
 
@@ -1698,7 +1732,10 @@ impl Render for Browser {
             .map(|tab| tab.title.to_string())
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| "Zedbird".into());
-        window.set_window_title(&title);
+        match self.privacy {
+            Privacy::Normal => window.set_window_title(&title),
+            Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),
+        }
 
         div()
             .id("browser")
@@ -1713,6 +1750,7 @@ impl Render for Browser {
             .on_key_down(cx.listener(Self::handle_popup_typeahead))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_window))
+            .on_action(cx.listener(Self::new_private_window))
             .on_action(cx.listener(Self::reopen_closed_tab))
             .on_action(cx.listener(Self::close_active_tab))
             .on_action(cx.listener(Self::focus_location))

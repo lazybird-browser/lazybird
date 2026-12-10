@@ -82,7 +82,7 @@ public:
 
     ZbCallbacks const& callbacks() const { return m_callbacks; }
 
-    void open_window(ZbWindowId);
+    void open_window(ZbWindowId, WebView::IsPrivate);
     void close_window(ZbWindowId);
     void set_focused_window(ZbWindowId);
 
@@ -180,6 +180,10 @@ private:
 
     // Puts a tab in the page host of the window, which shows the active one in its remote layer.
     void add_to_page_host(View&, ZbWindowId);
+    WebView::IsPrivate window_is_private(ZbWindowId) const;
+    // The window that a tab the engine opened goes in: the opener's, the focused one, or any other, whichever is as
+    // private as the tab. None is, when the tab is the first of its kind.
+    Optional<ZbWindowId> window_for_opened_tab(View const&, Optional<ZbTabId> opener) const;
     void remote_layer_changed(ZbWindowId, Compositing::RemoteLayerHostHandle);
     static u32 context_id_of(Compositing::RemoteLayerHostHandle);
 
@@ -187,6 +191,7 @@ private:
         Optional<ZbTabId> active_tab;
         Optional<ZbTabId> split_tab;
         bool main_host_created { false };
+        WebView::IsPrivate is_private { WebView::IsPrivate::No };
     };
 
     ZbCallbacks m_callbacks;

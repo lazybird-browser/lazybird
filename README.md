@@ -104,6 +104,7 @@ Notes:
 | ------------ | ----------------------------------------- |
 | ⌘T / ⌘W      | New tab / close tab                       |
 | ⌘N           | New window                                |
+| ⇧⌘P          | New private window                        |
 | ⇧⌘T          | Reopen the last closed tab or window      |
 | ⌘1 … ⌘8 / ⌘9 | Show that tab / the last tab              |
 | ⌘L           | Focus the location bar                    |
@@ -140,6 +141,15 @@ Notes:
 - **Pinned tabs** come first and show only their icons. They only close once unpinned.
 - **Windows.** ⌘N opens another window, with tabs of its own. Closing a window's last tab closes the
   window, unless it is the only one.
+- **Private windows** (⇧⌘P) are violet, as Ladybird's are, and their tabs are in Ladybird's private
+  session: they keep no history, share no cookies or storage with the other windows, and leave
+  nothing to the session or to ⇧⌘T. The session ends when the last private window closes, which
+  discards its cookies, its storage, its downloads and its sites' zoom levels. A tab that a page
+  opens stays in a window as private as the page's. Extensions don't run in private windows, so
+  their buttons are hidden there.
+- **The browser's menu** (the button at the end of the toolbar) opens a new window or a private
+  one, the downloads, the extensions, find in page and the settings, and zooms the page: − and +
+  change the zoom, and the percentage resets it.
 - **Sessions.** Zedbird keeps its windows, tabs and groups in `zedbird-session.json` in the profile
   directory, and opens them again when it starts if "Restore previous session" is on in the
   settings, which Zedbird turns on once. Otherwise only the pinned tabs come back. Restored tabs

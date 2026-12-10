@@ -471,8 +471,10 @@ typedef struct {
     // The engine started, or failed to, in which case zb_engine_run() returns right after.
     void (*ready)(void* context, bool ok, char const* error, size_t error_length);
     // The engine opened a tab of its own accord, as for a link with target=_blank. `opener` is 0 for none.
-    // The tab is in the window of the opener's tab, or else in the focused window.
-    void (*tab_opened)(void* context, ZbTabId tab, ZbTabId opener, ZbWindowId window, bool activate);
+    // The tab is in the window of the opener's tab, or else in the focused window, or else in another window, whichever
+    // is private if the tab is and not if it is not. `window` is 0 when no window is, and the shell opens one for the
+    // tab, which zb_tab_move_to_window() puts it in.
+    void (*tab_opened)(void* context, ZbTabId tab, ZbTabId opener, ZbWindowId window, bool activate, bool is_private);
     // The tab is gone, because its page closed itself or because zb_tab_close() asked for it.
     void (*tab_closed)(void* context, ZbTabId tab);
     void (*title_changed)(void* context, ZbTabId tab, char const* title, size_t title_length);
@@ -554,6 +556,8 @@ typedef struct {
     void (*permission_prompt_cancelled)(void* context, ZbTabId tab, uint64_t request_id);
     // The page's focused field changed what it tells an input method.
     void (*input_method_state)(void* context, ZbTabId tab, ZbInputMethodState const* state);
+    // The tab's zoom level changed, as a factor of its pages' size, 1 for none.
+    void (*zoom_changed)(void* context, ZbTabId tab, double zoom_level);
 } ZbCallbacks;
 
 typedef struct {
@@ -574,8 +578,9 @@ ZB_API void zb_engine_quit(void);
 // A fresh tab ID, for zb_tab_create().
 ZB_API ZbTabId zb_allocate_tab_id(void);
 
-// A window of the shell opened, or closed once its tabs did, or is the one the user works in.
-ZB_API void zb_window_open(ZbWindowId window);
+// A window of the shell opened, or closed once its tabs did, or is the one the user works in. The tabs of a private
+// window are in the private session, which keeps nothing once they close.
+ZB_API void zb_window_open(ZbWindowId window, bool is_private);
 ZB_API void zb_window_close(ZbWindowId window);
 ZB_API void zb_window_set_focused(ZbWindowId window);
 

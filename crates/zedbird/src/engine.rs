@@ -32,9 +32,11 @@ pub enum EngineEvent {
     TabOpened {
         tab: TabId,
         opener: Option<TabId>,
-        /// The window that the tab is in: its opener's, or the focused one.
-        window: WindowId,
+        /// The window that the tab is in: its opener's, or the focused one, as private as the tab. None is when no
+        /// window is, and the tab waits for a window to be opened for it.
+        window: Option<WindowId>,
         activate: bool,
+        is_private: bool,
     },
     TabClosed(TabId),
     TitleChanged(TabId, String),
@@ -149,6 +151,8 @@ pub enum EngineEvent {
     },
     /// The page's focused field changed what it tells an input method.
     InputMethodState(TabId, InputMethodState),
+    /// The tab's zoom level changed, as a factor of its pages' size.
+    ZoomChanged(TabId, f64),
 }
 
 /// What the page's focused field tells an input method.
@@ -694,9 +698,9 @@ impl Engine {
         sys::zb_allocate_tab_id()
     }
 
-    /// A window of the shell opened, which tabs can go in.
-    pub fn open_window(&self, window: WindowId) {
-        sys::zb_window_open(window);
+    /// A window of the shell opened, which tabs can go in. The tabs of a private window are in the private session.
+    pub fn open_window(&self, window: WindowId, is_private: bool) {
+        sys::zb_window_open(window, is_private);
     }
 
     /// The window closed, after its tabs did.
@@ -1217,6 +1221,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         permission_prompt: on_permission_prompt,
         permission_prompt_cancelled: on_permission_prompt_cancelled,
         input_method_state: on_input_method_state,
+        zoom_changed: on_zoom_changed,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -1778,15 +1783,23 @@ unsafe extern "C" fn on_tab_opened(
     opener: TabId,
     window: WindowId,
     activate: bool,
+    is_private: bool,
 ) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::TabOpened {
         tab,
         opener: (opener != 0).then_some(opener),
-        window,
+        window: (window != 0).then_some(window),
         activate,
+        is_private,
     });
+}
+
+unsafe extern "C" fn on_zoom_changed(context: *mut c_void, tab: TabId, zoom_level: f64) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ZoomChanged(tab, zoom_level));
 }
 
 unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {

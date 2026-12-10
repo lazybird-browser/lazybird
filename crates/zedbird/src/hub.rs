@@ -12,7 +12,7 @@ use gpui::{
 
 use crate::{
     bookmarks::Bookmarks,
-    browser::{Browser, WindowContents},
+    browser::{Browser, Privacy, WindowContents},
     downloads::{Downloads, DownloadsWindow},
     engine::{
         AppearanceSettings, Engine, EngineEvent, ExtensionAction, TabId, TabSettings, WindowId,
@@ -167,15 +167,20 @@ impl Hub {
 
     /// Opens a browser window with these tabs.
     pub fn open_window(contents: WindowContents, cx: &mut App) {
-        Self::open_window_with(contents, true, cx);
+        Self::open_window_with(contents, Privacy::Normal, true, cx);
+    }
+
+    /// Opens a browser window with these tabs, which are private if the window is.
+    pub fn open_window_with_privacy(contents: WindowContents, privacy: Privacy, cx: &mut App) {
+        Self::open_window_with(contents, privacy, true, cx);
     }
 
     /// Opens a browser window behind the one that the user works in, as the other windows of a restored session.
     pub fn open_background_window(contents: WindowContents, cx: &mut App) {
-        Self::open_window_with(contents, false, cx);
+        Self::open_window_with(contents, Privacy::Normal, false, cx);
     }
 
-    fn open_window_with(contents: WindowContents, focus: bool, cx: &mut App) {
+    fn open_window_with(contents: WindowContents, privacy: Privacy, focus: bool, cx: &mut App) {
         let (id, count) = cx.update_global(|hub: &mut Self, _| {
             let id = hub.next_window_id;
             hub.next_window_id += 1;
@@ -190,7 +195,7 @@ impl Hub {
             ..window_options(bounds)
         };
         let opened = cx.open_window(options, move |window, cx| {
-            cx.new(|cx| Browser::new(id, contents, window, cx))
+            cx.new(|cx| Browser::new(id, contents, privacy, window, cx))
         });
         cx.spawn(async move |cx| {
             if let Err(error) = opened.await {
@@ -267,15 +272,19 @@ impl Hub {
         self.windows.iter().any(|window| window.id == id)
     }
 
-    /// The other browser windows, with what each shows, for moving a tab to one of them.
-    pub fn other_windows(except: WindowId, cx: &App) -> Vec<(WindowId, SharedString)> {
+    /// The other browser windows as private as `privacy` says, with what each shows, for moving a tab to one of them.
+    pub fn other_windows(
+        except: WindowId,
+        privacy: Privacy,
+        cx: &App,
+    ) -> Vec<(WindowId, SharedString)> {
         Self::global(cx)
             .windows
             .iter()
             .filter(|window| window.id != except)
             .filter_map(|window| {
-                let title = window.handle.read(cx).ok()?.window_title();
-                Some((window.id, title))
+                let browser = window.handle.read(cx).ok()?;
+                (browser.privacy() == privacy).then(|| (window.id, browser.window_title()))
             })
             .collect()
     }
@@ -511,7 +520,22 @@ impl Hub {
                 cx.update_global(|hub: &mut Self, _| hub.running = false);
                 Self::broadcast(|| EngineEvent::Stopped(exit_code), cx);
             }
-            EngineEvent::TabOpened { window, .. } => Self::send_to_window(window, event, cx),
+            EngineEvent::TabOpened {
+                window: Some(window),
+                ..
+            } => Self::send_to_window(window, event, cx),
+            // No window is as private as the tab, which gets one of its own.
+            EngineEvent::TabOpened {
+                window: None,
+                tab,
+                activate,
+                is_private,
+                ..
+            } => Self::open_window_with_privacy(
+                WindowContents::OpenedTab { tab, activate },
+                Privacy::of(is_private),
+                cx,
+            ),
             EngineEvent::RemoteLayerChanged(window, _)
             | EngineEvent::SplitLayerChanged(window, _)
             | EngineEvent::ExtensionPopupLayerChanged(window, _) => {
@@ -586,7 +610,8 @@ impl Hub {
             | EngineEvent::ColorPicker(tab, _)
             | EngineEvent::PermissionPrompt(tab, _)
             | EngineEvent::PermissionPromptCancelled { tab, .. }
-            | EngineEvent::InputMethodState(tab, _) => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::InputMethodState(tab, _)
+            | EngineEvent::ZoomChanged(tab, _) => Self::send_to_owner(tab, event, cx),
         }
     }
 

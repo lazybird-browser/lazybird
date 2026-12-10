@@ -8,8 +8,8 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels, Point,
-    SharedString, Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
+    Anchor, AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels,
+    Point, SharedString, Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
@@ -31,8 +31,9 @@ const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 pub(super) struct PagePopup {
     kind: PagePopupKind,
     menu: Entity<PopupMenu>,
-    /// Where the menu's top left corner is, in the window.
+    /// Where the menu's `anchor` corner is, in the window.
     position: Point<Pixels>,
+    anchor: Anchor,
     /// What the user typed to find an option, and when they typed it last.
     typed: String,
     typed_at: Option<Instant>,
@@ -58,6 +59,7 @@ pub(super) struct Notice {
 }
 
 pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(super) type RenderRow = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// An entry of a menu, before the separators that end up next to each other, or at either end, are left out.
 pub(super) enum Entry {
@@ -71,6 +73,8 @@ pub(super) enum Entry {
     },
     Submenu(SharedString, Vec<Entry>),
     Label(SharedString),
+    /// A row that draws itself, with controls of its own, as the zoom row of the browser's menu.
+    Custom(RenderRow),
     Separator,
 }
 
@@ -92,6 +96,7 @@ impl Clone for Entry {
             },
             Self::Submenu(label, entries) => Self::Submenu(label.clone(), entries.clone()),
             Self::Label(label) => Self::Label(label.clone()),
+            Self::Custom(render) => Self::Custom(render.clone()),
             Self::Separator => Self::Separator,
         }
     }
@@ -169,6 +174,7 @@ impl Browser {
             PagePopupKind::ContextMenu,
             entries,
             position,
+            Anchor::TopLeft,
             None,
             true,
             window,
@@ -199,11 +205,43 @@ impl Browser {
             PagePopupKind::ContextMenu,
             entries,
             position,
+            Anchor::TopLeft,
             None,
             true,
             window,
             cx,
         );
+    }
+
+    /// Shows a menu of the browser's own with this corner here, as the browser's menu hangs from its button.
+    pub(super) fn show_chrome_menu_anchored(
+        &mut self,
+        entries: Vec<Entry>,
+        position: Point<Pixels>,
+        anchor: Anchor,
+        min_width: Pixels,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<PopupMenu> {
+        self.show_page_popup(
+            PagePopupKind::ContextMenu,
+            entries,
+            position,
+            anchor,
+            Some(min_width),
+            true,
+            window,
+            cx,
+        );
+        self.page_popup
+            .as_ref()
+            .map(|popup| popup.menu.clone())
+            .expect("the menu was just shown")
+    }
+
+    /// The menu that is open over the page or the chrome, if any.
+    pub(super) fn open_page_popup_menu(&self) -> Option<&Entity<PopupMenu>> {
+        self.page_popup.as_ref().map(|popup| &popup.menu)
     }
 
     pub(super) fn show_select_dropdown(
@@ -277,6 +315,7 @@ impl Browser {
             PagePopupKind::Select { tab, request },
             entries,
             position,
+            Anchor::TopLeft,
             Some(px(width / scale_factor)),
             takes_focus,
             window,
@@ -290,6 +329,7 @@ impl Browser {
         kind: PagePopupKind,
         entries: Vec<Entry>,
         position: Point<Pixels>,
+        anchor: Anchor,
         min_width: Option<Pixels>,
         takes_focus: bool,
         window: &mut Window,
@@ -336,6 +376,7 @@ impl Browser {
             kind,
             menu,
             position,
+            anchor,
             typed: String::new(),
             typed_at: None,
             _subscription: subscription,
@@ -508,6 +549,7 @@ impl Browser {
         Some(
             deferred(
                 anchored()
+                    .anchor(popup.anchor)
                     .position(popup.position)
                     .snap_to_window_with_margin(px(8.))
                     .child(popup.menu.clone()),
@@ -590,6 +632,9 @@ fn build_menu(
         match entry {
             Entry::Separator => pending_separator = true,
             Entry::Label(label) => menu = menu.label(label),
+            Entry::Custom(render) => {
+                menu = menu.item(PopupMenuItem::element(move |window, cx| render(window, cx)));
+            }
             Entry::Submenu(label, entries) => {
                 menu = menu.submenu(label, window, cx, move |menu, window, cx| {
                     build_menu(menu, entries.clone(), window, cx)

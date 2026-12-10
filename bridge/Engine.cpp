@@ -39,9 +39,8 @@ Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
 
 void DownloadObserver::send(WebView::FileDownloader::Download const& download) const
 {
-    // NB: Private downloads are no one else's to see, and the shell has no private windows.
-    if (download.is_private == WebView::IsPrivate::Yes)
-        return;
+    // NB: The shell forgets a private download with the private session, which discards it once the last private window
+    //     closes.
     auto url = download.url.serialize();
     auto const& path = download.destination.string();
     auto error = download.error.has_value() ? download.error->to_byte_string() : ByteString {};
@@ -69,11 +68,10 @@ void DownloadObserver::download_added(WebView::FileDownloader::Download const& d
     send(download);
 }
 
-void DownloadObserver::download_removed(u64 id, WebView::IsPrivate is_private)
+void DownloadObserver::download_removed(u64 id, WebView::IsPrivate)
 {
     m_download_statuses.remove(id);
-    if (is_private == WebView::IsPrivate::No)
-        m_callbacks.download_removed(m_callbacks.context, id);
+    m_callbacks.download_removed(m_callbacks.context, id);
 }
 
 void DownloadObserver::download_updated(WebView::FileDownloader::Download const& download)
@@ -139,11 +137,33 @@ Optional<ZbTabId> Engine::active_tab_of_focused_window() const
     return window->active_tab;
 }
 
-void Engine::open_window(ZbWindowId window)
+void Engine::open_window(ZbWindowId window, WebView::IsPrivate is_private)
 {
-    m_windows.ensure(window);
+    m_windows.ensure(window).is_private = is_private;
     if (m_focused_window == 0)
         m_focused_window = window;
+}
+
+WebView::IsPrivate Engine::window_is_private(ZbWindowId window_id) const
+{
+    auto window = m_windows.get(window_id);
+    return window.has_value() ? window->is_private : WebView::IsPrivate::No;
+}
+
+Optional<ZbWindowId> Engine::window_for_opened_tab(View const& view, Optional<ZbTabId> opener) const
+{
+    auto is_private = view.is_private();
+    if (opener.has_value()) {
+        if (auto window = window_of(*opener); window.has_value() && window_is_private(*window) == is_private)
+            return window;
+    }
+    if (m_windows.contains(m_focused_window) && window_is_private(m_focused_window) == is_private)
+        return m_focused_window;
+    for (auto const& [window_id, window] : m_windows) {
+        if (window.is_private == is_private)
+            return window_id;
+    }
+    return {};
 }
 
 void Engine::close_window(ZbWindowId window)
@@ -153,9 +173,22 @@ void Engine::close_window(ZbWindowId window)
         if (auto* page_host = WebView::PageHost::find(page_host_id(window, pane)))
             page_host->show_view(nullptr);
     }
+    auto was_private = window_is_private(window);
     m_windows.remove(window);
     if (m_focused_window == window)
         m_focused_window = m_windows.is_empty() ? 0 : m_windows.begin()->key;
+
+    // The private session ends with its last window: what it kept, its downloads and its sites' zoom levels are gone,
+    // and the next private window starts a new one.
+    if (was_private == WebView::IsPrivate::Yes) {
+        bool another_is_private = false;
+        for (auto const& [_, other] : m_windows) {
+            if (other.is_private == WebView::IsPrivate::Yes)
+                another_is_private = true;
+        }
+        if (!another_is_private)
+            reset_private_browsing_session();
+    }
 }
 
 void Engine::set_focused_window(ZbWindowId window)
@@ -171,7 +204,7 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
 {
     set_last_viewport(viewport_size, device_pixel_ratio);
 
-    auto view_or_error = View::create(*this, tab_id, viewport_size, device_pixel_ratio);
+    auto view_or_error = View::create(*this, tab_id, window_is_private(window), viewport_size, device_pixel_ratio);
     if (view_or_error.is_error()) {
         warnln("Zedbird: Unable to open a tab: {}", view_or_error.error());
         m_callbacks.tab_closed(m_callbacks.context, tab_id);
@@ -242,8 +275,16 @@ void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)
 {
     auto* view = find_tab(tab_id);
     auto old_window = window_of(tab_id);
-    if (!view || !old_window.has_value() || *old_window == new_window)
+    if (!view || old_window == new_window)
         return;
+    // A tab that the engine opened in no window, as no window was as private as it, goes in the one opened for it.
+    if (!old_window.has_value()) {
+        m_tab_windows.set(tab_id, new_window);
+        m_windows.ensure(new_window);
+        add_to_page_host(*view, new_window);
+        view->send_state();
+        return;
+    }
     if (auto window = m_windows.get(*old_window); window.has_value() && window->split_tab == tab_id)
         set_split_tab(*old_window, {});
     auto& window = m_windows.ensure(*old_window);
@@ -387,12 +428,16 @@ View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<ZbTabId> opener, bool
     auto tab_id = view->tab_id();
     auto& adopted_view = *view;
     m_tabs.set(tab_id, move(view));
-    // A tab that a page opens goes in the window of the page's tab, and any other in the focused window.
-    auto window = opener.has_value() ? window_of(*opener) : Optional<ZbWindowId> {};
-    auto window_id = window.value_or(m_focused_window);
-    m_tab_windows.set(tab_id, window_id);
-    add_to_page_host(adopted_view, window_id);
-    m_callbacks.tab_opened(m_callbacks.context, tab_id, opener.value_or(0), window_id, activate);
+    // A tab that a page opens goes in the window of the page's tab, and any other in the focused window, unless the
+    // window is private and the tab is not, or the other way round.
+    auto window_id = window_for_opened_tab(adopted_view, opener);
+    if (window_id.has_value()) {
+        m_tab_windows.set(tab_id, *window_id);
+        add_to_page_host(adopted_view, *window_id);
+    }
+    // NB: The opener of a tab in another window is no tab of that window's.
+    auto opener_in_window = opener.has_value() && window_id.has_value() && window_of(*opener) == window_id ? *opener : 0;
+    m_callbacks.tab_opened(m_callbacks.context, tab_id, opener_in_window, window_id.value_or(0), activate, adopted_view.is_private() == WebView::IsPrivate::Yes);
     return adopted_view;
 }
 
@@ -429,9 +474,18 @@ Optional<WebView::ViewImplementation&> Engine::active_web_view() const
     return const_cast<View&>(*it->value);
 }
 
-Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* related_view, MayBePrivate) const
+Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::ActivateTab activate_tab, WebView::ViewImplementation const* related_view, MayBePrivate may_be_private) const
 {
     auto& engine = const_cast<Engine&>(*this);
+
+    // The tab is as private as the view it is related to, or else the active one.
+    auto is_private = WebView::IsPrivate::No;
+    if (may_be_private == MayBePrivate::Yes) {
+        if (related_view)
+            is_private = related_view->is_private();
+        else if (auto active_view = active_web_view(); active_view.has_value())
+            is_private = active_view->is_private();
+    }
 
     Optional<ZbTabId> opener;
     if (related_view) {
@@ -443,7 +497,7 @@ Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::Act
         }
     }
 
-    auto view = View::create(engine, zb_allocate_tab_id(), m_last_viewport_size, m_last_device_pixel_ratio);
+    auto view = View::create(engine, zb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
     if (view.is_error()) {
         warnln("Zedbird: Unable to open a tab: {}", view.error());
         return {};
@@ -626,7 +680,7 @@ void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
     if (urls.is_empty())
         urls.append(URL::URL::about("newtab"sv));
     for (auto const& url : urls) {
-        auto view = View::create(*this, zb_allocate_tab_id(), m_last_viewport_size, m_last_device_pixel_ratio);
+        auto view = View::create(*this, zb_allocate_tab_id(), WebView::IsPrivate::No, m_last_viewport_size, m_last_device_pixel_ratio);
         if (view.is_error())
             continue;
         adopt_tab(view.release_value(), {}, true).load_from_browser_ui(url);

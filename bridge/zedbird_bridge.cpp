@@ -215,9 +215,11 @@ void zb_window_commit_synchronized_resize(ZbWindowId window, uint64_t token, uin
     wait_for_resize_token(s_committed_resize_tokens, token, timeout_ms);
 }
 
-void zb_window_open(ZbWindowId window)
+void zb_window_open(ZbWindowId window, bool is_private)
 {
-    run_on_engine([window](Zedbird::Engine& engine) { engine.open_window(window); });
+    run_on_engine([window, is_private](Zedbird::Engine& engine) {
+        engine.open_window(window, is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
+    });
 }
 
 void zb_window_close(ZbWindowId window)

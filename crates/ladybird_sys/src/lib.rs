@@ -211,6 +211,7 @@ pub struct ZbCallbacks {
         opener: ZbTabId,
         window: ZbWindowId,
         activate: bool,
+        is_private: bool,
     ),
     pub tab_closed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
     pub title_changed: unsafe extern "C" fn(
@@ -378,6 +379,7 @@ pub struct ZbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64),
     pub input_method_state:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, state: *const ZbInputMethodState),
+    pub zoom_changed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, zoom_level: f64),
 }
 
 #[repr(C)]
@@ -555,7 +557,7 @@ unsafe extern "C" {
     pub safe fn zb_engine_quit();
     pub safe fn zb_allocate_tab_id() -> ZbTabId;
 
-    pub safe fn zb_window_open(window: ZbWindowId);
+    pub safe fn zb_window_open(window: ZbWindowId, is_private: bool);
     pub safe fn zb_window_close(window: ZbWindowId);
     pub safe fn zb_window_set_focused(window: ZbWindowId);
     pub safe fn zb_window_begin_synchronized_resize(window: ZbWindowId) -> u64;

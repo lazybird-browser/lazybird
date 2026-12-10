@@ -20,9 +20,9 @@ use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
 use crate::{
     browser::{
         AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FindInPage, FindNext, FindPrevious,
-        FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewTab, NewWindow,
-        NextTab, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload,
-        ReopenClosedTab, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
+        FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewPrivateWindow,
+        NewTab, NewWindow, NextTab, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo,
+        Reload, ReopenClosedTab, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
         ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
         ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, ToggleSplitView, Undo, ZoomIn, ZoomOut,
     },
@@ -79,6 +79,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-t", NewTab, None),
         KeyBinding::new("cmd-n", NewWindow, None),
+        KeyBinding::new("cmd-shift-p", NewPrivateWindow, None),
         KeyBinding::new("cmd-w", CloseTab, None),
         KeyBinding::new("cmd-l", FocusLocation, None),
         KeyBinding::new("cmd-r", Reload, None),
@@ -154,6 +155,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         Menu::new("File").items([
             MenuItem::action("New Tab", NewTab),
             MenuItem::action("New Window", NewWindow),
+            MenuItem::action("New Private Window", NewPrivateWindow),
             MenuItem::action("Open Location…", FocusLocation),
             MenuItem::separator(),
             MenuItem::action("Close Tab", CloseTab),

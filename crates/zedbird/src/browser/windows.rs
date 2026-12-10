@@ -3,13 +3,18 @@
 //!
 //! The tabs of a restored session wait until they are first shown before the engine opens them, so that a long session
 //! does not start a process for each of its tabs at once.
+//!
+//! A private window's tabs are in the engine's private session, which keeps no history, and forgets its cookies, its
+//! storage and its downloads once the last private window closes. A private window is in no session, and its tabs move
+//! only to other private windows.
 
 use std::collections::HashMap;
 
 use gpui::{App, Context, SharedString, Window};
 
 use super::{
-    Browser, NewWindow, OpenTab, ReopenClosedTab, Tab, page_popups::Entry, tabs::on_browser,
+    Browser, NewPrivateWindow, NewWindow, OpenTab, ReopenClosedTab, Tab, page_popups::Entry,
+    tabs::on_browser,
 };
 use crate::{
     engine::{TabId, WindowId},
@@ -27,6 +32,33 @@ pub enum WindowContents {
     Urls(Vec<String>),
     /// A tab that moves from another window.
     Tab(Box<MovedTab>),
+    /// A tab that the engine opened in no window, as no window was as private as the tab.
+    OpenedTab {
+        tab: TabId,
+        activate: bool,
+    },
+}
+
+/// Whether a window's tabs are in the private session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Privacy {
+    #[default]
+    Normal,
+    Private,
+}
+
+impl Privacy {
+    pub fn of(is_private: bool) -> Self {
+        if is_private {
+            Self::Private
+        } else {
+            Self::Normal
+        }
+    }
+
+    pub fn is_private(self) -> bool {
+        self == Self::Private
+    }
 }
 
 /// A tab on its way from one window to another, with what its old window knew of it.
@@ -38,6 +70,10 @@ impl Browser {
         self.tab_index(tab).is_some() || self.extension_popup_tab() == Some(tab)
     }
 
+    pub fn privacy(&self) -> Privacy {
+        self.privacy
+    }
+
     /// What the window shows, as its title says.
     pub fn window_title(&self) -> SharedString {
         let title = self
@@ -45,15 +81,20 @@ impl Browser {
             .map(|tab| tab.title.clone())
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| "New Window".into());
-        match self.tabs.len() {
+        let title: SharedString = match self.tabs.len() {
             0 | 1 => title,
             count => format!("{title} and {} more", count - 1).into(),
+        };
+        match self.privacy {
+            Privacy::Normal => title,
+            Privacy::Private => format!("{title} (Private)").into(),
         }
     }
 
-    /// The window's tabs and groups, for the session, unless the window has not opened what it opens with yet.
+    /// The window's tabs and groups, for the session, unless the window has not opened what it opens with yet. A
+    /// private window leaves nothing to the session.
     pub fn session_window(&self) -> Option<SessionWindow> {
-        if self.pending_contents.is_some() {
+        if self.pending_contents.is_some() || self.privacy.is_private() {
             return None;
         }
         Some(SessionWindow {
@@ -129,6 +170,17 @@ impl Browser {
                 }
             }
             WindowContents::Tab(moved) => self.adopt_moved_tab(*moved, window, cx),
+            WindowContents::OpenedTab { tab, activate } => {
+                if let Some(engine) = &self.engine {
+                    engine.move_tab_to_window(tab, self.window_id);
+                }
+                self.tabs.push(Tab::new(tab));
+                if activate || self.active_tab.is_none() {
+                    self.activate_tab(tab, window, cx);
+                    self.focus_page(window, cx);
+                }
+                cx.notify();
+            }
         }
     }
 
@@ -242,6 +294,7 @@ impl Browser {
         moved.cursor = source.cursor;
         moved.pinned = source.pinned;
         moved.unloaded = source.unloaded;
+        moved.zoom = source.zoom;
         moved.favicon = favicon.clone();
         if had_dialog && let Some(engine) = &self.engine {
             engine.dialog_closed(tab, false, None);
@@ -280,8 +333,11 @@ impl Browser {
     }
 
     fn move_tab_to_new_window(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        let privacy = self.privacy;
         if let Some(moved) = self.detach_tab(tab, window, cx) {
-            cx.defer(move |cx| Hub::open_window(WindowContents::Tab(Box::new(moved)), cx));
+            cx.defer(move |cx| {
+                Hub::open_window_with_privacy(WindowContents::Tab(Box::new(moved)), privacy, cx)
+            });
         }
     }
 
@@ -314,7 +370,8 @@ impl Browser {
             // The window's only tab would leave it empty.
             .enabled(self.tabs.len() > 1),
         ];
-        let others = Hub::other_windows(self.window_id, cx);
+        // A tab stays in the session it is in.
+        let others = Hub::other_windows(self.window_id, self.privacy, cx);
         if !others.is_empty() {
             entries.push(Entry::Submenu(
                 "Move to Window".into(),
@@ -339,6 +396,10 @@ impl Browser {
         let Some(index) = self.tab_index(tab) else {
             return;
         };
+        // A private tab leaves nothing behind.
+        if self.privacy.is_private() {
+            return;
+        }
         let saved = session_tab(&self.tabs[index]);
         // A new tab page has nothing to open again.
         if saved.url.is_empty() || super::new_tab_page::is_new_tab_page(&saved.url) {
@@ -349,6 +410,17 @@ impl Browser {
 
     pub(super) fn new_window(&mut self, _: &NewWindow, _: &mut Window, cx: &mut Context<Self>) {
         cx.defer(|cx| Hub::open_window(WindowContents::NewTabPage, cx));
+    }
+
+    pub(super) fn new_private_window(
+        &mut self,
+        _: &NewPrivateWindow,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        cx.defer(|cx| {
+            Hub::open_window_with_privacy(WindowContents::NewTabPage, Privacy::Private, cx)
+        });
     }
 
     /// Opens the tab or the window that the user closed last.
@@ -363,8 +435,17 @@ impl Browser {
                 window: owner,
                 index,
                 tab,
-            }) if owner == self.window_id || !Hub::global(cx).has_window(owner) => {
+            }) if owner == self.window_id
+                || (!Hub::global(cx).has_window(owner) && !self.privacy.is_private()) =>
+            {
                 self.reopen_tab(index, tab, window, cx)
+            }
+            // A tab of a window that closed opens again in a window of its own rather than in a private one.
+            Some(Closed::Tab {
+                window: owner, tab, ..
+            }) if !Hub::global(cx).has_window(owner) => {
+                let url = tab.url;
+                cx.defer(move |cx| Hub::open_window(WindowContents::Urls(vec![url]), cx))
             }
             Some(Closed::Tab {
                 window: owner,

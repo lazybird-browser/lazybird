@@ -18,8 +18,9 @@ class Engine;
 // shell shows. Without one, the page presents frames from CPU memory, which the tab hands to the shell to paint.
 class View final : public WebView::HeadlessWebView {
 public:
-    // Opens a tab with a page of its own, or one that shows the traversable that a page opened.
-    static ErrorOr<NonnullOwnPtr<View>> create(Engine&, ZbTabId, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
+    // Opens a tab with a page of its own, or one that shows the traversable that a page opened. A private tab is in the
+    // private session, which ends once its last tab closes.
+    static ErrorOr<NonnullOwnPtr<View>> create(Engine&, ZbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
     // The view of the popup of an extension's toolbar button, which is part of the tab whose button it is.
     static ErrorOr<NonnullOwnPtr<View>> create_extension_popup(Engine&, ZbTabId, WebView::ViewImplementation& owner_view);
 
@@ -47,6 +48,9 @@ public:
     // Has the shell show the page's dialogs, as after an extension popup took them over.
     void install_dialog_hooks();
 
+    // Tells the shell the tab's title, URL and navigation state again, as for a window that takes the tab over.
+    void send_state();
+
     // Runs the script as the page's console would, and hands the shell what it came to.
     void evaluate(u64 request_id, ByteString const& script);
 
@@ -59,9 +63,10 @@ public:
     void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
 
 private:
-    View(Engine&, ZbTabId, Web::DevicePixelSize, double device_pixel_ratio);
+    View(Engine&, ZbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio);
 
     // ^WebView::ViewImplementation
+    virtual void update_zoom() override;
     virtual void did_accept_presented_backing_store(i32 bitmap_id, Gfx::IntRect damage_rect) override;
     virtual void did_present_frame_in_remote_layer(Gfx::IntSize, double device_pixel_ratio) override;
     virtual WebView::ViewImplementation* create_view_for_new_tab_or_window(WebView::IsPrivate) override;
