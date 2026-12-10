@@ -85,6 +85,8 @@ pub enum EngineEvent {
         request_id: u64,
         text: Option<String>,
     },
+    DownloadChanged(Download),
+    DownloadRemoved(u64),
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
     Dialog(TabId, Dialog),
     /// The page wants files picked, which [`Engine::file_picker_closed`] answers.
@@ -231,6 +233,48 @@ pub struct AppearanceSettings {
     pub color_theme: String,
     pub show_bookmarks_bar: ShowBookmarksBar,
     pub show_home_button: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DownloadStatus {
+    InProgress,
+    Paused,
+    Completed,
+    Canceled,
+    Failed,
+}
+
+impl DownloadStatus {
+    pub fn is_active(self) -> bool {
+        matches!(self, Self::InProgress | Self::Paused)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Download {
+    pub id: u64,
+    pub url: String,
+    pub path: PathBuf,
+    pub status: DownloadStatus,
+    pub downloaded_size: u64,
+    pub total_size: Option<u64>,
+    pub bytes_per_second: Option<u64>,
+    pub error: Option<String>,
+    pub can_resume: bool,
+    pub can_retry: bool,
+    pub is_waiting_to_retry: bool,
+    /// When the download started, in seconds since the Unix epoch.
+    pub created_time: i64,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum DownloadAction {
+    Pause,
+    Resume,
+    Cancel,
+    Retry,
+    /// Forgets a download that has ended.
+    Remove,
 }
 
 /// How wide a tab of the tab strip gets at least.
@@ -821,6 +865,24 @@ impl Engine {
         });
     }
 
+    pub fn download_action(&self, id: u64, action: DownloadAction) {
+        sys::zb_engine_download_action(
+            id,
+            match action {
+                DownloadAction::Pause => sys::ZB_DOWNLOAD_PAUSE,
+                DownloadAction::Resume => sys::ZB_DOWNLOAD_RESUME,
+                DownloadAction::Cancel => sys::ZB_DOWNLOAD_CANCEL,
+                DownloadAction::Retry => sys::ZB_DOWNLOAD_RETRY,
+                DownloadAction::Remove => sys::ZB_DOWNLOAD_REMOVE,
+            },
+        );
+    }
+
+    /// Asks for every download the engine knows of, which come as `DownloadChanged`.
+    pub fn send_downloads(&self) {
+        sys::zb_engine_send_downloads();
+    }
+
     pub fn set_tab_settings(&self, settings: TabSettings) {
         let settings = settings.to_sys();
         // SAFETY: The settings live through the call, which copies them.
@@ -909,7 +971,43 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         swipe_available: on_swipe_available,
         find_result: on_find_result,
         script_result: on_script_result,
+        download_changed: on_download_changed,
+        download_removed: on_download_removed,
     }
+}
+
+unsafe extern "C" fn on_download_changed(context: *mut c_void, download: *const sys::ZbDownload) {
+    // SAFETY: The engine calls back with its context and a download whose strings are valid for the call.
+    let (shared, download) = unsafe { (shared(context), &*download) };
+    // SAFETY: As above.
+    let text = |string| unsafe { zb_string(string) };
+    let download = Download {
+        id: download.id,
+        url: text(download.url).unwrap_or_default(),
+        path: text(download.path).unwrap_or_default().into(),
+        status: match download.status {
+            sys::ZB_DOWNLOAD_PAUSED => DownloadStatus::Paused,
+            sys::ZB_DOWNLOAD_COMPLETED => DownloadStatus::Completed,
+            sys::ZB_DOWNLOAD_CANCELED => DownloadStatus::Canceled,
+            sys::ZB_DOWNLOAD_FAILED => DownloadStatus::Failed,
+            _ => DownloadStatus::InProgress,
+        },
+        downloaded_size: download.downloaded_size,
+        total_size: u64::try_from(download.total_size).ok(),
+        bytes_per_second: u64::try_from(download.bytes_per_second).ok(),
+        error: text(download.error),
+        can_resume: download.can_resume,
+        can_retry: download.can_retry,
+        is_waiting_to_retry: download.is_waiting_to_retry,
+        created_time: download.created_time,
+    };
+    shared.send(EngineEvent::DownloadChanged(download));
+}
+
+unsafe extern "C" fn on_download_removed(context: *mut c_void, id: u64) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::DownloadRemoved(id));
 }
 
 unsafe extern "C" fn on_find_result(

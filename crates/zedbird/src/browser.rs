@@ -75,6 +75,7 @@ actions!(
         FindInPage,
         FindNext,
         FindPrevious,
+        ShowDownloads,
     ]
 );
 
@@ -213,6 +214,8 @@ pub struct Browser {
     /// A swipe through the active tab's history, while the user makes it.
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
+    downloads: Entity<crate::downloads::Downloads>,
+    downloads_window: Option<gpui::WindowHandle<crate::downloads::DownloadsWindow>>,
     /// What the find bar looked for last, which it starts with when it opens again.
     last_find_query: Option<String>,
     /// Numbers the scripts run in pages, whose results come back with the number.
@@ -266,7 +269,7 @@ impl Browser {
             None => cx.focus_handle(),
         };
 
-        let subscriptions = vec![
+        let mut subscriptions = vec![
             cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
             cx.on_focus(&page_focus, window, |this, _, _| {
                 if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
@@ -287,6 +290,8 @@ impl Browser {
             }),
         ];
         let theme = Theme::default();
+        let downloads = cx.new(|_| crate::downloads::Downloads::new(engine.clone()));
+        subscriptions.push(cx.observe(&downloads, |_, _, cx| cx.notify()));
         location_bar.update(cx, |location_bar, _| {
             location_bar.set_engine(engine.clone())
         });
@@ -336,6 +341,8 @@ impl Browser {
             notice: None,
             swipe: None,
             find_bar: None,
+            downloads,
+            downloads_window: None,
             last_find_query: None,
             next_script_request: 0,
             page_state: Rc::default(),
@@ -367,6 +374,7 @@ impl Browser {
                 self.engine_state = EngineState::Running;
                 if let Some(engine) = &self.engine {
                     engine.set_system_appearance(window_is_dark(window));
+                    engine.send_downloads();
                 }
                 self.restore_pinned_tabs(window, cx);
                 let urls = std::mem::take(&mut self.startup_urls);
@@ -623,6 +631,12 @@ impl Browser {
             } => {
                 self.script_result(tab, request_id, text, cx);
             }
+            EngineEvent::DownloadChanged(download) => self
+                .downloads
+                .update(cx, |downloads, cx| downloads.update(download, cx)),
+            EngineEvent::DownloadRemoved(id) => self
+                .downloads
+                .update(cx, |downloads, cx| downloads.remove(id, cx)),
         }
         self.sync_location_bar(cx);
         cx.notify();
@@ -687,6 +701,8 @@ impl Browser {
     pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
         self.theme = theme;
         theme.apply_to_components(cx);
+        self.downloads
+            .update(cx, |downloads, cx| downloads.set_theme(theme, cx));
         self.location_bar
             .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
         cx.notify();
@@ -1137,8 +1153,57 @@ impl Browser {
             )
     }
 
-    fn render_extension_buttons(&self, _: Theme, _: &mut Context<Self>) -> Vec<AnyElement> {
-        Vec::new()
+    fn render_extension_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut buttons = Vec::new();
+        let downloads = self.downloads.read(cx);
+        if !downloads.is_empty() {
+            let progress = downloads.active_progress();
+            buttons.push(
+                toolbar_button("downloads", IconName::Download, true, theme)
+                    .relative()
+                    .when(progress.is_some(), |this| this.text_color(theme.accent))
+                    .when_some(progress.flatten(), |this, progress| {
+                        this.child(
+                            div()
+                                .absolute()
+                                .left(px(6.))
+                                .bottom(px(3.))
+                                .w(px(16.))
+                                .h(px(2.))
+                                .rounded_full()
+                                .bg(theme.border)
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(gpui::relative(progress))
+                                        .rounded_full()
+                                        .bg(theme.accent),
+                                ),
+                        )
+                    })
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.show_downloads(&ShowDownloads, window, cx)
+                    }))
+                    .into_any_element(),
+            );
+        }
+        buttons
+    }
+
+    /// Brings the downloads window to the front, opening it if it is not open.
+    fn show_downloads(&mut self, _: &ShowDownloads, _: &mut Window, cx: &mut Context<Self>) {
+        if crate::downloads::activate(self.downloads_window, cx) {
+            return;
+        }
+        let opened = crate::downloads::open(&self.downloads, cx);
+        cx.spawn(async move |this, cx| match opened.await {
+            Ok(window) => {
+                this.update(cx, |this, _| this.downloads_window = Some(window))
+                    .ok();
+            }
+            Err(error) => log::error!("Unable to open the downloads window: {error:#}"),
+        })
+        .detach();
     }
 
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1451,6 +1516,7 @@ impl Render for Browser {
             .on_action(
                 cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
             )
+            .on_action(cx.listener(Self::show_downloads))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {

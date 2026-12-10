@@ -46,11 +46,15 @@ public:
     {
     }
 
+    // Tells the shell of the download as it is now.
+    void send(WebView::FileDownloader::Download const&) const;
+
 private:
+    virtual void download_added(WebView::FileDownloader::Download const&) override;
     virtual void download_updated(WebView::FileDownloader::Download const&) override;
+    virtual void download_removed(u64 id, WebView::IsPrivate) override;
 
     ZbCallbacks const& m_callbacks;
-    virtual void download_removed(u64 id, WebView::IsPrivate) override { m_download_statuses.remove(id); }
 
     HashMap<u64, WebView::FileDownloader::DownloadStatus> m_download_statuses;
 };
@@ -99,6 +103,7 @@ public:
     void appearance_settings_changed();
     void send_tab_settings() const;
     void set_tab_settings(ZbTabSettings const&);
+    void send_downloads() const;
 
 private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);

@@ -315,6 +315,44 @@ typedef struct {
     bool show_home_button;
 } ZbAppearanceSettings;
 
+// The same values as WebView::FileDownloader::DownloadStatus.
+typedef enum {
+    ZB_DOWNLOAD_IN_PROGRESS = 0,
+    ZB_DOWNLOAD_PAUSED = 1,
+    ZB_DOWNLOAD_COMPLETED = 2,
+    ZB_DOWNLOAD_CANCELED = 3,
+    ZB_DOWNLOAD_FAILED = 4,
+} ZbDownloadStatus;
+
+typedef struct {
+    uint64_t id;
+    ZbString url;
+    // Where the file goes, or went.
+    ZbString path;
+    uint32_t status; // ZbDownloadStatus
+    uint64_t downloaded_size;
+    // How big the file is, or -1 while that is not known.
+    int64_t total_size;
+    // How fast the download goes, or -1 while that is not known.
+    int64_t bytes_per_second;
+    // Why the download failed, or none.
+    ZbString error;
+    bool can_resume;
+    bool can_retry;
+    bool is_waiting_to_retry;
+    // When the download started, in seconds since the Unix epoch.
+    int64_t created_time;
+} ZbDownload;
+
+typedef enum {
+    ZB_DOWNLOAD_PAUSE = 0,
+    ZB_DOWNLOAD_RESUME = 1,
+    ZB_DOWNLOAD_CANCEL = 2,
+    ZB_DOWNLOAD_RETRY = 3,
+    // Forgets a download that has ended.
+    ZB_DOWNLOAD_REMOVE = 4,
+} ZbDownloadAction;
+
 // The same values as WebView::HorizontalTabMinWidthPreset.
 typedef enum {
     ZB_HORIZONTAL_TAB_WIDTH_SMALL = 0,
@@ -406,6 +444,10 @@ typedef struct {
     void (*find_result)(void* context, ZbTabId tab, uint64_t current_match, int64_t match_count);
     // What the script that zb_tab_evaluate() ran with this ID came to, as a string, or none when it was no string.
     void (*script_result)(void* context, ZbTabId tab, uint64_t request_id, char const* text, size_t text_length);
+    // A download started or changed, as its progress does while it runs.
+    void (*download_changed)(void* context, ZbDownload const* download);
+    // The download is forgotten.
+    void (*download_removed)(void* context, uint64_t id);
 } ZbCallbacks;
 
 typedef struct {
@@ -482,6 +524,10 @@ ZB_API void zb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id
 ZB_API void zb_engine_set_system_appearance(bool dark);
 // Changes when the bookmarks bar shows, in the settings.
 ZB_API void zb_engine_set_show_bookmarks_bar(uint32_t show);
+// Does what the user asked to the download, which download_changed() or download_removed() then reports.
+ZB_API void zb_engine_download_action(uint64_t id, uint32_t action);
+// Sends every download that the engine knows of through download_changed().
+ZB_API void zb_engine_send_downloads(void);
 // Changes the tab settings, as when the user opens or resizes the sidebar.
 ZB_API void zb_engine_set_tab_settings(ZbTabSettings const* settings);
 // The user's accent color as 0xRRGGBBAA. Call it on the main thread.

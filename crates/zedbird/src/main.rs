@@ -2,6 +2,7 @@
 
 mod bookmarks;
 mod browser;
+mod downloads;
 mod engine;
 mod location_bar;
 mod page;
@@ -20,9 +21,9 @@ use crate::{
         AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FindInPage, FindNext, FindPrevious,
         FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewTab, NextTab,
         OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ResetZoom, SelectAll,
-        SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowExtensions,
-        ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, Undo, ZoomIn,
-        ZoomOut,
+        SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowDownloads,
+        ShowExtensions, ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, Undo,
+        ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -66,9 +67,13 @@ fn main() {
             })
             .detach_and_log_err(cx);
 
-            // The engine belongs to the one window, so the app ends with it.
+            // The engine belongs to the browser's window, so the app ends with it, whatever other windows are open.
             cx.on_window_closed(|cx, _| {
-                if cx.windows().is_empty() {
+                if cx
+                    .windows()
+                    .iter()
+                    .all(|window| window.downcast::<Browser>().is_none())
+                {
                     cx.quit();
                 }
             })
@@ -118,6 +123,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-f", FindInPage, None),
         KeyBinding::new("cmd-g", FindNext, None),
         KeyBinding::new("cmd-shift-g", FindPrevious, None),
+        KeyBinding::new("cmd-shift-j", ShowDownloads, None),
     ]);
 }
 
@@ -214,6 +220,8 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),
+            MenuItem::separator(),
+            MenuItem::action("Downloads", ShowDownloads),
             MenuItem::separator(),
             MenuItem::action("Show Next Tab", NextTab),
             MenuItem::action("Show Previous Tab", PreviousTab),

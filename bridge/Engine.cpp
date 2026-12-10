@@ -38,8 +38,48 @@ Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
     m_download_observer = make<DownloadObserver>(m_callbacks);
 }
 
+void DownloadObserver::send(WebView::FileDownloader::Download const& download) const
+{
+    // NB: Private downloads are no one else's to see, and the shell has no private windows.
+    if (download.is_private == WebView::IsPrivate::Yes)
+        return;
+    auto url = download.url.serialize();
+    auto const& path = download.destination.string();
+    auto error = download.error.has_value() ? download.error->to_byte_string() : ByteString {};
+    auto url_bytes = url.bytes_as_string_view();
+    ZbDownload shell_download {
+        .id = download.id,
+        .url = { url_bytes.characters_without_null_termination(), url_bytes.length() },
+        .path = { path.characters(), path.length() },
+        .status = static_cast<u32>(download.status),
+        .downloaded_size = download.downloaded_size,
+        .total_size = download.total_size.has_value() ? static_cast<i64>(*download.total_size) : -1,
+        .bytes_per_second = download.bytes_per_second.has_value() ? static_cast<i64>(*download.bytes_per_second) : -1,
+        .error = { download.error.has_value() ? error.characters() : nullptr, error.length() },
+        .can_resume = download.can_resume,
+        .can_retry = download.can_retry,
+        .is_waiting_to_retry = download.is_waiting_to_retry,
+        .created_time = download.created_time.seconds_since_epoch(),
+    };
+    m_callbacks.download_changed(m_callbacks.context, &shell_download);
+}
+
+void DownloadObserver::download_added(WebView::FileDownloader::Download const& download)
+{
+    m_download_statuses.set(download.id, download.status);
+    send(download);
+}
+
+void DownloadObserver::download_removed(u64 id, WebView::IsPrivate is_private)
+{
+    m_download_statuses.remove(id);
+    if (is_private == WebView::IsPrivate::No)
+        m_callbacks.download_removed(m_callbacks.context, id);
+}
+
 void DownloadObserver::download_updated(WebView::FileDownloader::Download const& download)
 {
+    send(download);
     using Status = WebView::FileDownloader::DownloadStatus;
     // NB: A download is updated often while it runs, and once more each time it ends, which a retry can make happen
     //     again.
@@ -523,6 +563,12 @@ void Engine::send_appearance_settings() const
         .show_home_button = appearance.show_home_button,
     };
     m_callbacks.appearance_settings_changed(m_callbacks.context, &shell_settings);
+}
+
+void Engine::send_downloads() const
+{
+    for (auto const& download : const_cast<Engine*>(this)->file_downloader().downloads())
+        m_download_observer->send(download);
 }
 
 void Engine::send_tab_settings() const

@@ -314,6 +314,37 @@ pub struct ZbCallbacks {
         text: *const c_char,
         text_length: usize,
     ),
+    pub download_changed: unsafe extern "C" fn(context: *mut c_void, download: *const ZbDownload),
+    pub download_removed: unsafe extern "C" fn(context: *mut c_void, id: u64),
+}
+
+pub const ZB_DOWNLOAD_IN_PROGRESS: u32 = 0;
+pub const ZB_DOWNLOAD_PAUSED: u32 = 1;
+pub const ZB_DOWNLOAD_COMPLETED: u32 = 2;
+pub const ZB_DOWNLOAD_CANCELED: u32 = 3;
+pub const ZB_DOWNLOAD_FAILED: u32 = 4;
+
+pub const ZB_DOWNLOAD_PAUSE: u32 = 0;
+pub const ZB_DOWNLOAD_RESUME: u32 = 1;
+pub const ZB_DOWNLOAD_CANCEL: u32 = 2;
+pub const ZB_DOWNLOAD_RETRY: u32 = 3;
+pub const ZB_DOWNLOAD_REMOVE: u32 = 4;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbDownload {
+    pub id: u64,
+    pub url: ZbString,
+    pub path: ZbString,
+    pub status: u32,
+    pub downloaded_size: u64,
+    pub total_size: i64,
+    pub bytes_per_second: i64,
+    pub error: ZbString,
+    pub can_resume: bool,
+    pub can_retry: bool,
+    pub is_waiting_to_retry: bool,
+    pub created_time: i64,
 }
 
 pub const ZB_EXTENSION_PROMPT_INSTALL: u32 = 0;
@@ -472,6 +503,8 @@ unsafe extern "C" {
     pub safe fn zb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
+    pub safe fn zb_engine_download_action(id: u64, action: u32);
+    pub safe fn zb_engine_send_downloads();
     pub unsafe fn zb_tab_find(
         tab: ZbTabId,
         text: *const c_char,

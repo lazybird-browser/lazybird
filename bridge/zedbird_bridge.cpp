@@ -425,6 +425,37 @@ void zb_engine_set_show_bookmarks_bar(uint32_t show)
     });
 }
 
+void zb_engine_download_action(uint64_t id, uint32_t action)
+{
+    run_on_engine([id, action](Zedbird::Engine& engine) {
+        auto& downloader = engine.file_downloader();
+        switch (action) {
+        case ZB_DOWNLOAD_PAUSE:
+            downloader.pause_download(id);
+            break;
+        case ZB_DOWNLOAD_RESUME:
+            downloader.resume_download(id);
+            break;
+        case ZB_DOWNLOAD_CANCEL:
+            downloader.cancel_download(id);
+            break;
+        case ZB_DOWNLOAD_RETRY:
+            downloader.retry_download(id);
+            break;
+        case ZB_DOWNLOAD_REMOVE:
+            downloader.remove_inactive_download(id);
+            break;
+        default:
+            break;
+        }
+    });
+}
+
+void zb_engine_send_downloads(void)
+{
+    run_on_engine([](Zedbird::Engine& engine) { engine.send_downloads(); });
+}
+
 void zb_engine_set_tab_settings(ZbTabSettings const* settings)
 {
     run_on_engine([settings = *settings](Zedbird::Engine& engine) {
