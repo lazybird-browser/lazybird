@@ -1,0 +1,171 @@
+//! Input as a user gives it, from the window to the engine, and screenshots of what the window shows.
+
+use serde_json::json;
+
+use crate::support::{Browser, Frames, Pages};
+
+// NB: The pages listen to the mouse and the wheel. Without a listener the engine now and then drops a drag or a scroll
+// in the first second after the page loads; with one, it hands them to the page, which then never misses them.
+const PAGE: &str = r#"<!doctype html><title>input</title>
+<style>body { margin: 0; height: 3000px } #press { position: absolute; left: 80px; top: 80px; width: 160px; height: 60px }
+#text { position: absolute; left: 80px; top: 200px; margin: 0; font-size: 40px }</style>
+<button id=press onclick="document.title = 'clicked ' + event.detail" ondblclick="document.title = 'double clicked'">Press</button>
+<p id=text>select me please</p>
+<script>addEventListener('mousemove', () => {});</script>"#;
+
+const TALL: &str = r#"<!doctype html><title>tall</title><style>body { margin: 0; height: 3000px }</style>
+<p id=text style="margin: 200px 80px; font-size: 40px">scroll me</p>
+<script>addEventListener('wheel', () => document.title = 'wheel', { passive: false });</script>"#;
+
+const RED: &str =
+    "<!doctype html><title>red</title><style>html { background: rgb(255, 0, 0) }</style>";
+
+/// Whether the color is red, give or take what the display's color profile makes of it.
+fn is_red([red, green, blue]: [u8; 3]) -> bool {
+    red > 180 && green < 120 && blue < 120
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn clicks_on_the_page_reach_it() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let button = browser.page_rect("#press").center();
+    browser.mouse("click", button, json!({}));
+    browser.wait_for("the click", |state| {
+        state["tabs"][0]["title"] == "clicked 1"
+    });
+    browser.mouse("click", button, json!({ "count": 2 }));
+    browser.wait_for("the double click", |state| {
+        state["tabs"][0]["title"] == "double clicked"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_click_over_the_native_page_view_reaches_the_page() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start_with(&[pages.url("/page.html")], Frames::Remote);
+    let button = browser.page_rect("#press").center();
+    browser.mouse("click", button, json!({}));
+    browser.wait_for("the click", |state| {
+        state["tabs"][0]["title"] == "clicked 1"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_right_click_on_the_page_opens_its_context_menu() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let button = browser.page_rect("#press").center();
+    browser.mouse("click", button, json!({ "button": "right" }));
+    browser.wait_for("the context menu", |state| {
+        state["menu"]
+            .as_array()
+            .is_some_and(|items| items.contains(&json!("View Page Source")))
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn dragging_across_text_selects_it() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let text = browser.page_rect("#text");
+    let (_, middle) = text.center();
+    browser.mouse("down", (text.x + 1., middle), json!({}));
+    browser.mouse("drag", (text.x + text.width / 2., middle), json!({}));
+    browser.mouse("drag", (text.x + text.width - 2., middle), json!({}));
+    browser.mouse("up", (text.x + text.width - 2., middle), json!({}));
+    // NB: Where in the last letter the drag ends decides whether the letter is selected.
+    browser.wait_for_eval(
+        "String(getSelection()).startsWith('select me plea') ? 'selected' : String(getSelection())",
+        json!("selected"),
+    );
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn scrolling_over_the_page_scrolls_it() {
+    let pages = Pages::serve(&[("/tall.html", TALL)]);
+    let mut browser = Browser::start(&[pages.url("/tall.html")]);
+    let text = browser.page_rect("#text").center();
+    browser.request(json!({ "op": "scroll", "x": text.0, "y": text.1, "dy": -30, "steps": 10 }));
+    browser.wait_for_eval("scrollY > 0 ? 'scrolled' : 'not'", json!("scrolled"));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn pinching_the_page_zooms_into_it() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let text = browser.page_rect("#text").center();
+    browser.request(json!({
+        "op": "pinch", "x": text.0, "y": text.1, "steps": 5, "delta": 0.1,
+    }));
+    browser.wait_for_eval(
+        "visualViewport.scale > 1 ? 'zoomed' : 'not'",
+        json!("zoomed"),
+    );
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_address_typed_into_the_location_bar_opens() {
+    let pages = Pages::serve(&[("/page.html", PAGE), ("/red.html", RED)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let address = pages.url("/red.html");
+    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "type", "text": address.trim_start_matches("http://") }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for("the typed address to open", |state| {
+        state["tabs"][0]["url"] == json!(address) && state["tabs"][0]["title"] == "red"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn resizing_the_window_resizes_the_page() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let page_width = |browser: &mut Browser, window_width: f64| {
+        let state = browser.wait_for("the page to fill the window", |state| {
+            let page = &state["page"];
+            page["x"].as_f64().unwrap_or_default() + page["width"].as_f64().unwrap_or_default()
+                == window_width
+        });
+        state["page"]["width"].as_f64().unwrap()
+    };
+    browser.request(json!({ "op": "resize", "width": 1000, "height": 700 }));
+    let width = page_width(&mut browser, 1000.);
+    browser.wait_for_eval("String(innerWidth)", json!(width as u64));
+
+    browser.request(json!({ "op": "resize", "width": 800, "height": 700, "steps": 10 }));
+    assert_eq!(page_width(&mut browser, 800.), width - 200.);
+    browser.wait_for_eval("String(innerWidth)", json!((width - 200.) as u64));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_screenshot_shows_the_page_and_the_toolbar() {
+    let pages = Pages::serve(&[("/red.html", RED)]);
+    let mut browser = Browser::start(&[pages.url("/red.html")]);
+    let page = browser.state()["page"].clone();
+    let (x, y, width, height) = (
+        page["x"].as_f64().unwrap(),
+        page["y"].as_f64().unwrap(),
+        page["width"].as_f64().unwrap(),
+        page["height"].as_f64().unwrap(),
+    );
+    let middle = (x + width / 2., y + height / 2.);
+    let screenshot = browser.wait_for_screenshot("the red page", |screenshot| {
+        is_red(screenshot.color_at(middle))
+    });
+    let toolbar = (middle.0, y / 2.);
+    assert!(
+        !is_red(screenshot.color_at(toolbar)),
+        "the toolbar is red: {:?}",
+        screenshot.color_at(toolbar)
+    );
+}

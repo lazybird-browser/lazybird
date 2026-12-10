@@ -1,10 +1,11 @@
-//! A channel through which a program drives the running browser, for the end-to-end tests in `crates/zadybird/tests/`.
-//! It is off unless `ZADYBIRD_AUTOMATION_SOCKET` names a Unix socket, which the browser listens on.
+//! A channel through which a program drives the running browser, for the end-to-end tests in `crates/zadybird/tests/`
+//! and for a person who drives it by hand. It is off unless `ZADYBIRD_AUTOMATION_SOCKET` names a Unix socket, which
+//! the browser listens on.
 //!
 //! Each request is a JSON object on a line of its own, with an `id`, which the reply on its line repeats. A reply has
 //! `ok` and the request's result, or `error`. Requests go to the window that the user works in.
 //!
-//! - `{"op": "state"}` describes the window: its tabs, and what shows over the page.
+//! - `{"op": "state"}` describes the window: its tabs, what shows over the page, and where the page is in the window.
 //! - `{"op": "events"}` returns the names of the engine's events since the last time it was asked, for waiting on one.
 //! - `{"op": "action", "name": "zadybird::ViewSource"}` dispatches an action, as its key binding would.
 //! - `{"op": "eval", "script": "document.title"}` runs a script in the active tab's page and returns what it came to.
@@ -12,6 +13,33 @@
 //!   mouse events that a click over the page sends the engine.
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the active tab's.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers what the page asks, as its buttons do.
+//!
+//! These give the window input as a user would, at positions of the window's content in points from its top left:
+//!
+//! - `{"op": "mouse", "action": "click", "x": 10, "y": 20}` posts a mouse button's events to the window, which AppKit
+//!   delivers as it delivers a user's. `action` is `click`, `down`, `up`, `drag` or `move`; `button` is `left` or
+//!   `right`; `count` makes a click a double click; `modifiers` lists the keys held, of `shift`, `control`, `alt` and
+//!   `command`. AppKit hands a view only the moves that its tracking areas see the pointer make, so a move goes to
+//!   GPUI's window, as AppKit's would.
+//!
+//! These go to GPUI's window as AppKit's events would, since AppKit can't be given them. Each moves the pointer to
+//! where it happens first, as a touchpad's gesture happens where the pointer is:
+//!
+//! - `{"op": "scroll", "x": 10, "y": 20, "dy": -100, "steps": 1}` scrolls by pixels, as a touchpad does, by `dx`
+//!   and `dy` each step. Negative deltas move the content up and left, as fingers moving that way do.
+//! - `{"op": "pinch", "x": 10, "y": 20, "steps": 5, "delta": 0.1}` pinches, each step by `delta`, which grows
+//!   when positive.
+//! - `{"op": "key", "keys": "cmd-l"}` presses the keystrokes, which are separated by spaces, and
+//!   `{"op": "type", "text": "hello"}` types the text.
+//!
+//! An input request answers once the window has drawn what it changed, or after a second when the window doesn't draw.
+//!
+//! - `{"op": "resize", "width": 900, "height": 600, "steps": 10}` resizes the window in steps, a frame apart, as a
+//!   drag of its corner would, keeping its top left where it is.
+//! - `{"op": "activate"}` brings the window to the front.
+//! - `{"op": "screenshot", "path": "/tmp/a.png"}` writes a PNG of the window as the screen shows it. The remote
+//!   layers that show the pages show blank in it, so the browser has to run with `ZADYBIRD_COPY_FRAMES=1` for it to
+//!   show the page. A window that isn't on screen may show a frame from before it went off.
 
 use std::{
     io::{BufRead as _, BufReader, Write as _},
@@ -21,15 +49,22 @@ use std::{
 };
 
 use futures::{StreamExt as _, channel::mpsc};
-use gpui::{App, AsyncApp, Context, Window};
+use gpui::{
+    App, AppContext as _, AsyncApp, Context, Keystroke, OperatingSystem, PinchEvent, PlatformInput,
+    ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window, point, px,
+};
+use objc2_core_foundation::{CGPoint, CGRect};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
+use self::appkit::{ModifierFlags, MouseEventKind};
 use super::{Browser, page_dialogs::PageDialog, page_popups::Entry};
 use crate::{
     engine::{EngineEvent, PasskeyAnswer, PermissionOutcome},
     hub::Hub,
 };
+
+mod appkit;
 
 /// The names of the engine's events, oldest first, which `events` hands out.
 #[derive(Default)]
@@ -155,6 +190,16 @@ async fn handle(line: &str, cx: &mut AsyncApp) -> String {
     let id = request.get("id").cloned().unwrap_or(Value::Null);
     let result = match request.get("op").and_then(Value::as_str) {
         Some("eval") => eval(&request, cx).await,
+        Some("resize") => resize(&request, cx).await,
+        Some("mouse" | "scroll" | "pinch" | "key" | "type" | "activate") => {
+            let result = cx.update(|cx| on_browser(&request, cx));
+            // NB: What the input changed shows, and takes the next input, once the window has drawn it: a field that
+            // takes the keyboard takes typing once it has painted.
+            if result.is_ok() {
+                next_frame(cx).await;
+            }
+            result
+        }
         Some(_) => cx.update(|cx| on_browser(&request, cx)),
         None => Err("the request has no op".into()),
     };
@@ -181,9 +226,18 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
     let handle = Hub::global(cx)
         .focused_window()
         .ok_or("no browser window is open")?;
+    // NB: Input reaches the browser through the window, which updates it, so the browser isn't updated meanwhile.
+    if let Some(result) = cx
+        .update_window(handle.into(), |_, window, cx| {
+            on_window(op, request, window, cx)
+        })
+        .map_err(|error| format!("{error:#}"))?
+    {
+        return result;
+    }
     handle
         .update(cx, |browser, window, cx| match op {
-            "state" => Ok(browser.automation_state(cx)),
+            "state" => Ok(browser.automation_state(window, cx)),
             "action" => {
                 let name = request["name"].as_str().ok_or("the action has no name")?;
                 let action = cx
@@ -203,6 +257,228 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             _ => Err(format!("no op {op:?}")),
         })
         .map_err(|error| format!("{error:#}"))?
+}
+
+/// Does a request that gives the window input, or returns `None` for a request that isn't one.
+fn on_window(
+    op: &str,
+    request: &Value,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<Result<Value, String>> {
+    let result = match op {
+        "mouse" => post_mouse(request, window, cx),
+        "scroll" => position(request).map(|position| {
+            move_pointer(position, Default::default(), window, cx);
+            let steps = request["steps"].as_u64().unwrap_or(1).max(1);
+            let delta = |key| px(request[key].as_f64().unwrap_or_default() as f32);
+            for _ in 0..steps {
+                window.dispatch_event(
+                    PlatformInput::Scroll(ScrollEvent {
+                        position: point(px(position.x as f32), px(position.y as f32)),
+                        delta: ScrollDelta::Pixels(point(delta("dx"), delta("dy"))),
+                        modifiers: Default::default(),
+                        touch_phase: TouchPhase::Moved,
+                        source: ScrollSource::Pointer,
+                    }),
+                    cx,
+                );
+            }
+            Value::Null
+        }),
+        "pinch" => position(request).map(|position| {
+            move_pointer(position, Default::default(), window, cx);
+            let position = point(px(position.x as f32), px(position.y as f32));
+            let steps = request["steps"].as_u64().unwrap_or(1).max(1);
+            let delta = request["delta"].as_f64().unwrap_or_default() as f32;
+            let pinch = |phase, delta| {
+                PlatformInput::Pinch(PinchEvent {
+                    position,
+                    delta,
+                    modifiers: Default::default(),
+                    phase,
+                })
+            };
+            window.dispatch_event(pinch(TouchPhase::Started, 0.), cx);
+            for _ in 0..steps {
+                window.dispatch_event(pinch(TouchPhase::Moved, delta), cx);
+            }
+            window.dispatch_event(pinch(TouchPhase::Ended, 0.), cx);
+            Value::Null
+        }),
+        "key" => (|| {
+            let keys = request["keys"].as_str().ok_or("the keys are missing")?;
+            let keystrokes = keys
+                .split_whitespace()
+                .map(|key| {
+                    Keystroke::parse_with_os(key, OperatingSystem::Mac)
+                        .map_err(|error| format!("{key:?} isn't a keystroke: {error:?}"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            for keystroke in keystrokes {
+                window.dispatch_keystroke(keystroke, cx);
+            }
+            Ok(Value::Null)
+        })(),
+        "type" => request["text"]
+            .as_str()
+            .ok_or_else(|| "the text is missing".to_owned())
+            .map(|text| {
+                for character in text.chars() {
+                    let key = match character {
+                        ' ' => "space".to_owned(),
+                        character => character.to_lowercase().collect(),
+                    };
+                    let keystroke = Keystroke {
+                        modifiers: Default::default(),
+                        key,
+                        key_char: Some(character.to_string()),
+                    };
+                    window.dispatch_keystroke(keystroke, cx);
+                }
+                Value::Null
+            }),
+        "activate" => {
+            cx.activate(true);
+            window.activate_window();
+            Ok(Value::Null)
+        }
+        "screenshot" => (|| {
+            let path = request["path"].as_str().ok_or("the path is missing")?;
+            let (width, height) = appkit::capture(&*appkit::ns_window(window)?, path)?;
+            Ok(json!({ "width": width, "height": height }))
+        })(),
+        _ => return None,
+    };
+    Some(result)
+}
+
+/// Moves the pointer to the position, as the scroll and pinch of a touchpad find it there.
+fn move_pointer(position: CGPoint, modifiers: gpui::Modifiers, window: &mut Window, cx: &mut App) {
+    window.dispatch_event(
+        PlatformInput::MouseMove(gpui::MouseMoveEvent {
+            position: point(px(position.x as f32), px(position.y as f32)),
+            pressed_button: None,
+            modifiers,
+        }),
+        cx,
+    );
+}
+
+/// The request's position in the window's content, in points from its top left.
+fn position(request: &Value) -> Result<CGPoint, String> {
+    match (request["x"].as_f64(), request["y"].as_f64()) {
+        (Some(x), Some(y)) => Ok(CGPoint::new(x, y)),
+        _ => Err("the position is missing".into()),
+    }
+}
+
+fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Value, String> {
+    let position = position(request)?;
+    let modifier_names = || {
+        request["modifiers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+    };
+    let action = request["action"].as_str().unwrap_or("click");
+    if action == "move" {
+        // NB: AppKit hands a view only the moves that its tracking areas see the pointer make, so a move goes to GPUI's
+        // window, as AppKit's would.
+        let mut modifiers = gpui::Modifiers::default();
+        for name in modifier_names() {
+            match name {
+                "shift" => modifiers.shift = true,
+                "control" => modifiers.control = true,
+                "alt" => modifiers.alt = true,
+                "command" => modifiers.platform = true,
+                other => return Err(format!("no modifier {other:?}")),
+            }
+        }
+        move_pointer(position, modifiers, window, cx);
+        return Ok(Value::Null);
+    }
+    let right = match request["button"].as_str().unwrap_or("left") {
+        "left" => false,
+        "right" => true,
+        other => return Err(format!("no button {other:?}")),
+    };
+    let modifiers = ModifierFlags::from_names(modifier_names())?;
+    let (down, up) = if right {
+        (MouseEventKind::RightDown, MouseEventKind::RightUp)
+    } else {
+        (MouseEventKind::LeftDown, MouseEventKind::LeftUp)
+    };
+    let events: Vec<(MouseEventKind, isize)> = match action {
+        "click" => {
+            let count = request["count"].as_u64().unwrap_or(1).max(1) as isize;
+            (1..=count)
+                .flat_map(|count| [(down, count), (up, count)])
+                .collect()
+        }
+        "down" => vec![(down, 1)],
+        "up" => vec![(up, 1)],
+
+        "drag" => vec![(MouseEventKind::LeftDragged, 1)],
+        other => return Err(format!("no mouse action {other:?}")),
+    };
+    let ns_window = appkit::ns_window(window)?;
+    for (kind, count) in events {
+        appkit::post_mouse(&ns_window, kind, position, count, modifiers);
+    }
+    Ok(Value::Null)
+}
+
+/// Waits until the window that the user works in draws its next frame, or briefly when it doesn't draw, as when it's
+/// hidden.
+async fn next_frame(cx: &mut AsyncApp) {
+    let (sender, receiver) = futures::channel::oneshot::channel();
+    let scheduled = cx.update(|cx| {
+        let handle = Hub::global(cx).focused_window()?;
+        cx.update_window(handle.into(), |_, window, _| {
+            window.on_next_frame(|_, _| {
+                sender.send(()).ok();
+            });
+            window.refresh();
+        })
+        .ok()
+    });
+    if scheduled.is_none() {
+        return;
+    }
+    let timeout = cx.background_executor().timer(Duration::from_secs(1));
+    futures::future::select(receiver, std::pin::pin!(timeout)).await;
+}
+
+/// Resizes the window in steps, a frame apart, and answers once it has its new size.
+async fn resize(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
+    let (Some(width), Some(height)) = (request["width"].as_f64(), request["height"].as_f64())
+    else {
+        return Err("the size is missing".into());
+    };
+    let steps = request["steps"].as_u64().unwrap_or(1).max(1);
+    let ns_window = cx.update(|cx| {
+        let handle = Hub::global(cx)
+            .focused_window()
+            .ok_or("no browser window is open")?;
+        cx.update_window(handle.into(), |_, window, _| appkit::ns_window(window))
+            .map_err(|error| format!("{error:#}"))?
+    })?;
+    let start = appkit::frame(&ns_window);
+    let top = start.origin.y + start.size.height;
+    for step in 1..=steps {
+        cx.background_executor()
+            .timer(Duration::from_millis(16))
+            .await;
+        let t = step as f64 / steps as f64;
+        let mut frame: CGRect = start;
+        frame.size.width = start.size.width + (width - start.size.width) * t;
+        frame.size.height = start.size.height + (height - start.size.height) * t;
+        frame.origin.y = top - frame.size.height;
+        appkit::set_frame(&ns_window, frame);
+    }
+    Ok(Value::Null)
 }
 
 /// Runs a script in the active tab's page, and waits for what it came to.
@@ -239,7 +515,7 @@ async fn eval(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
 }
 
 impl Browser {
-    fn automation_state(&self, cx: &mut Context<Self>) -> Value {
+    fn automation_state(&self, window: &Window, cx: &mut Context<Self>) -> Value {
         let tabs: Vec<Value> = self
             .tabs
             .iter()
@@ -254,6 +530,7 @@ impl Browser {
                     "engine_muted": tab.engine_muted,
                     "playing_audio": tab.indicators.playing_audio,
                     "zoom": tab.zoom,
+
                 })
             })
             .collect();
@@ -286,6 +563,20 @@ impl Browser {
             .page_popup
             .as_ref()
             .map(|popup| menu_labels(&popup.entries(), ""));
+        let page = {
+            let page_state = self.page_state.borrow();
+            page_state
+                .origin()
+                .zip(page_state.last_size())
+                .map(|(origin, (size, scale_factor))| {
+                    json!({
+                        "x": origin.x.as_f32(),
+                        "y": origin.y.as_f32(),
+                        "width": size.width as f32 / scale_factor,
+                        "height": size.height as f32 / scale_factor,
+                    })
+                })
+        };
         json!({
             "window": self.window_id,
             "private": self.privacy.is_private(),
@@ -300,6 +591,8 @@ impl Browser {
             "notice": self.notice_message(),
             "menu": menu,
             "devtools_port": Hub::global(cx).devtools_port(),
+            "page": page,
+            "scale_factor": window.scale_factor(),
         })
     }
 

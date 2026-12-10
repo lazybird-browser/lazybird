@@ -73,19 +73,73 @@ impl Pages {
     }
 }
 
+/// How the browser shows the pages' frames.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Frames {
+    /// Paints copies of the frames, which don't depend on the window being on screen and which screenshots show.
+    Copied,
+    /// Shows the remote layers in the page's native view, as the browser does unless told otherwise.
+    Remote,
+}
+
+/// A rectangle of the window, in points from its top left.
+#[derive(Clone, Copy, Debug)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+impl Rect {
+    pub fn center(&self) -> (f64, f64) {
+        (self.x + self.width / 2., self.y + self.height / 2.)
+    }
+}
+
+/// A capture of the window.
+pub struct Screenshot {
+    width: usize,
+    /// The pixels, a row after another, each as red, green and blue, and alpha when there are four channels.
+    pixels: Vec<u8>,
+    channels: usize,
+    scale_factor: f64,
+}
+
+impl Screenshot {
+    /// The color at a point of the window, in points from its top left.
+    pub fn color_at(&self, (x, y): (f64, f64)) -> [u8; 3] {
+        let (x, y) = (
+            (x * self.scale_factor) as usize,
+            (y * self.scale_factor) as usize,
+        );
+        let index = (y * self.width + x) * self.channels;
+        [
+            self.pixels[index],
+            self.pixels[index + 1],
+            self.pixels[index + 2],
+        ]
+    }
+}
+
 /// The browser, running for a test with a profile of its own, until it is dropped.
 pub struct Browser {
     child: Child,
     connection: BufReader<UnixStream>,
     next_id: u64,
-    _directory: tempfile::TempDir,
+    directory: tempfile::TempDir,
     _socket_directory: tempfile::TempDir,
     log: PathBuf,
 }
 
 impl Browser {
-    /// Starts the browser on the URLs, and waits until it shows them.
+    /// Starts the browser on the URLs, painting copies of the pages' frames, and waits until it shows them.
     pub fn start(urls: &[String]) -> Self {
+        Self::start_with(urls, Frames::Copied)
+    }
+
+    /// Starts the browser on the URLs, and waits until it shows them.
+    pub fn start_with(urls: &[String], frames: Frames) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the test");
         // NB: A Unix socket's path has at most 104 bytes on macOS, which the temporary directory's path can use up.
         let socket_directory = tempfile::Builder::new()
@@ -96,13 +150,16 @@ impl Browser {
         let home = directory.path().join("home");
         std::fs::create_dir_all(&home).expect("a home directory");
         let log = directory.path().join("zadybird.log");
+        let copy_frames = match frames {
+            Frames::Copied => "1",
+            Frames::Remote => "0",
+        };
         let child = Command::new(env!("CARGO_BIN_EXE_zadybird"))
             .args(urls)
             .env("ZADYBIRD_AUTOMATION_SOCKET", &socket)
             .env("ZADYBIRD_PROFILE_DIR", directory.path().join("profile"))
             .env("HOME", &home)
-            // NB: The page's frames are copied, so that they don't depend on the window being on screen.
-            .env("ZADYBIRD_COPY_FRAMES", "1")
+            .env("ZADYBIRD_COPY_FRAMES", copy_frames)
             .env("RUST_LOG", "info")
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&log).expect("the log"))
@@ -125,7 +182,7 @@ impl Browser {
             child,
             connection: BufReader::new(stream),
             next_id: 1,
-            _directory: directory,
+            directory,
             _socket_directory: socket_directory,
             log,
         };
@@ -137,6 +194,8 @@ impl Browser {
                     .as_array()
                     .is_some_and(|tabs| tabs.iter().all(|tab| tab["loading"] == false))
         });
+        // NB: A click on a window that isn't the key window only makes it the key window.
+        browser.request(json!({ "op": "activate" }));
         browser
     }
 
@@ -232,11 +291,92 @@ impl Browser {
     }
 
     pub fn answer(&mut self, prompt: &str, extra: Value) {
-        let mut request = json!({ "op": "answer", "prompt": prompt });
-        if let (Value::Object(request), Value::Object(extra)) = (&mut request, extra) {
-            request.extend(extra);
+        self.request(with(json!({ "op": "answer", "prompt": prompt }), extra));
+    }
+
+    /// Gives the window a mouse button's events or a move, at a point of the window in points from its top left.
+    pub fn mouse(&mut self, action: &str, (x, y): (f64, f64), extra: Value) {
+        self.request(with(
+            json!({ "op": "mouse", "action": action, "x": x, "y": y }),
+            extra,
+        ));
+    }
+
+    /// Where the element that the CSS selector picks in the active tab's page is in the window, once it is scrolled to.
+    pub fn page_rect(&mut self, selector: &str) -> Rect {
+        let selector = serde_json::to_string(selector).expect("the selector as JSON");
+        let rect = self.eval(&format!(
+            "(() => {{ const e = document.querySelector({selector}); if (!e) return null; e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect(); return JSON.stringify([r.left, r.top, r.width, r.height, devicePixelRatio]); }})()"
+        ));
+        let [x, y, width, height, ratio]: [f64; 5] = serde_json::from_value(rect.clone())
+            .unwrap_or_else(|_| panic!("nothing in the page matches {selector}: {rect}"));
+        let state = self.state();
+        let page = &state["page"];
+        let (Some(page_x), Some(page_y), Some(scale_factor)) = (
+            page["x"].as_f64(),
+            page["y"].as_f64(),
+            state["scale_factor"].as_f64(),
+        ) else {
+            panic!("the page has no place in the window: {state:#}");
+        };
+        // NB: The page measures in CSS pixels, which are its device pixels over its ratio, and the window in points.
+        let to_points = ratio / scale_factor;
+        Rect {
+            x: page_x + x * to_points,
+            y: page_y + y * to_points,
+            width: width * to_points,
+            height: height * to_points,
         }
-        self.request(request);
+    }
+
+    /// Captures the window.
+    pub fn screenshot(&mut self) -> Screenshot {
+        let path = self.directory.path().join("screenshot.png");
+        self.request(json!({ "op": "screenshot", "path": path }));
+        let scale_factor = self.state()["scale_factor"]
+            .as_f64()
+            .expect("the window's scale factor");
+        let file = std::fs::File::open(&path).expect("the screenshot");
+        let mut decoder = png::Decoder::new(BufReader::new(file));
+        decoder.set_transformations(png::Transformations::normalize_to_color8());
+        let mut reader = decoder.read_info().expect("the screenshot is a PNG");
+        let mut pixels = vec![0; reader.output_buffer_size().expect("the screenshot's size")];
+        let info = reader
+            .next_frame(&mut pixels)
+            .expect("the screenshot's pixels");
+        let channels = match info.color_type {
+            png::ColorType::Rgb => 3,
+            png::ColorType::Rgba => 4,
+            other => panic!("the screenshot's pixels are {other:?}, not RGB"),
+        };
+        pixels.truncate(info.buffer_size());
+        Screenshot {
+            width: info.width as usize,
+            channels,
+            pixels,
+            scale_factor,
+        }
+    }
+
+    /// Takes screenshots until one is as `done` says, and returns it.
+    pub fn wait_for_screenshot(
+        &mut self,
+        what: &str,
+        done: impl Fn(&Screenshot) -> bool,
+    ) -> Screenshot {
+        let started = Instant::now();
+        loop {
+            let screenshot = self.screenshot();
+            if done(&screenshot) {
+                return screenshot;
+            }
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "timed out waiting for {what} in a screenshot\n{}",
+                self.log_tail()
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
     }
 
     pub fn active_tab(&mut self) -> Value {
@@ -255,6 +395,14 @@ impl Browser {
         let tail = lines[lines.len().saturating_sub(30)..].join("\n");
         format!("The end of the browser's log:\n{tail}")
     }
+}
+
+/// The request with the extra fields added.
+fn with(mut request: Value, extra: Value) -> Value {
+    if let (Value::Object(request), Value::Object(extra)) = (&mut request, extra) {
+        request.extend(extra);
+    }
+    request
 }
 
 impl Drop for Browser {

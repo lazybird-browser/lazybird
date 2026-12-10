@@ -76,6 +76,9 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
   engine answers. What the browser shows itself belongs in a UI test.
 - What the automation channel can do grows with the tests that need it. It is off unless
   `ZADYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
+- To see or drive a running browser by hand, use the automation channel, as DEVELOPMENT.md shows:
+  its `screenshot` request captures the window, and its input requests click, type and scroll.
+  Run the browser with `mise run dev:copy` for screenshots to show the page.
 
 ## Writing
 

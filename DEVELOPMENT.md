@@ -262,25 +262,49 @@ runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
 the Ladybird engine. They check what the fake engine can't: that the bridge's callbacks and
 commands match, and that Ladybird sends the events the browser expects. They need the Ladybird
 build and a macOS session that can show windows, so `cargo test` skips them (`#[ignore]`). Each
-takes about a second.
+takes about a second. The clipboard test needs text on the system clipboard, since the engine asks
+to paste only text.
 
 Each test starts its own browser, with a temporary profile and home directory, on pages that a
 server in the test serves. It drives the browser through the automation channel
 (`browser/automation.rs`), which the browser opens only when `ZADYBIRD_AUTOMATION_SOCKET` names a
 Unix socket. The channel takes a JSON request per line and answers each on a line:
 
-| Request                                         | What it does                                                |
-| ----------------------------------------------- | ----------------------------------------------------------- |
-| `state`                                         | The window's tabs, and what shows over the page             |
-| `events`                                        | The names of the engine's events since the last request     |
-| `action`, `name`                                | Dispatches an action, as `zadybird::ViewSource`             |
-| `eval`, `script`                                | Runs a script in the active tab's page, returning its value |
-| `click_page`, `selector`                        | Clicks the page's element, with real mouse events           |
-| `tab_menu`, then `menu`, `item`                 | Opens the active tab's menu, and picks an item of it        |
-| `answer`, `prompt`, `accept`, `choice` or `pin` | Answers a dialog, passkey step, Paste button or permission  |
+| Request                                         | What it does                                                       |
+| ----------------------------------------------- | ------------------------------------------------------------------ |
+| `state`                                         | The window's tabs, what shows over the page, and where the page is |
+| `events`                                        | The names of the engine's events since the last request            |
+| `action`, `name`                                | Dispatches an action, as `zadybird::ViewSource`                    |
+| `eval`, `script`                                | Runs a script in the active tab's page, returning its value        |
+| `click_page`, `selector`                        | Sends the engine a click on the page's element                     |
+| `tab_menu`, then `menu`, `item`                 | Opens the active tab's menu, and picks an item of it               |
+| `answer`, `prompt`, `accept`, `choice` or `pin` | Answers a dialog, passkey step, Paste button or permission         |
+| `mouse`, `action`, `x`, `y`                     | Clicks, double-clicks, presses, drags or moves the mouse           |
+| `scroll`, `x`, `y`, `dy`                        | Scrolls by pixels, as a touchpad does                              |
+| `pinch`, `x`, `y`, `steps`, `delta`             | Pinches, as on a touchpad                                          |
+| `key`, `keys`, or `type`, `text`                | Presses keystrokes, as `cmd-l enter`, or types text                |
+| `resize`, `width`, `height`, `steps`            | Resizes the window in steps, as a drag of its corner does          |
+| `activate`                                      | Brings the window to the front                                     |
+| `screenshot`, `path`                            | Writes a PNG of the window as the screen shows it                  |
 
-The tests check state, not pixels. `state` says both what a tab shows (`muted`) and what the engine
-said last (`engine_muted`), so a test sees whether a command reached the engine.
+The input requests give the window input as a user would, at points of the window from its top
+left; `state` says where the page is in it. AppKit delivers the mouse buttons' events, which reach
+the native page view as well as GPUI. Moves, scrolls, pinches and keys go to GPUI's window, as
+AppKit's would, because AppKit can't be given them: it reports only the moves that the pointer
+really makes, and has no way to make a gesture. `automation.rs` lists each request's fields.
+
+The tests mostly check state. `state` says both what a tab shows (`muted`) and what the engine said
+last (`engine_muted`), so a test sees whether a command reached the engine. A screenshot shows the
+page only with copied frames, since the remote layers show blank in it, so a test starts the
+browser with `Frames::Remote` only to check the native page view.
+
+The channel can also drive a browser by hand. Start it with `ZADYBIRD_AUTOMATION_SOCKET` set, and
+send it requests with `nc`:
+
+```sh
+ZADYBIRD_AUTOMATION_SOCKET=/tmp/zadybird.sock mise run dev:copy
+printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zadybird.sock
+```
 
 ## Known gaps
 

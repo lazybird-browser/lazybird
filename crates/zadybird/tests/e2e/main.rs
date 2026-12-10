@@ -8,6 +8,7 @@
 //!
 //! Each test starts its own browser, with a profile of its own, on pages that a server in the test serves.
 
+mod input;
 mod prompts;
 mod support;
 mod tabs;

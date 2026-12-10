@@ -62,8 +62,9 @@ fn reading_the_clipboard_waits_for_the_paste_button() {
     let pages = Pages::serve(&[("/clipboard.html", CLIPBOARD)]);
     let mut browser = Browser::start(&[pages.url("/clipboard.html")]);
 
+    // NB: The engine asks only when the system clipboard has text, which the test leaves as it finds it.
     browser.click_page("#read");
-    browser.wait_for("the Paste button", |state| {
+    browser.wait_for("the Paste button (the clipboard must hold text)", |state| {
         state["paste_prompt"]["enabled"] == true
     });
     browser.answer("paste", json!({ "accept": false }));
