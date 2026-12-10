@@ -103,6 +103,9 @@ Notes:
 | Key          | Action                                    |
 | ------------ | ----------------------------------------- |
 | ⌘T / ⌘W      | New tab / close tab                       |
+| ⌘N           | New window                                |
+| ⇧⌘T          | Reopen the last closed tab or window      |
+| ⌘1 … ⌘8 / ⌘9 | Show that tab / the last tab              |
 | ⌘L           | Focus the location bar                    |
 | ⌘R / ⌘.      | Reload / stop                             |
 | ⌘[ / ⌘]      | Back / forward                            |
@@ -131,10 +134,16 @@ Notes:
   another to move it there, or onto a group's label to add it to the group. Click a label to
   collapse its group, and right-click it to name it, color it or close it.
 - **A tab's menu** (right-click) reloads, duplicates or pins the tab, opens it in a split view,
-  adds it to a new group or takes it out of one, copies its link, and closes it, the others, or
-  those below it.
-- **Pinned tabs** come first and show only their icons. They only close once unpinned, and open
-  again when Zedbird starts.
+  adds it to a new group or takes it out of one, moves it to a new window or another one, copies
+  its link, and closes it, the others, or those below it. In the sidebar, dropping a tab on the
+  top or bottom of another puts it before or after that one.
+- **Pinned tabs** come first and show only their icons. They only close once unpinned.
+- **Windows.** ⌘N opens another window, with tabs of its own. Closing a window's last tab closes the
+  window, unless it is the only one.
+- **Sessions.** Zedbird keeps its windows, tabs and groups in `zedbird-session.json` in the profile
+  directory, and opens them again when it starts if "Restore previous session" is on in the
+  settings, which Zedbird turns on once. Otherwise only the pinned tabs come back. Restored tabs
+  load when they are first shown. ⇧⌘T reopens the tabs and windows you closed, the last first.
 - **Previews.** Rest the pointer on a tab to see a picture of its page, as the Compositor last
   showed it.
 - **Split view** shows two tabs side by side, each in a native view with a remote layer of its own.
@@ -147,7 +156,7 @@ Notes:
 - **Bookmarks** are kept in `zedbird-bookmarks.json` in the profile directory. Click one to open it,
   or ⌘-click or middle-click to open it in a new tab. Right-click one to open it, copy its link,
   edit its name or URL, move it into a folder, or delete it. Folders open as menus, with their
-  folders as submenus. Drag a bookmark onto a folder to put it there, or onto another bookmark to
+  folders as submenus, and open in a new tab or a new window. Drag a bookmark onto a folder to put it there, or onto another bookmark to
   put it before that one. Right-click the bar to add a bookmark or a folder, or to say when the bar
   shows: always, only on the new tab page, only while the pointer is over the toolbar, or never.
   It hides while there are no bookmarks.
@@ -179,11 +188,16 @@ Notes:
 - **Find in page** (⌘F) has toggles for matching case, whole words and regular expressions, and
   marks beside the scrollbar where the matches are. Plain text is found by the engine. Whole words
   and regular expressions are found by a script in the page, which highlights them with the CSS
-  Custom Highlight API; it finds only matches within one text node.
+  Custom Highlight API. It finds matches across the elements of a block, as across a link in a
+  sentence, and in the page's frames of its own origin.
 - **Downloads** are listed in a window of their own (⇧⌘J, or the toolbar's download button, which
   shows their progress), where they pause, resume, cancel, retry, and show their files.
 - **Swiping** two fingers left or right on the touchpad goes back or forward, where the page cannot
   scroll that way, as in Ladybird's own macOS frontend.
+- **Resizing** the window resizes the page with it: the window's commit waits up to a frame for the
+  page's frame at the new size, as Ladybird's own macOS window does, so no white shows at its edges.
+- **Input methods** compose text in the page's fields, as for Japanese or Chinese, and dead keys
+  type their accents.
 
 ## What pages show over themselves
 
@@ -198,9 +212,12 @@ Everything a page asks the browser to show is drawn in GPUI over the page's nati
   you typed. Suggestions leave the keyboard to the text field.
 - **`alert()`, `confirm()`, `prompt()`** and the question of whether to leave a page show as dialogs
   over their tab.
+- **Permission prompts.** A site that asks for the camera, the microphone, the location or
+  notifications gets a card at the top of the page, worded as Ladybird's own, with the devices to
+  choose from where there are several.
 - **Pickers.** Date, month, week and datetime-local inputs open a calendar, and time inputs take a
   typed time (9:30, 14:05, 2:05 pm). Color inputs open swatches and a hex field. File inputs open
-  the system's open panel.
+  the system's open panel, which offers only the files the input accepts.
 - **Save As** asks where with the system's save panel. A notice at the bottom of the page reports
   each finished or failed download, with a button that shows the file in the Finder.
 
@@ -215,24 +232,16 @@ hands its URLs to the first and quits.
 Extensions' toolbar buttons show in the toolbar, with their badges, and the extensions button (the
 puzzle piece) lists every one and pins it to the toolbar or unpins it. A button opens its
 extension's popup under it, in a native view that shows the popup's page from a remote layer of
-its own.
+its own. Context menus, `<select>` dropdowns and dialogs of the popup's page show over the popup.
 
 ## What's missing
 
-- **Synchronized resizing.** The page can lag a frame behind the window while the window resizes.
-  The view shows white where the page hasn't caught up. Ladybird's Qt UI holds its window's
-  commits for the page's frame (`PageHost::begin_synchronized_resize`), and Zedbird doesn't yet.
-- **In extension popups**, `<select>` dropdowns, context menus and dialogs don't show yet.
-- **Permission prompts** (camera, location, notifications) aren't shown yet.
-- **File types.** GPUI's open panel can't filter by type, so a file input offers every file.
 - **Context menu extras.** Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight",
   playback speed and extension items aren't offered yet. `data:` URLs can't be saved, as in
   Ladybird's own UI.
-- **Input methods in the page.** Keys reach the page as typed text, without marked text, so IME
-  composition and dead keys don't work in the page yet. The page view would have to implement
-  `NSTextInputClient`. The location bar takes them.
 - **Gestures.** Pinch to zoom isn't sent to the page.
-- **More windows.** There is one window, so bookmarks have no "Open in New Window" yet.
-- **Tabs and groups** are not kept between runs, but for pinned tabs.
-- **Reordering.** In the sidebar, tabs can only move by being dropped on a tab or a group.
-- **Find** doesn't search frames with its own script, nor match text across elements.
+- **Split view resizing** isn't synchronized with the window, as the main pane's is.
+- **Extensions' buttons** in a window that isn't focused show what their extensions set for the
+  focused window's tab.
+- **Find** doesn't reach frames of other origins.
+- **Closed tabs** open again at their last page, without their history.
