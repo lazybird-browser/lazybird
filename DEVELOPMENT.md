@@ -213,6 +213,10 @@ Notes:
   pinch starts a new gesture.
 - **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
   (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
+- **The application's name.** Outside an app bundle, macOS names an application by its executable,
+  as `zanybird`, unless the executable carries an Info.plist. `crates/zanybird/build.rs` links
+  `crates/zanybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
+  say Zanybird. It has no bundle identifier, since GPUI takes one to mean an app bundle.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
   while the active tab shows the new tab page at less than full opacity, the window draws the blur,
