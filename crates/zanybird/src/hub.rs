@@ -686,7 +686,8 @@ impl Hub {
             | EngineEvent::PasteConfirmationCancelled { tab, .. }
             | EngineEvent::PasskeyPrompt(tab, _)
             | EngineEvent::PasskeyPhoneState(tab, _)
-            | EngineEvent::PasskeyPromptDismissed(tab) => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::PasskeyPromptDismissed(tab)
+            | EngineEvent::SiteSettings(tab, _) => Self::send_to_owner(tab, event, cx),
         }
     }
 

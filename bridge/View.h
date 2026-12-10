@@ -68,6 +68,14 @@ public:
     // The user answered the step of a WebAuthn ceremony: with an option or a PIN, or with nothing.
     void answer_passkey_prompt(u64 request_id, bool answered, u32 choice, Optional<String> pin);
 
+    // Sends the settings of the site of the page whenever they change, while the shell shows them.
+    void watch_site_settings(bool);
+    void set_site_autoplay(Optional<Web::HTML::AutoplayPolicy>);
+    void set_site_force_dark(bool);
+    void set_site_content_blocking(bool);
+    void set_site_permission(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>);
+    void reset_site_settings();
+
     void permission_prompt_shown(u64 request_id);
     void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
 
@@ -77,6 +85,8 @@ private:
     // ^WebView::ViewImplementation
     virtual void update_zoom() override;
     virtual void did_change_state() override;
+    virtual void content_settings_changed() override;
+    virtual void autoplay_settings_changed() override;
     virtual void did_accept_presented_backing_store(i32 bitmap_id, Gfx::IntRect damage_rect) override;
     virtual void did_present_frame_in_remote_layer(Gfx::IntSize, double device_pixel_ratio) override;
     virtual WebView::ViewImplementation* create_view_for_new_tab_or_window(WebView::IsPrivate) override;
@@ -86,6 +96,7 @@ private:
 
     void send_navigation_state();
     void send_tab_indicators();
+    void send_site_settings();
     void install_passkey_hooks();
     // Starts a step of a WebAuthn ceremony, which answers the step before it with nothing if the user left it open.
     u64 begin_passkey_step(ZbPasskeyStep);
@@ -106,6 +117,7 @@ private:
     Optional<bool> m_reported_can_go_forward;
     Optional<u32> m_reported_indicators;
     bool m_reported_muted { false };
+    bool m_watches_site_settings { false };
     // Whether the next tab that this view opens for its page becomes the active one.
     bool m_activates_new_tab { true };
     // What the last context menu was opened on, which the user's pick acts on.

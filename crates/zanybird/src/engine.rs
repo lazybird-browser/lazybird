@@ -195,6 +195,90 @@ pub enum EngineEvent {
     PasskeyPhoneState(TabId, PhoneState),
     /// The ceremony went on or ended without the user, which takes its step away, unless the step is a message.
     PasskeyPromptDismissed(TabId),
+    /// The settings of the site of the tab's page, while [`Engine::watch_site_settings`] watches them, or none for a page
+    /// that is not from a website.
+    SiteSettings(TabId, Option<SiteSettings>),
+}
+
+/// Whether media may play on its own, with sound or at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AutoplayPolicy {
+    Allow,
+    BlockAudio,
+    Block,
+}
+
+impl AutoplayPolicy {
+    pub const ALL: [Self; 3] = [Self::Allow, Self::BlockAudio, Self::Block];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Allow => "Allow",
+            Self::BlockAudio => "Block audio",
+            Self::Block => "Block",
+        }
+    }
+
+    fn from_code(code: u32) -> Self {
+        match code {
+            sys::ZB_AUTOPLAY_ALLOW => Self::Allow,
+            sys::ZB_AUTOPLAY_BLOCK => Self::Block,
+            _ => Self::BlockAudio,
+        }
+    }
+
+    fn code(self) -> u32 {
+        match self {
+            Self::Allow => sys::ZB_AUTOPLAY_ALLOW,
+            Self::BlockAudio => sys::ZB_AUTOPLAY_BLOCK_AUDIO,
+            Self::Block => sys::ZB_AUTOPLAY_BLOCK,
+        }
+    }
+}
+
+/// What the user decided about a permission of a site. A site without a decision is asked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PermissionDecision {
+    Allow,
+    /// A one-time grant, which lasts while the user is on the site.
+    AllowOnce,
+    Block,
+}
+
+/// A permission of a site that the user decided, or that its page asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SitePermission {
+    pub permission: Permission,
+    pub decision: Option<PermissionDecision>,
+    /// A one-time grant still holds, which the user can keep but not give from the site's settings.
+    pub one_time_grant_is_live: bool,
+}
+
+/// What content blocking kept the page from loading.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockedResource {
+    pub host: String,
+    pub kind: String,
+}
+
+/// The settings of a site, as Ladybird's site settings panel shows them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SiteSettings {
+    pub host: String,
+    /// The page came over a connection that others on the network can read.
+    pub insecure: bool,
+    /// The policy that applies to the site, and the one that applies to sites without a choice of their own.
+    pub autoplay: AutoplayPolicy,
+    pub default_autoplay: AutoplayPolicy,
+    pub autoplay_is_site_choice: bool,
+    pub force_dark: bool,
+    pub can_force_dark: bool,
+    pub content_blocking: bool,
+    pub can_toggle_content_blocking: bool,
+    pub blocked_resources: Vec<BlockedResource>,
+    pub permissions: Vec<SitePermission>,
+    /// The site has a choice of its own that [`Engine::reset_site_settings`] would forget.
+    pub can_reset: bool,
 }
 
 /// A step of a WebAuthn ceremony that the user is shown or asked.
@@ -878,6 +962,28 @@ pub enum Command {
         tab: TabId,
         muted: bool,
     },
+    WatchSiteSettings {
+        tab: TabId,
+        watch: bool,
+    },
+    SetSiteAutoplay {
+        tab: TabId,
+        policy: Option<AutoplayPolicy>,
+    },
+    SetSiteForceDark {
+        tab: TabId,
+        enabled: bool,
+    },
+    SetSiteContentBlocking {
+        tab: TabId,
+        enabled: bool,
+    },
+    SetSitePermission {
+        tab: TabId,
+        permission: Permission,
+        decision: Option<PermissionDecision>,
+    },
+    ResetSiteSettings(TabId),
     Zoom {
         tab: TabId,
         zoom: Zoom,
@@ -1297,6 +1403,43 @@ impl Engine {
         self.send(Command::SetMuted { tab, muted });
     }
 
+    /// Starts or stops sending [`EngineEvent::SiteSettings`] for the tab, once now and again whenever they change.
+    pub fn watch_site_settings(&self, tab: TabId, watch: bool) {
+        self.send(Command::WatchSiteSettings { tab, watch });
+    }
+
+    /// Sets the autoplay policy of the site of the tab's page, or puts it back to the default.
+    pub fn set_site_autoplay(&self, tab: TabId, policy: Option<AutoplayPolicy>) {
+        self.send(Command::SetSiteAutoplay { tab, policy });
+    }
+
+    pub fn set_site_force_dark(&self, tab: TabId, enabled: bool) {
+        self.send(Command::SetSiteForceDark { tab, enabled });
+    }
+
+    /// Turns content blocking on or off for the site of the tab's page, and reloads the page.
+    pub fn set_site_content_blocking(&self, tab: TabId, enabled: bool) {
+        self.send(Command::SetSiteContentBlocking { tab, enabled });
+    }
+
+    /// Decides a permission of the site of the tab's page, or has the site asked again.
+    pub fn set_site_permission(
+        &self,
+        tab: TabId,
+        permission: Permission,
+        decision: Option<PermissionDecision>,
+    ) {
+        self.send(Command::SetSitePermission {
+            tab,
+            permission,
+            decision,
+        });
+    }
+
+    pub fn reset_site_settings(&self, tab: TabId) {
+        self.send(Command::ResetSiteSettings(tab));
+    }
+
     pub fn zoom(&self, tab: TabId, zoom: Zoom) {
         self.send(Command::Zoom { tab, zoom });
     }
@@ -1643,6 +1786,36 @@ fn run(shared: &Shared, command: Command) {
         Command::OpenDevTools => sys::zb_engine_open_devtools(),
         Command::CloseDevTools => sys::zb_engine_close_devtools(),
         Command::SetMuted { tab, muted } => sys::zb_tab_set_muted(tab, muted),
+        Command::WatchSiteSettings { tab, watch } => sys::zb_tab_watch_site_settings(tab, watch),
+        Command::SetSiteAutoplay { tab, policy } => sys::zb_tab_set_site_autoplay(
+            tab,
+            policy.is_some(),
+            policy.map_or(0, AutoplayPolicy::code),
+        ),
+        Command::SetSiteForceDark { tab, enabled } => sys::zb_tab_set_site_force_dark(tab, enabled),
+        Command::SetSiteContentBlocking { tab, enabled } => {
+            sys::zb_tab_set_site_content_blocking(tab, enabled)
+        }
+        Command::SetSitePermission {
+            tab,
+            permission,
+            decision,
+        } => sys::zb_tab_set_site_permission(
+            tab,
+            match permission {
+                Permission::Camera => sys::ZB_PERMISSION_CAMERA,
+                Permission::Geolocation => sys::ZB_PERMISSION_GEOLOCATION,
+                Permission::Microphone => sys::ZB_PERMISSION_MICROPHONE,
+                Permission::Notifications => sys::ZB_PERMISSION_NOTIFICATIONS,
+            },
+            match decision {
+                Some(PermissionDecision::Allow) => sys::ZB_PERMISSION_DECISION_ALLOW,
+                Some(PermissionDecision::AllowOnce) => sys::ZB_PERMISSION_DECISION_ALLOW_ONCE,
+                Some(PermissionDecision::Block) => sys::ZB_PERMISSION_DECISION_BLOCK,
+                None => sys::ZB_PERMISSION_DECISION_ASK,
+            },
+        ),
+        Command::ResetSiteSettings(tab) => sys::zb_tab_reset_site_settings(tab),
         Command::Zoom { tab, zoom } => sys::zb_tab_zoom(
             tab,
             match zoom {
@@ -2110,6 +2283,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         passkey_prompt: on_passkey_prompt,
         passkey_phone_state: on_passkey_phone_state,
         passkey_prompt_dismissed: on_passkey_prompt_dismissed,
+        site_settings: on_site_settings,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -2893,6 +3067,73 @@ unsafe extern "C" fn on_passkey_prompt_dismissed(context: *mut c_void, tab: TabI
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::PasskeyPromptDismissed(tab));
+}
+
+unsafe extern "C" fn on_site_settings(
+    context: *mut c_void,
+    tab: TabId,
+    settings: *const sys::ZbSiteSettings,
+) {
+    // SAFETY: The engine calls back with its context and settings whose strings and arrays are valid for the call.
+    let (shared, settings) = unsafe { (shared(context), &*settings) };
+    if !settings.has_site {
+        shared.send(EngineEvent::SiteSettings(tab, None));
+        return;
+    }
+    let blocked_resources = if settings.blocked_resources.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The settings have `blocked_resource_count` blocked resources.
+        unsafe {
+            slice::from_raw_parts(settings.blocked_resources, settings.blocked_resource_count)
+        }
+    };
+    let permissions = if settings.permissions.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The settings have `permission_count` permissions.
+        unsafe { slice::from_raw_parts(settings.permissions, settings.permission_count) }
+    };
+    let site_settings = SiteSettings {
+        // SAFETY: The string is valid for the call.
+        host: unsafe { zb_string(settings.host) }.unwrap_or_default(),
+        insecure: settings.insecure,
+        autoplay: AutoplayPolicy::from_code(settings.autoplay),
+        default_autoplay: AutoplayPolicy::from_code(settings.default_autoplay),
+        autoplay_is_site_choice: settings.autoplay_is_site_choice,
+        force_dark: settings.force_dark,
+        can_force_dark: settings.can_force_dark,
+        content_blocking: settings.content_blocking,
+        can_toggle_content_blocking: settings.can_toggle_content_blocking,
+        blocked_resources: blocked_resources
+            .iter()
+            .map(|resource| BlockedResource {
+                // SAFETY: The strings are valid for the call.
+                host: unsafe { zb_string(resource.host) }.unwrap_or_default(),
+                kind: unsafe { zb_string(resource.kind) }.unwrap_or_default(),
+            })
+            .collect(),
+        permissions: permissions
+            .iter()
+            .map(|permission| SitePermission {
+                permission: match permission.permission {
+                    sys::ZB_PERMISSION_CAMERA => Permission::Camera,
+                    sys::ZB_PERMISSION_MICROPHONE => Permission::Microphone,
+                    sys::ZB_PERMISSION_NOTIFICATIONS => Permission::Notifications,
+                    _ => Permission::Geolocation,
+                },
+                decision: match permission.decision {
+                    sys::ZB_PERMISSION_DECISION_ALLOW => Some(PermissionDecision::Allow),
+                    sys::ZB_PERMISSION_DECISION_ALLOW_ONCE => Some(PermissionDecision::AllowOnce),
+                    sys::ZB_PERMISSION_DECISION_BLOCK => Some(PermissionDecision::Block),
+                    _ => None,
+                },
+                one_time_grant_is_live: permission.one_time_grant_is_live,
+            })
+            .collect(),
+        can_reset: settings.can_reset,
+    };
+    shared.send(EngineEvent::SiteSettings(tab, Some(site_settings)));
 }
 
 unsafe extern "C" fn on_devtools_changed(context: *mut c_void, enabled: bool, port: u16) {

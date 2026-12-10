@@ -417,6 +417,8 @@ pub struct ZbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, prompt: *const ZbPasskeyPrompt),
     pub passkey_phone_state: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, state: u32),
     pub passkey_prompt_dismissed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
+    pub site_settings:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, settings: *const ZbSiteSettings),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -513,6 +515,47 @@ pub struct ZbPermissionPrompt {
     pub show_os_hint: bool,
     pub devices: *const ZbPermissionDevice,
     pub device_count: usize,
+}
+
+pub const ZB_AUTOPLAY_ALLOW: u32 = 0;
+pub const ZB_AUTOPLAY_BLOCK_AUDIO: u32 = 1;
+pub const ZB_AUTOPLAY_BLOCK: u32 = 2;
+
+pub const ZB_PERMISSION_DECISION_ALLOW: u32 = 0;
+pub const ZB_PERMISSION_DECISION_ALLOW_ONCE: u32 = 1;
+pub const ZB_PERMISSION_DECISION_BLOCK: u32 = 2;
+pub const ZB_PERMISSION_DECISION_ASK: u32 = 3;
+
+#[repr(C)]
+pub struct ZbSitePermission {
+    pub permission: u32,
+    pub decision: u32,
+    pub one_time_grant_is_live: bool,
+}
+
+#[repr(C)]
+pub struct ZbBlockedResource {
+    pub host: ZbString,
+    pub kind: ZbString,
+}
+
+#[repr(C)]
+pub struct ZbSiteSettings {
+    pub has_site: bool,
+    pub host: ZbString,
+    pub insecure: bool,
+    pub autoplay: u32,
+    pub default_autoplay: u32,
+    pub autoplay_is_site_choice: bool,
+    pub force_dark: bool,
+    pub can_force_dark: bool,
+    pub content_blocking: bool,
+    pub can_toggle_content_blocking: bool,
+    pub blocked_resources: *const ZbBlockedResource,
+    pub blocked_resource_count: usize,
+    pub permissions: *const ZbSitePermission,
+    pub permission_count: usize,
+    pub can_reset: bool,
 }
 
 pub const ZB_DOWNLOAD_IN_PROGRESS: u32 = 0;
@@ -719,6 +762,12 @@ unsafe extern "C" {
     pub safe fn zb_engine_open_devtools();
     pub safe fn zb_engine_close_devtools();
     pub safe fn zb_tab_set_muted(tab: ZbTabId, muted: bool);
+    pub safe fn zb_tab_watch_site_settings(tab: ZbTabId, watch: bool);
+    pub safe fn zb_tab_set_site_autoplay(tab: ZbTabId, has_policy: bool, policy: u32);
+    pub safe fn zb_tab_set_site_force_dark(tab: ZbTabId, enabled: bool);
+    pub safe fn zb_tab_set_site_content_blocking(tab: ZbTabId, enabled: bool);
+    pub safe fn zb_tab_set_site_permission(tab: ZbTabId, permission: u32, decision: u32);
+    pub safe fn zb_tab_reset_site_settings(tab: ZbTabId);
     pub safe fn zb_tab_answer_external_url(tab: ZbTabId, request_id: u64, accepted: bool);
     pub safe fn zb_tab_answer_paste(tab: ZbTabId, request_id: u64, accepted: bool);
     pub safe fn zb_tab_zoom(tab: ZbTabId, zoom: u32);

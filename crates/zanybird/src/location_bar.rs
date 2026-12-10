@@ -2,12 +2,14 @@
 //!
 //! It is gpui-component's text input, which edits anywhere in the text, selects, and takes input methods. While the
 //! user is not editing it, it shows the URL without `https://`, warns of a page that came over plain HTTP, and holds
-//! the star that bookmarks the page. While the user types, it lists Ladybird's suggestions under itself: pages from the
+//! the button that shows the site's settings and the star that bookmarks the page. While the user types, it lists Ladybird's suggestions under itself: pages from the
 //! history, the browser's own pages, and searches.
 
+use std::{cell::Cell, rc::Rc};
+
 use gpui::{
-    AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
-    SharedString, Subscription, Window, deferred, div, prelude::*, px,
+    AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
+    Pixels, SharedString, Subscription, Window, canvas, deferred, div, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -30,6 +32,8 @@ pub enum LocationBarEvent {
     Cancel,
     /// The user clicked the star.
     ToggleBookmark,
+    /// The user clicked the button of the site's settings.
+    ShowSiteSettings,
 }
 
 /// Whether the page can be bookmarked, and whether it is.
@@ -53,6 +57,8 @@ pub struct LocationBar {
     selected: Option<usize>,
     /// What the user typed, which the field shows again when the selection moves off the suggestions.
     typed: String,
+    /// Where the button of the site's settings was last painted, which the settings hang from.
+    site_settings_button: Rc<Cell<Bounds<Pixels>>>,
     _subscription: Subscription,
 }
 
@@ -71,6 +77,7 @@ impl LocationBar {
             suggestions: Vec::new(),
             selected: None,
             typed: String::new(),
+            site_settings_button: Rc::default(),
             _subscription: subscription,
         }
     }
@@ -226,6 +233,10 @@ impl LocationBar {
         self.input.focus_handle(cx).is_focused(window)
     }
 
+    pub fn site_settings_button_bounds(&self) -> Bounds<Pixels> {
+        self.site_settings_button.get()
+    }
+
     pub fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, cx| input.select_all(window, cx));
@@ -255,6 +266,53 @@ impl LocationBar {
                     )
                     .build(window, cx)
                 }),
+        )
+    }
+
+    /// The button that shows the site's settings, which a page that is not from a website, such as the new tab page,
+    /// shows too, to say so, as Ladybird's does.
+    fn render_site_settings_button(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        if display_url(&self.url).is_empty() {
+            return None;
+        }
+        let theme = self.theme;
+        let bounds = self.site_settings_button.clone();
+        Some(
+            div()
+                .id("site-settings")
+                .debug_selector(|| "site-settings-button".into())
+                .relative()
+                .flex_none()
+                .size(px(22.))
+                .mr_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .text_color(theme.muted_text)
+                .cursor_pointer()
+                .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                .child(Icon::new(IconName::SlidersHorizontal).size(px(14.)))
+                .child(
+                    canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {})
+                        .absolute()
+                        .size_full(),
+                )
+                .tooltip(|window, cx| {
+                    gpui_component::tooltip::Tooltip::new("Site Settings").build(window, cx)
+                })
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    // The press is the button's, not the field's, which would take the keyboard.
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_click(cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(LocationBarEvent::ShowSiteSettings);
+                })),
         )
     }
 
@@ -333,9 +391,13 @@ impl Render for LocationBar {
             .child(
                 Input::new(&self.input)
                     .h(px(30.))
-                    .when_some(self.render_security(is_focused), |input, security| {
-                        input.prefix(security)
-                    })
+                    .prefix(
+                        div()
+                            .flex()
+                            .items_center()
+                            .children(self.render_site_settings_button(cx))
+                            .children(self.render_security(is_focused)),
+                    )
                     .suffix(self.render_star(cx)),
             )
             .children(self.render_suggestions(cx))

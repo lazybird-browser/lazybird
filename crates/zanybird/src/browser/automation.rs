@@ -13,6 +13,8 @@
 //!   mouse events that a click over the page sends the engine.
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the active tab's.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers what the page asks, as its buttons do.
+//! - `{"op": "site_settings"}` opens the panel of the active tab's site settings, as its button does, and with
+//!   `"menu": "autoplay"` opens the panel's autoplay menu too, as the panel's button does.
 //!
 //! These give the window input as a user would, at positions of the window's content in points from its top left:
 //!
@@ -250,6 +252,15 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             "tab_menu" => {
                 let tab = browser.active_tab.ok_or("no tab is active")?;
                 browser.show_tab_menu(tab, window, cx);
+                Ok(Value::Null)
+            }
+            "site_settings" => {
+                if browser.site_settings.is_none() {
+                    browser.toggle_site_settings(window, cx);
+                }
+                if request["menu"].as_str() == Some("autoplay") {
+                    browser.show_autoplay_menu(window, cx);
+                }
                 Ok(Value::Null)
             }
             "menu" => browser.automation_choose_menu_item(request, window, cx),
@@ -593,9 +604,31 @@ impl Browser {
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(),
+            "site_settings": self.automation_site_settings(),
             "scale_factor": window.scale_factor(),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
         })
+    }
+
+    /// What the panel of the site's settings shows, if it shows.
+    fn automation_site_settings(&self) -> Value {
+        let Some(panel) = &self.site_settings else {
+            return Value::Null;
+        };
+        match panel.settings() {
+            None => json!({ "loading": true }),
+            Some(None) => json!({ "has_site": false }),
+            Some(Some(settings)) => json!({
+                "has_site": true,
+                "host": settings.host,
+                "autoplay": settings.autoplay.label(),
+                "force_dark": settings.force_dark,
+                "content_blocking": settings.content_blocking,
+                "can_toggle_content_blocking": settings.can_toggle_content_blocking,
+                "blocked": settings.blocked_resources.len(),
+                "can_reset": settings.can_reset,
+            }),
+        }
     }
 
     /// Clicks the middle of the element that the selector picks in the active tab's page.

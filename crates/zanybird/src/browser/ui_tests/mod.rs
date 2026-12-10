@@ -7,6 +7,7 @@ mod bubbles;
 mod menus;
 mod new_tab_page;
 mod prompts;
+mod site_settings;
 mod tabs;
 
 use std::{sync::Arc, time::Duration};

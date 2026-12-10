@@ -98,6 +98,13 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         auto bytes = serialized.bytes_as_string_view();
         callbacks.url_changed(callbacks.context, m_tab_id, bytes.characters_without_null_termination(), bytes.length());
         send_navigation_state();
+        if (m_watches_site_settings)
+            send_site_settings();
+    };
+
+    on_content_blocking_change = [this](WebView::ContentBlockingSnapshot const&) {
+        if (m_watches_site_settings)
+            send_site_settings();
     };
 
     on_loading_state_change = [this, &callbacks](bool is_loading) {
@@ -853,6 +860,172 @@ void View::did_change_state()
     HeadlessWebView::did_change_state();
     // NB: An extension may mute the tab, which tells the view of nothing else.
     send_tab_indicators();
+}
+
+void View::content_settings_changed()
+{
+    HeadlessWebView::content_settings_changed();
+    if (m_watches_site_settings)
+        send_site_settings();
+}
+
+void View::autoplay_settings_changed()
+{
+    HeadlessWebView::autoplay_settings_changed();
+    if (m_watches_site_settings)
+        send_site_settings();
+}
+
+static ZbPermissionDecision zb_decision_of(Optional<WebView::PermissionDecision> decision)
+{
+    if (!decision.has_value())
+        return ZB_PERMISSION_DECISION_ASK;
+    switch (*decision) {
+    case WebView::PermissionDecision::Allow:
+        return ZB_PERMISSION_DECISION_ALLOW;
+    case WebView::PermissionDecision::AllowOnce:
+        return ZB_PERMISSION_DECISION_ALLOW_ONCE;
+    case WebView::PermissionDecision::Block:
+        return ZB_PERMISSION_DECISION_BLOCK;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+void View::watch_site_settings(bool watch)
+{
+    m_watches_site_settings = watch;
+    if (watch)
+        send_site_settings();
+}
+
+// NB: The settings are those of the site that the page is from now, as in Ladybird's panel, which reads them again for
+//     each change.
+void View::send_site_settings()
+{
+    auto const& callbacks = m_engine.callbacks();
+    auto origin = permission_origin();
+    if (origin.is_opaque()) {
+        ZbSiteSettings settings {};
+        callbacks.site_settings(callbacks.context, m_tab_id, &settings);
+        return;
+    }
+
+    auto& app_settings = WebView::Application::settings();
+    auto serialized_origin = origin.serialize();
+    auto host = origin.host().serialize().to_byte_string();
+    auto host_for_settings = current_host_for_settings();
+    auto const& autoplay = app_settings.autoplay_settings();
+    auto site_autoplay = autoplay.site_filters.get(serialized_origin);
+    auto blocking = content_blocking_snapshot();
+
+    Vector<ByteString> blocked_strings;
+    blocked_strings.ensure_capacity(blocking.blocked_resources.size() * 2);
+    for (auto const& resource : blocking.blocked_resources) {
+        blocked_strings.append(resource.host.to_byte_string());
+        blocked_strings.append(resource.kind.to_byte_string());
+    }
+    Vector<ZbBlockedResource> blocked;
+    for (size_t i = 0; i < blocked_strings.size(); i += 2) {
+        blocked.append({
+            .host = { blocked_strings[i].characters(), blocked_strings[i].length() },
+            .kind = { blocked_strings[i + 1].characters(), blocked_strings[i + 1].length() },
+        });
+    }
+
+    // NB: A permission the user never decided and the page never asked for has no row, as in Ladybird's panel.
+    Vector<ZbSitePermission> permissions;
+    bool has_decided_permissions = false;
+    for (auto const& row : site_permission_rows()) {
+        if (!row.decision.has_value() && !row.requested_by_page)
+            continue;
+        has_decided_permissions |= row.decision.has_value();
+        permissions.append({
+            .permission = static_cast<uint32_t>(zb_permission_of(row.name)),
+            .decision = static_cast<uint32_t>(zb_decision_of(row.decision)),
+            .one_time_grant_is_live = row.one_time_grant_is_live,
+        });
+    }
+
+    auto has_force_dark_choice = is_private() == WebView::IsPrivate::Yes
+        ? app_settings.has_private_force_dark_for_host(host_for_settings)
+        : app_settings.content_settings().force_dark_per_host.contains(host_for_settings);
+
+    ZbSiteSettings settings {
+        .has_site = true,
+        .host = { host.characters(), host.length() },
+        // NB: Loopback hosts are potentially trustworthy even over plain HTTP, as in the location bar.
+        .insecure = origin.scheme() != "https"sv && !origin.host().is_loopback_or_localhost(),
+        .autoplay = static_cast<uint32_t>(site_autoplay.value_or(autoplay.policy)),
+        .default_autoplay = static_cast<uint32_t>(autoplay.policy),
+        .autoplay_is_site_choice = site_autoplay.has_value(),
+        .force_dark = force_dark_enabled(),
+        .can_force_dark = can_set_force_dark(),
+        .content_blocking = blocking.enabled(),
+        .can_toggle_content_blocking = blocking.can_toggle(),
+        .blocked_resources = blocked.data(),
+        .blocked_resource_count = blocked.size(),
+        .permissions = permissions.data(),
+        .permission_count = permissions.size(),
+        .can_reset = has_decided_permissions || site_autoplay.has_value() || has_force_dark_choice,
+    };
+    callbacks.site_settings(callbacks.context, m_tab_id, &settings);
+}
+
+void View::set_site_autoplay(Optional<Web::HTML::AutoplayPolicy> policy)
+{
+    auto origin = permission_origin();
+    if (origin.is_opaque())
+        return;
+    auto& settings = WebView::Application::settings();
+    if (policy.has_value())
+        settings.add_autoplay_site_filter(origin.serialize(), *policy);
+    else
+        settings.remove_autoplay_site_filter(origin.serialize());
+}
+
+void View::set_site_force_dark(bool enabled)
+{
+    set_force_dark_enabled(enabled);
+}
+
+void View::set_site_content_blocking(bool enabled)
+{
+    auto snapshot = content_blocking_snapshot();
+    if (!snapshot.site.has_value() || !snapshot.can_toggle())
+        return;
+    if (auto result = WebView::Application::settings().set_content_blocker_enabled_for_site(*snapshot.site, enabled); result.is_error()) {
+        warnln("Zanybird: Unable to change content blocking for {}: {}", *snapshot.site, result.error());
+        return;
+    }
+    reload();
+}
+
+void View::set_site_permission(Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision)
+{
+    auto origin = permission_origin();
+    if (origin.is_opaque())
+        return;
+    ViewImplementation::set_site_permission(origin, name, decision);
+    // NB: A permission is kept apart from the settings, which tell the view of no change to it.
+    if (m_watches_site_settings)
+        send_site_settings();
+}
+
+void View::reset_site_settings()
+{
+    auto origin = permission_origin();
+    if (origin.is_opaque())
+        return;
+    auto& settings = WebView::Application::settings();
+    auto host = current_host_for_settings();
+    settings.remove_autoplay_site_filter(origin.serialize());
+    if (is_private() == WebView::IsPrivate::Yes)
+        settings.reset_private_force_dark_for_host(host);
+    else
+        settings.reset_host_setting(WebView::HostSetting::ForceDark, host);
+    reset_site_permissions(origin);
+    if (m_watches_site_settings)
+        send_site_settings();
 }
 
 void View::update_zoom()

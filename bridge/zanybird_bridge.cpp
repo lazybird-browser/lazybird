@@ -433,6 +433,58 @@ void zb_tab_set_muted(ZbTabId tab_id, bool muted)
     run_on_tab(tab_id, [muted](Zanybird::View& view) { view.set_muted(muted); });
 }
 
+void zb_tab_watch_site_settings(ZbTabId tab_id, bool watch)
+{
+    run_on_tab(tab_id, [watch](Zanybird::View& view) { view.watch_site_settings(watch); });
+}
+
+void zb_tab_set_site_autoplay(ZbTabId tab_id, bool has_policy, uint32_t policy)
+{
+    if (has_policy && policy > ZB_AUTOPLAY_BLOCK)
+        return;
+    Optional<Web::HTML::AutoplayPolicy> autoplay;
+    if (has_policy)
+        autoplay = static_cast<Web::HTML::AutoplayPolicy>(policy);
+    run_on_tab(tab_id, [autoplay](Zanybird::View& view) { view.set_site_autoplay(autoplay); });
+}
+
+void zb_tab_set_site_force_dark(ZbTabId tab_id, bool enabled)
+{
+    run_on_tab(tab_id, [enabled](Zanybird::View& view) { view.set_site_force_dark(enabled); });
+}
+
+void zb_tab_set_site_content_blocking(ZbTabId tab_id, bool enabled)
+{
+    run_on_tab(tab_id, [enabled](Zanybird::View& view) { view.set_site_content_blocking(enabled); });
+}
+
+void zb_tab_set_site_permission(ZbTabId tab_id, uint32_t permission, uint32_t decision)
+{
+    if (permission > ZB_PERMISSION_NOTIFICATIONS || decision > ZB_PERMISSION_DECISION_ASK)
+        return;
+    auto name = static_cast<Web::Permissions::PermissionName>(permission);
+    Optional<WebView::PermissionDecision> choice;
+    switch (decision) {
+    case ZB_PERMISSION_DECISION_ALLOW:
+        choice = WebView::PermissionDecision::Allow;
+        break;
+    case ZB_PERMISSION_DECISION_ALLOW_ONCE:
+        choice = WebView::PermissionDecision::AllowOnce;
+        break;
+    case ZB_PERMISSION_DECISION_BLOCK:
+        choice = WebView::PermissionDecision::Block;
+        break;
+    default:
+        break;
+    }
+    run_on_tab(tab_id, [name, choice](Zanybird::View& view) { view.set_site_permission(name, choice); });
+}
+
+void zb_tab_reset_site_settings(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.reset_site_settings(); });
+}
+
 void zb_tab_zoom(ZbTabId tab_id, uint32_t zoom)
 {
     run_on_tab(tab_id, [zoom](Zanybird::View& view) {

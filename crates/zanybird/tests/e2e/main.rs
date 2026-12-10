@@ -11,5 +11,6 @@
 mod bookmarks;
 mod input;
 mod prompts;
+mod site_settings;
 mod support;
 mod tabs;

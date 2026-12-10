@@ -14,6 +14,7 @@ mod page_popups;
 mod passkey_prompt;
 mod permission_prompts;
 mod sidebar;
+mod site_settings;
 mod split;
 mod swipe;
 mod tab_previews;
@@ -273,6 +274,7 @@ pub struct Browser {
     page_focus: FocusHandle,
     /// A context menu, or the options of a `<select>`, over the page.
     page_popup: Option<page_popups::PagePopup>,
+    site_settings: Option<site_settings::SiteSettingsPanel>,
     /// What the window was last told to draw behind its contents: the blur that the new tab page shows through.
     background_appearance: WindowBackgroundAppearance,
     notice: Option<page_popups::Notice>,
@@ -450,6 +452,7 @@ impl Browser {
             remote_layer: None,
             page_focus,
             page_popup: None,
+            site_settings: None,
             background_appearance: WindowBackgroundAppearance::Opaque,
             notice: None,
             tooltip: None,
@@ -749,6 +752,9 @@ impl Browser {
             EngineEvent::PasskeyPhoneState(tab, state) => {
                 self.passkey_phone_state_changed(tab, state, cx)
             }
+            EngineEvent::SiteSettings(tab, settings) => {
+                self.site_settings_changed(tab, settings, cx)
+            }
             EngineEvent::PasskeyPromptDismissed(tab) => {
                 self.dismiss_passkey_prompt(tab, window, cx)
             }
@@ -940,6 +946,7 @@ impl Browser {
             }
             LocationBarEvent::Cancel => self.focus_page(window, cx),
             LocationBarEvent::ToggleBookmark => self.toggle_bookmark(&ToggleBookmark, window, cx),
+            LocationBarEvent::ShowSiteSettings => self.toggle_site_settings(window, cx),
         }
     }
 
@@ -1084,6 +1091,8 @@ impl Browser {
         if self.active_tab == Some(tab) {
             return;
         }
+        // The panel of a site's settings is for the tab that was active.
+        self.close_site_settings(cx);
         let Some(engine) = self.engine.clone() else {
             return;
         };
@@ -1168,6 +1177,13 @@ impl Browser {
         let Some(index) = self.tab_index(tab) else {
             return;
         };
+        if self
+            .site_settings
+            .as_ref()
+            .is_some_and(|panel| panel.tab() == tab)
+        {
+            self.close_site_settings(cx);
+        }
         let removed = self.tabs.remove(index);
         self.prune_groups();
         self.previous_active_tabs.retain(|other| *other != tab);
@@ -2038,6 +2054,7 @@ impl Render for Browser {
             .children(self.render_permission_prompt(theme, window, cx))
             .children(self.render_passkey_prompt(theme, cx))
             .children(self.render_page_bubbles(theme, cx))
+            .children(self.render_site_settings(theme, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

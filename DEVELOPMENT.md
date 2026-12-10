@@ -213,6 +213,11 @@ Notes:
   pinch starts a new gesture.
 - **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
   (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
+- **Site settings.** `View` sends the settings of the page's site (`site_settings`) while the shell
+  watches them (`zb_tab_watch_site_settings`): once when the panel opens, and again when Ladybird's
+  settings, the page's site, or what content blocking blocked on it change. It reads them as
+  Ladybird's Qt panel does, from `Settings` and the view's permission rows, and the `zb_tab_set_site_*`
+  commands change them there. `browser/site_settings.rs` draws the panel.
 - **The application's name.** Outside an app bundle, macOS names an application by its executable,
   as `zanybird`, unless the executable carries an Info.plist. `crates/zanybird/build.rs` links
   `crates/zanybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
@@ -296,6 +301,7 @@ Unix socket. The channel takes a JSON request per line and answers each on a lin
 | `key`, `keys`, or `type`, `text`                | Presses keystrokes, as `cmd-l enter`, or types text                |
 | `resize`, `width`, `height`, `steps`            | Resizes the window in steps, as a drag of its corner does          |
 | `activate`                                      | Brings the window to the front                                     |
+| `site_settings`, `menu`                         | Opens the site settings panel, and its autoplay menu               |
 | `screenshot`, `path`                            | Writes a PNG of the window as the screen shows it                  |
 
 The input requests give the window input as a user would, at points of the window from its top

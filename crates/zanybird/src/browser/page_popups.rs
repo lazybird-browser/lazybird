@@ -567,7 +567,11 @@ impl Browser {
                     .anchor(popup.anchor)
                     .position(popup.position)
                     .snap_to_window_with_margin(px(8.))
-                    .child(popup.menu.clone()),
+                    .child(
+                        div()
+                            .debug_selector(|| "page-popup".into())
+                            .child(popup.menu.clone()),
+                    ),
             )
             .with_priority(2)
             .into_any_element(),

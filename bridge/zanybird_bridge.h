@@ -439,6 +439,58 @@ typedef struct {
     size_t device_count;
 } ZbPermissionPrompt;
 
+// The same values as Web::HTML::AutoplayPolicy.
+typedef enum {
+    ZB_AUTOPLAY_ALLOW = 0,
+    ZB_AUTOPLAY_BLOCK_AUDIO = 1,
+    ZB_AUTOPLAY_BLOCK = 2,
+} ZbAutoplayPolicy;
+
+// What the user decided about a permission of a site, or that the site is asked.
+typedef enum {
+    ZB_PERMISSION_DECISION_ALLOW = 0,
+    ZB_PERMISSION_DECISION_ALLOW_ONCE = 1,
+    ZB_PERMISSION_DECISION_BLOCK = 2,
+    ZB_PERMISSION_DECISION_ASK = 3,
+} ZbPermissionDecision;
+
+// A permission of a site that the user decided, or that the page asked for.
+typedef struct {
+    uint32_t permission; // ZbPermission
+    uint32_t decision;   // ZbPermissionDecision
+    // A one-time grant that still holds, which the user can keep but not give from the site's settings.
+    bool one_time_grant_is_live;
+} ZbSitePermission;
+
+// What content blocking kept the page from loading.
+typedef struct {
+    ZbString host;
+    ZbString kind;
+} ZbBlockedResource;
+
+// The settings of the site that the tab's page is from, as Ladybird's site settings panel shows them.
+typedef struct {
+    // A page that is not from a website, such as about:blank or a file, has no settings, and the rest is empty.
+    bool has_site;
+    // The site's host, as www.example.com.
+    ZbString host;
+    // The page came over a connection that others on the network can read.
+    bool insecure;
+    uint32_t autoplay;         // ZbAutoplayPolicy that applies to the site
+    uint32_t default_autoplay; // ZbAutoplayPolicy that applies to sites without a choice of their own
+    bool autoplay_is_site_choice;
+    bool force_dark;
+    bool can_force_dark;
+    bool content_blocking;
+    bool can_toggle_content_blocking;
+    ZbBlockedResource const* blocked_resources;
+    size_t blocked_resource_count;
+    ZbSitePermission const* permissions;
+    size_t permission_count;
+    // The site has a choice of its own that zb_tab_reset_site_settings() would forget.
+    bool can_reset;
+} ZbSiteSettings;
+
 // What the page's focused field tells an input method: whether it takes text, and where its caret is, in device pixels
 // of the page.
 typedef struct {
@@ -669,6 +721,9 @@ typedef struct {
     void (*passkey_phone_state)(void* context, ZbTabId tab, uint32_t state);
     // The ceremony went on or ended without the user, which takes its step away, unless the step is a message.
     void (*passkey_prompt_dismissed)(void* context, ZbTabId tab);
+    // The settings of the site of the tab's page, while zb_tab_watch_site_settings() watches them: once when it starts,
+    // and again whenever they or what was blocked on the page change.
+    void (*site_settings)(void* context, ZbTabId tab, ZbSiteSettings const* settings);
 } ZbCallbacks;
 
 typedef struct {
@@ -739,6 +794,16 @@ ZB_API void zb_engine_open_devtools(void);
 ZB_API void zb_engine_close_devtools(void);
 // Mutes or unmutes the sound of the tab's pages.
 ZB_API void zb_tab_set_muted(ZbTabId tab, bool muted);
+// Starts or stops sending the settings of the site of the tab's page through site_settings().
+ZB_API void zb_tab_watch_site_settings(ZbTabId tab, bool watch);
+// Changes a setting of the site of the tab's page. Autoplay goes back to the default without `has_policy`. Content
+// blocking reloads the page, which it applies to as it loads.
+ZB_API void zb_tab_set_site_autoplay(ZbTabId tab, bool has_policy, uint32_t policy);
+ZB_API void zb_tab_set_site_force_dark(ZbTabId tab, bool enabled);
+ZB_API void zb_tab_set_site_content_blocking(ZbTabId tab, bool enabled);
+ZB_API void zb_tab_set_site_permission(ZbTabId tab, uint32_t permission, uint32_t decision);
+// Forgets the site's own choices of autoplay, dark mode and permissions.
+ZB_API void zb_tab_reset_site_settings(ZbTabId tab);
 ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);
 ZB_API void zb_tab_edit(ZbTabId tab, uint32_t command);
 ZB_API void zb_tab_mouse_event(ZbTabId tab, ZbMouseEvent const* event);
