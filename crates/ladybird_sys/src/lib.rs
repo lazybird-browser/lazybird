@@ -318,6 +318,14 @@ pub struct ZbCallbacks {
         text: *const c_char,
         text_length: usize,
     ),
+    pub tab_preview: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        width: u32,
+        height: u32,
+        stride: usize,
+        bgra: *const u8,
+    ),
     pub download_changed: unsafe extern "C" fn(context: *mut c_void, download: *const ZbDownload),
     pub download_removed: unsafe extern "C" fn(context: *mut c_void, id: u64),
 }
@@ -469,6 +477,7 @@ unsafe extern "C" {
     pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);
     pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
     pub safe fn zb_engine_set_split_tab(tab: ZbTabId);
+    pub safe fn zb_tab_request_preview(tab: ZbTabId);
     pub safe fn zb_tab_resize(tab: ZbTabId, width: u32, height: u32, device_pixel_ratio: f64);
     pub fn zb_tab_load(tab: ZbTabId, text: *const c_char, text_length: usize);
     pub safe fn zb_tab_go_back(tab: ZbTabId);

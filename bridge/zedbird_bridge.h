@@ -450,6 +450,9 @@ typedef struct {
     void (*find_result)(void* context, ZbTabId tab, uint64_t current_match, int64_t match_count);
     // What the script that zb_tab_evaluate() ran with this ID came to, as a string, or none when it was no string.
     void (*script_result)(void* context, ZbTabId tab, uint64_t request_id, char const* text, size_t text_length);
+    // A small picture of what the tab's page last showed, as BGRA rows of `stride` bytes, which
+    // zb_tab_request_preview() asked for, or none when `bgra` is null.
+    void (*tab_preview)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
     // A download started or changed, as its progress does while it runs.
     void (*download_changed)(void* context, ZbDownload const* download);
     // The download is forgotten.
@@ -481,6 +484,8 @@ ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
 ZB_API void zb_tab_set_focused(ZbTabId tab, bool focused);
 // Shows the tab in the split's second pane, which keeps it shown beside the active tab, or ends the split with 0.
 ZB_API void zb_engine_set_split_tab(ZbTabId tab);
+// Asks for a picture of what the tab's page last showed, which tab_preview() brings.
+ZB_API void zb_tab_request_preview(ZbTabId tab);
 ZB_API void zb_tab_resize(ZbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
 // Loads what the user typed: a URL, or a search for the text.
 ZB_API void zb_tab_load(ZbTabId tab, char const* text, size_t text_length);

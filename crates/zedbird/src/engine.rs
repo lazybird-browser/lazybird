@@ -87,6 +87,8 @@ pub enum EngineEvent {
         request_id: u64,
         text: Option<String>,
     },
+    /// A picture of what the tab's page last showed, which `Engine::request_preview` asked for.
+    TabPreview(TabId, Option<Frame>),
     DownloadChanged(Download),
     DownloadRemoved(u64),
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
@@ -867,6 +869,11 @@ impl Engine {
         });
     }
 
+    /// Asks for a picture of what the tab's page last showed, which comes as `TabPreview`.
+    pub fn request_preview(&self, tab: TabId) {
+        sys::zb_tab_request_preview(tab);
+    }
+
     /// Shows the tab in the second pane of a split, beside the active tab, or ends the split.
     pub fn set_split_tab(&self, tab: Option<TabId>) {
         sys::zb_engine_set_split_tab(tab.unwrap_or(0));
@@ -980,7 +987,28 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         script_result: on_script_result,
         download_changed: on_download_changed,
         download_removed: on_download_removed,
+        tab_preview: on_tab_preview,
     }
+}
+
+unsafe extern "C" fn on_tab_preview(
+    context: *mut c_void,
+    tab: TabId,
+    width: u32,
+    height: u32,
+    stride: usize,
+    bgra: *const u8,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    let preview = (width != 0 && height != 0 && !bgra.is_null()).then(|| Frame {
+        width,
+        height,
+        device_pixel_ratio: 1.,
+        // SAFETY: The engine passes `height` rows of pixels `stride` bytes apart, valid for the call.
+        bgra: unsafe { copy_pixels(width, height, stride, bgra, true) },
+    });
+    shared.send(EngineEvent::TabPreview(tab, preview));
 }
 
 unsafe extern "C" fn on_download_changed(context: *mut c_void, download: *const sys::ZbDownload) {

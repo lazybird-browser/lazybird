@@ -699,6 +699,52 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
         shell_items.data(), shell_items.size());
 }
 
+// How wide a preview is at most, in pixels. A frame is shrunk by a whole factor, each pixel the mean of the ones it
+// stands for.
+static constexpr int MAXIMUM_PREVIEW_WIDTH = 480;
+
+void View::request_preview()
+{
+    take_frame_snapshot([this, weak_this = make_weak_ptr<View>()](Optional<Gfx::ShareableBitmap> snapshot) {
+        if (!weak_this)
+            return;
+        auto const& callbacks = m_engine.callbacks();
+        auto const* bitmap = snapshot.has_value() && snapshot->is_valid() ? snapshot->bitmap() : nullptr;
+        if (!bitmap || (bitmap->format() != Gfx::BitmapFormat::BGRx8888 && bitmap->format() != Gfx::BitmapFormat::BGRA8888)) {
+            callbacks.tab_preview(callbacks.context, m_tab_id, 0, 0, 0, nullptr);
+            return;
+        }
+        auto factor = max(1, (bitmap->width() + MAXIMUM_PREVIEW_WIDTH - 1) / MAXIMUM_PREVIEW_WIDTH);
+        auto width = bitmap->width() / factor;
+        auto height = bitmap->height() / factor;
+        if (width <= 0 || height <= 0) {
+            callbacks.tab_preview(callbacks.context, m_tab_id, 0, 0, 0, nullptr);
+            return;
+        }
+        Vector<u8> pixels;
+        pixels.resize(static_cast<size_t>(width) * height * 4);
+        auto area = static_cast<u32>(factor * factor);
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
+                u32 sums[3] = { 0, 0, 0 };
+                for (int dy = 0; dy < factor; ++dy) {
+                    auto const* row = bitmap->scanline_u8(y * factor + dy) + x * factor * 4;
+                    for (int dx = 0; dx < factor; ++dx) {
+                        for (int channel = 0; channel < 3; ++channel)
+                            sums[channel] += row[dx * 4 + channel];
+                    }
+                }
+                auto* out = pixels.data() + (static_cast<size_t>(y) * width + x) * 4;
+                for (int channel = 0; channel < 3; ++channel)
+                    out[channel] = static_cast<u8>(sums[channel] / area);
+                // A page's frames are opaque, whatever their format says.
+                out[3] = 255;
+            }
+        }
+        callbacks.tab_preview(callbacks.context, m_tab_id, width, height, static_cast<size_t>(width) * 4, pixels.data());
+    });
+}
+
 void View::evaluate(u64 request_id, ByteString const& script)
 {
     auto source = String::from_utf8(script.view());

@@ -231,16 +231,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Shows a preview of the tab while the pointer rests on it.
-    pub(super) fn tab_hovered(
-        &mut self,
-        _tab: TabId,
-        _hovered: bool,
-        _: &mut Window,
-        _: &mut Context<Self>,
-    ) {
-    }
-
     /// Pins a tab to the end of the pinned tabs, or unpins it to the start of the others.
     pub(super) fn set_tab_pinned(&mut self, tab: TabId, pinned: bool, cx: &mut Context<Self>) {
         let Some(index) = self.tab_index(tab) else {

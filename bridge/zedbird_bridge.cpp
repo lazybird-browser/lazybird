@@ -170,6 +170,11 @@ void zb_tab_set_active(ZbTabId tab_id, bool active)
     });
 }
 
+void zb_tab_request_preview(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) { view.request_preview(); });
+}
+
 void zb_engine_set_split_tab(ZbTabId tab_id)
 {
     run_on_engine([tab_id](Zedbird::Engine& engine) {

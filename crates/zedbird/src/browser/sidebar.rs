@@ -959,6 +959,9 @@ impl Browser {
                 MouseButton::Middle,
                 cx.listener(move |this, _, window, cx| this.close_tab(id, window, cx)),
             )
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                this.tab_hovered(id, *hovered, window, cx)
+            }))
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, window, cx| {
@@ -1023,6 +1026,9 @@ impl Browser {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
                 this.focus_page(window, cx);
+            }))
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                this.tab_hovered(id, *hovered, window, cx)
             }))
             .on_mouse_down(
                 MouseButton::Right,
@@ -1136,6 +1142,9 @@ impl Browser {
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
                 this.focus_page(window, cx);
+            }))
+            .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
+                this.tab_hovered(id, *hovered, window, cx)
             }))
             .on_mouse_down(
                 MouseButton::Right,

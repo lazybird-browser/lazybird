@@ -10,6 +10,7 @@ mod page_popups;
 mod sidebar;
 mod split;
 mod swipe;
+mod tab_previews;
 mod tab_strip;
 mod tabs;
 mod theme_picker;
@@ -108,6 +109,8 @@ struct Tab {
     /// The newest frame, which only the active tab keeps.
     frame: Option<(Arc<RenderImage>, f32)>,
     favicon: Option<Arc<RenderImage>>,
+    /// A picture of the page as it last showed, for the tab's preview.
+    preview: Option<Arc<RenderImage>>,
     cursor: CursorStyle,
     hovered_link: Option<SharedString>,
     group: Option<GroupId>,
@@ -138,6 +141,7 @@ impl Tab {
             can_go_forward: false,
             frame: None,
             favicon: None,
+            preview: None,
             cursor: CursorStyle::Arrow,
             hovered_link: None,
             group: None,
@@ -218,6 +222,7 @@ pub struct Browser {
     find_bar: Option<find_bar::FindBar>,
     split: Option<split::Split>,
     split_pane: Option<split::SplitPane>,
+    hovered_tab: Option<tab_previews::HoveredTab>,
     /// The tabs that were active before, the latest last, which a split shows beside the active one.
     previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
@@ -356,6 +361,7 @@ impl Browser {
             find_bar: None,
             split: None,
             split_pane: None,
+            hovered_tab: None,
             previous_active_tabs: Vec::new(),
             downloads,
             downloads_window: None,
@@ -572,6 +578,10 @@ impl Browser {
                 }
             }
             EngineEvent::SplitLayerChanged(layer) => self.split_layer_changed(layer),
+            EngineEvent::TabPreview(tab, preview) => {
+                let preview = preview.and_then(render_image);
+                self.set_tab_preview(tab, preview, window, cx)
+            }
             EngineEvent::LinkHovered(tab, url) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.hovered_link = url.map(Into::into);
@@ -914,8 +924,11 @@ impl Browser {
 
         self.close_page_popup(cx);
         self.close_find_bar(window, cx);
+        self.hovered_tab = None;
         let main_pane_tab = self.main_pane_tab();
         if let Some(previous) = self.active_tab.take() {
+            // The tab's preview shows what it showed last.
+            engine.request_preview(previous);
             self.previous_active_tabs.retain(|other| *other != previous);
             self.previous_active_tabs.push(previous);
             // The two tabs of a split both stay shown.
@@ -1000,11 +1013,19 @@ impl Browser {
         {
             self.find_bar = None;
         }
+        if self
+            .hovered_tab
+            .as_ref()
+            .is_some_and(|hovered| hovered.tab_id() == tab)
+        {
+            self.hovered_tab = None;
+        }
         for image in removed
             .frame
             .map(|(image, _)| image)
             .into_iter()
             .chain(removed.favicon)
+            .chain(removed.preview)
         {
             cx.drop_image(image, Some(window));
         }
@@ -1681,6 +1702,7 @@ impl Render for Browser {
                         this.children(self.render_hovered_bookmarks_bar(theme, cx))
                     })
             })
+            .children(self.render_tab_preview(theme))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

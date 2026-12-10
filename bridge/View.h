@@ -45,6 +45,9 @@ public:
 
     // Runs the script as the page's console would, and hands the shell what it came to.
     void evaluate(u64 request_id, ByteString const& script);
+
+    // Hands the shell a small picture of the frame that the Compositor last showed of the page.
+    void request_preview();
     bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
 
 private:
