@@ -436,6 +436,19 @@ typedef struct {
     size_t device_count;
 } ZbPermissionPrompt;
 
+// What the page's focused field tells an input method: whether it takes text, and where its caret is, in device pixels
+// of the page.
+typedef struct {
+    bool enabled;
+    // The field holds sensitive data, such as a password.
+    bool sensitive;
+    bool has_caret;
+    int32_t caret_x;
+    int32_t caret_y;
+    int32_t caret_width;
+    int32_t caret_height;
+} ZbInputMethodState;
+
 // What the Tabs section of about:settings holds that the shell's interface follows: where the tabs are, and how the
 // sidebar of vertical tabs behaves.
 typedef struct {
@@ -539,6 +552,8 @@ typedef struct {
     // The tab's page asks for a permission, or no longer does, as when it navigated away.
     void (*permission_prompt)(void* context, ZbTabId tab, ZbPermissionPrompt const* prompt);
     void (*permission_prompt_cancelled)(void* context, ZbTabId tab, uint64_t request_id);
+    // The page's focused field changed what it tells an input method.
+    void (*input_method_state)(void* context, ZbTabId tab, ZbInputMethodState const* state);
 } ZbCallbacks;
 
 typedef struct {
@@ -609,6 +624,11 @@ ZB_API void zb_tab_select_dropdown_closed(ZbTabId tab, uint64_t request_id, bool
 
 // Answers the tab's dialog: whether the user accepted it, and for a prompt, what they typed.
 ZB_API void zb_tab_dialog_closed(ZbTabId tab, bool accepted, char const* text, size_t text_length);
+// An input method composes text in the page's focused field: the text it has so far, which shows marked, the text it
+// commits in its place, or the end of the composition, which keeps what it marked.
+ZB_API void zb_tab_set_marked_text(ZbTabId tab, char const* text, size_t text_length);
+ZB_API void zb_tab_commit_text(ZbTabId tab, char const* text, size_t text_length);
+ZB_API void zb_tab_unmark_text(ZbTabId tab);
 // The shell shows the permission prompt, which it may do more than once, as when its tab is shown again.
 ZB_API void zb_tab_permission_prompt_shown(ZbTabId tab, uint64_t request_id);
 // Answers the permission prompt, allowing it with the device of this ID if it offered a choice. A system notice's

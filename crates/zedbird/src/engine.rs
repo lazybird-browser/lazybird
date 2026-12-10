@@ -147,6 +147,19 @@ pub enum EngineEvent {
         tab: TabId,
         request: u64,
     },
+    /// The page's focused field changed what it tells an input method.
+    InputMethodState(TabId, InputMethodState),
+}
+
+/// What the page's focused field tells an input method.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct InputMethodState {
+    /// Whether the field takes text.
+    pub enabled: bool,
+    /// The field holds sensitive data, such as a password.
+    pub sensitive: bool,
+    /// Where the caret is, in device pixels of the page: x, y, width and height.
+    pub caret: Option<[i32; 4]>,
 }
 
 /// What a site asks to use.
@@ -905,6 +918,23 @@ impl Engine {
         unsafe { sys::zb_tab_dialog_closed(tab, accepted, characters, length) };
     }
 
+    /// An input method's text so far, which the page's focused field shows marked.
+    pub fn set_marked_text(&self, tab: TabId, text: &str) {
+        // SAFETY: The text is valid for the call, which copies it.
+        unsafe { sys::zb_tab_set_marked_text(tab, text.as_ptr().cast(), text.len()) };
+    }
+
+    /// The text an input method settled on, which replaces what it marked.
+    pub fn commit_text(&self, tab: TabId, text: &str) {
+        // SAFETY: The text is valid for the call, which copies it.
+        unsafe { sys::zb_tab_commit_text(tab, text.as_ptr().cast(), text.len()) };
+    }
+
+    /// Ends the input method's composition, keeping what it marked.
+    pub fn unmark_text(&self, tab: TabId) {
+        sys::zb_tab_unmark_text(tab);
+    }
+
     /// The prompt shows, as each time its tab is shown again.
     pub fn permission_prompt_shown(&self, tab: TabId, request: u64) {
         sys::zb_tab_permission_prompt_shown(tab, request);
@@ -1186,6 +1216,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         download_removed: on_download_removed,
         permission_prompt: on_permission_prompt,
         permission_prompt_cancelled: on_permission_prompt_cancelled,
+        input_method_state: on_input_method_state,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -1365,6 +1396,28 @@ unsafe extern "C" fn on_permission_prompt(
                     is_default: device.is_default,
                 })
                 .collect(),
+        },
+    ));
+}
+
+unsafe extern "C" fn on_input_method_state(
+    context: *mut c_void,
+    tab: TabId,
+    state: *const sys::ZbInputMethodState,
+) {
+    // SAFETY: The engine calls back with its context and a state that is valid for the call.
+    let (shared, state) = unsafe { (shared(context), &*state) };
+    shared.send(EngineEvent::InputMethodState(
+        tab,
+        InputMethodState {
+            enabled: state.enabled,
+            sensitive: state.sensitive,
+            caret: state.has_caret.then_some([
+                state.caret_x,
+                state.caret_y,
+                state.caret_width,
+                state.caret_height,
+            ]),
         },
     ));
 }

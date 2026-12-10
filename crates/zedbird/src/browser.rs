@@ -15,6 +15,7 @@ mod swipe;
 mod tab_previews;
 mod tab_strip;
 mod tabs;
+mod text_input;
 mod theme_picker;
 mod windows;
 
@@ -138,6 +139,8 @@ struct Tab {
     unloaded: bool,
     /// What the page asks to use, oldest first, of which the first shows while the tab does.
     permission_prompts: Vec<permission_prompts::PendingPermission>,
+    /// What the page's focused field tells an input method.
+    input_method: crate::engine::InputMethodState,
 }
 
 /// Where a new tab goes, and how it starts.
@@ -169,6 +172,7 @@ impl Tab {
             dialog: None,
             unloaded: false,
             permission_prompts: Vec::new(),
+            input_method: Default::default(),
         }
     }
 }
@@ -258,6 +262,8 @@ pub struct Browser {
     downloads: Entity<crate::downloads::Downloads>,
     /// What the find bar looked for last, which it starts with when it opens again.
     last_find_query: Option<String>,
+    /// What an input method composes, in which tab's page.
+    marked_text: Option<(TabId, String)>,
     /// Numbers the scripts run in pages, whose results come back with the number.
     next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
@@ -411,6 +417,7 @@ impl Browser {
             previous_active_tabs: Vec::new(),
             downloads,
             last_find_query: None,
+            marked_text: None,
             next_script_request: 0,
             page_state: Rc::default(),
             ui_state,
@@ -679,6 +686,9 @@ impl Browser {
                     format!("{title}: {text}")
                 };
                 self.show_notice(message, None, window, cx);
+            }
+            EngineEvent::InputMethodState(tab, state) => {
+                self.input_method_state_changed(tab, state)
             }
             EngineEvent::PermissionPrompt(tab, prompt) => {
                 self.show_permission_prompt(tab, prompt, cx)
@@ -979,6 +989,7 @@ impl Browser {
 
         self.close_page_popup(cx);
         self.close_find_bar(window, cx);
+        self.end_composition();
         self.hovered_tab = None;
         let main_pane_tab = self.main_pane_tab();
         if let Some(previous) = self.active_tab.take() {
@@ -1161,15 +1172,34 @@ impl Browser {
         &mut self,
         event: &KeyDownEvent,
         _: &mut Window,
-        _: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
+        // An input method that composes text has the keys until it settles.
+        if self.is_composing() {
+            return;
+        }
         let keystroke = &event.keystroke;
+        // A key that types text types it in the page itself. The input method gets the others, as dead keys, which
+        // type nothing until the next key.
+        let dead_key = keystroke
+            .key_char
+            .as_deref()
+            .is_some_and(text_input::is_dead_key_text);
+        if !dead_key
+            && keystroke
+                .key_char
+                .as_deref()
+                .is_some_and(|text| !text.is_empty())
+        {
+            cx.stop_propagation();
+        }
+        let text = keystroke.key_char.as_deref().filter(|_| !dead_key);
         self.with_active_tab(|engine, tab| {
             engine.key_event(
                 tab,
                 KeyEventKind::Down,
                 &keystroke.key,
-                keystroke.key_char.as_deref(),
+                text,
                 modifier_bits(&keystroke.modifiers),
                 event.is_held,
             )
@@ -1445,6 +1475,7 @@ impl Browser {
 
         div()
             .id("page-area")
+            .relative()
             .flex_1()
             .min_w_0()
             .h_full()
@@ -1453,6 +1484,23 @@ impl Browser {
             .on_key_down(cx.listener(Self::handle_page_key_down))
             .on_key_up(cx.listener(Self::handle_page_key_up))
             .child(content)
+            .child({
+                // The page takes the window's text input from the system's input methods while it has the keyboard.
+                let browser = cx.entity();
+                let focus = self.active_pane_focus(cx);
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, cx| {
+                        window.handle_input(
+                            &focus,
+                            gpui::ElementInputHandler::new(bounds, browser.clone()),
+                            cx,
+                        )
+                    },
+                )
+                .absolute()
+                .size_full()
+            })
     }
 
     fn new_tab(&mut self, _: &NewTab, window: &mut Window, cx: &mut Context<Self>) {

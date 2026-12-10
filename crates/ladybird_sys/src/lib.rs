@@ -376,6 +376,19 @@ pub struct ZbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, prompt: *const ZbPermissionPrompt),
     pub permission_prompt_cancelled:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64),
+    pub input_method_state:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, state: *const ZbInputMethodState),
+}
+
+#[repr(C)]
+pub struct ZbInputMethodState {
+    pub enabled: bool,
+    pub sensitive: bool,
+    pub has_caret: bool,
+    pub caret_x: i32,
+    pub caret_y: i32,
+    pub caret_width: i32,
+    pub caret_height: i32,
 }
 
 pub const ZB_PERMISSION_CAMERA: u32 = 0;
@@ -604,6 +617,9 @@ unsafe extern "C" {
         text: *const c_char,
         text_length: usize,
     );
+    pub fn zb_tab_set_marked_text(tab: ZbTabId, text: *const c_char, text_length: usize);
+    pub fn zb_tab_commit_text(tab: ZbTabId, text: *const c_char, text_length: usize);
+    pub safe fn zb_tab_unmark_text(tab: ZbTabId);
     pub safe fn zb_tab_permission_prompt_shown(tab: ZbTabId, request_id: u64);
     pub fn zb_tab_answer_permission_prompt(
         tab: ZbTabId,

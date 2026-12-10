@@ -242,6 +242,20 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
         callbacks.select_dropdown_closed(callbacks.context, m_tab_id);
     };
 
+    on_input_method_state_change = [this, &callbacks] {
+        auto const& state = input_method_state();
+        ZbInputMethodState shell_state {
+            .enabled = state.is_enabled,
+            .sensitive = state.is_sensitive,
+            .has_caret = state.caret_rect.has_value(),
+            .caret_x = state.caret_rect.has_value() ? state.caret_rect->x().value() : 0,
+            .caret_y = state.caret_rect.has_value() ? state.caret_rect->y().value() : 0,
+            .caret_width = state.caret_rect.has_value() ? state.caret_rect->width().value() : 0,
+            .caret_height = state.caret_rect.has_value() ? state.caret_rect->height().value() : 0,
+        };
+        callbacks.input_method_state(callbacks.context, m_tab_id, &shell_state);
+    };
+
     on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback callback) {
         send_permission_prompt(request, move(callback));
     };

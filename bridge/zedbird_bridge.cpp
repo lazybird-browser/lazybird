@@ -388,6 +388,25 @@ void zb_tab_select_dropdown_closed(ZbTabId tab_id, uint64_t request_id, bool has
     });
 }
 
+void zb_tab_set_marked_text(ZbTabId tab_id, char const* text, size_t text_length)
+{
+    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zedbird::View& view) {
+        view.set_marked_text_from_input_method(Utf16String::from_utf8(text));
+    });
+}
+
+void zb_tab_commit_text(ZbTabId tab_id, char const* text, size_t text_length)
+{
+    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zedbird::View& view) {
+        view.commit_text_from_input_method(Utf16String::from_utf8(text));
+    });
+}
+
+void zb_tab_unmark_text(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zedbird::View& view) { view.unmark_text_from_input_method(); });
+}
+
 void zb_tab_permission_prompt_shown(ZbTabId tab_id, uint64_t request_id)
 {
     run_on_tab(tab_id, [request_id](Zedbird::View& view) { view.permission_prompt_shown(request_id); });

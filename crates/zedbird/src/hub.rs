@@ -585,9 +585,8 @@ impl Hub {
             | EngineEvent::DatePicker(tab, _)
             | EngineEvent::ColorPicker(tab, _)
             | EngineEvent::PermissionPrompt(tab, _)
-            | EngineEvent::PermissionPromptCancelled { tab, .. } => {
-                Self::send_to_owner(tab, event, cx)
-            }
+            | EngineEvent::PermissionPromptCancelled { tab, .. }
+            | EngineEvent::InputMethodState(tab, _) => Self::send_to_owner(tab, event, cx),
         }
     }
 
