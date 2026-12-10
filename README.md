@@ -1,8 +1,8 @@
 # Zedbird
 
 A web browser with a [GPUI](https://github.com/zed-industries/gpui) shell around the
-[Ladybird](https://ladybird.org) engine. The tabs are in a sidebar, with a toolbar across the top
-and the macOS menu bar above it.
+[Ladybird](https://ladybird.org) engine. The tabs are in a sidebar or along the top, as the
+settings say, with a toolbar across the top and the macOS menu bar above it.
 
 This is a proof of concept. It runs on macOS only.
 
@@ -28,8 +28,9 @@ This is a proof of concept. It runs on macOS only.
 - **`third_party/ladybird`** is Ladybird as a git submodule, unchanged.
 - **`bridge/`** is C++ against Ladybird's `LibWebView`. `Engine` subclasses `WebView::Application`,
   the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView`. The
-  engine has one `WebView::PageHost`, which shows the active tab in a remote layer of Ladybird's
-  Compositor. `zedbird_bridge.h` is the C interface to it.
+  engine has up to three `WebView::PageHost`s, each with a remote layer of Ladybird's Compositor:
+  one shows the active tab, one the second pane of a split, and one the popup of an extension's
+  toolbar button. `zedbird_bridge.h` is the C interface to it.
   The bridge builds as part of Ladybird's own CMake build (see `bridge/inject.cmake`), so it
   compiles with the same flags as Ladybird's libraries.
 - **`crates/ladybird_sys`** is the Rust declaration of that C interface, and links the bridge.
@@ -113,22 +114,43 @@ Notes:
 | ⌘Y           | Show the history                          |
 | ⌘,           | Open the settings                         |
 | ⌘K ⌘T        | Pick a theme                              |
+| ⌘F           | Find in the page                          |
+| ⌘G / ⇧⌘G     | Next / previous match                     |
+| ⌘\\          | Open or close a split view                |
+| ⇧⌘J          | Show the downloads                        |
 
 ## Tabs and bookmarks
 
-- **Sidebar.** Drag its right edge to resize it, and double-click the edge for the default width.
-  Collapsed, the sidebar is a rail of the tabs' icons. Rest the pointer on it and the full list
-  slides out over the page until the pointer leaves. The width, and whether it is collapsed, are
-  kept in `zedbird-ui.json` in the profile directory.
+- **Where the tabs are** follows the Tabs section of `about:settings`: along the top, in a sidebar
+  on the left or the right, or in a sidebar that also holds the toolbar while it is open.
+- **Sidebar.** Drag its inner edge to resize it, and double-click the edge for the default width.
+  Collapsed, the sidebar is a rail of the tabs' icons. With "Expand on hover" in the settings,
+  resting the pointer on it slides the full list out over the page until the pointer leaves. The
+  settings keep the width, and whether it is collapsed.
+- **Tab strip.** Tabs along the top get at least the width the settings say. Drag a tab onto
+  another to move it there, or onto a group's label to add it to the group. Click a label to
+  collapse its group, and right-click it to name it, color it or close it.
+- **A tab's menu** (right-click) reloads, duplicates or pins the tab, opens it in a split view,
+  adds it to a new group or takes it out of one, copies its link, and closes it, the others, or
+  those below it.
+- **Pinned tabs** come first and show only their icons. They only close once unpinned, and open
+  again when Zedbird starts.
+- **Previews.** Rest the pointer on a tab to see a picture of its page, as the Compositor last
+  showed it.
+- **Split view** shows two tabs side by side, each in a native view with a remote layer of its own.
+  Click into a pane to make its tab the active one; drag the divider to resize the panes. Drop a
+  dragged tab on the right half of the page to open it beside the active one.
 - **Tab groups.** Drag a tab onto another to put the two in a group, or onto a group's header to add
   it to that group. Drag a tab below the list to take it out of its group. Click a group's header
   to collapse it, and its `⋯` button to name it, color it, ungroup it, close it, or open a tab in
   it. Tabs that a page opens join the group of the page's tab.
-- **Bookmarks** are kept in `zedbird-bookmarks.tsv` in the profile directory. Click one to open it,
+- **Bookmarks** are kept in `zedbird-bookmarks.json` in the profile directory. Click one to open it,
   or ⌘-click or middle-click to open it in a new tab. Right-click one to open it, copy its link,
-  edit its name or URL, or delete it. The bookmarks bar shows always, only on the new tab page,
-  only while the pointer is over the toolbar, or never, as Bookmarks > Show Bookmarks Bar or the
-  Appearance settings say, and hides while there are no bookmarks.
+  edit its name or URL, move it into a folder, or delete it. Folders open as menus, with their
+  folders as submenus. Drag a bookmark onto a folder to put it there, or onto another bookmark to
+  put it before that one. Right-click the bar to add a bookmark or a folder, or to say when the bar
+  shows: always, only on the new tab page, only while the pointer is over the toolbar, or never.
+  It hides while there are no bookmarks.
 
 ## Location bar and history
 
@@ -150,7 +172,18 @@ Notes:
   extensions installed. Zedbird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
   showing each as you move through the list.
 - The new tab page is drawn in GPUI: a gradient in the theme's accent with a glow that follows the
-  pointer, the time, and the sites you visit most.
+  pointer, the time, and the sites you visit most, which its settings button can hide.
+
+## Find, downloads and gestures
+
+- **Find in page** (⌘F) has toggles for matching case, whole words and regular expressions, and
+  marks beside the scrollbar where the matches are. Plain text is found by the engine. Whole words
+  and regular expressions are found by a script in the page, which highlights them with the CSS
+  Custom Highlight API; it finds only matches within one text node.
+- **Downloads** are listed in a window of their own (⇧⌘J, or the toolbar's download button, which
+  shows their progress), where they pause, resume, cancel, retry, and show their files.
+- **Swiping** two fingers left or right on the touchpad goes back or forward, where the page cannot
+  scroll that way, as in Ladybird's own macOS frontend.
 
 ## What pages show over themselves
 
@@ -179,12 +212,17 @@ prompts. Unsigned extensions need "Allow unsigned extensions" in the Advanced se
 Ladybird. Zedbird owns its profile as Ladybird does: a second Zedbird started with the same profile
 hands its URLs to the first and quits.
 
+Extensions' toolbar buttons show in the toolbar, with their badges, and the extensions button (the
+puzzle piece) lists every one and pins it to the toolbar or unpins it. A button opens its
+extension's popup under it, in a native view that shows the popup's page from a remote layer of
+its own.
+
 ## What's missing
 
 - **Synchronized resizing.** The page can lag a frame behind the window while the window resizes.
   The view shows white where the page hasn't caught up. Ladybird's Qt UI holds its window's
   commits for the page's frame (`PageHost::begin_synchronized_resize`), and Zedbird doesn't yet.
-- **Extension buttons and popups.** Extensions' toolbar buttons and their popups don't show yet.
+- **In extension popups**, `<select>` dropdowns, context menus and dialogs don't show yet.
 - **Permission prompts** (camera, location, notifications) aren't shown yet.
 - **File types.** GPUI's open panel can't filter by type, so a file input offers every file.
 - **Context menu extras.** Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight",
@@ -193,10 +231,8 @@ hands its URLs to the first and quits.
 - **Input methods in the page.** Keys reach the page as typed text, without marked text, so IME
   composition and dead keys don't work in the page yet. The page view would have to implement
   `NSTextInputClient`. The location bar takes them.
-- **Gestures.** Pinch to zoom, swipe to go back, and momentum phases of scrolling aren't sent
-  to the page.
+- **Gestures.** Pinch to zoom isn't sent to the page.
 - **More windows.** There is one window, so bookmarks have no "Open in New Window" yet.
-- **Tabs and groups** are not kept between runs, and there is no downloads list beyond the notice
-  that a download finished.
-- **Reordering.** Tabs can only move by being dropped on a tab or a group, and bookmarks can't be
-  reordered.
+- **Tabs and groups** are not kept between runs, but for pinned tabs.
+- **Reordering.** In the sidebar, tabs can only move by being dropped on a tab or a group.
+- **Find** doesn't search frames with its own script, nor match text across elements.
