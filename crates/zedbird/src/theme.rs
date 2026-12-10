@@ -169,10 +169,24 @@ impl Theme {
             colors.list_hover = theme.hover;
             colors.list_active = theme.accent.opacity(0.18);
             colors.list_active_border = theme.accent;
+            // Text on the accent is dark when the accent is light, as some themes' are.
+            let on_accent = if theme.accent.l > 0.65 {
+                gpui::black()
+            } else {
+                gpui::white()
+            };
             colors.primary = theme.accent;
             colors.primary_hover = theme.accent.opacity(0.9);
             colors.primary_active = theme.accent.opacity(0.8);
-            colors.primary_foreground = gpui::white();
+            colors.primary_foreground = on_accent;
+            colors.button_primary = theme.accent;
+            colors.button_primary_hover = theme.accent.opacity(0.9);
+            colors.button_primary_active = theme.accent.opacity(0.8);
+            colors.button_primary_foreground = on_accent;
+            colors.button = theme.hover;
+            colors.button_hover = theme.selected;
+            colors.button_active = theme.selected;
+            colors.button_foreground = theme.text;
             colors.secondary = theme.hover;
             colors.secondary_hover = theme.selected;
             colors.secondary_active = theme.selected;

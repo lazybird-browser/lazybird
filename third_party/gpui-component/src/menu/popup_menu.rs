@@ -828,6 +828,40 @@ impl PopupMenu {
         self
     }
 
+    // ZEDBIRD: Typing in a picker selects the item whose label starts with what was typed, as a native picker does.
+    /// Highlight the first enabled item whose label starts with `prefix`, ignoring case and leading spaces. With
+    /// `after_selected`, the search starts after the highlighted item and wraps around, so that typing the same letter
+    /// again moves to the next item that starts with it. Returns whether an item matched.
+    pub fn select_item_starting_with(
+        &mut self,
+        prefix: &str,
+        after_selected: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let prefix = prefix.to_lowercase();
+        let count = self.menu_items.len();
+        let start = match (after_selected, self.selected_index) {
+            (true, Some(ix)) => ix + 1,
+            _ => 0,
+        };
+        let found = (0..count)
+            .map(|offset| (start + offset) % count)
+            .find(|&ix| {
+                matches!(
+                    &self.menu_items[ix],
+                    PopupMenuItem::Item { label, disabled: false, .. }
+                        if label.trim_start().to_lowercase().starts_with(&prefix)
+                )
+            });
+        match found {
+            Some(ix) => {
+                self.set_selected_index(ix, cx);
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Add menu item.
     pub fn item(mut self, item: impl Into<PopupMenuItem>) -> Self {
         let item: PopupMenuItem = item.into();

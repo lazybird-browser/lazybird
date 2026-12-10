@@ -4,12 +4,12 @@
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use gpui::{
-    AnyElement, App, Context, DismissEvent, Entity, Focusable as _, Pixels, Point, SharedString,
-    Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
+    AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels, Point,
+    SharedString, Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
@@ -24,6 +24,8 @@ use crate::{
 
 /// How long a notice stays before it goes away by itself.
 const NOTICE_DURATION: Duration = Duration::from_secs(6);
+/// How long after the last key what the user types in a `<select>` starts over, as in a native picker.
+const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 
 /// A menu shown over the page, for the tab that asked for it.
 pub(super) struct PagePopup {
@@ -31,6 +33,9 @@ pub(super) struct PagePopup {
     menu: Entity<PopupMenu>,
     /// Where the menu's top left corner is, in the window.
     position: Point<Pixels>,
+    /// What the user typed to find an option, and when they typed it last.
+    typed: String,
+    typed_at: Option<Instant>,
     _subscription: Subscription,
 }
 
@@ -52,10 +57,10 @@ pub(super) struct Notice {
     _dismiss: Task<()>,
 }
 
-type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// An entry of a menu, before the separators that end up next to each other, or at either end, are left out.
-enum Entry {
+pub(super) enum Entry {
     Item {
         label: SharedString,
         enabled: bool,
@@ -67,7 +72,7 @@ enum Entry {
 }
 
 impl Entry {
-    fn item(label: impl Into<SharedString>, on_click: Handler) -> Self {
+    pub(super) fn item(label: impl Into<SharedString>, on_click: Handler) -> Self {
         Self::Item {
             label: label.into(),
             enabled: true,
@@ -76,7 +81,7 @@ impl Entry {
         }
     }
 
-    fn enabled(mut self, value: bool) -> Self {
+    pub(super) fn enabled(mut self, value: bool) -> Self {
         if let Self::Item { enabled, .. } = &mut self {
             *enabled = value;
         }
@@ -115,6 +120,25 @@ impl Browser {
 
         let entries =
             context_menu_entries(&context_menu, can_go_back, can_go_forward, &engine, tab);
+        self.show_page_popup(
+            PagePopupKind::ContextMenu,
+            entries,
+            position,
+            None,
+            true,
+            window,
+            cx,
+        );
+    }
+
+    /// Shows a menu of the browser's own, such as a bookmark's, where the pointer is.
+    pub(super) fn show_chrome_menu(
+        &mut self,
+        entries: Vec<Entry>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let position = window.mouse_position();
         self.show_page_popup(
             PagePopupKind::ContextMenu,
             entries,
@@ -248,6 +272,8 @@ impl Browser {
             kind,
             menu,
             position,
+            typed: String::new(),
+            typed_at: None,
             _subscription: subscription,
         });
         cx.notify();
@@ -292,6 +318,62 @@ impl Browser {
             self.page_popup = None;
             cx.notify();
         }
+    }
+
+    /// Moves the selection of a `<select>`'s options to the one that starts with what the user types. Typing one letter
+    /// over and over goes through the options that start with it.
+    pub(super) fn handle_popup_typeahead(
+        &mut self,
+        event: &KeyDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(popup) = &mut self.page_popup else {
+            return;
+        };
+        if !matches!(popup.kind, PagePopupKind::Select { .. }) {
+            return;
+        }
+        let keystroke = &event.keystroke;
+        let modifiers = keystroke.modifiers;
+        if modifiers.control || modifiers.platform || modifiers.function {
+            return;
+        }
+        let Some(text) = keystroke
+            .key_char
+            .as_deref()
+            .filter(|text| !text.is_empty() && text.chars().all(|c| !c.is_control()))
+        else {
+            return;
+        };
+        // A space while typing is part of the text; on its own, it picks the option, as a native picker's does.
+        if text == " " && popup.typed.is_empty() {
+            return;
+        }
+
+        let now = Instant::now();
+        if popup
+            .typed_at
+            .is_none_or(|typed_at| now.duration_since(typed_at) > TYPEAHEAD_TIMEOUT)
+        {
+            popup.typed.clear();
+        }
+        popup.typed_at = Some(now);
+        popup.typed.push_str(text);
+
+        // The same letter again moves on to the next option that starts with it.
+        let mut chars = popup.typed.chars();
+        let first = chars.next();
+        let repeats_one_letter = first.is_some() && chars.all(|c| Some(c) == first);
+        let (prefix, after_selected) = if repeats_one_letter && popup.typed.chars().count() > 1 {
+            (first.map(String::from).unwrap_or_default(), true)
+        } else {
+            (popup.typed.clone(), false)
+        };
+        popup.menu.update(cx, |menu, cx| {
+            menu.select_item_starting_with(&prefix, after_selected, cx);
+        });
+        cx.stop_propagation();
     }
 
     /// Whether a menu over the page has the keyboard, which the page gets back once it closes.

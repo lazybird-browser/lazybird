@@ -147,6 +147,7 @@ pub struct Browser {
     theme: Theme,
     themes: Rc<ThemeRegistry>,
     theme_picker: Option<theme_picker::ThemePicker>,
+    bookmark_editor: Option<bookmarks_bar::BookmarkEditor>,
     /// The Appearance section of the settings, which the chrome follows.
     appearance_settings: AppearanceSettings,
     system_accent: gpui::Hsla,
@@ -256,6 +257,7 @@ impl Browser {
             theme,
             themes: Rc::new(ThemeRegistry::load()),
             theme_picker: None,
+            bookmark_editor: None,
             appearance_settings: AppearanceSettings::default(),
             system_accent: system_accent_color(),
             page_view,
@@ -1121,6 +1123,7 @@ impl Render for Browser {
             .text_color(theme.text)
             .font_family(".SystemUIFont")
             .text_size(px(13.))
+            .on_key_down(cx.listener(Self::handle_popup_typeahead))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::close_active_tab))
             .on_action(cx.listener(Self::focus_location))
@@ -1211,6 +1214,7 @@ impl Render for Browser {
             )
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
+            .children(self.render_bookmark_editor(theme, cx))
     }
 }
 

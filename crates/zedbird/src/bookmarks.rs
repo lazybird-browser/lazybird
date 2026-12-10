@@ -4,6 +4,15 @@ use std::path::PathBuf;
 
 use gpui::SharedString;
 
+/// A title as the file can hold it: without the tabs and line breaks that separate the entries.
+fn clean_title(title: &str) -> String {
+    let title: String = title
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    title.trim().to_owned()
+}
+
 pub struct Bookmark {
     pub url: SharedString,
     pub title: SharedString,
@@ -56,14 +65,9 @@ impl Bookmarks {
             self.remove(url);
             return;
         }
-        // A title can hold no tab or line break, which separate the entries in the file.
-        let title: String = title
-            .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
-            .collect();
         self.bookmarks.push(Bookmark {
             url: url.to_owned().into(),
-            title: title.trim().to_owned().into(),
+            title: clean_title(title).into(),
         });
         self.save();
     }
@@ -73,7 +77,34 @@ impl Bookmarks {
         self.save();
     }
 
-    fn save(&self) {
+    /// Changes the bookmark at `index`, unless another bookmark has the new URL already.
+    pub fn edit(&mut self, index: usize, url: &str, title: &str) -> Result<(), &'static str> {
+        let url = url.trim();
+        if url.is_empty() {
+            return Err("A bookmark needs a URL.");
+        }
+        if self
+            .bookmarks
+            .iter()
+            .enumerate()
+            .any(|(other, bookmark)| other != index && bookmark.url == url)
+        {
+            return Err("Another bookmark has this URL.");
+        }
+        let Some(bookmark) = self.bookmarks.get_mut(index) else {
+            return Err("The bookmark is gone.");
+        };
+        bookmark.url = url.to_owned().into();
+        bookmark.title = clean_title(title).into();
+        self.save();
+        Ok(())
+    }
+
+    pub fn get(&self, index: usize) -> Option<&Bookmark> {
+        self.bookmarks.get(index)
+    }
+
+    pub fn save(&self) {
         let Some(path) = &self.path else {
             return;
         };
