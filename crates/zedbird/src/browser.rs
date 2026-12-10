@@ -8,6 +8,7 @@ mod find_bar;
 mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
+mod permission_prompts;
 mod sidebar;
 mod split;
 mod swipe;
@@ -135,6 +136,8 @@ struct Tab {
     dialog: Option<page_dialogs::PageDialog>,
     /// A tab of a restored session that the engine has not opened yet, which it does once the tab is shown.
     unloaded: bool,
+    /// What the page asks to use, oldest first, of which the first shows while the tab does.
+    permission_prompts: Vec<permission_prompts::PendingPermission>,
 }
 
 /// Where a new tab goes, and how it starts.
@@ -165,6 +168,7 @@ impl Tab {
             pinned: false,
             dialog: None,
             unloaded: false,
+            permission_prompts: Vec::new(),
         }
     }
 }
@@ -676,6 +680,12 @@ impl Browser {
                 };
                 self.show_notice(message, None, window, cx);
             }
+            EngineEvent::PermissionPrompt(tab, prompt) => {
+                self.show_permission_prompt(tab, prompt, cx)
+            }
+            EngineEvent::PermissionPromptCancelled { tab, request } => {
+                self.cancel_permission_prompt(tab, request, cx)
+            }
             EngineEvent::Suggestions { query, suggestions } => {
                 self.location_bar.update(cx, |location_bar, cx| {
                     location_bar.set_suggestions(query, suggestions, cx)
@@ -1006,6 +1016,7 @@ impl Browser {
         if self.active_pane_focus(cx).is_focused(window) {
             engine.set_tab_focused(tab, true);
         }
+        self.permission_prompt_shown(tab);
 
         let url = self
             .active_tab()
@@ -1789,6 +1800,7 @@ impl Render for Browser {
             })
             .children(self.render_tab_preview(theme))
             .children(self.render_extension_popup(theme, cx))
+            .children(self.render_permission_prompt(theme, window, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

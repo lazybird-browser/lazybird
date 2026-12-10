@@ -397,6 +397,45 @@ typedef enum {
     ZB_HORIZONTAL_TAB_WIDTH_LARGE = 2,
 } ZbHorizontalTabWidth;
 
+// What a site asks to use.
+typedef enum {
+    ZB_PERMISSION_CAMERA = 0,
+    ZB_PERMISSION_GEOLOCATION = 1,
+    ZB_PERMISSION_MICROPHONE = 2,
+    ZB_PERMISSION_NOTIFICATIONS = 3,
+} ZbPermission;
+
+// How the user answered a permission prompt. Dismissed and ignored leave the permission undecided.
+typedef enum {
+    ZB_PERMISSION_ALLOW_ALWAYS = 0,
+    ZB_PERMISSION_ALLOW_ONCE = 1,
+    ZB_PERMISSION_BLOCK = 2,
+    ZB_PERMISSION_DISMISSED = 3,
+    ZB_PERMISSION_IGNORED = 4,
+} ZbPermissionOutcome;
+
+// A device the user may allow the site to use, as one of several cameras.
+typedef struct {
+    ZbString id;
+    ZbString label;
+    bool is_default;
+} ZbPermissionDevice;
+
+// A site asks for a permission, which zb_tab_answer_permission_prompt() answers with the request's ID.
+typedef struct {
+    uint64_t request_id;
+    uint32_t permission; // ZbPermission
+    // Who asks: the site's host, or "This page" or "This file".
+    ZbString requester;
+    // The system keeps the feature from the browser, so the prompt only says so: its answer decides nothing.
+    bool system_denied_notice;
+    // The system asks the user too once they allow it, which the prompt says.
+    bool show_os_hint;
+    // The devices to choose from, where there is more than one.
+    ZbPermissionDevice const* devices;
+    size_t device_count;
+} ZbPermissionPrompt;
+
 // What the Tabs section of about:settings holds that the shell's interface follows: where the tabs are, and how the
 // sidebar of vertical tabs behaves.
 typedef struct {
@@ -497,6 +536,9 @@ typedef struct {
     void (*extension_popup)(void* context, uint32_t event, ZbTabId popup_tab, ZbTabId owner_tab, ZbString extension_id, uint32_t width, uint32_t height);
     // The download is forgotten.
     void (*download_removed)(void* context, uint64_t id);
+    // The tab's page asks for a permission, or no longer does, as when it navigated away.
+    void (*permission_prompt)(void* context, ZbTabId tab, ZbPermissionPrompt const* prompt);
+    void (*permission_prompt_cancelled)(void* context, ZbTabId tab, uint64_t request_id);
 } ZbCallbacks;
 
 typedef struct {
@@ -567,6 +609,11 @@ ZB_API void zb_tab_select_dropdown_closed(ZbTabId tab, uint64_t request_id, bool
 
 // Answers the tab's dialog: whether the user accepted it, and for a prompt, what they typed.
 ZB_API void zb_tab_dialog_closed(ZbTabId tab, bool accepted, char const* text, size_t text_length);
+// The shell shows the permission prompt, which it may do more than once, as when its tab is shown again.
+ZB_API void zb_tab_permission_prompt_shown(ZbTabId tab, uint64_t request_id);
+// Answers the permission prompt, allowing it with the device of this ID if it offered a choice. A system notice's
+// "Open Settings" opens the system's privacy settings.
+ZB_API void zb_tab_answer_permission_prompt(ZbTabId tab, uint64_t request_id, uint32_t outcome, char const* device_id, size_t device_id_length, bool open_system_settings);
 // The files the user picked, as absolute paths, or none when they cancelled.
 ZB_API void zb_tab_file_picker_closed(ZbTabId tab, ZbString const* paths, size_t path_count);
 // The value the user picked, in the input's format, or none when `has_value` is false.

@@ -140,6 +140,53 @@ pub enum EngineEvent {
         title: String,
         text: String,
     },
+    /// The tab's page asks for a permission, which [`Engine::answer_permission_prompt`] answers.
+    PermissionPrompt(TabId, PermissionPrompt),
+    /// The tab's page no longer asks, as when it navigated away.
+    PermissionPromptCancelled {
+        tab: TabId,
+        request: u64,
+    },
+}
+
+/// What a site asks to use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Permission {
+    Camera,
+    Geolocation,
+    Microphone,
+    Notifications,
+}
+
+/// How the user answered a permission prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PermissionOutcome {
+    /// Allowed while the user visits the site, or for good for notifications.
+    AllowAlways,
+    AllowOnce,
+    Block,
+    /// Closed without an answer, which leaves the permission undecided.
+    Dismissed,
+}
+
+#[derive(Clone, Debug)]
+pub struct PermissionDevice {
+    pub id: String,
+    pub label: String,
+    pub is_default: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct PermissionPrompt {
+    pub request: u64,
+    pub permission: Permission,
+    /// Who asks: the site's host, or "This page" or "This file".
+    pub requester: String,
+    /// The system keeps the feature from the browser, which the prompt only says.
+    pub system_denied_notice: bool,
+    /// The system asks the user too once they allow it.
+    pub show_os_hint: bool,
+    pub devices: Vec<PermissionDevice>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -858,6 +905,41 @@ impl Engine {
         unsafe { sys::zb_tab_dialog_closed(tab, accepted, characters, length) };
     }
 
+    /// The prompt shows, as each time its tab is shown again.
+    pub fn permission_prompt_shown(&self, tab: TabId, request: u64) {
+        sys::zb_tab_permission_prompt_shown(tab, request);
+    }
+
+    /// Answers the permission prompt, with the device the user chose, if it offered a choice. `open_system_settings`
+    /// opens the system's privacy settings, for a notice that the system keeps the feature from the browser.
+    pub fn answer_permission_prompt(
+        &self,
+        tab: TabId,
+        request: u64,
+        outcome: PermissionOutcome,
+        device: Option<&str>,
+        open_system_settings: bool,
+    ) {
+        let outcome = match outcome {
+            PermissionOutcome::AllowAlways => sys::ZB_PERMISSION_ALLOW_ALWAYS,
+            PermissionOutcome::AllowOnce => sys::ZB_PERMISSION_ALLOW_ONCE,
+            PermissionOutcome::Block => sys::ZB_PERMISSION_BLOCK,
+            PermissionOutcome::Dismissed => sys::ZB_PERMISSION_DISMISSED,
+        };
+        let device = device.unwrap_or_default();
+        // SAFETY: The device's ID is valid for the call, which copies it.
+        unsafe {
+            sys::zb_tab_answer_permission_prompt(
+                tab,
+                request,
+                outcome,
+                device.as_ptr().cast(),
+                device.len(),
+                open_system_settings,
+            )
+        };
+    }
+
     /// The files the user picked, or none when they cancelled.
     pub fn file_picker_closed(&self, tab: TabId, paths: &[std::path::PathBuf]) {
         let paths: Vec<&[u8]> = paths
@@ -1102,6 +1184,8 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         script_result: on_script_result,
         download_changed: on_download_changed,
         download_removed: on_download_removed,
+        permission_prompt: on_permission_prompt,
+        permission_prompt_cancelled: on_permission_prompt_cancelled,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -1241,6 +1325,58 @@ unsafe extern "C" fn on_download_changed(context: *mut c_void, download: *const 
         created_time: download.created_time,
     };
     shared.send(EngineEvent::DownloadChanged(download));
+}
+
+unsafe extern "C" fn on_permission_prompt(
+    context: *mut c_void,
+    tab: TabId,
+    prompt: *const sys::ZbPermissionPrompt,
+) {
+    // SAFETY: The engine calls back with its context and a prompt whose strings and devices are valid for the call.
+    let (shared, prompt) = unsafe { (shared(context), &*prompt) };
+    let devices = if prompt.devices.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The prompt has `device_count` devices.
+        unsafe { slice::from_raw_parts(prompt.devices, prompt.device_count) }
+    };
+    let permission = match prompt.permission {
+        sys::ZB_PERMISSION_CAMERA => Permission::Camera,
+        sys::ZB_PERMISSION_MICROPHONE => Permission::Microphone,
+        sys::ZB_PERMISSION_NOTIFICATIONS => Permission::Notifications,
+        _ => Permission::Geolocation,
+    };
+    shared.send(EngineEvent::PermissionPrompt(
+        tab,
+        PermissionPrompt {
+            request: prompt.request_id,
+            permission,
+            // SAFETY: The strings are valid for the call.
+            requester: unsafe { zb_string(prompt.requester) }.unwrap_or_default(),
+            system_denied_notice: prompt.system_denied_notice,
+            show_os_hint: prompt.show_os_hint,
+            devices: devices
+                .iter()
+                .map(|device| PermissionDevice {
+                    // SAFETY: The strings are valid for the call.
+                    id: unsafe { zb_string(device.id) }.unwrap_or_default(),
+                    // SAFETY: The strings are valid for the call.
+                    label: unsafe { zb_string(device.label) }.unwrap_or_default(),
+                    is_default: device.is_default,
+                })
+                .collect(),
+        },
+    ));
+}
+
+unsafe extern "C" fn on_permission_prompt_cancelled(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::PermissionPromptCancelled { tab, request });
 }
 
 unsafe extern "C" fn on_download_removed(context: *mut c_void, id: u64) {

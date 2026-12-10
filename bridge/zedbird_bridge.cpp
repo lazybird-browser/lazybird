@@ -388,6 +388,18 @@ void zb_tab_select_dropdown_closed(ZbTabId tab_id, uint64_t request_id, bool has
     });
 }
 
+void zb_tab_permission_prompt_shown(ZbTabId tab_id, uint64_t request_id)
+{
+    run_on_tab(tab_id, [request_id](Zedbird::View& view) { view.permission_prompt_shown(request_id); });
+}
+
+void zb_tab_answer_permission_prompt(ZbTabId tab_id, uint64_t request_id, uint32_t outcome, char const* device_id, size_t device_id_length, bool open_system_settings)
+{
+    run_on_tab(tab_id, [request_id, outcome, device_id = copy_string(device_id, device_id_length), open_system_settings](Zedbird::View& view) {
+        view.answer_permission_prompt(request_id, outcome, device_id, open_system_settings);
+    });
+}
+
 void zb_tab_dialog_closed(ZbTabId tab_id, bool accepted, char const* text, size_t text_length)
 {
     Optional<ByteString> response;

@@ -7,7 +7,7 @@ use std::{cell::RefCell, rc::Rc, time::Duration};
 use futures::StreamExt as _;
 use gpui::{
     App, AppContext as _, BorrowAppContext as _, Bounds, Entity, Global, SharedString, Task,
-    TaskExt as _, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions, point, px, size,
+    TitlebarOptions, WindowBounds, WindowHandle, WindowOptions, point, px, size,
 };
 
 use crate::{
@@ -167,6 +167,15 @@ impl Hub {
 
     /// Opens a browser window with these tabs.
     pub fn open_window(contents: WindowContents, cx: &mut App) {
+        Self::open_window_with(contents, true, cx);
+    }
+
+    /// Opens a browser window behind the one that the user works in, as the other windows of a restored session.
+    pub fn open_background_window(contents: WindowContents, cx: &mut App) {
+        Self::open_window_with(contents, false, cx);
+    }
+
+    fn open_window_with(contents: WindowContents, focus: bool, cx: &mut App) {
         let (id, count) = cx.update_global(|hub: &mut Self, _| {
             let id = hub.next_window_id;
             hub.next_window_id += 1;
@@ -176,10 +185,26 @@ impl Hub {
         // Each window opens a little below and right of the last, so that it does not hide it exactly.
         let offset = 24. * (count % 8) as f32;
         bounds.origin += point(px(offset), px(offset));
-        cx.open_window(window_options(bounds), move |window, cx| {
+        let options = WindowOptions {
+            focus,
+            ..window_options(bounds)
+        };
+        let opened = cx.open_window(options, move |window, cx| {
             cx.new(|cx| Browser::new(id, contents, window, cx))
+        });
+        cx.spawn(async move |cx| {
+            if let Err(error) = opened.await {
+                log::error!("Unable to open a window: {error:#}");
+                return;
+            }
+            // The window that the user works in stays in front.
+            if !focus && let Some(handle) = cx.update(|cx| Self::global(cx).focused_handle()) {
+                handle
+                    .update(cx, |_, window, _| window.activate_window())
+                    .ok();
+            }
         })
-        .detach_and_log_err(cx);
+        .detach();
     }
 
     /// A browser window opened, as the browser it shows says once it starts.
@@ -291,10 +316,10 @@ impl Hub {
                 .is_some_and(|settings| settings.restore_previous_session);
             let session = Session::load();
             let (mut first, rest) = match session {
-                Some(session) if restore && !session.windows.is_empty() => {
-                    let mut windows = session.windows.into_iter();
-                    let first = windows.next().unwrap_or_default();
-                    (first, windows.collect())
+                // The window that the user worked in last is the last one, which the first window takes.
+                Some(mut session) if restore && !session.windows.is_empty() => {
+                    let first = session.windows.pop().unwrap_or_default();
+                    (first, session.windows)
                 }
                 Some(session) => (SessionWindow::of_tabs(session.pinned_tabs()), Vec::new()),
                 // The browser kept only the pages of its pinned tabs before it kept sessions.
@@ -364,9 +389,11 @@ impl Hub {
         if !hub.running || hub.quitting {
             return;
         }
-        let windows: Vec<SessionWindow> = hub
-            .windows
-            .iter()
+        // The window that the user works in goes last, to be in front once restored.
+        let mut windows: Vec<&BrowserWindow> = hub.windows.iter().collect();
+        windows.sort_by_key(|window| Some(window.id) == hub.focused);
+        let windows: Vec<SessionWindow> = windows
+            .into_iter()
             .filter_map(|window| window.handle.read(cx).ok()?.session_window())
             .collect();
         if windows.is_empty() {
@@ -556,7 +583,11 @@ impl Hub {
             | EngineEvent::Dialog(tab, _)
             | EngineEvent::FilePicker { tab, .. }
             | EngineEvent::DatePicker(tab, _)
-            | EngineEvent::ColorPicker(tab, _) => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::ColorPicker(tab, _)
+            | EngineEvent::PermissionPrompt(tab, _)
+            | EngineEvent::PermissionPromptCancelled { tab, .. } => {
+                Self::send_to_owner(tab, event, cx)
+            }
         }
     }
 

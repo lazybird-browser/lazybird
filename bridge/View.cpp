@@ -18,6 +18,7 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/CaptureAuthorizer.h>
 #include <LibWebView/ExtensionPopup.h>
 #include <LibWebView/PageBackingStores.h>
 #include <LibWebView/SearchEngine.h>
@@ -241,6 +242,17 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
         callbacks.select_dropdown_closed(callbacks.context, m_tab_id);
     };
 
+    on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback callback) {
+        send_permission_prompt(request, move(callback));
+    };
+    on_cancel_permission_prompt = [this, &callbacks](WebView::PermissionPromptRequest const& request) {
+        auto index = m_permission_prompts.find_first_index_if([&](auto const& pending) { return pending.request.is_same_request_as(request); });
+        if (!index.has_value())
+            return;
+        auto pending = m_permission_prompts.take(*index);
+        callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
+    };
+
     on_request_alert = [this](Utf16String const& message) {
         send_dialog(ZB_DIALOG_ALERT, message.to_byte_string(), {});
     };
@@ -318,6 +330,105 @@ void View::send_dialog(ZbDialogKind kind, ByteString const& message, ByteString 
     m_pending_dialog = kind;
     auto const& callbacks = m_engine.callbacks();
     callbacks.dialog(callbacks.context, m_tab_id, kind, { message.characters(), message.length() }, { default_text.characters(), default_text.length() });
+}
+
+static ZbPermission zb_permission_of(Web::Permissions::PermissionName name)
+{
+    switch (name) {
+    case Web::Permissions::PermissionName::Camera:
+        return ZB_PERMISSION_CAMERA;
+    case Web::Permissions::PermissionName::Geolocation:
+        return ZB_PERMISSION_GEOLOCATION;
+    case Web::Permissions::PermissionName::Microphone:
+        return ZB_PERMISSION_MICROPHONE;
+    case Web::Permissions::PermissionName::Notifications:
+        return ZB_PERMISSION_NOTIFICATIONS;
+    }
+    VERIFY_NOT_REACHED();
+}
+
+void View::send_permission_prompt(WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback callback)
+{
+    auto id = m_next_permission_prompt_id++;
+    m_permission_prompts.append({ .id = id, .request = request, .callback = move(callback) });
+
+    // NB: Who asks is named as Ladybird's own prompt names them.
+    ByteString requester;
+    if (request.is_file)
+        requester = "This file"sv;
+    else if (request.top_level_origin.is_opaque())
+        requester = "This page"sv;
+    else if (auto port = request.top_level_origin.port(); port.has_value())
+        requester = ByteString::formatted("{}:{}", request.top_level_origin.host().serialize(), *port);
+    else
+        requester = request.top_level_origin.host().serialize().to_byte_string();
+
+    Vector<ByteString> labels;
+    for (auto const& device : request.devices)
+        labels.append(device.label.to_byte_string());
+    Vector<ZbPermissionDevice> devices;
+    for (size_t index = 0; index < request.devices.size(); ++index) {
+        auto const& device = request.devices[index];
+        devices.append({
+            .id = { device.id.characters(), device.id.length() },
+            .label = { labels[index].characters(), labels[index].length() },
+            .is_default = device.is_default,
+        });
+    }
+
+    ZbPermissionPrompt prompt {
+        .request_id = id,
+        .permission = zb_permission_of(request.name),
+        .requester = { requester.characters(), requester.length() },
+        .system_denied_notice = request.kind == WebView::PermissionPromptKind::SystemDeniedNotice,
+        .show_os_hint = request.show_os_hint,
+        .devices = devices.data(),
+        .device_count = devices.size(),
+    };
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.permission_prompt(callbacks.context, m_tab_id, &prompt);
+}
+
+void View::permission_prompt_shown(u64 request_id)
+{
+    auto pending = m_permission_prompts.find_if([&](auto const& candidate) { return candidate.id == request_id; });
+    if (pending != m_permission_prompts.end())
+        did_show_permission_prompt(pending->request);
+}
+
+void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings)
+{
+    auto index = m_permission_prompts.find_first_index_if([&](auto const& candidate) { return candidate.id == request_id; });
+    if (!index.has_value())
+        return;
+    auto pending = m_permission_prompts.take(*index);
+
+    auto prompt_outcome = Web::Permissions::PromptOutcome::Dismissed;
+    switch (outcome) {
+    case ZB_PERMISSION_ALLOW_ALWAYS:
+        prompt_outcome = Web::Permissions::PromptOutcome::AllowAlways;
+        break;
+    case ZB_PERMISSION_ALLOW_ONCE:
+        prompt_outcome = Web::Permissions::PromptOutcome::AllowOnce;
+        break;
+    case ZB_PERMISSION_BLOCK:
+        prompt_outcome = Web::Permissions::PromptOutcome::Block;
+        break;
+    case ZB_PERMISSION_IGNORED:
+        prompt_outcome = Web::Permissions::PromptOutcome::Ignored;
+        break;
+    default:
+        break;
+    }
+    bool allowed = prompt_outcome == Web::Permissions::PromptOutcome::AllowAlways || prompt_outcome == Web::Permissions::PromptOutcome::AllowOnce;
+    // The device is said ahead of the answer, which uses it.
+    if (allowed && !device_id.is_empty())
+        did_choose_permission_prompt_device(pending.request, device_id);
+    if (open_system_settings) {
+        if (auto device = WebView::capture_device_of(pending.request.name); device.has_value())
+            WebView::Application::the().capture_authorizer().open_system_settings(*device);
+    }
+    pending.callback(prompt_outcome);
 }
 
 void View::dialog_closed(bool accepted, Optional<ByteString> text)

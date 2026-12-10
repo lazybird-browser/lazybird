@@ -105,7 +105,9 @@ impl Browser {
                 let (first, others) = Hub::take_startup(cx);
                 self.restore_session_window(first, window, cx);
                 for other in others {
-                    cx.defer(move |cx| Hub::open_window(WindowContents::Session(other), cx));
+                    cx.defer(move |cx| {
+                        Hub::open_background_window(WindowContents::Session(other), cx)
+                    });
                 }
             }
             WindowContents::NewTabPage => self.open_tab("", window, cx),

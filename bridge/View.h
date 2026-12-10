@@ -52,6 +52,10 @@ public:
     void request_preview();
     bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
 
+    // The shell shows a permission prompt of the page, or the user answered it.
+    void permission_prompt_shown(u64 request_id);
+    void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
+
 private:
     View(Engine&, ZbTabId, Web::DevicePixelSize, double device_pixel_ratio);
 
@@ -66,6 +70,7 @@ private:
     void send_navigation_state();
     void send_dialog(ZbDialogKind, ByteString const& message, ByteString const& default_text);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
+    void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
 
     // Opens a tab that the user does not switch to, as for "Open Link in New Tab".
     template<typename Callback>
@@ -86,6 +91,14 @@ private:
     Function<void(bool)> m_before_unload_callback;
     // The scripts that evaluate() ran, oldest first, whose results come back in order.
     Vector<u64> m_pending_evaluations;
+    // The permission prompts that the shell shows, oldest first, by the IDs it answers them with.
+    struct PendingPermissionPrompt {
+        u64 id { 0 };
+        WebView::PermissionPromptRequest request;
+        WebView::PermissionPromptCallback callback;
+    };
+    Vector<PendingPermissionPrompt> m_permission_prompts;
+    u64 m_next_permission_prompt_id { 1 };
 };
 
 }

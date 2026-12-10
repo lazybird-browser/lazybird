@@ -36,6 +36,11 @@ impl PageState {
         self.last_size
     }
 
+    /// Where the page was last painted, in the window.
+    pub fn origin(&self) -> Option<Point<Pixels>> {
+        self.origin
+    }
+
     /// Where a position of the page, in device pixels, is in the window.
     pub fn to_window(&self, x: f32, y: f32) -> Option<Point<Pixels>> {
         let origin = self.origin?;

@@ -372,6 +372,39 @@ pub struct ZbCallbacks {
         height: u32,
     ),
     pub download_removed: unsafe extern "C" fn(context: *mut c_void, id: u64),
+    pub permission_prompt:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, prompt: *const ZbPermissionPrompt),
+    pub permission_prompt_cancelled:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64),
+}
+
+pub const ZB_PERMISSION_CAMERA: u32 = 0;
+pub const ZB_PERMISSION_GEOLOCATION: u32 = 1;
+pub const ZB_PERMISSION_MICROPHONE: u32 = 2;
+pub const ZB_PERMISSION_NOTIFICATIONS: u32 = 3;
+
+pub const ZB_PERMISSION_ALLOW_ALWAYS: u32 = 0;
+pub const ZB_PERMISSION_ALLOW_ONCE: u32 = 1;
+pub const ZB_PERMISSION_BLOCK: u32 = 2;
+pub const ZB_PERMISSION_DISMISSED: u32 = 3;
+pub const ZB_PERMISSION_IGNORED: u32 = 4;
+
+#[repr(C)]
+pub struct ZbPermissionDevice {
+    pub id: ZbString,
+    pub label: ZbString,
+    pub is_default: bool,
+}
+
+#[repr(C)]
+pub struct ZbPermissionPrompt {
+    pub request_id: u64,
+    pub permission: u32,
+    pub requester: ZbString,
+    pub system_denied_notice: bool,
+    pub show_os_hint: bool,
+    pub devices: *const ZbPermissionDevice,
+    pub device_count: usize,
 }
 
 pub const ZB_DOWNLOAD_IN_PROGRESS: u32 = 0;
@@ -570,6 +603,15 @@ unsafe extern "C" {
         accepted: bool,
         text: *const c_char,
         text_length: usize,
+    );
+    pub safe fn zb_tab_permission_prompt_shown(tab: ZbTabId, request_id: u64);
+    pub fn zb_tab_answer_permission_prompt(
+        tab: ZbTabId,
+        request_id: u64,
+        outcome: u32,
+        device_id: *const c_char,
+        device_id_length: usize,
+        open_system_settings: bool,
     );
     pub fn zb_tab_file_picker_closed(tab: ZbTabId, paths: *const ZbString, path_count: usize);
     pub fn zb_tab_date_picker_closed(
