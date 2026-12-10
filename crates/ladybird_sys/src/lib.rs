@@ -286,6 +286,34 @@ pub struct ZbCallbacks {
         pages: *const ZbPage,
         page_count: usize,
     ),
+    pub choose_extension_file: unsafe extern "C" fn(context: *mut c_void),
+    pub extension_prompt:
+        unsafe extern "C" fn(context: *mut c_void, prompt: *const ZbExtensionPrompt),
+    pub notice: unsafe extern "C" fn(context: *mut c_void, title: ZbString, text: ZbString),
+}
+
+pub const ZB_EXTENSION_PROMPT_INSTALL: u32 = 0;
+pub const ZB_EXTENSION_PROMPT_PERMISSIONS: u32 = 1;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbPromptLine {
+    pub is_heading: bool,
+    pub text: ZbString,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbExtensionPrompt {
+    pub kind: u32,
+    pub request_id: u64,
+    pub title: ZbString,
+    pub subtitle: ZbString,
+    pub intro: ZbString,
+    pub lines: *const ZbPromptLine,
+    pub line_count: usize,
+    pub notice: ZbString,
+    pub accept_label: ZbString,
 }
 
 #[repr(C)]
@@ -400,6 +428,8 @@ unsafe extern "C" {
     pub fn zb_engine_query_suggestions(query_id: u64, text: *const c_char, text_length: usize);
     pub safe fn zb_engine_cancel_suggestions();
     pub safe fn zb_engine_query_top_sites(request_id: u64, limit: usize);
+    pub fn zb_engine_install_extension(path: *const c_char, path_length: usize);
+    pub safe fn zb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
     pub safe fn zb_system_accent_color() -> u32;

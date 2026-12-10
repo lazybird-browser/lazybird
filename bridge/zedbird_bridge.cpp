@@ -107,6 +107,10 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
     }
     OwnPtr<Zedbird::Engine> engine = engine_or_error.release_value();
 
+    // NB: Another Zedbird has the profile, and opened what this one was asked to open.
+    if (engine->should_exit_after_profile_coordination())
+        return report_failure("Zedbird is already running with this profile, which opened the pages instead."sv);
+
     {
         MutexLocker locker(s_engine_lock);
         s_engine = engine.ptr();
@@ -352,6 +356,23 @@ void zb_engine_query_top_sites(uint64_t request_id, size_t limit)
 {
     run_on_engine([request_id, limit](Zedbird::Engine& engine) {
         engine.places().send_top_sites(request_id, limit);
+    });
+}
+
+void zb_engine_install_extension(char const* path, size_t path_length)
+{
+    run_on_engine([path = copy_string(path, path_length)](Zedbird::Engine& engine) {
+        engine.begin_extension_install(path);
+    });
+}
+
+void zb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id, bool accepted)
+{
+    run_on_engine([kind, request_id, accepted](Zedbird::Engine& engine) {
+        if (kind == ZB_EXTENSION_PROMPT_INSTALL)
+            engine.answer_extension_install(request_id, accepted);
+        else
+            engine.answer_extension_permission_prompt(request_id, accepted);
     });
 }
 

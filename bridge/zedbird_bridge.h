@@ -250,6 +250,32 @@ typedef struct {
     size_t favicon_png_length;
 } ZbPage;
 
+typedef enum {
+    ZB_EXTENSION_PROMPT_INSTALL = 0,
+    ZB_EXTENSION_PROMPT_PERMISSIONS = 1,
+} ZbExtensionPromptKind;
+
+// A line of an extension prompt: a heading, or a line under one.
+typedef struct {
+    bool is_heading;
+    ZbString text;
+} ZbPromptLine;
+
+// What the user is asked before an extension is installed or gets more permissions, as plain text.
+typedef struct {
+    uint32_t kind; // ZbExtensionPromptKind
+    uint64_t request_id;
+    ZbString title;
+    // The version, for an install.
+    ZbString subtitle;
+    ZbString intro;
+    ZbPromptLine const* lines;
+    size_t line_count;
+    ZbString notice;
+    // What the button that accepts says.
+    ZbString accept_label;
+} ZbExtensionPrompt;
+
 // The same values as WebView::ThemePreference.
 typedef enum {
     ZB_THEME_PREFERENCE_SYSTEM = 0,
@@ -329,6 +355,13 @@ typedef struct {
     void (*suggestions)(void* context, uint64_t query_id, ZbSuggestion const* suggestions, size_t suggestion_count, bool final);
     // The sites zb_engine_query_top_sites() asked for, with the same ID.
     void (*top_sites)(void* context, uint64_t request_id, ZbPage const* pages, size_t page_count);
+    // The user asked to install an extension from a file, which the shell asks for, and passes to
+    // zb_engine_install_extension().
+    void (*choose_extension_file)(void* context);
+    // Asks the user about an extension, which zb_engine_answer_extension_prompt() answers.
+    void (*extension_prompt)(void* context, ZbExtensionPrompt const* prompt);
+    // Something the user should know about their extensions.
+    void (*notice)(void* context, ZbString title, ZbString text);
 } ZbCallbacks;
 
 typedef struct {
@@ -388,6 +421,10 @@ ZB_API void zb_engine_query_suggestions(uint64_t query_id, char const* text, siz
 ZB_API void zb_engine_cancel_suggestions(void);
 // Asks for the sites the user visits most, one page each, which `top_sites` answers with the same ID.
 ZB_API void zb_engine_query_top_sites(uint64_t request_id, size_t limit);
+
+// Installs the extension packed in the file, once the user accepts the prompt that this shows.
+ZB_API void zb_engine_install_extension(char const* path, size_t path_length);
+ZB_API void zb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id, bool accepted);
 
 // Whether the system's appearance is dark, which pages follow unless the settings say otherwise. Call it on the main
 // thread, as it also reads the system's colors.

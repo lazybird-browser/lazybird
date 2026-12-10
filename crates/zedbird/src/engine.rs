@@ -88,6 +88,35 @@ pub enum EngineEvent {
     },
     /// The sites the user visits most, which [`Engine::query_top_sites`] asked for.
     TopSites(Vec<HistoryPage>),
+    /// The user asked to install an extension, from a file that the shell asks for.
+    ChooseExtensionFile,
+    /// Asks the user about an extension, which [`Engine::answer_extension_prompt`] answers.
+    ExtensionPrompt(ExtensionPrompt),
+    /// Something the user should know, as about their extensions.
+    Notice {
+        title: String,
+        text: String,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtensionPromptKind {
+    Install,
+    Permissions,
+}
+
+/// What the user is asked before an extension is installed or gets more permissions, as plain text.
+#[derive(Clone, Debug)]
+pub struct ExtensionPrompt {
+    pub kind: ExtensionPromptKind,
+    pub request: u64,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub intro: String,
+    /// Headings, and the lines under them.
+    pub lines: Vec<(bool, String)>,
+    pub notice: Option<String>,
+    pub accept_label: String,
 }
 
 /// A page from the history.
@@ -632,6 +661,21 @@ impl Engine {
         sys::zb_engine_cancel_suggestions();
     }
 
+    /// Installs the extension packed in the file, once the user accepts the prompt this shows.
+    pub fn install_extension(&self, path: &std::path::Path) {
+        let path = path.as_os_str().as_encoded_bytes();
+        // SAFETY: The path is valid for the call, which copies it.
+        unsafe { sys::zb_engine_install_extension(path.as_ptr().cast(), path.len()) };
+    }
+
+    pub fn answer_extension_prompt(&self, kind: ExtensionPromptKind, request: u64, accepted: bool) {
+        let kind = match kind {
+            ExtensionPromptKind::Install => sys::ZB_EXTENSION_PROMPT_INSTALL,
+            ExtensionPromptKind::Permissions => sys::ZB_EXTENSION_PROMPT_PERMISSIONS,
+        };
+        sys::zb_engine_answer_extension_prompt(kind, request, accepted);
+    }
+
     /// Asks for the sites the user visits most, which come back as [`EngineEvent::TopSites`].
     pub fn query_top_sites(&self, limit: usize) {
         sys::zb_engine_query_top_sites(0, limit);
@@ -726,7 +770,58 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         color_picker: on_color_picker,
         suggestions: on_suggestions,
         top_sites: on_top_sites,
+        choose_extension_file: on_choose_extension_file,
+        extension_prompt: on_extension_prompt,
+        notice: on_notice,
     }
+}
+
+unsafe extern "C" fn on_choose_extension_file(context: *mut c_void) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ChooseExtensionFile);
+}
+
+unsafe extern "C" fn on_extension_prompt(
+    context: *mut c_void,
+    prompt: *const sys::ZbExtensionPrompt,
+) {
+    // SAFETY: The engine calls back with its context and a prompt whose strings and lines are valid for the call.
+    let (shared, prompt) = unsafe { (shared(context), &*prompt) };
+    let lines = if prompt.lines.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The prompt has `line_count` lines.
+        unsafe { slice::from_raw_parts(prompt.lines, prompt.line_count) }
+    };
+    // SAFETY: Every string of the prompt is valid for the call.
+    let string = |string| unsafe { zb_string(string) }.filter(|string| !string.is_empty());
+    shared.send(EngineEvent::ExtensionPrompt(ExtensionPrompt {
+        kind: if prompt.kind == sys::ZB_EXTENSION_PROMPT_PERMISSIONS {
+            ExtensionPromptKind::Permissions
+        } else {
+            ExtensionPromptKind::Install
+        },
+        request: prompt.request_id,
+        title: string(prompt.title).unwrap_or_default(),
+        subtitle: string(prompt.subtitle),
+        intro: string(prompt.intro).unwrap_or_default(),
+        lines: lines
+            .iter()
+            .map(|line| (line.is_heading, string(line.text).unwrap_or_default()))
+            .collect(),
+        notice: string(prompt.notice),
+        accept_label: string(prompt.accept_label).unwrap_or_else(|| "OK".into()),
+    }));
+}
+
+unsafe extern "C" fn on_notice(context: *mut c_void, title: sys::ZbString, text: sys::ZbString) {
+    // SAFETY: The engine calls back with its context and strings valid for the call.
+    let (shared, title, text) = unsafe { (shared(context), zb_string(title), zb_string(text)) };
+    shared.send(EngineEvent::Notice {
+        title: title.unwrap_or_default(),
+        text: text.unwrap_or_default(),
+    });
 }
 
 unsafe extern "C" fn on_top_sites(

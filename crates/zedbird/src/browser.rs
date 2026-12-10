@@ -2,6 +2,7 @@
 //! active tab's page.
 
 mod bookmarks_bar;
+mod extensions;
 mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
@@ -66,6 +67,7 @@ actions!(
         SelectTheme,
         OpenSettings,
         ShowHistory,
+        ShowExtensions,
     ]
 );
 
@@ -159,6 +161,7 @@ pub struct Browser {
     theme_picker: Option<theme_picker::ThemePicker>,
     bookmark_editor: Option<bookmarks_bar::BookmarkEditor>,
     new_tab_page: new_tab_page::NewTabPage,
+    extension_prompt: Option<extensions::ExtensionPromptState>,
     /// The Appearance section of the settings, which the chrome follows.
     appearance_settings: AppearanceSettings,
     system_accent: gpui::Hsla,
@@ -275,6 +278,7 @@ impl Browser {
             theme_picker: None,
             bookmark_editor: None,
             new_tab_page: Default::default(),
+            extension_prompt: None,
             appearance_settings: AppearanceSettings::default(),
             system_accent: system_accent_color(),
             page_view,
@@ -511,6 +515,16 @@ impl Browser {
             }
             EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
             EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
+            EngineEvent::ChooseExtensionFile => self.choose_extension_file(window, cx),
+            EngineEvent::ExtensionPrompt(prompt) => self.show_extension_prompt(prompt, window, cx),
+            EngineEvent::Notice { title, text } => {
+                let message = if title.is_empty() {
+                    text
+                } else {
+                    format!("{title}: {text}")
+                };
+                self.show_notice(message, None, window, cx);
+            }
             EngineEvent::Suggestions { query, suggestions } => {
                 self.location_bar.update(cx, |location_bar, cx| {
                     location_bar.set_suggestions(query, suggestions, cx)
@@ -1148,6 +1162,10 @@ impl Browser {
         self.show_browser_page("about:history", window, cx);
     }
 
+    fn show_extensions(&mut self, _: &ShowExtensions, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_browser_page("about:extensions", window, cx);
+    }
+
     /// Shows one of the browser's own pages, switching to the tab that has it open already.
     fn show_browser_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let existing = self
@@ -1220,6 +1238,7 @@ impl Render for Browser {
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::show_history))
+            .on_action(cx.listener(Self::show_extensions))
             .on_action(cx.listener(Self::toggle_theme_picker))
             .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {
                 this.set_show_bookmarks_bar(ShowBookmarksBar::Always)
@@ -1294,6 +1313,7 @@ impl Render for Browser {
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))
+            .children(self.render_extension_prompt(theme, cx))
     }
 }
 

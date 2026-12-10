@@ -9,6 +9,7 @@
 #include <LibGfx/Palette.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/PageHost.h>
 #include <LibWebView/URL.h>
 
@@ -322,8 +323,93 @@ void Engine::did_clear_history_since(UnixDateTime since) const
         m_places->clear_history_since(since);
 }
 
+void Engine::choose_extension_to_install()
+{
+    m_callbacks.choose_extension_file(m_callbacks.context);
+}
+
+static ZbString zb_string_of(String const& string)
+{
+    auto bytes = string.bytes_as_string_view();
+    return { bytes.characters_without_null_termination(), bytes.length() };
+}
+
+static void add_prompt_lines(Vector<ZbPromptLine>& lines, Vector<WebView::ExtensionPermissionGroup> const& groups)
+{
+    for (auto const& group : groups) {
+        lines.append({ .is_heading = true, .text = zb_string_of(group.heading) });
+        for (auto const& line : group.lines)
+            lines.append({ .is_heading = false, .text = zb_string_of(line) });
+    }
+}
+
+void Engine::show_extension_install_prompt(WebView::ExtensionInstallPrompt const& prompt)
+{
+    Vector<ZbPromptLine> lines;
+    add_prompt_lines(lines, prompt.groups);
+    // NB: What an update keeps was accepted before, so it comes after what is new.
+    if (prompt.kept_intro.has_value()) {
+        lines.append({ .is_heading = true, .text = zb_string_of(*prompt.kept_intro) });
+        add_prompt_lines(lines, prompt.kept_groups);
+    }
+    auto accept_label = prompt.is_reapproval ? "Keep"_string : prompt.is_update ? "Update"_string
+                                                                                : "Add"_string;
+    ZbExtensionPrompt shell_prompt {
+        .kind = ZB_EXTENSION_PROMPT_INSTALL,
+        .request_id = prompt.request_id,
+        .title = zb_string_of(prompt.title),
+        .subtitle = zb_string_of(prompt.version_line),
+        .intro = zb_string_of(prompt.intro),
+        .lines = lines.data(),
+        .line_count = lines.size(),
+        .notice = zb_string_of(prompt.notice),
+        .accept_label = zb_string_of(accept_label),
+    };
+    m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
+}
+
+void Engine::show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const& prompt)
+{
+    Vector<ZbPromptLine> lines;
+    add_prompt_lines(lines, prompt.groups);
+    auto accept_label = "Allow"_string;
+    ZbExtensionPrompt shell_prompt {
+        .kind = ZB_EXTENSION_PROMPT_PERMISSIONS,
+        .request_id = prompt.request_id,
+        .title = zb_string_of(prompt.title),
+        .subtitle = {},
+        .intro = zb_string_of(prompt.intro),
+        .lines = lines.data(),
+        .line_count = lines.size(),
+        .notice = {},
+        .accept_label = zb_string_of(accept_label),
+    };
+    m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
+}
+
+void Engine::show_extension_notice(String const& title, String const& text)
+{
+    m_callbacks.notice(m_callbacks.context, zb_string_of(title), zb_string_of(text));
+}
+
+void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
+{
+    if (urls.is_empty())
+        urls.append(URL::URL::about("newtab"sv));
+    for (auto const& url : urls) {
+        auto view = View::create(*this, zb_allocate_tab_id(), m_last_viewport_size, m_last_device_pixel_ratio);
+        if (view.is_error())
+            continue;
+        adopt_tab(view.release_value(), {}, true).load_from_browser_ui(url);
+    }
+}
+
 void Engine::did_start()
 {
+    // A second Zedbird started with the profile hands its URLs to this one.
+    browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls); };
+    browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
+
     m_places = make<Places>(m_callbacks);
     m_appearance_observer = make<AppearanceObserver>(*this);
     update_theme();

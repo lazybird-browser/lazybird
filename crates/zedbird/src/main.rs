@@ -20,8 +20,8 @@ use crate::{
         AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FocusLocation, GoBack, GoForward,
         Minimize, NeverShowBookmarksBar, NewTab, NextTab, OpenLadybirdWebsite, OpenSettings, Paste,
         PreviousTab, Redo, Reload, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
-        ShowBookmarksBarOnNewTabPage, ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar,
-        ToggleSidebar, Undo, ZoomIn, ZoomOut,
+        ShowBookmarksBarOnNewTabPage, ShowExtensions, ShowHistory, Stop, ToggleBookmark,
+        ToggleBookmarksBar, ToggleSidebar, Undo, ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -138,6 +138,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             MenuItem::separator(),
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Theme…", SelectTheme),
+            MenuItem::action("Extensions", ShowExtensions),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),

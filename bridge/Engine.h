@@ -101,7 +101,9 @@ private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
 
     // ^WebView::Application
-    virtual bool should_coordinate_browser_process() const override { return false; }
+    // NB: The engine is the browser of its profile, as Ladybird is: a second one started with the profile hands its URLs
+    //     to this one and stops. Owning the profile is what lets it install and remove extensions.
+    virtual bool should_coordinate_browser_process() const override { return true; }
     virtual bool should_use_os_geolocation() const override { return false; }
     virtual Optional<WebView::ViewImplementation&> active_web_view() const override;
     virtual bool ui_places_tabs_in_windows() const override { return true; }
@@ -118,12 +120,19 @@ private:
     virtual void display_error_dialog(StringView error_message) const override;
     virtual Web::CSS::PreferredColorScheme interface_color_scheme() const override;
     virtual void did_clear_history_since(UnixDateTime) const override;
+    virtual void choose_extension_to_install() override;
+    virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const&) override;
+    virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const&) override;
+    virtual void show_extension_notice(String const& title, String const& text) override;
 
     // Whether pages get the dark palette: as the settings say, or as the system's appearance is.
     bool websites_prefer_dark() const;
     // Gives every page the palette of the appearance they follow.
     void update_theme();
     void send_appearance_settings() const;
+
+    // Opens tabs for the URLs that a second Zedbird started with the profile was asked to open.
+    void open_urls_from_another_browser(Vector<URL::URL>);
 
     // Puts a tab in the page host, which shows the active one in its remote layer.
     void add_to_page_host(View&);

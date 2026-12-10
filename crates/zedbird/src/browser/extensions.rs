@@ -1,0 +1,194 @@
+//! Installing extensions: asking for the file of one, and asking the user before Ladybird installs it or gives it more
+//! permissions. about:extensions, which is Ladybird's own, lists and manages the installed ones.
+
+use gpui::{
+    AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, PathPromptOptions, Window,
+    deferred, div, prelude::*, px,
+};
+use gpui_component::button::{Button, ButtonVariants as _};
+
+use super::Browser;
+use crate::{engine::ExtensionPrompt, theme::Theme};
+
+pub(super) struct ExtensionPromptState {
+    prompt: ExtensionPrompt,
+    focus: FocusHandle,
+}
+
+impl Browser {
+    pub(super) fn choose_extension_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
+        // FIXME: Offer only .xpi and .zip files, which GPUI's open panel has no way to say.
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some("Install".into()),
+        });
+        cx.spawn_in(window, async move |_, _| {
+            if let Ok(Ok(Some(paths))) = paths.await
+                && let Some(path) = paths.first()
+            {
+                engine.install_extension(path);
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn show_extension_prompt(
+        &mut self,
+        prompt: ExtensionPrompt,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // One prompt shows at a time; a new one replaces one the user left unanswered.
+        if let Some(previous) = self.extension_prompt.take()
+            && let Some(engine) = &self.engine
+        {
+            engine.answer_extension_prompt(previous.prompt.kind, previous.prompt.request, false);
+        }
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.extension_prompt = Some(ExtensionPromptState { prompt, focus });
+        cx.notify();
+    }
+
+    fn answer_extension_prompt(
+        &mut self,
+        accepted: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(state) = self.extension_prompt.take() else {
+            return;
+        };
+        if let Some(engine) = &self.engine {
+            engine.answer_extension_prompt(state.prompt.kind, state.prompt.request, accepted);
+        }
+        self.focus_page(window, cx);
+        cx.notify();
+    }
+
+    pub(super) fn render_extension_prompt(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let state = self.extension_prompt.as_ref()?;
+        let prompt = &state.prompt;
+        let lines = prompt.lines.iter().map(|(is_heading, text)| {
+            if *is_heading {
+                div()
+                    .pt_2()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(text.clone())
+            } else {
+                div()
+                    .pl_3()
+                    .text_color(theme.muted_text)
+                    .child(format!("\u{2022} {text}"))
+            }
+        });
+        Some(
+            deferred(
+                div()
+                    .id("extension-prompt-scrim")
+                    .absolute()
+                    .inset_0()
+                    .flex()
+                    .justify_center()
+                    .items_start()
+                    .pt(px(80.))
+                    .bg(gpui::black().opacity(if theme.is_dark { 0.45 } else { 0.2 }))
+                    .occlude()
+                    .child(
+                        div()
+                            .id("extension-prompt")
+                            .track_focus(&state.focus)
+                            .w(px(460.))
+                            .max_h(px(560.))
+                            .p_4()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .rounded_xl()
+                            .bg(theme.surface)
+                            .border_1()
+                            .border_color(theme.border)
+                            .shadow_2xl()
+                            .text_color(theme.text)
+                            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                                match event.keystroke.key.as_str() {
+                                    "escape" => this.answer_extension_prompt(false, window, cx),
+                                    "enter" => this.answer_extension_prompt(true, window, cx),
+                                    _ => return,
+                                }
+                                cx.stop_propagation();
+                            }))
+                            .child(
+                                div()
+                                    .text_size(px(16.))
+                                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                                    .child(prompt.title.clone()),
+                            )
+                            .when_some(prompt.subtitle.clone(), |this, subtitle| {
+                                this.child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(theme.muted_text)
+                                        .child(subtitle),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id("extension-prompt-body")
+                                    .flex_1()
+                                    .min_h_0()
+                                    .overflow_y_scroll()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(div().child(prompt.intro.clone()))
+                                    .children(lines),
+                            )
+                            .when_some(prompt.notice.clone(), |this, notice| {
+                                this.child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(theme.warning)
+                                        .child(notice),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .pt_2()
+                                    .flex()
+                                    .justify_end()
+                                    .gap_2()
+                                    .child(
+                                        Button::new("extension-cancel")
+                                            .label("Cancel")
+                                            .ghost()
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.answer_extension_prompt(false, window, cx)
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("extension-accept")
+                                            .label(prompt.accept_label.clone())
+                                            .primary()
+                                            .on_click(cx.listener(|this, _, window, cx| {
+                                                this.answer_extension_prompt(true, window, cx)
+                                            })),
+                                    ),
+                            ),
+                    ),
+            )
+            .with_priority(3)
+            .into_any_element(),
+        )
+    }
+}
