@@ -61,6 +61,8 @@ about the build.
 - **Sidebar.** Drag its inner edge to resize it, and double-click the edge for the default width.
   Collapsed, the sidebar is a narrow rail of the tabs' icons. With "Expand on hover" in the
   settings, resting the pointer on the rail slides the full list out until the pointer leaves.
+  Drag the empty space under the tabs to move the window, or double-click it to zoom the window, as
+  with a title bar.
 - **Everything in the sidebar.** When the sidebar holds the toolbar, its bottom row has buttons
   that collapse the sidebar and list your bookmarks, and the extensions' buttons. A downloads
   button shows there while there is a download you haven't looked at yet.

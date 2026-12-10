@@ -1419,13 +1419,7 @@ impl Browser {
             .border_b_1()
             .border_color(theme.border)
             // The toolbar stands in for the title bar, so it moves the window, as a title bar would.
-            .on_mouse_down(MouseButton::Left, |event, window, _| {
-                if event.click_count == 2 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
-                }
-            })
+            .on_mouse_down(MouseButton::Left, move_window)
             // The location bar stays where it is whether the sidebar shows the list or the rail.
             .child(
                 self.render_nav_buttons(theme, !under_tab_strip, cx)
@@ -2054,6 +2048,15 @@ fn toolbar_button(
             this.text_color(theme.muted_text).opacity(0.5)
         })
         .child(Icon::new(icon).size(px(16.)))
+}
+
+/// Moves the window from a press on empty space of its own, as a title bar does, or zooms it on a double click.
+fn move_window(event: &gpui::MouseDownEvent, window: &mut Window, _: &mut gpui::App) {
+    if event.click_count == 2 {
+        window.titlebar_double_click();
+    } else {
+        window.start_window_move();
+    }
 }
 
 fn window_is_dark(window: &Window) -> bool {

@@ -476,13 +476,7 @@ impl Browser {
             .pb_2()
             .border_b_1()
             .border_color(theme.border)
-            .on_mouse_down(MouseButton::Left, |event, window, _| {
-                if event.click_count == 2 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
-                }
-            })
+            .on_mouse_down(MouseButton::Left, super::move_window)
             .child(
                 div()
                     .h(px(super::TOOLBAR_HEIGHT))
@@ -700,13 +694,15 @@ impl Browser {
                 }))
                 .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
         )
-        // The rest of the sidebar takes a tab out of its group too.
+        // The rest of the sidebar takes a tab out of its group too, and moves the window, as the toolbar does.
         .child(
             div()
                 .id("sidebar-end")
+                .debug_selector(|| "sidebar-end".into())
                 .flex_1()
                 .min_h(px(TAB_HEIGHT))
                 .rounded_md()
+                .on_mouse_down(MouseButton::Left, super::move_window)
                 .drag_over::<DraggedTab>(ends_drag)
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                     this.drop_tab_at_end(dragged.tab, cx)
@@ -1236,6 +1232,14 @@ impl Browser {
                 .cursor_pointer()
                 .child("+")
                 .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
+        )
+        // The rest of the rail moves the window, as the toolbar does.
+        .child(
+            div()
+                .id("rail-end")
+                .flex_1()
+                .w_full()
+                .on_mouse_down(MouseButton::Left, super::move_window),
         )
         .into_any_element()
     }

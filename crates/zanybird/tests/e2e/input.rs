@@ -169,3 +169,17 @@ fn a_screenshot_shows_the_page_and_the_toolbar() {
         screenshot.color_at(toolbar)
     );
 }
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_double_click_on_the_empty_sidebar_zooms_the_window() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let size = browser.state()["size"].clone();
+    // NB: With one tab, the sidebar is empty under its New Tab row. A drag there moves the window, which AppKit does
+    // only with the real pointer, so the test zooms the window with a double click, as on a title bar.
+    browser.mouse("click", (100., 500.), json!({ "count": 2 }));
+    browser.wait_for("the window to zoom", |state| state["size"] != size);
+    browser.mouse("click", (100., 500.), json!({ "count": 2 }));
+    browser.wait_for("the window to zoom back", |state| state["size"] == size);
+}

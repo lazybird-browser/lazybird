@@ -138,13 +138,7 @@ impl Browser {
             .pr_2()
             .bg(theme.sidebar)
             // The strip stands in for the title bar, as the toolbar does without it.
-            .on_mouse_down(MouseButton::Left, |event, window, _| {
-                if event.click_count == 2 {
-                    window.titlebar_double_click();
-                } else {
-                    window.start_window_move();
-                }
-            })
+            .on_mouse_down(MouseButton::Left, super::move_window)
             .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
             .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                 this.drop_tab_at_end(dragged.tab, cx)

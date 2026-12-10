@@ -594,6 +594,7 @@ impl Browser {
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(),
             "scale_factor": window.scale_factor(),
+            "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
         })
     }
 
