@@ -18,22 +18,23 @@
 
 namespace Zedbird {
 
-ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, ZbTabId owner_tab, String extension_id)
+ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, ZbTabId owner_tab, ZbWindowId window, String extension_id)
     : ExtensionPopup(owner_view_id, move(extension_id))
     , m_engine(engine)
     , m_view(move(view))
     , m_owner_tab(owner_tab)
+    , m_window(window)
 {
     attach_to_view();
     m_view->set_accepts_input(false);
-    m_engine.show_extension_popup_view(*m_view);
+    m_engine.show_extension_popup_view(*m_view, m_window);
     send(ZB_EXTENSION_POPUP_OPEN);
 }
 
 ExtensionPopupInShell::~ExtensionPopupInShell()
 {
     send(ZB_EXTENSION_POPUP_CLOSE);
-    m_engine.extension_popup_view_will_close(*m_view);
+    m_engine.extension_popup_view_will_close(*m_view, m_window);
 }
 
 WebView::ViewImplementation& ExtensionPopupInShell::view()
@@ -95,8 +96,8 @@ void Engine::send_extension_actions()
 
     // The buttons show what the extensions set for the active tab, or for every tab.
     Optional<u64> tab_view_id;
-    if (m_active_tab.has_value()) {
-        if (auto* view = find_tab(*m_active_tab))
+    if (auto active_tab = active_tab_of_focused_window(); active_tab.has_value()) {
+        if (auto* view = find_tab(*active_tab))
             tab_view_id = view->view_id();
     }
 
@@ -229,33 +230,31 @@ OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImpl
         warnln("Zedbird: Unable to open the popup of the extension {}: {}", extension_id, view.error());
         return {};
     }
-    return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, move(extension_id));
+    auto window = window_of(*owner_tab).value_or(m_focused_window);
+    return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, window, move(extension_id));
 }
 
-void Engine::show_extension_popup_view(View& view)
+void Engine::show_extension_popup_view(View& view, ZbWindowId window_id)
 {
     m_popup_view = &view;
-    if (!WebView::PageHost::find(EXTENSION_POPUP_PAGE_HOST_ID)) {
-        WebView::PageHost::create(EXTENSION_POPUP_PAGE_HOST_ID,
+    auto host_id = page_host_id(window_id, ZB_PANE_EXTENSION_POPUP);
+    if (!WebView::PageHost::find(host_id)) {
+        WebView::PageHost::create(host_id,
             {
-                .on_remote_layer_change = [this](auto host_handle) {
-                    u32 context_id = 0;
-                    if (host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext)
-                        context_id = static_cast<u32>(host_handle.id);
-                    m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_EXTENSION_POPUP, context_id); },
+                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_EXTENSION_POPUP, context_id_of(host_handle)); },
                 .on_synchronized_resize_frame_held = [](u64) {},
                 .on_synchronized_resize_committed = [](u64) {},
             });
     }
-    if (auto* page_host = WebView::PageHost::find(EXTENSION_POPUP_PAGE_HOST_ID)) {
+    if (auto* page_host = WebView::PageHost::find(host_id)) {
         page_host->add_view(view);
         page_host->show_view(&view);
     }
 }
 
-void Engine::extension_popup_view_will_close(View& view)
+void Engine::extension_popup_view_will_close(View& view, ZbWindowId window_id)
 {
-    if (auto* page_host = WebView::PageHost::find(EXTENSION_POPUP_PAGE_HOST_ID)) {
+    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_EXTENSION_POPUP))) {
         page_host->show_view(nullptr);
         page_host->remove_view(view);
     }

@@ -149,11 +149,31 @@ ZbTabId zb_allocate_tab_id(void)
     return s_next_tab_id.fetch_add(1);
 }
 
-void zb_tab_create(ZbTabId tab_id, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
+void zb_window_open(ZbWindowId window)
 {
-    run_on_engine([tab_id, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zedbird::Engine& engine) {
-        engine.create_tab(tab_id, text, size, device_pixel_ratio, active);
+    run_on_engine([window](Zedbird::Engine& engine) { engine.open_window(window); });
+}
+
+void zb_window_close(ZbWindowId window)
+{
+    run_on_engine([window](Zedbird::Engine& engine) { engine.close_window(window); });
+}
+
+void zb_window_set_focused(ZbWindowId window)
+{
+    run_on_engine([window](Zedbird::Engine& engine) { engine.set_focused_window(window); });
+}
+
+void zb_tab_create(ZbTabId tab_id, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
+{
+    run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zedbird::Engine& engine) {
+        engine.create_tab(tab_id, window, text, size, device_pixel_ratio, active);
     });
+}
+
+void zb_tab_move_to_window(ZbTabId tab_id, ZbWindowId window)
+{
+    run_on_engine([tab_id, window](Zedbird::Engine& engine) { engine.move_tab_to_window(tab_id, window); });
 }
 
 void zb_tab_close(ZbTabId tab_id)
@@ -211,10 +231,10 @@ void zb_tab_request_preview(ZbTabId tab_id)
     run_on_tab(tab_id, [](Zedbird::View& view) { view.request_preview(); });
 }
 
-void zb_engine_set_split_tab(ZbTabId tab_id)
+void zb_engine_set_split_tab(ZbWindowId window, ZbTabId tab_id)
 {
-    run_on_engine([tab_id](Zedbird::Engine& engine) {
-        engine.set_split_tab(tab_id == 0 ? Optional<ZbTabId> {} : Optional<ZbTabId> { tab_id });
+    run_on_engine([window, tab_id](Zedbird::Engine& engine) {
+        engine.set_split_tab(window, tab_id == 0 ? Optional<ZbTabId> {} : Optional<ZbTabId> { tab_id });
     });
 }
 

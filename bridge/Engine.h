@@ -23,12 +23,12 @@ namespace Zedbird {
 class Engine;
 class View;
 
-// The page host of the page area, which shows the active tab.
-static constexpr u64 PAGE_HOST_ID = 1;
-// The page host of the second pane of a split.
-static constexpr u64 SPLIT_PAGE_HOST_ID = 2;
-// The page host of the popup of an extension's toolbar button.
-static constexpr u64 EXTENSION_POPUP_PAGE_HOST_ID = 3;
+// Each window of the shell has a page host for each of its panes: the page area, which shows the window's active tab, the
+// second pane of a split, and the popup of an extension's toolbar button.
+constexpr u64 page_host_id(ZbWindowId window, ZbPane pane)
+{
+    return window * 4 + static_cast<u64>(pane) + 1;
+}
 
 // Tells the engine when the settings that the shell's interface follows change.
 class AppearanceObserver final : public WebView::SettingsObserver {
@@ -40,6 +40,7 @@ public:
 private:
     virtual void appearance_changed() override;
     virtual void tab_settings_changed() override;
+    virtual void restore_previous_session_changed() override;
 
     Engine& m_engine;
 };
@@ -77,12 +78,19 @@ public:
 
     ZbCallbacks const& callbacks() const { return m_callbacks; }
 
-    void create_tab(ZbTabId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
+    void open_window(ZbWindowId);
+    void close_window(ZbWindowId);
+    void set_focused_window(ZbWindowId);
+
+    void create_tab(ZbTabId, ZbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
     void close_tab(ZbTabId);
     void set_tab_active(ZbTabId, bool);
-    // Shows the tab in the second pane of a split, beside the active one, or ends the split.
-    void set_split_tab(Optional<ZbTabId>);
+    void move_tab_to_window(ZbTabId, ZbWindowId);
+    // Shows the tab in the second pane of the window's split, beside its active tab, or ends the split.
+    void set_split_tab(ZbWindowId, Optional<ZbTabId>);
     View* find_tab(ZbTabId);
+    Optional<ZbWindowId> window_of(ZbTabId) const;
+    Optional<ZbTabId> active_tab_of_focused_window() const;
 
     // A tab that the engine opened for a page, as one that the page opened with window.open().
     View& adopt_tab(NonnullOwnPtr<View>, Optional<ZbTabId> opener, bool activate);
@@ -120,8 +128,8 @@ public:
     void click_extension_action(ZbTabId, StringView extension_id);
     void open_extension_options(ZbTabId, StringView extension_id);
     void set_extension_pinned(StringView extension_id, bool pinned);
-    void show_extension_popup_view(View&);
-    void extension_popup_view_will_close(View&);
+    void show_extension_popup_view(View&, ZbWindowId);
+    void extension_popup_view_will_close(View&, ZbWindowId);
     void extension_popup_shown(ZbTabId popup_tab);
     void close_extension_popup_of(ZbTabId owner_tab);
 
@@ -163,21 +171,29 @@ private:
     // Opens tabs for the URLs that a second Zedbird started with the profile was asked to open.
     void open_urls_from_another_browser(Vector<URL::URL>);
 
-    // Puts a tab in the page host, which shows the active one in its remote layer.
-    void add_to_page_host(View&);
-    void remote_layer_changed(Compositing::RemoteLayerHostHandle);
+    // Puts a tab in the page host of the window, which shows the active one in its remote layer.
+    void add_to_page_host(View&, ZbWindowId);
+    void remote_layer_changed(ZbWindowId, Compositing::RemoteLayerHostHandle);
+    static u32 context_id_of(Compositing::RemoteLayerHostHandle);
+
+    struct WindowState {
+        Optional<ZbTabId> active_tab;
+        Optional<ZbTabId> split_tab;
+        bool main_host_created { false };
+    };
 
     ZbCallbacks m_callbacks;
     Core::AnonymousBuffer m_theme;
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
-    Optional<ZbTabId> m_active_tab;
-    Optional<ZbTabId> m_split_tab;
+    HashMap<ZbWindowId, WindowState> m_windows;
+    HashMap<ZbTabId, ZbWindowId> m_tab_windows;
+    // The window that the user works in, which the tabs that come from elsewhere go to.
+    ZbWindowId m_focused_window { 0 };
     // The view of the extension popup that is open, if any, whose input comes as a tab's does.
     View* m_popup_view { nullptr };
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };
-    bool m_page_host_created { false };
     u32 m_remote_layer_context_id { 0 };
     OwnPtr<DownloadObserver> m_download_observer;
     mutable HashMap<u64, NonnullRefPtr<Core::Promise<ByteString>>> m_pending_save_paths;

@@ -120,7 +120,8 @@ impl Browser {
             });
         }
         // The tab leaves the list's order where it is, and its group.
-        engine.set_split_tab(Some(right));
+        self.load_tab(right, false, window);
+        engine.set_split_tab(self.window_id, Some(right));
         if let Some(pane) = &self.split_pane {
             pane.view.set_tab(Some(right));
             pane.view.set_remote_layer(pane.layer);
@@ -146,7 +147,7 @@ impl Browser {
             return;
         };
         if let Some(engine) = &self.engine {
-            engine.set_split_tab(None);
+            engine.set_split_tab(self.window_id, None);
         }
         if let Some(pane) = &self.split_pane {
             pane.view.set_tab(None);

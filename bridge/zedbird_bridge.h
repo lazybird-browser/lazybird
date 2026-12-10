@@ -28,6 +28,8 @@ extern "C" {
 #define ZB_API __attribute__((visibility("default")))
 
 typedef uint64_t ZbTabId;
+// A window of the shell, which zb_window_open() names. Each one shows its own tabs, in page hosts of its own.
+typedef uint64_t ZbWindowId;
 
 // Where a tab shows: the page area, or the second pane of a split beside it.
 typedef enum {
@@ -407,6 +409,8 @@ typedef struct {
     bool everything_in_sidebar;
     // The width of the open sidebar, or 0 for the default.
     uint32_t vertical_tabs_width;
+    // The shell opens the windows and tabs of the last session when it starts, rather than only the pinned tabs.
+    bool restore_previous_session;
 } ZbTabSettings;
 
 typedef struct {
@@ -415,7 +419,8 @@ typedef struct {
     // The engine started, or failed to, in which case zb_engine_run() returns right after.
     void (*ready)(void* context, bool ok, char const* error, size_t error_length);
     // The engine opened a tab of its own accord, as for a link with target=_blank. `opener` is 0 for none.
-    void (*tab_opened)(void* context, ZbTabId tab, ZbTabId opener, bool activate);
+    // The tab is in the window of the opener's tab, or else in the focused window.
+    void (*tab_opened)(void* context, ZbTabId tab, ZbTabId opener, ZbWindowId window, bool activate);
     // The tab is gone, because its page closed itself or because zb_tab_close() asked for it.
     void (*tab_closed)(void* context, ZbTabId tab);
     void (*title_changed)(void* context, ZbTabId tab, char const* title, size_t title_length);
@@ -433,7 +438,7 @@ typedef struct {
     // The CoreAnimation context that the Compositor commits the frames of the pane's tab into, which a CALayerHost
     // shows given its ID, so that the frames reach the screen without passing through the shell. It is 0 while there is
     // none, and the frames of the main pane come through `frame` instead.
-    void (*remote_layer_changed)(void* context, uint32_t pane, uint32_t context_id);
+    void (*remote_layer_changed)(void* context, ZbWindowId window, uint32_t pane, uint32_t context_id);
     // The user asked for a context menu.
     void (*context_menu)(void* context, ZbTabId tab, ZbContextMenu const* menu);
     // A <select> or a text field with a <datalist> wants its options shown under the rectangle, until the user picks
@@ -512,13 +517,20 @@ ZB_API void zb_engine_quit(void);
 // A fresh tab ID, for zb_tab_create().
 ZB_API ZbTabId zb_allocate_tab_id(void);
 
-// Opens a tab that loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
-ZB_API void zb_tab_create(ZbTabId tab, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
+// A window of the shell opened, or closed once its tabs did, or is the one the user works in.
+ZB_API void zb_window_open(ZbWindowId window);
+ZB_API void zb_window_close(ZbWindowId window);
+ZB_API void zb_window_set_focused(ZbWindowId window);
+
+// Opens a tab in the window that loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
+ZB_API void zb_tab_create(ZbTabId tab, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
+// Moves the tab to another window, hidden until that window shows it.
+ZB_API void zb_tab_move_to_window(ZbTabId tab, ZbWindowId window);
 ZB_API void zb_tab_close(ZbTabId tab);
 ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
 ZB_API void zb_tab_set_focused(ZbTabId tab, bool focused);
 // Shows the tab in the split's second pane, which keeps it shown beside the active tab, or ends the split with 0.
-ZB_API void zb_engine_set_split_tab(ZbTabId tab);
+ZB_API void zb_engine_set_split_tab(ZbWindowId window, ZbTabId tab);
 // Clicks the toolbar button of the extension for the tab: it opens its popup, or tells the extension.
 ZB_API void zb_tab_click_extension_action(ZbTabId tab, char const* extension_id, size_t extension_id_length);
 ZB_API void zb_tab_open_extension_options(ZbTabId tab, char const* extension_id, size_t extension_id_length);

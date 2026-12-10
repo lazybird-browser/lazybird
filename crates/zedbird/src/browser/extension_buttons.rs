@@ -167,6 +167,14 @@ impl Browser {
         }
     }
 
+    /// The tab that the open extension popup's page is, if a popup is open.
+    pub(super) fn extension_popup_tab(&self) -> Option<TabId> {
+        self.extension_buttons
+            .popup
+            .as_ref()
+            .map(|popup| popup.popup_tab)
+    }
+
     /// Sets the popup's cursor, if the tab is the popup's.
     pub(super) fn extension_popup_cursor_changed(&self, tab: TabId, cursor: gpui::CursorStyle) {
         if self

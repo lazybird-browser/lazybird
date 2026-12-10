@@ -45,6 +45,14 @@ impl GroupColor {
         }
     }
 
+    /// The color with this name, as `name` says it, or grey.
+    pub fn from_name(name: &str) -> Self {
+        Self::ALL
+            .into_iter()
+            .find(|color| color.name() == name)
+            .unwrap_or(GroupColor::Grey)
+    }
+
     pub fn hsla(self) -> Hsla {
         match self {
             GroupColor::Grey => rgb(0x8b929b),

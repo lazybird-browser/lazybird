@@ -107,7 +107,8 @@ Engine::~Engine()
 
 void Engine::close_all_tabs()
 {
-    m_active_tab.clear();
+    m_windows.clear();
+    m_tab_windows.clear();
     m_tabs.clear();
     // NB: The history's requests and its omnibox thread go before the event loop does.
     m_places = nullptr;
@@ -125,7 +126,48 @@ View* Engine::find_tab(ZbTabId tab_id)
     return it->value.ptr();
 }
 
-void Engine::create_tab(ZbTabId tab_id, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
+Optional<ZbWindowId> Engine::window_of(ZbTabId tab_id) const
+{
+    return m_tab_windows.get(tab_id);
+}
+
+Optional<ZbTabId> Engine::active_tab_of_focused_window() const
+{
+    auto window = m_windows.get(m_focused_window);
+    if (!window.has_value())
+        return {};
+    return window->active_tab;
+}
+
+void Engine::open_window(ZbWindowId window)
+{
+    m_windows.ensure(window);
+    if (m_focused_window == 0)
+        m_focused_window = window;
+}
+
+void Engine::close_window(ZbWindowId window)
+{
+    // NB: The shell closes the window's tabs first. The page hosts go once no view is in them.
+    for (auto pane : { ZB_PANE_MAIN, ZB_PANE_SPLIT, ZB_PANE_EXTENSION_POPUP }) {
+        if (auto* page_host = WebView::PageHost::find(page_host_id(window, pane)))
+            page_host->show_view(nullptr);
+    }
+    m_windows.remove(window);
+    if (m_focused_window == window)
+        m_focused_window = m_windows.is_empty() ? 0 : m_windows.begin()->key;
+}
+
+void Engine::set_focused_window(ZbWindowId window)
+{
+    if (!m_windows.contains(window) || m_focused_window == window)
+        return;
+    m_focused_window = window;
+    // The toolbar buttons of extensions show what the extensions set for the focused window's tab.
+    send_extension_actions();
+}
+
+void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
 {
     set_last_viewport(viewport_size, device_pixel_ratio);
 
@@ -138,7 +180,8 @@ void Engine::create_tab(ZbTabId tab_id, StringView text, Web::DevicePixelSize vi
 
     auto& view = *view_or_error.value();
     m_tabs.set(tab_id, view_or_error.release_value());
-    add_to_page_host(view);
+    m_tab_windows.set(tab_id, window);
+    add_to_page_host(view, window);
     if (active)
         set_tab_active(tab_id, true);
 
@@ -157,126 +200,159 @@ void Engine::close_tab(ZbTabId tab_id)
 void Engine::set_tab_active(ZbTabId tab_id, bool active)
 {
     auto* view = find_tab(tab_id);
-    if (!view)
+    auto window_id = window_of(tab_id);
+    if (!view || !window_id.has_value())
         return;
+    auto& window = m_windows.ensure(*window_id);
 
     if (!active) {
-        if (m_active_tab == tab_id)
-            m_active_tab.clear();
+        if (window.active_tab == tab_id)
+            window.active_tab.clear();
         // NB: The tab in the split's second pane shows for as long as the split does.
-        if (m_split_tab != tab_id)
+        if (window.split_tab != tab_id)
             view->set_active(false);
         return;
     }
 
     // The user moved between the two panes of the split, which both show.
-    if (m_split_tab == tab_id) {
-        m_active_tab = tab_id;
+    if (window.split_tab == tab_id) {
+        window.active_tab = tab_id;
         view->set_active(true);
+        if (*window_id == m_focused_window)
+            send_extension_actions();
         return;
     }
 
-    if (m_active_tab.has_value() && *m_active_tab != tab_id && m_active_tab != m_split_tab) {
-        if (auto* previous_view = find_tab(*m_active_tab))
+    if (window.active_tab.has_value() && *window.active_tab != tab_id && window.active_tab != window.split_tab) {
+        if (auto* previous_view = find_tab(*window.active_tab))
             previous_view->set_active(false);
     }
-    m_active_tab = tab_id;
+    window.active_tab = tab_id;
     view->set_active(true);
     // NB: The tab that was shown before stays in the layer until this one replaces it, so the page area never goes
     //     blank in between.
-    if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
+    if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, ZB_PANE_MAIN)))
         page_host->show_view(view);
     // The toolbar buttons of extensions show what the extensions set for the tab that shows.
-    send_extension_actions();
+    if (*window_id == m_focused_window)
+        send_extension_actions();
 }
 
-void Engine::set_split_tab(Optional<ZbTabId> tab_id)
+void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)
 {
-    if (m_split_tab == tab_id)
+    auto* view = find_tab(tab_id);
+    auto old_window = window_of(tab_id);
+    if (!view || !old_window.has_value() || *old_window == new_window)
         return;
+    if (auto window = m_windows.get(*old_window); window.has_value() && window->split_tab == tab_id)
+        set_split_tab(*old_window, {});
+    auto& window = m_windows.ensure(*old_window);
+    if (window.active_tab == tab_id)
+        window.active_tab.clear();
+    if (auto* page_host = WebView::PageHost::find(page_host_id(*old_window, ZB_PANE_MAIN)))
+        page_host->remove_view(*view);
+    view->set_active(false);
+    m_tab_windows.set(tab_id, new_window);
+    m_windows.ensure(new_window);
+    add_to_page_host(*view, new_window);
+}
 
-    // The tab that was in the second pane goes back to the first page host, hidden unless it is the active one.
-    if (m_split_tab.has_value()) {
-        if (auto* view = find_tab(*m_split_tab)) {
-            if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID))
+void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
+{
+    auto& window = m_windows.ensure(window_id);
+    if (window.split_tab == tab_id)
+        return;
+    auto main_host_id = page_host_id(window_id, ZB_PANE_MAIN);
+    auto split_host_id = page_host_id(window_id, ZB_PANE_SPLIT);
+
+    // The tab that was in the second pane goes back to the main page host, hidden unless it is the active one.
+    if (window.split_tab.has_value()) {
+        if (auto* view = find_tab(*window.split_tab)) {
+            if (auto* page_host = WebView::PageHost::find(split_host_id))
                 page_host->remove_view(*view);
-            if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
+            if (auto* page_host = WebView::PageHost::find(main_host_id))
                 page_host->add_view(*view);
-            if (m_active_tab != m_split_tab)
+            if (window.active_tab != window.split_tab)
                 view->set_active(false);
         }
     }
-    m_split_tab = tab_id;
+    window.split_tab = tab_id;
 
     auto* view = tab_id.has_value() ? find_tab(*tab_id) : nullptr;
-    if (!view) {
-        m_split_tab.clear();
-        if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID))
+    if (!view || window_of(*tab_id) != window_id) {
+        window.split_tab.clear();
+        if (auto* page_host = WebView::PageHost::find(split_host_id))
             page_host->show_view(nullptr);
         return;
     }
 
-    if (!WebView::PageHost::find(SPLIT_PAGE_HOST_ID)) {
-        WebView::PageHost::create(SPLIT_PAGE_HOST_ID,
+    if (!WebView::PageHost::find(split_host_id)) {
+        WebView::PageHost::create(split_host_id,
             {
-                .on_remote_layer_change = [this](auto host_handle) {
-                    u32 context_id = 0;
-                    if (host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext)
-                        context_id = static_cast<u32>(host_handle.id);
-                    m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_SPLIT, context_id); },
+                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_SPLIT, context_id_of(host_handle)); },
                 .on_synchronized_resize_frame_held = [](u64) {},
                 .on_synchronized_resize_committed = [](u64) {},
             });
     }
-    if (m_active_tab == tab_id)
-        m_active_tab.clear();
-    if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
+    if (window.active_tab == tab_id)
+        window.active_tab.clear();
+    if (auto* page_host = WebView::PageHost::find(main_host_id))
         page_host->remove_view(*view);
-    if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID)) {
+    if (auto* page_host = WebView::PageHost::find(split_host_id)) {
         page_host->add_view(*view);
         page_host->show_view(view);
     }
     view->set_active(true);
 }
 
-void Engine::add_to_page_host(View& view)
+u32 Engine::context_id_of(Compositing::RemoteLayerHostHandle host_handle)
 {
-    if (!m_page_host_created) {
-        m_page_host_created = true;
+    if (host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext)
+        return static_cast<u32>(host_handle.id);
+    return 0;
+}
+
+void Engine::add_to_page_host(View& view, ZbWindowId window_id)
+{
+    auto& window = m_windows.ensure(window_id);
+    auto host_id = page_host_id(window_id, ZB_PANE_MAIN);
+    if (!window.main_host_created) {
+        window.main_host_created = true;
         // ZEDBIRD_COPY_FRAMES=1 has the shell paint copies of the frames instead, as where there are no remote layers.
         if (auto copy_frames = getenv("ZEDBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
             dbgln("Zedbird: Copying the frames of pages to the shell");
-            m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_MAIN, 0);
+            m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, 0);
             return;
         }
-        WebView::PageHost::create(PAGE_HOST_ID,
+        WebView::PageHost::create(host_id,
             {
-                .on_remote_layer_change = [this](auto host_handle) { remote_layer_changed(host_handle); },
+                .on_remote_layer_change = [this, window_id](auto host_handle) { remote_layer_changed(window_id, host_handle); },
                 // The shell does not hold its commits for the page's frames while it resizes.
                 .on_synchronized_resize_frame_held = [](u64) {},
                 .on_synchronized_resize_committed = [](u64) {},
             });
     }
-    if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
+    if (auto* page_host = WebView::PageHost::find(host_id))
         page_host->add_view(view);
 }
 
-void Engine::remote_layer_changed(Compositing::RemoteLayerHostHandle host_handle)
+void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayerHostHandle host_handle)
 {
-    u32 context_id = 0;
-    if (host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext)
-        context_id = static_cast<u32>(host_handle.id);
-    dbgln("Zedbird: The page area shows CoreAnimation context {}", context_id);
+    auto context_id = context_id_of(host_handle);
+    dbgln("Zedbird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
 
+    // NB: Either the Compositor has remote layers or it has none, whichever window asks.
     m_remote_layer_context_id = context_id;
     // The Compositor only commits frames into the layer that it can leave on the GPU.
     for (auto& [_, view] : m_tabs)
         view->set_presents_from_cpu_memory(!shows_remote_layer());
-    m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_MAIN, context_id);
+    m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, context_id);
 
-    if (!shows_remote_layer() && m_active_tab.has_value()) {
-        if (auto* view = find_tab(*m_active_tab))
-            view->send_frame();
+    if (!shows_remote_layer()) {
+        if (auto window = m_windows.get(window_id); window.has_value() && window->active_tab.has_value()) {
+            if (auto* view = find_tab(*window->active_tab))
+                view->send_frame();
+        }
     }
 }
 
@@ -285,21 +361,29 @@ View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<ZbTabId> opener, bool
     auto tab_id = view->tab_id();
     auto& adopted_view = *view;
     m_tabs.set(tab_id, move(view));
-    add_to_page_host(adopted_view);
-    m_callbacks.tab_opened(m_callbacks.context, tab_id, opener.value_or(0), activate);
+    // A tab that a page opens goes in the window of the page's tab, and any other in the focused window.
+    auto window = opener.has_value() ? window_of(*opener) : Optional<ZbWindowId> {};
+    auto window_id = window.value_or(m_focused_window);
+    m_tab_windows.set(tab_id, window_id);
+    add_to_page_host(adopted_view, window_id);
+    m_callbacks.tab_opened(m_callbacks.context, tab_id, opener.value_or(0), window_id, activate);
     return adopted_view;
 }
 
 void Engine::tab_did_close(View& view)
 {
     auto tab_id = view.tab_id();
-    if (m_active_tab == tab_id)
-        m_active_tab.clear();
-    if (m_split_tab == tab_id) {
-        m_split_tab.clear();
-        if (auto* page_host = WebView::PageHost::find(SPLIT_PAGE_HOST_ID))
-            page_host->show_view(nullptr);
+    if (auto window_id = window_of(tab_id); window_id.has_value()) {
+        auto& window = m_windows.ensure(*window_id);
+        if (window.active_tab == tab_id)
+            window.active_tab.clear();
+        if (window.split_tab == tab_id) {
+            window.split_tab.clear();
+            if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, ZB_PANE_SPLIT)))
+                page_host->show_view(nullptr);
+        }
     }
+    m_tab_windows.remove(tab_id);
     m_callbacks.tab_closed(m_callbacks.context, tab_id);
 
     // NB: The view is in the middle of telling us, so it goes once it is done.
@@ -310,9 +394,10 @@ void Engine::tab_did_close(View& view)
 
 Optional<WebView::ViewImplementation&> Engine::active_web_view() const
 {
-    if (!m_active_tab.has_value())
+    auto active_tab = active_tab_of_focused_window();
+    if (!active_tab.has_value())
         return {};
-    auto it = m_tabs.find(*m_active_tab);
+    auto it = m_tabs.find(*active_tab);
     if (it == m_tabs.end())
         return {};
     return const_cast<View&>(*it->value);
@@ -426,6 +511,11 @@ void AppearanceObserver::appearance_changed()
 }
 
 void AppearanceObserver::tab_settings_changed()
+{
+    m_engine.send_tab_settings();
+}
+
+void AppearanceObserver::restore_previous_session_changed()
 {
     m_engine.send_tab_settings();
 }
@@ -651,6 +741,7 @@ void Engine::send_tab_settings() const
         .vertical_tabs_on_right = tabs.vertical_tabs_position == WebView::VerticalTabsPosition::Right,
         .everything_in_sidebar = tabs.everything_in_sidebar,
         .vertical_tabs_width = tabs.vertical_tabs_expanded_width.value_or(0),
+        .restore_previous_session = settings().restore_previous_session(),
     };
     m_callbacks.tab_settings_changed(m_callbacks.context, &shell_settings);
 }
@@ -670,6 +761,8 @@ void Engine::set_tab_settings(ZbTabSettings const& shell_settings)
     else
         tabs.vertical_tabs_expanded_width = static_cast<u16>(min(shell_settings.vertical_tabs_width, NumericLimits<u16>::max()));
     settings().set_tab_settings(move(tabs));
+    if (settings().restore_previous_session() != shell_settings.restore_previous_session)
+        settings().set_restore_previous_session(shell_settings.restore_previous_session);
 }
 
 }

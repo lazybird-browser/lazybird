@@ -10,6 +10,7 @@ use std::ffi::{c_char, c_int, c_void};
 pub const LADYBIRD_APP_DIRECTORY: &str = env!("ZEDBIRD_LADYBIRD_APP_DIR");
 
 pub type ZbTabId = u64;
+pub type ZbWindowId = u64;
 
 pub const ZB_MOD_ALT: u32 = 1 << 0;
 pub const ZB_MOD_CTRL: u32 = 1 << 1;
@@ -204,8 +205,13 @@ pub struct ZbCallbacks {
         error: *const c_char,
         error_length: usize,
     ),
-    pub tab_opened:
-        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, opener: ZbTabId, activate: bool),
+    pub tab_opened: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        opener: ZbTabId,
+        window: ZbWindowId,
+        activate: bool,
+    ),
     pub tab_closed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
     pub title_changed: unsafe extern "C" fn(
         context: *mut c_void,
@@ -252,7 +258,7 @@ pub struct ZbCallbacks {
         url_length: usize,
     ),
     pub remote_layer_changed:
-        unsafe extern "C" fn(context: *mut c_void, pane: u32, context_id: u32),
+        unsafe extern "C" fn(context: *mut c_void, window: ZbWindowId, pane: u32, context_id: u32),
     pub context_menu:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, menu: *const ZbContextMenu),
     pub select_dropdown: unsafe extern "C" fn(
@@ -486,6 +492,7 @@ pub struct ZbTabSettings {
     pub vertical_tabs_on_right: bool,
     pub everything_in_sidebar: bool,
     pub vertical_tabs_width: u32,
+    pub restore_previous_session: bool,
 }
 
 #[repr(C)]
@@ -502,8 +509,13 @@ unsafe extern "C" {
     pub safe fn zb_engine_quit();
     pub safe fn zb_allocate_tab_id() -> ZbTabId;
 
+    pub safe fn zb_window_open(window: ZbWindowId);
+    pub safe fn zb_window_close(window: ZbWindowId);
+    pub safe fn zb_window_set_focused(window: ZbWindowId);
+
     pub fn zb_tab_create(
         tab: ZbTabId,
+        window: ZbWindowId,
         text: *const c_char,
         text_length: usize,
         width: u32,
@@ -511,10 +523,11 @@ unsafe extern "C" {
         device_pixel_ratio: f64,
         active: bool,
     );
+    pub safe fn zb_tab_move_to_window(tab: ZbTabId, window: ZbWindowId);
     pub safe fn zb_tab_close(tab: ZbTabId);
     pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);
     pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
-    pub safe fn zb_engine_set_split_tab(tab: ZbTabId);
+    pub safe fn zb_engine_set_split_tab(window: ZbWindowId, tab: ZbTabId);
     pub safe fn zb_tab_request_preview(tab: ZbTabId);
     pub unsafe fn zb_tab_click_extension_action(
         tab: ZbTabId,

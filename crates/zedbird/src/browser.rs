@@ -15,10 +15,12 @@ mod tab_previews;
 mod tab_strip;
 mod tabs;
 mod theme_picker;
+mod windows;
+
+pub use windows::WindowContents;
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 
-use futures::StreamExt as _;
 use gpui::{
     AnyElement, Context, CursorStyle, Entity, FocusHandle, Focusable as _, ImageFrame,
     KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
@@ -31,8 +33,9 @@ use crate::{
     bookmarks::Bookmarks,
     engine::{
         AppearanceSettings, DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind,
-        ShowBookmarksBar, TabId, TabSettings, Zoom, profile_directory, system_accent_color,
+        ShowBookmarksBar, TabId, TabSettings, WindowId, Zoom, system_accent_color,
     },
+    hub::Hub,
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
     page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
     page_view::PageView,
@@ -45,6 +48,7 @@ actions!(
     zedbird,
     [
         NewTab,
+        NewWindow,
         CloseTab,
         FocusLocation,
         Reload,
@@ -129,6 +133,8 @@ struct Tab {
     pinned: bool,
     /// What the page asks of the user, which shows while the tab does.
     dialog: Option<page_dialogs::PageDialog>,
+    /// A tab of a restored session that the engine has not opened yet, which it does once the tab is shown.
+    unloaded: bool,
 }
 
 /// Where a new tab goes, and how it starts.
@@ -158,6 +164,7 @@ impl Tab {
             group: None,
             pinned: false,
             dialog: None,
+            unloaded: false,
         }
     }
 }
@@ -181,6 +188,10 @@ enum EngineState {
 }
 
 pub struct Browser {
+    /// The window's name for the engine, whose tabs it shows.
+    window_id: WindowId,
+    /// What the window opens once the engine is ready.
+    pending_contents: Option<WindowContents>,
     engine: Option<Engine>,
     engine_state: EngineState,
     tabs: Vec<Tab>,
@@ -200,7 +211,8 @@ pub struct Browser {
     /// slides over.
     sidebar_toggles: usize,
     peek_count: usize,
-    bookmarks: Bookmarks,
+    /// The bookmarks, which every window shares.
+    bookmarks: Rc<RefCell<Bookmarks>>,
     /// Whether the pointer is over the toolbar or the bookmarks bar, which shows the bar when the settings say to show it
     /// on hover.
     bookmarks_bar_hovered: bool,
@@ -240,17 +252,14 @@ pub struct Browser {
     /// The tabs that were active before, the latest last, which a split shows beside the active one.
     previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
-    downloads_window: Option<gpui::WindowHandle<crate::downloads::DownloadsWindow>>,
     /// What the find bar looked for last, which it starts with when it opens again.
     last_find_query: Option<String>,
     /// Numbers the scripts run in pages, whose results come back with the number.
     next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
-    ui_state: UiState,
+    /// What the browser remembers of its interface, which every window shares.
+    ui_state: Rc<RefCell<UiState>>,
     save_ui_state: Option<Task<()>>,
-    /// What to open once the engine is ready.
-    startup_urls: Vec<String>,
-    _engine_events: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -264,25 +273,35 @@ struct GroupEditor {
 }
 
 impl Browser {
-    pub fn new(startup_urls: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        window_id: WindowId,
+        contents: WindowContents,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let location_bar = cx.new(|cx| LocationBar::new(window, cx));
 
-        let (engine, engine_state, engine_events) = match Engine::start(&startup_urls, cx) {
-            Ok((engine, mut events)) => {
-                let task = cx.spawn_in(window, async move |this, cx| {
-                    while let Some(event) = events.next().await {
-                        let handled = this.update_in(cx, |this, window, cx| {
-                            this.handle_engine_event(event, window, cx)
-                        });
-                        if handled.is_err() {
-                            break;
-                        }
-                    }
-                });
-                (Some(engine), EngineState::Starting, Some(task))
-            }
-            Err(error) => (None, EngineState::Failed(format!("{error:#}").into()), None),
+        let hub = Hub::global(cx);
+        let engine = hub.engine();
+        let engine_state = match hub.engine_failure() {
+            Some(failure) => EngineState::Failed(failure),
+            None if hub.is_running() => EngineState::Running,
+            None => EngineState::Starting,
         };
+        let downloads = hub.downloads();
+        let bookmarks = hub.bookmarks();
+        let ui_state = hub.ui_state();
+        let engine_is_running = hub.is_running();
+        if let Some(engine) = &engine {
+            engine.open_window(window_id);
+        }
+        if let Some(handle) = window.window_handle().downcast::<Self>() {
+            Hub::register_window(window_id, handle, cx);
+        }
+        // A window that opens once the engine runs starts with the settings that it would have been told.
+        if engine_is_running {
+            cx.defer_in(window, |this, window, cx| this.engine_started(window, cx));
+        }
 
         let page_view = engine.clone().and_then(|engine| {
             PageView::new(engine, window, cx)
@@ -320,16 +339,24 @@ impl Browser {
             cx.observe_window_appearance(window, |this, window, cx| {
                 this.appearance_changed(window, cx);
             }),
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() {
+                    Hub::window_activated(this.window_id, cx);
+                }
+            }),
         ];
+        cx.on_release(|this, cx| this.released(cx)).detach();
         let theme = Theme::default();
-        let downloads = cx.new(|_| crate::downloads::Downloads::new(engine.clone()));
         subscriptions.push(cx.observe(&downloads, |_, _, cx| cx.notify()));
         location_bar.update(cx, |location_bar, _| {
             location_bar.set_engine(engine.clone())
         });
-        let ui_state = UiState::load();
+        let sidebar_collapsed = ui_state.borrow().sidebar_collapsed;
+        let saved_sidebar_width = ui_state.borrow().sidebar_width;
 
         let mut this = Self {
+            window_id,
+            pending_contents: Some(contents),
             engine,
             engine_state,
             tabs: Vec::new(),
@@ -337,16 +364,15 @@ impl Browser {
             groups: Vec::new(),
             next_group_id: 1,
             group_editor: None,
-            sidebar_expanded: !ui_state.sidebar_collapsed,
-            sidebar_width: ui_state
-                .sidebar_width
+            sidebar_expanded: !sidebar_collapsed,
+            sidebar_width: saved_sidebar_width
                 .unwrap_or(DEFAULT_SIDEBAR_WIDTH)
                 .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
             sidebar_peek: false,
             peek_task: None,
             sidebar_toggles: 0,
             peek_count: 0,
-            bookmarks: Bookmarks::load(profile_directory().ok().as_deref()),
+            bookmarks,
             bookmarks_bar_hovered: false,
             bookmarks_bar_bounds: Rc::default(),
             location_bar,
@@ -360,9 +386,9 @@ impl Browser {
             // Until the engine says otherwise, the tabs are where they were last time.
             tab_settings: TabSettings {
                 vertical_tabs: true,
-                vertical_tabs_expanded: !ui_state.sidebar_collapsed,
+                vertical_tabs_expanded: !sidebar_collapsed,
                 vertical_tabs_expand_on_hover: true,
-                vertical_tabs_width: ui_state.sidebar_width.map(|width| width as u32),
+                vertical_tabs_width: saved_sidebar_width.map(|width| width as u32),
                 ..Default::default()
             },
             system_accent: system_accent_color(),
@@ -380,21 +406,18 @@ impl Browser {
             extension_buttons: Default::default(),
             previous_active_tabs: Vec::new(),
             downloads,
-            downloads_window: None,
             last_find_query: None,
             next_script_request: 0,
             page_state: Rc::default(),
             ui_state,
             save_ui_state: None,
-            startup_urls,
-            _engine_events: engine_events,
             _subscriptions: subscriptions,
         };
         this.update_theme(window, cx);
         this
     }
 
-    fn handle_engine_event(
+    pub fn handle_engine_event(
         &mut self,
         event: EngineEvent,
         window: &mut Window,
@@ -414,24 +437,9 @@ impl Browser {
                     engine.set_system_appearance(window_is_dark(window));
                     engine.send_downloads();
                 }
-                self.restore_pinned_tabs(window, cx);
-                let urls = std::mem::take(&mut self.startup_urls);
-                if urls.is_empty() {
-                    self.open_tab("", window, cx);
-                } else {
-                    for url in &urls {
-                        self.open_tab(url, window, cx);
-                    }
-                }
+                self.open_pending_contents(window, cx);
             }
             EngineEvent::Ready(Err(error)) => {
-                // Another Zedbird has the profile, and opened the pages this one was asked to.
-                if error.starts_with("Zedbird is already running") {
-                    log::info!("{error}");
-                    cx.quit();
-                    return;
-                }
-                log::error!("The engine did not start: {error}");
                 self.engine_state = EngineState::Failed(error.into());
             }
             EngineEvent::Stopped(exit_code) => {
@@ -457,6 +465,7 @@ impl Browser {
             EngineEvent::TabOpened {
                 tab,
                 opener,
+                window: _,
                 activate,
             } => {
                 let index = opener
@@ -486,12 +495,8 @@ impl Browser {
                     .iter()
                     .find(|candidate| candidate.id == tab)
                     .is_some_and(|tab| new_tab_page::is_new_tab_page(&tab.url));
-                let is_pinned = self.tab_mut(tab).is_some_and(|tab| {
+                if let Some(tab) = self.tab_mut(tab) {
                     tab.url = url.clone().into();
-                    tab.pinned
-                });
-                if is_pinned {
-                    self.remember_pinned_tabs(cx);
                 }
                 if is_active {
                     self.location_bar.update(cx, |location_bar, cx| {
@@ -574,7 +579,7 @@ impl Browser {
                 self.split_tab_cursor_changed(tab, cursor);
                 self.extension_popup_cursor_changed(tab, cursor);
             }
-            EngineEvent::RemoteLayerChanged(context_id) => {
+            EngineEvent::RemoteLayerChanged(_, context_id) => {
                 match &self.page_view {
                     Some(page_view) => {
                         page_view.set_remote_layer(context_id);
@@ -594,7 +599,7 @@ impl Browser {
                     self.drop_frames(window, cx);
                 }
             }
-            EngineEvent::SplitLayerChanged(layer) => self.split_layer_changed(layer),
+            EngineEvent::SplitLayerChanged(_, layer) => self.split_layer_changed(layer),
             EngineEvent::ExtensionActions {
                 actions,
                 has_extensions,
@@ -613,7 +618,7 @@ impl Browser {
                 window,
                 cx,
             ),
-            EngineEvent::ExtensionPopupLayerChanged(layer) => {
+            EngineEvent::ExtensionPopupLayerChanged(_, layer) => {
                 self.extension_popup_layer_changed(layer)
             }
             EngineEvent::TabPreview(tab, preview) => {
@@ -727,14 +732,15 @@ impl Browser {
 
     /// The name of the theme chosen for the appearance the chrome takes.
     pub(super) fn chosen_theme_name(&self, window: &Window) -> SharedString {
+        let ui_state = self.ui_state.borrow();
         if self.chrome_is_dark(window) {
-            self.ui_state
+            ui_state
                 .dark_theme
                 .clone()
                 .unwrap_or_else(|| LADYBIRD_DARK.into())
                 .into()
         } else {
-            self.ui_state
+            ui_state
                 .light_theme
                 .clone()
                 .unwrap_or_else(|| LADYBIRD_LIGHT.into())
@@ -757,7 +763,7 @@ impl Browser {
     }
 
     /// Shows the chrome in the theme chosen for its appearance.
-    pub(super) fn update_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn update_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.chosen_theme_name(window);
         let theme = self.theme_named(&name, window);
         self.set_theme(theme, cx);
@@ -829,8 +835,9 @@ impl Browser {
     fn tab_settings_changed(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
         // Zedbird kept the sidebar's state itself before the settings did, and showed its tabs in the sidebar, which the
         // settings now say once.
-        if !self.ui_state.tab_settings_migrated {
-            self.ui_state.tab_settings_migrated = true;
+        let migrated =
+            std::mem::replace(&mut self.ui_state.borrow_mut().tab_settings_migrated, true);
+        if !migrated {
             let settings = TabSettings {
                 vertical_tabs: true,
                 vertical_tabs_expanded: self.sidebar_expanded,
@@ -909,7 +916,7 @@ impl Browser {
             .unwrap_or((DEFAULT_PAGE_SIZE, window.scale_factor()));
         let tab = engine.allocate_tab_id();
         let activate = !options.background || self.active_tab.is_none();
-        engine.create_tab(tab, text, size, scale_factor, activate);
+        engine.create_tab(tab, self.window_id, text, size, scale_factor, activate);
 
         let mut new_tab = Tab::new(tab);
         new_tab.pinned = options.pinned;
@@ -980,7 +987,9 @@ impl Browser {
         }
 
         self.active_tab = Some(tab);
-        engine.set_tab_active(tab, true);
+        if !self.load_tab(tab, true, window) {
+            engine.set_tab_active(tab, true);
+        }
         // The main page view shows the left tab of a split, whichever of the two is active.
         if self.main_pane_tab() != main_pane_tab || main_pane_tab.is_none() {
             let cursor = self
@@ -1013,6 +1022,7 @@ impl Browser {
     }
 
     fn close_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        self.remember_closed_tab(tab, cx);
         if let Some(engine) = &self.engine {
             engine.close_tab(tab);
         }
@@ -1031,7 +1041,7 @@ impl Browser {
         if self.split.as_ref().is_some_and(|split| split.contains(tab)) {
             self.split = None;
             if let Some(engine) = &self.engine {
-                engine.set_split_tab(None);
+                engine.set_split_tab(self.window_id, None);
                 if let Some(active) = self.active_tab.filter(|active| *active != tab) {
                     engine.set_tab_active(active, true);
                     if let Some(page_view) = &self.page_view {
@@ -1087,6 +1097,10 @@ impl Browser {
                         .update(cx, |location_bar, cx| location_bar.set_url("", window, cx))
                 }
             }
+        }
+        // A window whose last tab went closes, unless it is the only one.
+        if self.tabs.is_empty() && Hub::global(cx).window_count() > 1 {
+            window.remove_window();
         }
         cx.notify();
     }
@@ -1312,18 +1326,7 @@ impl Browser {
 
     /// Brings the downloads window to the front, opening it if it is not open.
     fn show_downloads(&mut self, _: &ShowDownloads, _: &mut Window, cx: &mut Context<Self>) {
-        if crate::downloads::activate(self.downloads_window, cx) {
-            return;
-        }
-        let opened = crate::downloads::open(&self.downloads, cx);
-        cx.spawn(async move |this, cx| match opened.await {
-            Ok(window) => {
-                this.update(cx, |this, _| this.downloads_window = Some(window))
-                    .ok();
-            }
-            Err(error) => log::error!("Unable to open the downloads window: {error:#}"),
-        })
-        .detach();
+        cx.defer(Hub::show_downloads);
     }
 
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1519,9 +1522,12 @@ impl Browser {
     /// Saves what the browser remembers of its interface, once it has stopped changing for a moment, as while the user
     /// drags the sidebar's edge.
     pub(super) fn save_ui_state(&mut self, cx: &mut Context<Self>) {
-        self.ui_state.sidebar_width = Some(self.sidebar_width);
-        self.ui_state.sidebar_collapsed = !self.sidebar_expanded;
-        let state = self.ui_state.clone();
+        let state = {
+            let mut ui_state = self.ui_state.borrow_mut();
+            ui_state.sidebar_width = Some(self.sidebar_width);
+            ui_state.sidebar_collapsed = !self.sidebar_expanded;
+            ui_state.clone()
+        };
         self.save_ui_state = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(Duration::from_millis(500))
@@ -1534,7 +1540,7 @@ impl Browser {
                     ..this.tab_settings
                 };
                 if settings != this.tab_settings
-                    && this.ui_state.tab_settings_migrated
+                    && this.ui_state.borrow().tab_settings_migrated
                     && let Some(engine) = &this.engine
                 {
                     this.tab_settings = settings;
@@ -1638,6 +1644,8 @@ impl Render for Browser {
             .text_size(px(13.))
             .on_key_down(cx.listener(Self::handle_popup_typeahead))
             .on_action(cx.listener(Self::new_tab))
+            .on_action(cx.listener(Self::new_window))
+            .on_action(cx.listener(Self::reopen_closed_tab))
             .on_action(cx.listener(Self::close_active_tab))
             .on_action(cx.listener(Self::focus_location))
             .on_action(cx.listener(Self::reload))

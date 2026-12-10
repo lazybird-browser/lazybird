@@ -144,7 +144,7 @@ impl Browser {
         if let Some(tab) = self.tab_mut(dragged)
             && std::mem::take(&mut tab.pinned)
         {
-            self.remember_pinned_tabs(cx);
+            cx.notify();
         }
     }
 
@@ -168,7 +168,6 @@ impl Browser {
                 .map_or(0, |index| index + 1)
         });
         self.prune_groups();
-        self.remember_pinned_tabs(cx);
         cx.notify();
     }
 

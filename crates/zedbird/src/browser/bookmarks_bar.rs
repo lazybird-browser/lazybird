@@ -3,6 +3,8 @@
 //! A folder on the bar opens as a menu, with its folders as submenus. Dragging a bookmark onto a folder puts it in the
 //! folder, and onto another bookmark puts it before that one.
 
+use std::rc::Rc;
+
 use gpui::{
     AnyElement, Context, Entity, Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point,
     SharedString, Subscription, Window, div, img, point, prelude::*, px,
@@ -84,14 +86,15 @@ impl Browser {
         if !super::can_bookmark(&url) {
             return;
         }
-        self.bookmarks.toggle(&url, &title);
+        self.bookmarks.borrow_mut().toggle(&url, &title);
+        cx.refresh_windows();
         self.sync_location_bar(cx);
         cx.notify();
     }
 
     pub(super) fn active_tab_is_bookmarked(&self) -> bool {
         self.active_tab()
-            .is_some_and(|tab| !tab.url.is_empty() && self.bookmarks.contains(&tab.url))
+            .is_some_and(|tab| !tab.url.is_empty() && self.bookmarks.borrow().contains(&tab.url))
     }
 
     fn open_bookmark(
@@ -118,6 +121,7 @@ impl Browser {
     ) {
         let urls = self
             .bookmarks
+            .borrow()
             .get(folder)
             .map(BookmarkNode::urls)
             .unwrap_or_default();
@@ -178,12 +182,12 @@ impl Browser {
         let browser = cx.entity().downgrade();
         let move_into = |folder: Option<BookmarkId>| {
             on_browser(&browser, move |this, _, cx| {
-                this.bookmarks.move_into(id, folder);
-                cx.notify();
+                this.bookmarks.borrow_mut().move_into(id, folder);
+                cx.refresh_windows();
             })
         };
         let mut entries = vec![Entry::item("Bookmarks Bar", move_into(None))];
-        let folders = self.bookmarks.folders();
+        let folders = self.bookmarks.borrow().folders();
         if !folders.is_empty() {
             entries.push(Entry::Separator);
         }
@@ -205,7 +209,7 @@ impl Browser {
     }
 
     fn show_bookmark_menu(&mut self, id: BookmarkId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(node) = self.bookmarks.get(id).cloned() else {
+        let Some(node) = self.bookmarks.borrow().get(id).cloned() else {
             return;
         };
         let browser = cx.entity().downgrade();
@@ -227,6 +231,15 @@ impl Browser {
                             move |this, window, cx| this.open_bookmark(&url, true, window, cx)
                         }),
                     ),
+                    Entry::item("Open in New Window", {
+                        let url = url.clone();
+                        Rc::new(move |_, cx| {
+                            crate::hub::Hub::open_window(
+                                super::WindowContents::Urls(vec![url.clone()]),
+                                cx,
+                            )
+                        })
+                    }),
                     Entry::Separator,
                     Entry::item(
                         "Copy Link",
@@ -250,6 +263,13 @@ impl Browser {
                     }),
                 )
                 .enabled(!children.is_empty()),
+                Entry::item("Open All in New Window", {
+                    let urls: Vec<String> = node.urls().iter().map(ToString::to_string).collect();
+                    Rc::new(move |_, cx| {
+                        crate::hub::Hub::open_window(super::WindowContents::Urls(urls.clone()), cx)
+                    })
+                })
+                .enabled(!children.is_empty()),
                 Entry::Separator,
                 Entry::item(
                     "Rename\u{2026}",
@@ -267,9 +287,9 @@ impl Browser {
         entries.push(Entry::item(
             "Delete",
             on_browser(&browser, move |this, _, cx| {
-                this.bookmarks.remove(id);
+                this.bookmarks.borrow_mut().remove(id);
                 this.sync_location_bar(cx);
-                cx.notify();
+                cx.refresh_windows();
             }),
         ));
         let folder = node.is_folder().then_some(id);
@@ -337,7 +357,8 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(BookmarkNode::Folder { children, .. }) = self.bookmarks.get(id).cloned() else {
+        let Some(BookmarkNode::Folder { children, .. }) = self.bookmarks.borrow().get(id).cloned()
+        else {
             return;
         };
         let entries = self.folder_entries(&children, cx);
@@ -351,7 +372,7 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         let (title, url) = match kind {
-            EditorKind::Edit(id) => match self.bookmarks.get(id) {
+            EditorKind::Edit(id) => match self.bookmarks.borrow().get(id) {
                 Some(BookmarkNode::Bookmark { url, title, .. }) => {
                     (title.to_string(), Some(url.to_string()))
                 }
@@ -413,10 +434,12 @@ impl Browser {
             .as_ref()
             .map(|url| url.read(cx).value().to_string());
         let result = match editor.kind {
-            EditorKind::Edit(id) => self.bookmarks.edit(id, url.as_deref(), &title),
+            EditorKind::Edit(id) => self.bookmarks.borrow_mut().edit(id, url.as_deref(), &title),
             EditorKind::NewBookmark { folder } => match url.as_deref().map(str::trim) {
                 Some(url) if !url.is_empty() => {
-                    self.bookmarks.add_bookmark(folder, url, &title);
+                    self.bookmarks
+                        .borrow_mut()
+                        .add_bookmark(folder, url, &title);
                     Ok(())
                 }
                 _ => Err("A bookmark needs a URL."),
@@ -425,13 +448,16 @@ impl Browser {
                 if title.trim().is_empty() {
                     Err("A folder needs a name.")
                 } else {
-                    self.bookmarks.add_folder(parent, &title);
+                    self.bookmarks.borrow_mut().add_folder(parent, &title);
                     Ok(())
                 }
             }
         };
         match result {
-            Ok(()) => self.close_bookmark_editor(window, cx),
+            Ok(()) => {
+                self.close_bookmark_editor(window, cx);
+                cx.refresh_windows();
+            }
             Err(error) => {
                 if let Some(editor) = &mut self.bookmark_editor {
                     editor.error = Some(error.into());
@@ -451,7 +477,7 @@ impl Browser {
 
     /// Whether the bookmarks bar shows, as the settings say, when there are bookmarks to show in it.
     pub(super) fn shows_bookmarks_bar(&self) -> bool {
-        if self.bookmarks.is_empty() {
+        if self.bookmarks.borrow().is_empty() {
             return false;
         }
         match self.appearance_settings.show_bookmarks_bar {
@@ -610,11 +636,11 @@ impl Browser {
             .on_drop(cx.listener(move |this, dragged: &DraggedBookmark, _, cx| {
                 cx.stop_propagation();
                 if is_folder {
-                    this.bookmarks.move_into(dragged.id, Some(id));
+                    this.bookmarks.borrow_mut().move_into(dragged.id, Some(id));
                 } else {
-                    this.bookmarks.move_before(dragged.id, id);
+                    this.bookmarks.borrow_mut().move_before(dragged.id, id);
                 }
-                cx.notify();
+                cx.refresh_windows();
             }))
             .on_click(cx.listener({
                 let url = url.clone();
@@ -654,9 +680,8 @@ impl Browser {
         if !self.shows_bookmarks_bar() {
             return None;
         }
-        let items: Vec<AnyElement> = self
-            .bookmarks
-            .items()
+        let nodes = self.bookmarks.borrow().items().to_vec();
+        let items: Vec<AnyElement> = nodes
             .iter()
             .enumerate()
             .map(|(index, node)| self.render_bookmark_item(node, index, theme, cx))
@@ -697,8 +722,8 @@ impl Browser {
                         style.border_l_2().border_color(theme.accent)
                     })
                     .on_drop(cx.listener(|this, dragged: &DraggedBookmark, _, cx| {
-                        this.bookmarks.move_into(dragged.id, None);
-                        cx.notify();
+                        this.bookmarks.borrow_mut().move_into(dragged.id, None);
+                        cx.refresh_windows();
                     })),
             )
             .on_mouse_down(

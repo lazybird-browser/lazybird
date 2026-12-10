@@ -62,7 +62,7 @@ impl Browser {
             && self.page_view.is_some();
         let browser = cx.entity().downgrade();
 
-        let entries = vec![
+        let mut entries = vec![
             Entry::item(
                 "Reload",
                 on_browser(&browser, move |this, _, _| {
@@ -154,6 +154,12 @@ impl Browser {
             )
             .enabled(has_below),
         ];
+        // Moving the tab to another window goes after the split's entries.
+        let at = entries
+            .iter()
+            .position(|entry| matches!(entry, Entry::Separator))
+            .unwrap_or(entries.len());
+        entries.splice(at..at, self.move_to_window_entries(tab, cx));
         self.show_chrome_menu(entries, window, cx);
     }
 
@@ -245,37 +251,6 @@ impl Browser {
         let to = self.pinned_count();
         self.tabs.insert(to, moved);
         self.prune_groups();
-        self.remember_pinned_tabs(cx);
         cx.notify();
-    }
-
-    /// Saves the pages of the pinned tabs, which the browser opens again when it starts.
-    pub(super) fn remember_pinned_tabs(&mut self, cx: &mut Context<Self>) {
-        let urls: Vec<String> = self
-            .tabs
-            .iter()
-            .filter(|tab| tab.pinned && !tab.url.is_empty())
-            .map(|tab| tab.url.to_string())
-            .collect();
-        if self.ui_state.pinned_tabs != urls {
-            self.ui_state.pinned_tabs = urls;
-            self.save_ui_state(cx);
-        }
-    }
-
-    /// Opens the tabs that were pinned when the browser last ran.
-    pub(super) fn restore_pinned_tabs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for url in self.ui_state.pinned_tabs.clone() {
-            self.open_tab_with(
-                &url,
-                super::OpenTab {
-                    pinned: true,
-                    background: true,
-                    ..Default::default()
-                },
-                window,
-                cx,
-            );
-        }
     }
 }

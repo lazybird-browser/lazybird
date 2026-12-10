@@ -256,7 +256,7 @@ impl Browser {
                             ),
                     )
                     .when(
-                        !page.top_sites.is_empty() && !self.ui_state.hide_top_sites,
+                        !page.top_sites.is_empty() && !self.ui_state.borrow().hide_top_sites,
                         |this| {
                             this.child(
                                 div()
@@ -297,12 +297,12 @@ impl Browser {
 
     fn show_new_tab_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let browser = cx.entity().downgrade();
-        let shows_top_sites = !self.ui_state.hide_top_sites;
+        let shows_top_sites = !self.ui_state.borrow().hide_top_sites;
         let entries = vec![
             Entry::item(
                 "Show Most Visited Sites",
                 on_browser(&browser, move |this, _, cx| {
-                    this.ui_state.hide_top_sites = shows_top_sites;
+                    this.ui_state.borrow_mut().hide_top_sites = shows_top_sites;
                     this.save_ui_state(cx);
                     cx.notify();
                 }),

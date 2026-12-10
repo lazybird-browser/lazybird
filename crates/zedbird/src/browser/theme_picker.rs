@@ -132,11 +132,13 @@ impl Browser {
         {
             let name = name.to_string();
             if is_dark_appearance(self, window) {
-                self.ui_state.dark_theme = Some(name);
+                self.ui_state.borrow_mut().dark_theme = Some(name);
             } else {
-                self.ui_state.light_theme = Some(name);
+                self.ui_state.borrow_mut().light_theme = Some(name);
             }
             self.save_ui_state(cx);
+            // The other windows take the theme too.
+            cx.defer(crate::hub::Hub::update_themes);
         }
         self.update_theme(window, cx);
         window.focus(&self.page_focus, cx);

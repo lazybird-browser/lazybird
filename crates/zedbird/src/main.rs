@@ -4,26 +4,25 @@ mod bookmarks;
 mod browser;
 mod downloads;
 mod engine;
+mod hub;
 mod location_bar;
 mod page;
 mod page_view;
+mod session;
 mod tab_groups;
 mod theme;
 mod ui_state;
 
-use gpui::{
-    App, AppContext as _, Bounds, KeyBinding, Menu, MenuItem, SystemMenuType, TaskExt as _,
-    TitlebarOptions, WindowBounds, WindowOptions, actions, point, px, size,
-};
+use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
 
 use crate::{
     browser::{
         AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FindInPage, FindNext, FindPrevious,
-        FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewTab, NextTab,
-        OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ResetZoom, SelectAll,
-        SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowDownloads,
-        ShowExtensions, ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar,
-        ToggleSplitView, Undo, ZoomIn, ZoomOut,
+        FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewTab, NewWindow,
+        NextTab, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload,
+        ReopenClosedTab, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
+        ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
+        ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, ToggleSplitView, Undo, ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -48,26 +47,9 @@ fn main() {
             bind_keys(cx);
             set_menus(cx, &MenuState::default());
 
-            let bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                titlebar: Some(TitlebarOptions {
-                    title: Some("Zedbird".into()),
-                    appears_transparent: true,
-                    traffic_light_position: Some(point(px(14.), px(15.))),
-                }),
-                // The toolbar stands in for the title bar, and moves the window itself.
-                app_owns_titlebar_drag: true,
-                window_min_size: Some(size(px(640.), px(400.))),
-                ..Default::default()
-            };
+            hub::Hub::init(startup_urls, cx);
 
-            cx.open_window(options, move |window, cx| {
-                cx.new(|cx| Browser::new(startup_urls, window, cx))
-            })
-            .detach_and_log_err(cx);
-
-            // The engine belongs to the browser's window, so the app ends with it, whatever other windows are open.
+            // The app ends with the last browser window, whatever other windows are open.
             cx.on_window_closed(|cx, _| {
                 if cx
                     .windows()
@@ -79,7 +61,8 @@ fn main() {
             })
             .detach();
             // Stopping the engine ends its helper processes.
-            cx.on_app_quit(|_| {
+            cx.on_app_quit(|cx| {
+                hub::Hub::quit(cx);
                 engine::quit();
                 async {}
             })
@@ -93,6 +76,7 @@ fn bind_keys(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("cmd-q", Quit, None),
         KeyBinding::new("cmd-t", NewTab, None),
+        KeyBinding::new("cmd-n", NewWindow, None),
         KeyBinding::new("cmd-w", CloseTab, None),
         KeyBinding::new("cmd-l", FocusLocation, None),
         KeyBinding::new("cmd-r", Reload, None),
@@ -124,7 +108,7 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-g", FindNext, None),
         KeyBinding::new("cmd-shift-g", FindPrevious, None),
         KeyBinding::new("cmd-shift-j", ShowDownloads, None),
-        KeyBinding::new("cmd-shift-t", browser::ReopenClosedTab, None),
+        KeyBinding::new("cmd-shift-t", ReopenClosedTab, None),
         KeyBinding::new("cmd-1", browser::SelectTab1, None),
         KeyBinding::new("cmd-2", browser::SelectTab2, None),
         KeyBinding::new("cmd-3", browser::SelectTab3, None),
@@ -167,9 +151,11 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         ]),
         Menu::new("File").items([
             MenuItem::action("New Tab", NewTab),
+            MenuItem::action("New Window", NewWindow),
             MenuItem::action("Open Location…", FocusLocation),
             MenuItem::separator(),
             MenuItem::action("Close Tab", CloseTab),
+            MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
         ]),
         Menu::new("Edit").items([
             MenuItem::action("Undo", Undo),

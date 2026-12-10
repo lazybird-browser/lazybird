@@ -20,6 +20,8 @@ use ladybird_sys as sys;
 use parking_lot::Mutex;
 
 pub type TabId = sys::ZbTabId;
+/// A window of the shell, which shows its own tabs.
+pub type WindowId = sys::ZbWindowId;
 
 #[derive(Debug)]
 pub enum EngineEvent {
@@ -30,6 +32,8 @@ pub enum EngineEvent {
     TabOpened {
         tab: TabId,
         opener: Option<TabId>,
+        /// The window that the tab is in: its opener's, or the focused one.
+        window: WindowId,
         activate: bool,
     },
     TabClosed(TabId),
@@ -48,9 +52,9 @@ pub enum EngineEvent {
     LinkHovered(TabId, Option<String>),
     /// The CoreAnimation context that the active tab's frames are committed into, or `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.
-    RemoteLayerChanged(Option<NonZeroU32>),
+    RemoteLayerChanged(WindowId, Option<NonZeroU32>),
     /// The CoreAnimation context that shows the tab in the split's second pane.
-    SplitLayerChanged(Option<NonZeroU32>),
+    SplitLayerChanged(WindowId, Option<NonZeroU32>),
     /// The user asked for a context menu in the tab's page.
     ContextMenu(TabId, ContextMenu),
     /// The tab's page wants the options of a `<select>`, or the suggestions of a text field, shown.
@@ -103,7 +107,7 @@ pub enum EngineEvent {
         height: u32,
     },
     /// The CoreAnimation context that shows the extension's popup.
-    ExtensionPopupLayerChanged(Option<NonZeroU32>),
+    ExtensionPopupLayerChanged(WindowId, Option<NonZeroU32>),
     DownloadChanged(Download),
     DownloadRemoved(u64),
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
@@ -255,7 +259,7 @@ pub struct AppearanceSettings {
 }
 
 /// The toolbar button of an extension, as it shows for the active tab.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub struct ExtensionAction {
     pub id: String,
     pub name: String,
@@ -340,6 +344,8 @@ pub struct TabSettings {
     pub everything_in_sidebar: bool,
     /// The width of the open sidebar, unless it has the default one.
     pub vertical_tabs_width: Option<u32>,
+    /// Whether the shell opens the windows and tabs of the last session when it starts.
+    pub restore_previous_session: bool,
 }
 
 impl TabSettings {
@@ -352,6 +358,7 @@ impl TabSettings {
             vertical_tabs_on_right,
             everything_in_sidebar,
             vertical_tabs_width,
+            restore_previous_session,
         } = *settings;
         Self {
             horizontal_tab_width: match horizontal_tab_width {
@@ -365,6 +372,7 @@ impl TabSettings {
             vertical_tabs_on_right,
             everything_in_sidebar,
             vertical_tabs_width: (vertical_tabs_width != 0).then_some(vertical_tabs_width),
+            restore_previous_session,
         }
     }
 
@@ -377,6 +385,7 @@ impl TabSettings {
             vertical_tabs_on_right,
             everything_in_sidebar,
             vertical_tabs_width,
+            restore_previous_session,
         } = self;
         sys::ZbTabSettings {
             horizontal_tab_width: match horizontal_tab_width {
@@ -390,6 +399,7 @@ impl TabSettings {
             vertical_tabs_on_right,
             everything_in_sidebar,
             vertical_tabs_width: vertical_tabs_width.unwrap_or(0),
+            restore_previous_session,
         }
     }
 }
@@ -512,6 +522,7 @@ pub enum SelectItem {
 }
 
 /// Tightly packed BGRA pixels with straight alpha, as GPUI paints them.
+#[derive(Clone)]
 pub struct Frame {
     pub width: u32,
     pub height: u32,
@@ -623,10 +634,32 @@ impl Engine {
         sys::zb_allocate_tab_id()
     }
 
-    /// Opens a tab that loads `text`, a URL or a search, or the new tab page when it is empty.
+    /// A window of the shell opened, which tabs can go in.
+    pub fn open_window(&self, window: WindowId) {
+        sys::zb_window_open(window);
+    }
+
+    /// The window closed, after its tabs did.
+    pub fn close_window(&self, window: WindowId) {
+        sys::zb_window_close(window);
+    }
+
+    /// The user works in the window, where the tabs that come from elsewhere go.
+    pub fn set_focused_window(&self, window: WindowId) {
+        sys::zb_window_set_focused(window);
+    }
+
+    /// Moves the tab to another window, hidden until that window shows it.
+    pub fn move_tab_to_window(&self, tab: TabId, window: WindowId) {
+        sys::zb_tab_move_to_window(tab, window);
+    }
+
+    /// Opens a tab in the window that loads `text`, a URL or a search, or the new tab page when it is empty.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_tab(
         &self,
         tab: TabId,
+        window: WindowId,
         text: &str,
         size: DeviceSize,
         scale_factor: f32,
@@ -636,6 +669,7 @@ impl Engine {
         unsafe {
             sys::zb_tab_create(
                 tab,
+                window,
                 text.as_ptr().cast(),
                 text.len(),
                 size.width,
@@ -956,8 +990,8 @@ impl Engine {
     }
 
     /// Shows the tab in the second pane of a split, beside the active tab, or ends the split.
-    pub fn set_split_tab(&self, tab: Option<TabId>) {
-        sys::zb_engine_set_split_tab(tab.unwrap_or(0));
+    pub fn set_split_tab(&self, window: WindowId, tab: Option<TabId>) {
+        sys::zb_engine_set_split_tab(window, tab.unwrap_or(0));
     }
 
     pub fn download_action(&self, id: u64, action: DownloadAction) {
@@ -1553,6 +1587,7 @@ unsafe extern "C" fn on_tab_opened(
     context: *mut c_void,
     tab: TabId,
     opener: TabId,
+    window: WindowId,
     activate: bool,
 ) {
     // SAFETY: The engine calls back with its context.
@@ -1560,6 +1595,7 @@ unsafe extern "C" fn on_tab_opened(
     shared.send(EngineEvent::TabOpened {
         tab,
         opener: (opener != 0).then_some(opener),
+        window,
         activate,
     });
 }
@@ -1700,14 +1736,19 @@ unsafe extern "C" fn on_link_hovered(
     shared.send(EngineEvent::LinkHovered(tab, url));
 }
 
-unsafe extern "C" fn on_remote_layer_changed(context: *mut c_void, pane: u32, context_id: u32) {
+unsafe extern "C" fn on_remote_layer_changed(
+    context: *mut c_void,
+    window: WindowId,
+    pane: u32,
+    context_id: u32,
+) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     let context_id = NonZeroU32::new(context_id);
     shared.send(match pane {
-        sys::ZB_PANE_SPLIT => EngineEvent::SplitLayerChanged(context_id),
-        sys::ZB_PANE_EXTENSION_POPUP => EngineEvent::ExtensionPopupLayerChanged(context_id),
-        _ => EngineEvent::RemoteLayerChanged(context_id),
+        sys::ZB_PANE_SPLIT => EngineEvent::SplitLayerChanged(window, context_id),
+        sys::ZB_PANE_EXTENSION_POPUP => EngineEvent::ExtensionPopupLayerChanged(window, context_id),
+        _ => EngineEvent::RemoteLayerChanged(window, context_id),
     });
 }
 

@@ -14,12 +14,14 @@ pub struct UiState {
     /// The names of the themes chosen for the light and the dark appearance, as Zed's settings name them.
     pub light_theme: Option<String>,
     pub dark_theme: Option<String>,
-    /// The pages of the pinned tabs, which open again when the browser starts.
+    /// The pages of the pinned tabs, as the browser kept them before it kept sessions.
     pub pinned_tabs: Vec<String>,
     /// Whether the new tab page leaves out the sites the user visits most.
     pub hide_top_sites: bool,
     /// Whether the settings have the sidebar's state, which this file kept before them.
     pub tab_settings_migrated: bool,
+    /// Whether the settings were told to restore the previous session, which they do not by default.
+    pub session_restore_migrated: bool,
 }
 
 fn path() -> Option<PathBuf> {
