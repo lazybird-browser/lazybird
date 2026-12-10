@@ -55,33 +55,44 @@ It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird 
 
 ## Building
 
-You need Xcode 26 or newer, and Ladybird's build tools:
+You need Xcode 26 or newer, [mise](https://mise.jdx.dev), and the Ladybird build tools that mise
+has no builds of:
 
 ```sh
-brew install autoconf autoconf-archive automake ccache cmake libtool make nasm ninja pkg-config
+brew install autoconf autoconf-archive automake ccache libtool make nasm pkg-config
 ```
 
-Then build Ladybird and the bridge, and run Zedbird:
+mise installs the rest (Rust, Python, CMake, Ninja) from `mise.toml`. Then build Ladybird and the
+bridge, and run Zedbird:
 
 ```sh
 git submodule update --init
-script/build-ladybird   # The first build takes an hour or more, and needs about 50 GB of disk.
-cargo run               # Or: cargo run -- https://ladybird.org
+mise install
+mise run ladybird   # The first build takes an hour or more, and needs about 50 GB of disk.
+mise run run        # Or: mise run run https://ladybird.org
 ```
 
-After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes.
+After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes. `mise tasks`
+lists the other tasks:
+
+| Task        | What it does                                                            |
+| ----------- | ----------------------------------------------------------------------- |
+| `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                |
+| `build`     | Builds Zedbird                                                          |
+| `run`       | Runs Zedbird, with any URLs to open                                     |
+| `run:debug` | Runs Zedbird, logging every event the engine reports                    |
+| `run:copy`  | Runs Zedbird, painting copies of the frames instead of the remote layer |
+| `fmt`       | Formats the Rust and the bridge's C++                                   |
+| `lint`      | Checks formatting and runs Clippy                                       |
 
 Notes:
 
 - `script/build-ladybird` stops with the `brew install` line if a build tool is missing, and installs
   the Rust toolchain that Ladybird pins (it differs from Zedbird's).
-- `RUST_LOG=zedbird=debug` logs every event the engine reports.
-- `ZEDBIRD_COPY_FRAMES=1` paints copies of the frames instead of showing the remote layer.
-
-- `script/build-ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point
-  Cargo at it with `ZEDBIRD_LADYBIRD_BUILD_DIR=third_party/ladybird/Build/debug`.
-- The toolchain is pinned in `rust-toolchain.toml`. Zed's terminal sets `RUSTUP_TOOLCHAIN`, which
-  overrides the pin, so run `env -u RUSTUP_TOOLCHAIN cargo run` from there.
+- mise sets `RUSTUP_TOOLCHAIN` to Zedbird's toolchain in this directory, over any Rust that a global
+  mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
+- `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point Cargo at
+  it with `ZEDBIRD_LADYBIRD_BUILD_DIR=third_party/ladybird/Build/debug`.
 - The profile is in `~/Library/Application Support/Zedbird/Profile`, apart from Ladybird's own.
   `ZEDBIRD_PROFILE_DIR` moves it.
 - `ZEDBIRD_LADYBIRD_ARGS` passes options to the engine, as in `ZEDBIRD_LADYBIRD_ARGS=--devtools`.

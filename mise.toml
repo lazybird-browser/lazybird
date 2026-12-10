@@ -1,0 +1,56 @@
+# Tools and tasks for working on Zedbird. `mise install` installs the tools, and `mise tasks` lists the tasks.
+#
+# Homebrew still provides the rest of Ladybird's build tools, which mise has no builds of: script/build-ladybird names
+# the ones that are missing.
+
+min_version = "2026.4.0"
+
+[tools]
+# GPUI's toolchain, which mise installs through rustup. mise sets RUSTUP_TOOLCHAIN to it here, over any Rust that a
+# global mise config pins. Ladybird's build pins a toolchain of its own, which script/build-ladybird and the bridge's
+# build script leave it to.
+rust = { version = "1.100.0", profile = "minimal", components = "rustfmt,clippy" }
+# script/build-ladybird and Ladybird's own build scripts.
+python = "3.13"
+# Ladybird needs CMake 3.30 or newer. vcpkg hashes the CMake version into every dependency it builds, so a change here
+# rebuilds all of Ladybird's dependencies, which takes a long time.
+cmake = "4.4.5"
+ninja = "1.13"
+
+[tasks.ladybird]
+description = "Build Ladybird and the bridge (the first build takes an hour or more)"
+run = "script/build-ladybird"
+
+[tasks.build]
+description = "Build Zedbird, and the bridge if it changed"
+run = "cargo build"
+
+[tasks.run]
+description = "Run Zedbird, with any URLs to open"
+alias = "r"
+run = "cargo run --"
+
+[tasks."run:debug"]
+description = "Run Zedbird, logging every event the engine reports"
+env = { RUST_LOG = "info,zedbird=debug" }
+run = "cargo run --"
+
+[tasks."run:copy"]
+description = "Run Zedbird, painting copies of the frames instead of showing the Compositor's remote layer"
+env = { ZEDBIRD_COPY_FRAMES = "1", RUST_LOG = "info,zedbird=debug" }
+run = "cargo run --"
+
+[tasks.fmt]
+description = "Format the Rust and the bridge's C++"
+run = [
+    "cargo fmt --all",
+    "xcrun clang-format -i bridge/*.cpp bridge/*.h bridge/*.mm",
+]
+
+[tasks.lint]
+description = "Check formatting and run Clippy"
+run = [
+    "cargo fmt --all --check",
+    "xcrun clang-format --dry-run -Werror bridge/*.cpp bridge/*.h bridge/*.mm",
+    "cargo clippy --workspace -- -D warnings",
+]
