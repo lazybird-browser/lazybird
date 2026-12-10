@@ -376,8 +376,9 @@ pub struct DeviceSize {
 }
 
 impl Engine {
-    /// Starts the engine, which reports [`EngineEvent::Ready`] once it can take commands.
-    pub fn start(cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
+    /// Starts the engine, which reports [`EngineEvent::Ready`] once it can take commands. `urls` are what the browser
+    /// was asked to open, which a Zedbird that has the profile already opens instead of this one.
+    pub fn start(urls: &[String], cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
         let profile_directory = profile_directory()?;
         std::fs::create_dir_all(&profile_directory).with_context(|| {
             format!(
@@ -397,11 +398,19 @@ impl Engine {
         let profile_directory =
             CString::new(profile_directory.into_os_string().into_encoded_bytes())
                 .context("the profile directory has a NUL")?;
-        let extra_arguments: Vec<CString> = std::env::var("ZEDBIRD_LADYBIRD_ARGS")
+        let mut extra_arguments: Vec<CString> = std::env::var("ZEDBIRD_LADYBIRD_ARGS")
             .unwrap_or_default()
             .split_whitespace()
             .filter_map(|argument| CString::new(argument).ok())
             .collect();
+        // NB: Ladybird only reads the URLs to hand them to the browser that has the profile, if one does.
+        if !urls.is_empty() {
+            extra_arguments.push(c"--".to_owned());
+            extra_arguments.extend(
+                urls.iter()
+                    .filter_map(|url| CString::new(url.as_str()).ok()),
+            );
+        }
 
         let context = Arc::into_raw(shared.clone()) as usize;
         cx.background_executor()

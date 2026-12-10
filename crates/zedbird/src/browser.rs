@@ -196,7 +196,7 @@ impl Browser {
     pub fn new(startup_urls: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let location_bar = cx.new(|cx| LocationBar::new(window, cx));
 
-        let (engine, engine_state, engine_events) = match Engine::start(cx) {
+        let (engine, engine_state, engine_events) = match Engine::start(&startup_urls, cx) {
             Ok((engine, mut events)) => {
                 let task = cx.spawn_in(window, async move |this, cx| {
                     while let Some(event) = events.next().await {
@@ -322,6 +322,12 @@ impl Browser {
                 }
             }
             EngineEvent::Ready(Err(error)) => {
+                // Another Zedbird has the profile, and opened the pages this one was asked to.
+                if error.starts_with("Zedbird is already running") {
+                    log::info!("{error}");
+                    cx.quit();
+                    return;
+                }
                 log::error!("The engine did not start: {error}");
                 self.engine_state = EngineState::Failed(error.into());
             }
