@@ -205,9 +205,10 @@ Ladybird runs WebExtensions. `about:extensions` (Zanybird > Extensions) installs
 them. Installing asks for the extension's `.xpi` or `.zip` file. Unsigned extensions need "Allow
 unsigned extensions" in the Advanced settings.
 
-Extensions' buttons show in the toolbar, with their badges. The extensions button (the puzzle
-piece) lists every extension's button and pins it to the toolbar or unpins it. A button opens its
-extension's popup under it.
+Extensions' buttons show in the toolbar, with their badges. A button opens its extension's popup
+under it. The extensions button (the puzzle piece) opens a panel of every extension, with its icon,
+as in Firefox: click one to open its popup, even when it isn't pinned to the toolbar; the pin next
+to it pins or unpins it, and its "…" menu has its options.
 
 ## Your data
 

@@ -4,6 +4,7 @@
 
 mod bookmarks_bar;
 mod bubbles;
+mod extensions;
 mod menus;
 mod new_tab_page;
 mod prompts;

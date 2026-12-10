@@ -1,16 +1,17 @@
 //! The toolbar buttons of extensions, and the popups they open.
 //!
-//! The buttons that the user put in the toolbar show there, with their badges; the menu of the extensions button lists
-//! every extension's. A popup is a page of the extension that the engine shows in a page host of its own, whose remote
+//! The buttons that the user put in the toolbar show there, with their badges; the panel of the extensions button lists
+//! every extension's, as Firefox's does, to open each one's popup or pin it. A popup is a page of the extension that the engine shows in a page host of its own, whose remote
 //! layer a native view under the button shows, as the page area shows a tab's.
 
-use std::{num::NonZeroU32, sync::Arc};
+use std::{cell::Cell, num::NonZeroU32, rc::Rc, sync::Arc};
 
 use gpui::{
-    Anchor, AnyElement, Context, MouseButton, Pixels, Point, RenderImage, SharedString, Window,
-    anchored, deferred, div, img, point, prelude::*, px,
+    Anchor, AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, Pixels, Point,
+    RenderImage, SharedString, Window, anchored, canvas, deferred, div, img, point, prelude::*, px,
 };
 use gpui_component::Icon;
+use gpui_kit_assets::IconName;
 
 use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
 use crate::{
@@ -21,7 +22,7 @@ use crate::{
 
 pub(super) struct ToolbarExtension {
     id: SharedString,
-    name: SharedString,
+    pub(super) name: SharedString,
     title: SharedString,
     badge_text: SharedString,
     badge_background_color: Option<gpui::Hsla>,
@@ -46,7 +47,7 @@ pub(super) struct OpenPopup {
 
 #[derive(Default)]
 pub(super) struct ExtensionButtons {
-    extensions: Vec<ToolbarExtension>,
+    pub(super) extensions: Vec<ToolbarExtension>,
     has_extensions: bool,
     popup: Option<OpenPopup>,
     pub(super) popup_view: Option<PageView>,
@@ -57,6 +58,21 @@ pub(super) struct ExtensionButtons {
     popup_origin: std::rc::Rc<std::cell::Cell<Option<Point<Pixels>>>>,
     /// What the popup's page asks of the user.
     pub(super) popup_dialog: Option<super::page_dialogs::PageDialog>,
+    /// Where the extensions button was last painted, which its panel and the popups opened from it hang from.
+    button_bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The panel of the extensions button, while it shows, with what takes the keyboard in it.
+    panel: Option<FocusHandle>,
+}
+
+/// The name an extension shows by. The name in its manifest, which Ladybird's about:extensions shows, is sometimes in
+/// lower case where its button's title is the same name written as the extension writes it elsewhere, as "readeck" and
+/// "Readeck": the title is shown then. A title that says more, as many do, is left to the button's tooltip.
+fn display_name(name: &str, title: &str) -> SharedString {
+    if !title.is_empty() && title != name && title.to_lowercase() == name.to_lowercase() {
+        title.to_owned().into()
+    } else {
+        name.to_owned().into()
+    }
 }
 
 impl Browser {
@@ -78,7 +94,7 @@ impl Browser {
             .into_iter()
             .map(|action| ToolbarExtension {
                 id: action.id.into(),
-                name: action.name.into(),
+                name: display_name(&action.name, &action.title),
                 title: action.title.into(),
                 badge_text: action.badge_text.into(),
                 badge_background_color: action.badge_background_color,
@@ -218,11 +234,39 @@ impl Browser {
         let (Some(engine), Some(tab)) = (&self.engine, self.active_tab) else {
             return;
         };
-        // The popup opens from the pointer, which is on the button, or on the extensions button's menu.
+        // The popup opens from the button under the pointer.
         let anchor = self.extension_button_anchor(window);
         self.extension_buttons.last_anchor = Some(anchor);
         engine.click_extension_action(tab, id);
         cx.notify();
+    }
+
+    /// Opens an extension's popup from the panel, under the extensions button, as one opened from its own button opens
+    /// under that.
+    fn click_extension_in_panel(&mut self, id: &str, cx: &mut Context<Self>) {
+        let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
+            return;
+        };
+        self.extension_buttons.last_anchor = Some(self.extensions_button_anchor());
+        self.close_extensions_panel(cx);
+        engine.click_extension_action(tab, id);
+    }
+
+    /// Where the extensions button's panel and the popups opened from it hang: under the button in the toolbar, with
+    /// their right edges by its, or above it in the sidebar's footer, with their left edges by its.
+    fn extensions_button_anchor(&self) -> (Point<Pixels>, Anchor) {
+        let button = self.extension_buttons.button_bounds.get();
+        if self.toolbar_in_sidebar() {
+            (
+                point(button.left(), button.top() - px(6.)),
+                Anchor::BottomLeft,
+            )
+        } else {
+            (
+                point(button.right(), button.bottom() + px(6.)),
+                Anchor::TopRight,
+            )
+        }
     }
 
     /// Where a popup or a menu opens from the button under the pointer: under it in the toolbar, with its right edge by
@@ -288,63 +332,255 @@ impl Browser {
         self.show_chrome_menu(entries, window, cx);
     }
 
-    /// The menu of the extensions button: every extension's button, and a way to put each in the toolbar.
-    fn show_extensions_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let browser = cx.entity().downgrade();
-        let mut entries: Vec<Entry> = self
+    /// Shows the panel of the extensions button, or hides it when it shows.
+    fn toggle_extensions_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.extension_buttons.panel.is_some() {
+            self.close_extensions_panel(cx);
+            return;
+        }
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.extension_buttons.panel = Some(focus);
+        cx.notify();
+    }
+
+    fn close_extensions_panel(&mut self, cx: &mut Context<Self>) {
+        if self.extension_buttons.panel.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    /// The panel of the extensions button: every extension's button, each with its icon, to open its popup, and to put it
+    /// in the toolbar or take it out, as Firefox's panel does.
+    pub(super) fn render_extensions_panel(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let focus = self.extension_buttons.panel.as_ref()?;
+        let (position, corner) = self.extensions_button_anchor();
+        let rows: Vec<AnyElement> = self
             .extension_buttons
             .extensions
             .iter()
-            .map(|extension| {
-                let id = extension.id.to_string();
-                Entry::item(
-                    extension.name.clone(),
-                    on_browser(&browser, move |this, window, cx| {
-                        this.click_extension(&id, window, cx)
-                    }),
-                )
-                .enabled(extension.enabled)
-                .checked(extension.pinned)
-            })
+            .enumerate()
+            .map(|(index, extension)| self.render_extensions_panel_row(index, extension, theme, cx))
             .collect();
-        if entries.is_empty() {
-            entries.push(Entry::Label("No extension has a button".into()));
-        } else {
-            entries.push(Entry::Separator);
-            entries.push(Entry::Submenu(
-                "Pin to Toolbar".into(),
-                self.extension_buttons
-                    .extensions
-                    .iter()
-                    .map(|extension| {
-                        let id = extension.id.to_string();
-                        let pinned = extension.pinned;
-                        Entry::item(
-                            extension.name.clone(),
-                            on_browser(&browser, move |this, _, _| {
-                                if let Some(engine) = &this.engine {
-                                    engine.set_extension_pinned(&id, !pinned);
-                                }
-                            }),
-                        )
-                        .checked(pinned)
-                    })
-                    .collect(),
-            ));
-        }
-        entries.push(Entry::Separator);
-        entries.push(Entry::item(
-            "Manage Extensions",
-            on_browser(&browser, |this, window, cx| {
-                this.show_extensions(&ShowExtensions, window, cx)
-            }),
-        ));
-        // The menu opens from the button, as the popups it opens do.
-        let (position, corner) = self.extension_button_anchor(window);
-        self.extension_buttons.last_anchor = Some((position, corner));
-        self.show_chrome_menu_anchored(entries, position, corner, px(200.), window, cx);
+        let card = div()
+            .id("extensions-panel")
+            .debug_selector(|| "extensions-panel".into())
+            .track_focus(focus)
+            .occlude()
+            .w(px(320.))
+            .p_1p5()
+            .flex()
+            .flex_col()
+            .rounded_lg()
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_xl()
+            .text_color(theme.text)
+            .font_family(".SystemUIFont")
+            .text_size(px(13.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // NB: An extension's menu that the panel opened takes the press that picks from it, which leaves the panel, and
+            //     the extensions button closes the panel itself.
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                let on_button = this
+                    .extension_buttons
+                    .button_bounds
+                    .get()
+                    .contains(&event.position);
+                if !this.page_popup_is_open() && !on_button {
+                    this.close_extensions_panel(cx);
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close_extensions_panel(cx);
+                    this.focus_page(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(
+                div()
+                    .py_1p5()
+                    .text_center()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child("Extensions"),
+            )
+            .child(div().mx_1().mb_1().h(px(1.)).bg(theme.border))
+            .when(rows.is_empty(), |this| {
+                this.child(
+                    div()
+                        .px_2()
+                        .py_2()
+                        .text_color(theme.muted_text)
+                        .child("No extension has a button"),
+                )
+            })
+            .children(rows)
+            .child(div().mx_1().my_1().h(px(1.)).bg(theme.border))
+            .child(
+                div()
+                    .id("extensions-panel-manage")
+                    .debug_selector(|| "extensions-panel-manage".into())
+                    .px_2()
+                    .py_1p5()
+                    .rounded_md()
+                    .cursor_pointer()
+                    .hover(|this| this.bg(theme.hover))
+                    .child("Manage Extensions")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.close_extensions_panel(cx);
+                        this.show_extensions(&ShowExtensions, window, cx);
+                    })),
+            );
+        Some(
+            deferred(
+                anchored()
+                    .anchor(corner)
+                    .position(position)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(card),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
     }
 
+    fn render_extensions_panel_row(
+        &self,
+        index: usize,
+        extension: &ToolbarExtension,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let id = extension.id.clone();
+        let pinned = extension.pinned;
+        let enabled = extension.enabled;
+        let icon: AnyElement = match extension.icon.clone() {
+            Some(icon) => img(icon).size(px(24.)).into_any_element(),
+            None => Icon::default()
+                .data(super::EXTENSIONS_ICON)
+                .size(px(20.))
+                .text_color(theme.muted_text)
+                .into_any_element(),
+        };
+        let small_button = |element_id: (&'static str, usize), icon: Icon| {
+            div()
+                .id(element_id)
+                .size(px(26.))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .cursor_pointer()
+                .hover(|this| this.bg(theme.selection))
+                .child(icon.size(px(14.)))
+        };
+        let pin_label = if pinned {
+            "Unpin from Toolbar"
+        } else {
+            "Pin to Toolbar"
+        };
+        div()
+            .id(("extensions-panel-row", index))
+            .debug_selector(move || format!("extensions-panel-row-{index}"))
+            .group("extensions-panel-row")
+            .h(px(44.))
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_2p5()
+            .rounded_md()
+            .when(enabled, |this| {
+                this.cursor_pointer().hover(|this| this.bg(theme.hover))
+            })
+            .child(
+                div()
+                    .size(px(24.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .when(!enabled, |this| this.opacity(0.5))
+                    .child(icon),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .when(!enabled, |this| this.opacity(0.5))
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .child(extension.name.clone()),
+                    )
+                    .when(!enabled, |this| {
+                        this.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(theme.muted_text)
+                                .child("Can't run on this page"),
+                        )
+                    }),
+            )
+            .child(
+                small_button(
+                    ("extensions-panel-pin", index),
+                    // NB: The pin is the accent color while the extension is pinned, as in Firefox.
+                    Icon::new(IconName::Pin),
+                )
+                .debug_selector(move || format!("extensions-panel-pin-{index}"))
+                .text_color(if pinned {
+                    theme.accent
+                } else {
+                    theme.muted_text
+                })
+                // An extension that isn't pinned shows its pin only under the pointer.
+                .when(!pinned, |this| {
+                    this.opacity(0.)
+                        .group_hover("extensions-panel-row", |style| style.opacity(1.))
+                })
+                .tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(pin_label).build(window, cx)
+                })
+                .on_click(cx.listener({
+                    let id = id.clone();
+                    move |this, _, _, cx| {
+                        cx.stop_propagation();
+                        if let Some(engine) = &this.engine {
+                            engine.set_extension_pinned(&id, !pinned);
+                        }
+                    }
+                })),
+            )
+            .child(
+                small_button(
+                    ("extensions-panel-more", index),
+                    Icon::new(IconName::Ellipsis),
+                )
+                .debug_selector(move || format!("extensions-panel-more-{index}"))
+                .text_color(theme.muted_text)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.show_extension_menu(index, window, cx);
+                })),
+            )
+            .when(enabled, |this| {
+                this.on_click(
+                    cx.listener(move |this, _, _, cx| this.click_extension_in_panel(&id, cx)),
+                )
+            })
+            .into_any_element()
+    }
     pub(super) fn render_extension_toolbar_buttons(
         &self,
         theme: Theme,
@@ -422,6 +658,7 @@ impl Browser {
                 })
                 .collect();
         if buttons.has_extensions {
+            let bounds = self.extension_buttons.button_bounds.clone();
             elements.push(
                 toolbar_button(
                     "extensions",
@@ -429,7 +666,18 @@ impl Browser {
                     true,
                     theme,
                 )
-                .on_click(cx.listener(|this, _, window, cx| this.show_extensions_menu(window, cx)))
+                .relative()
+                .when(self.extension_buttons.panel.is_some(), |this| {
+                    this.bg(theme.hover)
+                })
+                .child(
+                    canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {})
+                        .absolute()
+                        .size_full(),
+                )
+                .on_click(
+                    cx.listener(|this, _, window, cx| this.toggle_extensions_panel(window, cx)),
+                )
                 .into_any_element(),
             );
         }
@@ -494,5 +742,20 @@ impl Browser {
             .with_priority(2)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::display_name;
+
+    #[test]
+    fn the_title_names_an_extension_whose_name_differs_only_in_case() {
+        assert_eq!(display_name("readeck", "Readeck"), "Readeck");
+        assert_eq!(
+            display_name("uBlock Origin", "uBlock Origin (3 blocked)"),
+            "uBlock Origin"
+        );
+        assert_eq!(display_name("Imagus", ""), "Imagus");
     }
 }
