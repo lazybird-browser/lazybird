@@ -21,6 +21,24 @@ gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad
 ] }
 ladybird_sys = { path = "crates/ladybird_sys" }
 log = "0.4"
+# The same versions as GPUI's, so that the crates are built once.
+objc2 = "0.6"
+objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "CFCGTypes",
+] }
+objc2-core-graphics = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "CGColor",
+] }
+
+objc2-quartz-core = { version = "=0.3.2", default-features = false, features = [
+    "std",
+    "CALayer",
+    "CATransaction",
+    "objc2-core-foundation",
+    "objc2-core-graphics",
+] }
 parking_lot = "0.12"
 
 [profile.dev]

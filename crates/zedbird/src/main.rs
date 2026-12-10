@@ -4,6 +4,7 @@ mod browser;
 mod engine;
 mod location_bar;
 mod page;
+mod page_view;
 mod theme;
 
 use gpui::{

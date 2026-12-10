@@ -7,6 +7,7 @@
 use std::{
     collections::HashMap,
     ffi::{CString, c_char, c_void},
+    num::NonZeroU32,
     path::PathBuf,
     slice,
     sync::Arc,
@@ -45,6 +46,9 @@ pub enum EngineEvent {
     FaviconChanged(TabId, Option<Frame>),
     CursorChanged(TabId, CursorStyle),
     LinkHovered(TabId, Option<String>),
+    /// The CoreAnimation context that the active tab's frames are committed into, or `None` when the frames come
+    /// through [`EngineEvent::FrameReady`] instead.
+    RemoteLayerChanged(Option<NonZeroU32>),
 }
 
 /// Tightly packed BGRA pixels with straight alpha, as GPUI paints them.
@@ -320,6 +324,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         favicon_changed: on_favicon_changed,
         cursor_changed: on_cursor_changed,
         link_hovered: on_link_hovered,
+        remote_layer_changed: on_remote_layer_changed,
     }
 }
 
@@ -548,4 +553,10 @@ unsafe extern "C" fn on_link_hovered(
     // SAFETY: The engine calls back with its context and valid strings.
     let (shared, url) = unsafe { (shared(context), string(url, url_length)) };
     shared.send(EngineEvent::LinkHovered(tab, url));
+}
+
+unsafe extern "C" fn on_remote_layer_changed(context: *mut c_void, context_id: u32) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::RemoteLayerChanged(NonZeroU32::new(context_id)));
 }

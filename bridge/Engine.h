@@ -47,6 +47,9 @@ public:
 
     void close_all_tabs();
 
+    // Whether the frames of the active tab go to the screen through the remote layer, rather than through the shell.
+    bool shows_remote_layer() const { return m_remote_layer_context_id != 0; }
+
 private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
 
@@ -64,12 +67,18 @@ private:
     virtual Web::Clipboard::SystemClipboardItem clipboard_item() const override;
     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem) override;
 
+    // Puts a tab in the page host, which shows the active one in its remote layer.
+    void add_to_page_host(View&);
+    void remote_layer_changed(Compositing::RemoteLayerHostHandle);
+
     ZbCallbacks m_callbacks;
     Core::AnonymousBuffer m_theme;
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
     Optional<ZbTabId> m_active_tab;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };
+    bool m_page_host_created { false };
+    u32 m_remote_layer_context_id { 0 };
 };
 
 }

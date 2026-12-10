@@ -13,24 +13,36 @@ This is a proof of concept. It runs on macOS only.
 │  main thread: GPUI                  "ladybird" thread            │
 │  ┌──────────────────────┐ commands  ┌──────────────────────────┐ │
 │  │ Browser (sidebar,    │ ────────► │ Zedbird::Engine          │ │
-│  │ toolbar, page)       │           │  (WebView::Application)  │ │
-│  │                      │ ◄──────── │ Zedbird::View per tab    │ │
-│  └──────────────────────┘ events,   │  (HeadlessWebView)       │ │
-│                           frames    └────────────┬─────────────┘ │
-└──────────────────────────────────────────────────┼───────────────┘
-                                                   │ IPC
-                     ladybird-render, ladybird-gpu, ladybird-net, … (Ladybird's helper processes)
+│  │ toolbar)             │           │  (WebView::Application)  │ │
+│  │ ┌──────────────────┐ │ ◄──────── │ Zedbird::View per tab    │ │
+│  │ │ page: NSView +   │ │  events   │  (HeadlessWebView)       │ │
+│  │ │ CALayerHost      │ │           └────────────┬─────────────┘ │
+│  │ └────────▲─────────┘ │                        │               │
+│  └──────────┼───────────┘                        │               │
+└─────────────┼────────────────────────────────────┼───────────────┘
+              │ CoreAnimation context              │ IPC
+              │ (through the window server)        │
+              └──────────── ladybird-gpu (Compositor), ladybird-render, ladybird-net, …
 ```
 
 - **`third_party/ladybird`** is Ladybird as a git submodule, unchanged.
 - **`bridge/`** is C++ against Ladybird's `LibWebView`. `Engine` subclasses `WebView::Application`,
-  the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView` whose
-  pages present their frames from CPU memory. `zedbird_bridge.h` is the C interface to it.
+  the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView`. The
+  engine has one `WebView::PageHost`, which shows the active tab in a remote layer of Ladybird's
+  Compositor. `zedbird_bridge.h` is the C interface to it.
   The bridge builds as part of Ladybird's own CMake build (see `bridge/inject.cmake`), so it
   compiles with the same flags as Ladybird's libraries.
 - **`crates/ladybird_sys`** is the Rust declaration of that C interface, and links the bridge.
-- **`crates/zedbird`** is the GPUI app. It runs the engine on a dedicated thread, paints each tab's
-  newest frame, and sends the engine the page's size and input.
+- **`crates/zedbird`** is the GPUI app. It runs the engine on a dedicated thread, and shows the page
+  in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a `CALayerHost` for the
+  Compositor's CoreAnimation context. The Compositor commits the page's frames into that context,
+  so they go to the screen through the window server, and never pass through Zedbird. The view
+  sends mouse input and key releases to the engine itself. It leaves key presses to GPUI, so key
+  bindings work over the page as they do everywhere else, and the page area sends GPUI's key
+  presses on to the engine.
+
+  Where there is no remote layer, or with `ZEDBIRD_COPY_FRAMES=1`, the page's frames are copied
+  out of CPU memory and painted as GPUI images instead (`page.rs`).
 
 The engine runs inside Zedbird's own process, in place of the Hub that Ladybird's Qt UI talks to.
 It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird build makes.
@@ -58,6 +70,7 @@ Notes:
 - `script/build-ladybird` stops with the `brew install` line if a build tool is missing, and installs
   the Rust toolchain that Ladybird pins (it differs from Zedbird's).
 - `RUST_LOG=zedbird=debug` logs every event the engine reports.
+- `ZEDBIRD_COPY_FRAMES=1` paints copies of the frames instead of showing the remote layer.
 
 - `script/build-ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point
   Cargo at it with `ZEDBIRD_LADYBIRD_BUILD_DIR=third_party/ladybird/Build/debug`.
@@ -81,13 +94,16 @@ Notes:
 
 ## What's missing
 
-- **Zero-copy frames.** Each frame is copied out of the Compositor's IOSurface into a GPUI image.
-  GPUI's `paint_surface` only takes NV12 `CVPixelBuffer`s so far. A BGRA path there would let the
-  page's IOSurface go straight to the GPU.
+- **Synchronized resizing.** The page can lag a frame behind the window while the window resizes.
+  The view shows white where the page hasn't caught up. Ladybird's Qt UI holds its window's
+  commits for the page's frame (`PageHost::begin_synchronized_resize`), and Zedbird doesn't yet.
+
 - **Page dialogs and pickers.** `alert()`, `confirm()` and `prompt()` are dismissed at once.
   `<select>` dropdowns, file pickers, color and date pickers, permission prompts and context menus
   don't show yet.
 - **Input methods.** Keys reach the page as typed text, without marked text, so IME composition
-  doesn't work yet.
+  and dead keys don't work yet. The page view would have to implement `NSTextInputClient`.
+- **Gestures.** Pinch to zoom, swipe to go back, and momentum phases of scrolling aren't sent
+  to the page.
 - **The location bar** only edits at its end.
 - **Tabs and history** are not kept between runs, and there are no bookmarks or downloads UI.

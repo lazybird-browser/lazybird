@@ -1,0 +1,612 @@
+//! The page area as a native view, on macOS. Its layer hosts the CoreAnimation context that Ladybird's Compositor
+//! commits the active tab's frames into, so the frames go from the Compositor to the screen without passing through
+//! this process. GPUI composites the view into the window like any other element.
+//!
+//! The view sends the mouse input over the page to the engine itself. It leaves keys to GPUI, which dispatches them from
+//! the view's element, where the page area sends them on, so key bindings work as they do anywhere else in the window.
+//! Only key releases, which GPUI never hears of, go from the view to the engine.
+
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    ffi::{CStr, c_char},
+    num::NonZeroU32,
+    ptr::{self, NonNull},
+    rc::Rc,
+    sync::OnceLock,
+};
+
+use anyhow::Result;
+use gpui::{App, CursorStyle, FocusHandle, Focusable as _, NativeView, Window};
+use ladybird_sys as sys;
+use objc2::{
+    class, msg_send,
+    rc::{Allocated, Retained},
+    runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel},
+    sel,
+};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
+use objc2_core_graphics::CGColor;
+use objc2_quartz_core::{CAAutoresizingMask, CALayer, CATransaction};
+
+use crate::engine::{Engine, KeyEventKind, TabId};
+
+/// How far a line of a mouse wheel scrolls, in CSS pixels, as Ladybird's other frontends scroll.
+const PIXELS_PER_WHEEL_LINE: f64 = 40.;
+
+// NSTrackingAreaOptions
+const TRACKING_MOUSE_ENTERED_AND_EXITED: usize = 0x01;
+const TRACKING_MOUSE_MOVED: usize = 0x02;
+const TRACKING_ACTIVE_IN_ACTIVE_APP: usize = 0x40;
+const TRACKING_IN_VISIBLE_RECT: usize = 0x200;
+
+// NSEventModifierFlags
+const MODIFIER_SHIFT: usize = 1 << 17;
+const MODIFIER_CONTROL: usize = 1 << 18;
+const MODIFIER_OPTION: usize = 1 << 19;
+const MODIFIER_COMMAND: usize = 1 << 20;
+
+/// What the view's methods reach, found by the view's address.
+struct State {
+    engine: Engine,
+    tab: Cell<Option<TabId>>,
+    cursor: Cell<CursorStyle>,
+    pressed_buttons: Cell<u32>,
+    hovered: Cell<bool>,
+}
+
+thread_local! {
+    static STATES: RefCell<HashMap<usize, Rc<State>>> = RefCell::default();
+}
+
+fn state_of(view: &AnyObject) -> Option<Rc<State>> {
+    let key = ptr::from_ref(view).addr();
+    STATES.with_borrow(|states| states.get(&key).cloned())
+}
+
+pub struct PageView {
+    native_view: NativeView,
+    view: Retained<AnyObject>,
+    root_layer: Retained<CALayer>,
+    layer_host: RefCell<Option<Retained<CALayer>>>,
+    state: Rc<State>,
+}
+
+impl PageView {
+    pub fn new(engine: Engine, window: &mut Window, cx: &mut App) -> Result<Self> {
+        let root_layer = CALayer::layer();
+        // The page paints its own background, but has nothing to show until its first frame.
+        root_layer.setBackgroundColor(Some(&CGColor::new_srgb(1., 1., 1., 1.)));
+        // A frame laid out for a larger page area shows only as much as fits, while the window shrinks.
+        root_layer.setMasksToBounds(true);
+
+        // SAFETY: The class is a subclass of NSView, and windows are created on the main thread.
+        let view: Retained<AnyObject> = unsafe {
+            let view: Allocated<AnyObject> = msg_send![page_view_class(), alloc];
+            let view: Retained<AnyObject> = msg_send![view, initWithFrame: CGRect::ZERO];
+            // A layer-hosting view, whose layer tree is the view's own to manage.
+            let _: () = msg_send![&*view, setLayer: &*root_layer];
+            let _: () = msg_send![&*view, setWantsLayer: true];
+
+            let options = TRACKING_MOUSE_ENTERED_AND_EXITED
+                | TRACKING_MOUSE_MOVED
+                | TRACKING_ACTIVE_IN_ACTIVE_APP
+                | TRACKING_IN_VISIBLE_RECT;
+            let area: Allocated<AnyObject> = msg_send![class!(NSTrackingArea), alloc];
+            let area: Retained<AnyObject> = msg_send![
+                area,
+                initWithRect: CGRect::ZERO,
+                options: options,
+                owner: &*view,
+                userInfo: ptr::null::<AnyObject>()
+            ];
+            let _: () = msg_send![&*view, addTrackingArea: &*area];
+            view
+        };
+
+        let state = Rc::new(State {
+            engine,
+            tab: Cell::new(None),
+            cursor: Cell::new(CursorStyle::Arrow),
+            pressed_buttons: Cell::new(0),
+            hovered: Cell::new(false),
+        });
+        STATES.with_borrow_mut(|states| {
+            states.insert(Retained::as_ptr(&view).addr(), state.clone());
+        });
+
+        // SAFETY: `view` is a live NSView in no view hierarchy, which GPUI retains from here on.
+        let native_view = unsafe { NativeView::new(NonNull::from(&*view).cast(), window, cx)? };
+        native_view.set_background(gpui::white(), cx);
+
+        Ok(Self {
+            native_view,
+            view,
+            root_layer,
+            layer_host: RefCell::default(),
+            state,
+        })
+    }
+
+    pub fn native_view(&self) -> NativeView {
+        self.native_view.clone()
+    }
+
+    pub fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.native_view.focus_handle(cx)
+    }
+
+    /// Shows the CoreAnimation context with this ID, or nothing.
+    pub fn set_remote_layer(&self, context_id: Option<NonZeroU32>) {
+        let mut layer_host = self.layer_host.borrow_mut();
+        if let Some(context_id) = context_id
+            && let Some(host) = layer_host.as_ref()
+        {
+            // SAFETY: The layer is a CALayerHost, which has a contextId.
+            let current: u32 = unsafe { msg_send![&**host, contextId] };
+            if current == context_id.get() {
+                return;
+            }
+        }
+
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        if let Some(host) = layer_host.take() {
+            host.removeFromSuperlayer();
+        }
+        if let Some(context_id) = context_id {
+            match layer_host_class() {
+                Some(class) => {
+                    // SAFETY: The class is a CALayer subclass that responds to setContextId:, as checked when it was
+                    // looked up.
+                    let host: Retained<CALayer> = unsafe {
+                        let host: Allocated<CALayer> = msg_send![class, alloc];
+                        let host: Retained<CALayer> = msg_send![host, init];
+                        let _: () = msg_send![&*host, setContextId: context_id.get()];
+                        host
+                    };
+                    host.setAnchorPoint(CGPoint::ZERO);
+                    host.setFrame(self.root_layer.bounds());
+                    host.setAutoresizingMask(
+                        CAAutoresizingMask::LayerWidthSizable
+                            | CAAutoresizingMask::LayerHeightSizable,
+                    );
+                    self.root_layer.addSublayer(&host);
+                    *layer_host = Some(host);
+                }
+                None => log::error!("This system has no CALayerHost to show the page with"),
+            }
+        }
+        CATransaction::commit();
+    }
+
+    /// Sends the input over the view to this tab.
+    pub fn set_tab(&self, tab: Option<TabId>) {
+        if self.state.tab.replace(tab) != tab {
+            self.state.pressed_buttons.set(0);
+        }
+    }
+
+    pub fn set_cursor(&self, cursor: CursorStyle) {
+        self.state.cursor.set(cursor);
+        if self.state.hovered.get() {
+            set_cursor(cursor);
+        }
+    }
+}
+
+impl Drop for PageView {
+    fn drop(&mut self) {
+        let key = Retained::as_ptr(&self.view).addr();
+        STATES.with_borrow_mut(|states| states.remove(&key));
+    }
+}
+
+/// CALayerHost shows the layer tree that another process commits into a CoreAnimation context, given the context's ID.
+/// It is not public API, so the class is looked up and checked before use, as Ladybird's own frontends do.
+fn layer_host_class() -> Option<&'static AnyClass> {
+    static CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
+    *CLASS.get_or_init(|| {
+        let class = AnyClass::get(c"CALayerHost")?;
+        let is_layer = std::iter::successors(class.superclass(), |class| class.superclass())
+            .any(|superclass| superclass == class!(CALayer));
+        let has_context_id = class.instance_method(sel!(contextId)).is_some()
+            && class.instance_method(sel!(setContextId:)).is_some();
+        (is_layer && has_context_id).then_some(class)
+    })
+}
+
+fn page_view_class() -> &'static AnyClass {
+    static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
+    CLASS.get_or_init(|| {
+        let mut builder = ClassBuilder::new(c"ZedbirdPageView", class!(NSView))
+            .expect("the class is only registered here");
+        // SAFETY: Each function matches the signature of its selector.
+        unsafe {
+            builder.add_method(sel!(isFlipped), yes as extern "C" fn(_, _) -> _);
+            builder.add_method(sel!(acceptsFirstResponder), yes as extern "C" fn(_, _) -> _);
+            builder.add_method(
+                sel!(acceptsFirstMouse:),
+                yes_for_event as extern "C" fn(_, _, _) -> _,
+            );
+            builder.add_method(
+                sel!(setFrameSize:),
+                set_frame_size as extern "C" fn(_, _, _),
+            );
+            for selector in [
+                sel!(mouseDown:),
+                sel!(rightMouseDown:),
+                sel!(otherMouseDown:),
+            ] {
+                builder.add_method(selector, mouse_down as extern "C" fn(_, _, _));
+            }
+            for selector in [sel!(mouseUp:), sel!(rightMouseUp:), sel!(otherMouseUp:)] {
+                builder.add_method(selector, mouse_up as extern "C" fn(_, _, _));
+            }
+            for selector in [
+                sel!(mouseMoved:),
+                sel!(mouseDragged:),
+                sel!(rightMouseDragged:),
+                sel!(otherMouseDragged:),
+            ] {
+                builder.add_method(selector, mouse_moved as extern "C" fn(_, _, _));
+            }
+            builder.add_method(sel!(mouseEntered:), mouse_entered as extern "C" fn(_, _, _));
+            builder.add_method(sel!(mouseExited:), mouse_exited as extern "C" fn(_, _, _));
+            builder.add_method(sel!(scrollWheel:), scroll_wheel as extern "C" fn(_, _, _));
+            builder.add_method(sel!(keyUp:), key_up as extern "C" fn(_, _, _));
+        }
+        builder.register()
+    })
+}
+
+extern "C" fn yes(_: &AnyObject, _: Sel) -> Bool {
+    Bool::YES
+}
+
+extern "C" fn yes_for_event(_: &AnyObject, _: Sel, _: *mut AnyObject) -> Bool {
+    Bool::YES
+}
+
+extern "C" fn set_frame_size(this: &AnyObject, _: Sel, size: CGSize) {
+    // SAFETY: `this` is a live view, and its layer and sublayers are live while it is.
+    unsafe {
+        let _: () = msg_send![super(this, class!(NSView)), setFrameSize: size];
+        // Geometry follows the view at once rather than sliding into place.
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        let layer: Option<Retained<CALayer>> = msg_send![this, layer];
+        if let Some(sublayers) = layer.and_then(|layer| layer.sublayers()) {
+            let frame = CGRect::new(CGPoint::ZERO, size);
+            for index in 0..sublayers.count() {
+                sublayers.objectAtIndex(index).setFrame(frame);
+            }
+        }
+        CATransaction::commit();
+    }
+}
+
+/// The parts of a mouse event that every kind of one has.
+struct MouseInput {
+    state: Rc<State>,
+    tab: TabId,
+    x: f32,
+    y: f32,
+    scale: f64,
+    modifiers: u32,
+}
+
+/// # Safety
+///
+/// `this` must be a page view and `event` a live NSEvent.
+unsafe fn mouse_input(this: &AnyObject, event: &AnyObject) -> Option<MouseInput> {
+    let state = state_of(this)?;
+    let tab = state.tab.get()?;
+    // SAFETY: The caller guarantees that `this` is a view and `event` an event.
+    unsafe {
+        let in_window: CGPoint = msg_send![event, locationInWindow];
+        let position: CGPoint =
+            msg_send![this, convertPoint: in_window, fromView: ptr::null::<AnyObject>()];
+        let window: *mut AnyObject = msg_send![this, window];
+        let scale: f64 = if window.is_null() {
+            1.
+        } else {
+            msg_send![window, backingScaleFactor]
+        };
+        Some(MouseInput {
+            state,
+            tab,
+            x: (position.x * scale) as f32,
+            y: (position.y * scale) as f32,
+            scale,
+            modifiers: modifier_bits(event),
+        })
+    }
+}
+
+/// # Safety
+///
+/// `event` must be a live NSEvent.
+unsafe fn modifier_bits(event: &AnyObject) -> u32 {
+    // SAFETY: The caller guarantees that `event` is an event.
+    let flags: usize = unsafe { msg_send![event, modifierFlags] };
+    let mut bits = 0;
+    if flags & MODIFIER_SHIFT != 0 {
+        bits |= sys::ZB_MOD_SHIFT;
+    }
+    if flags & MODIFIER_CONTROL != 0 {
+        bits |= sys::ZB_MOD_CTRL;
+    }
+    if flags & MODIFIER_OPTION != 0 {
+        bits |= sys::ZB_MOD_ALT;
+    }
+    if flags & MODIFIER_COMMAND != 0 {
+        bits |= sys::ZB_MOD_SUPER;
+    }
+    bits
+}
+
+/// # Safety
+///
+/// `event` must be a live mouse NSEvent.
+unsafe fn button_bit(event: &AnyObject) -> Option<u32> {
+    // SAFETY: The caller guarantees that `event` is a mouse event.
+    let button: isize = unsafe { msg_send![event, buttonNumber] };
+    match button {
+        0 => Some(sys::ZB_BUTTON_PRIMARY),
+        1 => Some(sys::ZB_BUTTON_SECONDARY),
+        2 => Some(sys::ZB_BUTTON_MIDDLE),
+        3 => Some(sys::ZB_BUTTON_BACKWARD),
+        4 => Some(sys::ZB_BUTTON_FORWARD),
+        _ => None,
+    }
+}
+
+extern "C" fn mouse_down(this: &AnyObject, _: Sel, event: &AnyObject) {
+    // SAFETY: AppKit sends a page view its mouse events.
+    let (Some(input), Some(button)) = (unsafe { mouse_input(this, event) }, unsafe {
+        button_bit(event)
+    }) else {
+        return;
+    };
+    let buttons = input.state.pressed_buttons.get() | button;
+    input.state.pressed_buttons.set(buttons);
+    // SAFETY: As above.
+    let click_count: isize = unsafe { msg_send![event, clickCount] };
+
+    input.state.engine.mouse_event(
+        input.tab,
+        &sys::ZbMouseEvent {
+            r#type: sys::ZB_MOUSE_DOWN,
+            x: input.x,
+            y: input.y,
+            button,
+            buttons,
+            modifiers: input.modifiers,
+            click_count: click_count.max(1) as u32,
+            ..Default::default()
+        },
+    );
+}
+
+extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
+    // SAFETY: AppKit sends a page view its mouse events.
+    let (Some(input), Some(button)) = (unsafe { mouse_input(this, event) }, unsafe {
+        button_bit(event)
+    }) else {
+        return;
+    };
+    // Only a button that went down over the page goes up there, wherever the pointer went meanwhile.
+    let pressed = input.state.pressed_buttons.get();
+    if pressed & button == 0 {
+        return;
+    }
+    let buttons = pressed & !button;
+    input.state.pressed_buttons.set(buttons);
+    // SAFETY: As above.
+    let click_count: isize = unsafe { msg_send![event, clickCount] };
+    input.state.engine.mouse_event(
+        input.tab,
+        &sys::ZbMouseEvent {
+            r#type: sys::ZB_MOUSE_UP,
+            x: input.x,
+            y: input.y,
+            button,
+            buttons,
+            modifiers: input.modifiers,
+            click_count: click_count.max(1) as u32,
+            ..Default::default()
+        },
+    );
+}
+
+extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
+    // SAFETY: AppKit sends a page view its mouse events.
+    let Some(input) = (unsafe { mouse_input(this, event) }) else {
+        return;
+    };
+    input.state.engine.mouse_event(
+        input.tab,
+        &sys::ZbMouseEvent {
+            r#type: sys::ZB_MOUSE_MOVE,
+            x: input.x,
+            y: input.y,
+            buttons: input.state.pressed_buttons.get(),
+            modifiers: input.modifiers,
+            ..Default::default()
+        },
+    );
+    if input.state.hovered.get() {
+        set_cursor(input.state.cursor.get());
+    }
+}
+
+extern "C" fn mouse_entered(this: &AnyObject, _: Sel, _: &AnyObject) {
+    if let Some(state) = state_of(this) {
+        state.hovered.set(true);
+        set_cursor(state.cursor.get());
+    }
+}
+
+extern "C" fn mouse_exited(this: &AnyObject, _: Sel, event: &AnyObject) {
+    if let Some(state) = state_of(this) {
+        state.hovered.set(false);
+    }
+    // SAFETY: AppKit sends a page view its mouse events.
+    let Some(input) = (unsafe { mouse_input(this, event) }) else {
+        return;
+    };
+    // A drag that started on the page follows the pointer out of it.
+    if input.state.pressed_buttons.get() != 0 {
+        return;
+    }
+    input.state.engine.mouse_event(
+        input.tab,
+        &sys::ZbMouseEvent {
+            r#type: sys::ZB_MOUSE_LEAVE,
+            x: input.x,
+            y: input.y,
+            modifiers: input.modifiers,
+            ..Default::default()
+        },
+    );
+}
+
+extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
+    // SAFETY: AppKit sends a page view its mouse events.
+    let Some(input) = (unsafe { mouse_input(this, event) }) else {
+        return;
+    };
+    // SAFETY: As above.
+    let (is_precise, delta_x, delta_y) = unsafe {
+        let is_precise: bool = msg_send![event, hasPreciseScrollingDeltas];
+        let delta_x: f64 = msg_send![event, scrollingDeltaX];
+        let delta_y: f64 = msg_send![event, scrollingDeltaY];
+        (is_precise, delta_x, delta_y)
+    };
+    // AppKit's deltas move the content, the page's move the viewport, so they point the other way. Precise deltas are
+    // in points, the others in lines.
+    let to_device = if is_precise {
+        -input.scale
+    } else {
+        -input.scale * PIXELS_PER_WHEEL_LINE
+    };
+    input.state.engine.mouse_event(
+        input.tab,
+        &sys::ZbMouseEvent {
+            r#type: sys::ZB_MOUSE_WHEEL,
+            x: input.x,
+            y: input.y,
+            buttons: input.state.pressed_buttons.get(),
+            modifiers: input.modifiers,
+            wheel_delta_x: (delta_x * to_device) as f32,
+            wheel_delta_y: (delta_y * to_device) as f32,
+            wheel_is_precise: is_precise,
+            ..Default::default()
+        },
+    );
+}
+
+extern "C" fn key_up(this: &AnyObject, _: Sel, event: &AnyObject) {
+    let Some(state) = state_of(this) else {
+        return;
+    };
+    let Some(tab) = state.tab.get() else {
+        return;
+    };
+    // SAFETY: AppKit sends a page view its key events.
+    let (key, modifiers) = unsafe { (key_name(event), modifier_bits(event)) };
+    if let Some(key) = key {
+        state
+            .engine
+            .key_event(tab, KeyEventKind::Up, &key, None, modifiers, false);
+    }
+}
+
+/// The key as GPUI names it, which is how the engine is told of keys.
+///
+/// # Safety
+///
+/// `event` must be a live key NSEvent.
+unsafe fn key_name(event: &AnyObject) -> Option<String> {
+    // SAFETY: The caller guarantees that `event` is a key event.
+    let key_code: u16 = unsafe { msg_send![event, keyCode] };
+    let named = match key_code {
+        0x24 | 0x4c => "enter",
+        0x30 => "tab",
+        0x31 => "space",
+        0x33 => "backspace",
+        0x35 => "escape",
+        0x75 => "delete",
+        0x7b => "left",
+        0x7c => "right",
+        0x7d => "down",
+        0x7e => "up",
+        0x73 => "home",
+        0x77 => "end",
+        0x74 => "pageup",
+        0x79 => "pagedown",
+        0x7a => "f1",
+        0x78 => "f2",
+        0x63 => "f3",
+        0x76 => "f4",
+        0x60 => "f5",
+        0x61 => "f6",
+        0x62 => "f7",
+        0x64 => "f8",
+        0x65 => "f9",
+        0x6d => "f10",
+        0x67 => "f11",
+        0x6f => "f12",
+        _ => "",
+    };
+    if !named.is_empty() {
+        return Some(named.into());
+    }
+    // SAFETY: As above. The string lives as long as the event, which outlives this call.
+    unsafe {
+        let characters: *mut AnyObject = msg_send![event, charactersIgnoringModifiers];
+        if characters.is_null() {
+            return None;
+        }
+        let utf8: *const c_char = msg_send![characters, UTF8String];
+        if utf8.is_null() {
+            return None;
+        }
+        let key = CStr::from_ptr(utf8).to_string_lossy().to_lowercase();
+        (!key.is_empty()).then_some(key)
+    }
+}
+
+fn set_cursor(cursor: CursorStyle) {
+    // SAFETY: NSCursor's class methods return live, shared cursors.
+    unsafe {
+        let cursor: Retained<AnyObject> = match cursor {
+            CursorStyle::PointingHand | CursorStyle::DragLink => {
+                msg_send![class!(NSCursor), pointingHandCursor]
+            }
+            CursorStyle::IBeam => msg_send![class!(NSCursor), IBeamCursor],
+            CursorStyle::IBeamCursorForVerticalLayout => {
+                msg_send![class!(NSCursor), IBeamCursorForVerticalLayout]
+            }
+            CursorStyle::Crosshair => msg_send![class!(NSCursor), crosshairCursor],
+            CursorStyle::ResizeLeftRight
+            | CursorStyle::ResizeColumn
+            | CursorStyle::ResizeLeft
+            | CursorStyle::ResizeRight => msg_send![class!(NSCursor), resizeLeftRightCursor],
+            CursorStyle::ResizeUpDown
+            | CursorStyle::ResizeRow
+            | CursorStyle::ResizeUp
+            | CursorStyle::ResizeDown => msg_send![class!(NSCursor), resizeUpDownCursor],
+            CursorStyle::OpenHand => msg_send![class!(NSCursor), openHandCursor],
+            CursorStyle::ClosedHand => msg_send![class!(NSCursor), closedHandCursor],
+            CursorStyle::OperationNotAllowed => {
+                msg_send![class!(NSCursor), operationNotAllowedCursor]
+            }
+            CursorStyle::DragCopy => msg_send![class!(NSCursor), dragCopyCursor],
+            CursorStyle::ContextualMenu => msg_send![class!(NSCursor), contextualMenuCursor],
+            _ => msg_send![class!(NSCursor), arrowCursor],
+        };
+        let _: () = msg_send![&*cursor, set];
+    }
+}

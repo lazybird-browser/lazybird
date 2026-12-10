@@ -141,6 +141,7 @@ pub struct ZbCallbacks {
         url: *const c_char,
         url_length: usize,
     ),
+    pub remote_layer_changed: unsafe extern "C" fn(context: *mut c_void, context_id: u32),
 }
 
 #[repr(C)]

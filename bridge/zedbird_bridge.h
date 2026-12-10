@@ -129,13 +129,18 @@ typedef struct {
     void (*url_changed)(void* context, ZbTabId tab, char const* url, size_t url_length);
     void (*loading_changed)(void* context, ZbTabId tab, bool is_loading);
     void (*navigation_changed)(void* context, ZbTabId tab, bool can_go_back, bool can_go_forward);
-    // A frame of the tab's page, as BGRA rows of `stride` bytes. `opaque` says to ignore the alpha bytes.
+    // A frame of the tab's page, as BGRA rows of `stride` bytes. `opaque` says to ignore the alpha bytes. Frames only
+    // come this way while there is no remote layer.
     void (*frame)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra, bool opaque, double device_pixel_ratio);
     // The page's favicon, as BGRA rows of `stride` bytes, or none when `bgra` is null.
     void (*favicon_changed)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
     void (*cursor_changed)(void* context, ZbTabId tab, uint32_t cursor);
     // The URL of the link under the pointer, or none when `url` is null.
     void (*link_hovered)(void* context, ZbTabId tab, char const* url, size_t url_length);
+    // The CoreAnimation context that the Compositor commits the active tab's frames into, which a CALayerHost shows
+    // given its ID, so that the frames reach the screen without passing through the shell. It is 0 while there is none,
+    // and the frames come through `frame` instead.
+    void (*remote_layer_changed)(void* context, uint32_t context_id);
 } ZbCallbacks;
 
 typedef struct {

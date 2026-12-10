@@ -5510,6 +5510,10 @@ dependencies = [
  "gpui_platform",
  "ladybird_sys",
  "log",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-quartz-core 0.3.2",
  "parking_lot",
 ]
 

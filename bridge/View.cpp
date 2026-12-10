@@ -29,8 +29,9 @@ ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, Web::D
     // A tab starts hidden, and is shown once the shell makes it the active one.
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Hidden, traversable));
     view->set_current_tab_of_window(false);
-    // The shell paints the frames itself, so the Compositor has to leave them where the CPU can read them.
-    view->set_presents_from_cpu_memory(true);
+    // Without a remote layer the shell paints the frames itself, so the Compositor has to leave them where the CPU can
+    // read them.
+    view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
     return view;
 }
 
@@ -210,8 +211,17 @@ void View::did_accept_presented_backing_store(i32, Gfx::IntRect)
     send_frame();
 }
 
+void View::did_present_frame_in_remote_layer(Gfx::IntSize size, double device_pixel_ratio)
+{
+    if (exchange(m_has_presented_in_remote_layer, true))
+        return;
+    dbgln("Zedbird: Tab {} presents {}x{} frames at {}x in the remote layer", m_tab_id, size.width(), size.height(), device_pixel_ratio);
+}
+
 void View::send_frame()
 {
+    if (m_engine.shows_remote_layer())
+        return;
     auto frame = backing_stores().displayed_frame();
     if (!frame.has_value() || !frame->shared_image_buffer)
         return;

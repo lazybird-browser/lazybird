@@ -1,5 +1,6 @@
-//! The element that shows a tab's page: it paints the page's newest frame, tells the engine when the page's size
-//! changes, and sends it the mouse input over the page.
+//! The element that shows a tab's page where there is no remote layer: it paints copies of the page's frames, tells the
+//! engine when the page's size changes, and sends it the mouse input over the page. Where there is a remote layer,
+//! [`crate::page_view`] shows the page instead.
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -56,19 +57,7 @@ pub fn page(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, _| {
             let scale_factor = window.scale_factor();
-            let device_size = DeviceSize {
-                width: (bounds.size.width.as_f32() * scale_factor).round().max(1.) as u32,
-                height: (bounds.size.height.as_f32() * scale_factor).round().max(1.) as u32,
-            };
-            {
-                let mut state = state.borrow_mut();
-                state.last_size = Some((device_size, scale_factor));
-                let reported = Some((tab, device_size, scale_factor));
-                if state.reported != reported {
-                    state.reported = reported;
-                    engine.resize_tab(tab, device_size, scale_factor);
-                }
-            }
+            report_size(&engine, tab, bounds, scale_factor, &state);
 
             // The page paints its own background, but has nothing to show until its first frame.
             window.paint_quad(fill(bounds, white()));
@@ -257,6 +246,45 @@ pub fn page(
         },
     )
     .size_full()
+}
+
+/// An element that paints nothing and takes no input, which tells the engine the size of the page, as the page's native
+/// view does not.
+pub fn page_size_tracker(
+    engine: Engine,
+    tab: TabId,
+    state: Rc<RefCell<PageState>>,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            report_size(&engine, tab, bounds, window.scale_factor(), &state)
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+fn report_size(
+    engine: &Engine,
+    tab: TabId,
+    bounds: Bounds<Pixels>,
+    scale_factor: f32,
+    state: &RefCell<PageState>,
+) {
+    let device_size = DeviceSize {
+        width: (bounds.size.width.as_f32() * scale_factor).round().max(1.) as u32,
+        height: (bounds.size.height.as_f32() * scale_factor).round().max(1.) as u32,
+    };
+    let mut state = state.borrow_mut();
+    state.last_size = Some((device_size, scale_factor));
+    let reported = Some((tab, device_size, scale_factor));
+    if state.reported != reported {
+        state.reported = reported;
+        engine.resize_tab(tab, device_size, scale_factor);
+    }
 }
 
 fn button_bit(button: MouseButton) -> Option<u32> {

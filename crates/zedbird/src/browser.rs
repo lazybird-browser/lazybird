@@ -1,6 +1,6 @@
 //! The browser window: a toolbar across the top, the tabs in a sidebar on the left, and the active tab's page.
 
-use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui::{
@@ -12,7 +12,8 @@ use gpui::{
 use crate::{
     engine::{DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind, TabId, Zoom},
     location_bar::{LocationBar, LocationBarEvent},
-    page::{PageFrame, PageState, modifier_bits, page},
+    page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
+    page_view::PageView,
     theme::Theme,
 };
 
@@ -98,6 +99,11 @@ pub struct Browser {
     active_tab: Option<TabId>,
     sidebar_open: bool,
     location_bar: Entity<LocationBar>,
+    /// The native view that shows the active tab's page from the Compositor's remote layer.
+    page_view: Option<PageView>,
+    /// The CoreAnimation context the page view shows, if any. Without one, the page area paints copies of the frames.
+    remote_layer: Option<NonZeroU32>,
+    /// Focused while keys go to the page. It belongs to the page view when there is one.
     page_focus: FocusHandle,
     page_state: Rc<RefCell<PageState>>,
     /// What to open once the engine is ready.
@@ -109,22 +115,6 @@ pub struct Browser {
 impl Browser {
     pub fn new(startup_urls: Vec<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let location_bar = cx.new(|cx| LocationBar::new(window, cx));
-        let page_focus = cx.focus_handle();
-
-        let subscriptions = vec![
-            cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
-            cx.on_focus(&page_focus, window, |this, _, _| {
-                if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
-                    engine.set_tab_focused(tab, true);
-                }
-            }),
-            cx.on_blur(&page_focus, window, |this, _, _| {
-                if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
-                    engine.set_tab_focused(tab, false);
-                }
-            }),
-            cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
-        ];
 
         let (engine, engine_state, engine_events) = match Engine::start(cx) {
             Ok((engine, mut events)) => {
@@ -143,6 +133,31 @@ impl Browser {
             Err(error) => (None, EngineState::Failed(format!("{error:#}").into()), None),
         };
 
+        let page_view = engine.clone().and_then(|engine| {
+            PageView::new(engine, window, cx)
+                .inspect_err(|error| log::error!("Unable to create the page view: {error:#}"))
+                .ok()
+        });
+        let page_focus = match &page_view {
+            Some(page_view) => page_view.focus_handle(cx),
+            None => cx.focus_handle(),
+        };
+
+        let subscriptions = vec![
+            cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
+            cx.on_focus(&page_focus, window, |this, _, _| {
+                if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
+                    engine.set_tab_focused(tab, true);
+                }
+            }),
+            cx.on_blur(&page_focus, window, |this, _, _| {
+                if let (Some(engine), Some(tab)) = (&this.engine, this.active_tab) {
+                    engine.set_tab_focused(tab, false);
+                }
+            }),
+            cx.observe_window_appearance(window, |_, _, cx| cx.notify()),
+        ];
+
         Self {
             engine,
             engine_state,
@@ -150,6 +165,8 @@ impl Browser {
             active_tab: None,
             sidebar_open: true,
             location_bar,
+            page_view,
+            remote_layer: None,
             page_focus,
             page_state: Rc::default(),
             startup_urls,
@@ -195,6 +212,11 @@ impl Browser {
                 }
                 self.tabs.clear();
                 self.active_tab = None;
+                if let Some(page_view) = &self.page_view {
+                    page_view.set_tab(None);
+                    page_view.set_remote_layer(None);
+                }
+                self.remote_layer = None;
             }
             EngineEvent::TabOpened {
                 tab,
@@ -249,6 +271,9 @@ impl Browser {
                 else {
                     return;
                 };
+                if self.shows_remote_layer() {
+                    return;
+                }
                 // Only the active tab is shown, and the engine sends a tab its frame again when it becomes active.
                 if self.active_tab != Some(tab) {
                     return;
@@ -283,6 +308,31 @@ impl Browser {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.cursor = cursor;
                 }
+                if self.active_tab == Some(tab)
+                    && let Some(page_view) = &self.page_view
+                {
+                    page_view.set_cursor(cursor);
+                }
+            }
+            EngineEvent::RemoteLayerChanged(context_id) => {
+                match &self.page_view {
+                    Some(page_view) => {
+                        page_view.set_remote_layer(context_id);
+                        self.remote_layer = context_id;
+                    }
+                    None => self.remote_layer = None,
+                }
+                log::info!(
+                    "The page area shows {}",
+                    match self.remote_layer {
+                        Some(context_id) => format!("the Compositor's remote layer ({context_id})"),
+                        None => "copies of the frames".into(),
+                    }
+                );
+                // The engine sends the frames again once it has no remote layer.
+                if self.shows_remote_layer() {
+                    self.drop_frames(window, cx);
+                }
             }
             EngineEvent::LinkHovered(tab, url) => {
                 if let Some(tab) = self.tab_mut(tab) {
@@ -309,6 +359,21 @@ impl Browser {
                 window.focus(&self.page_focus, cx);
             }
             LocationBarEvent::Cancel => window.focus(&self.page_focus, cx),
+        }
+    }
+
+    fn shows_remote_layer(&self) -> bool {
+        self.remote_layer.is_some()
+    }
+
+    fn drop_frames(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let frames: Vec<_> = self
+            .tabs
+            .iter_mut()
+            .filter_map(|tab| tab.frame.take())
+            .collect();
+        for (image, _) in frames {
+            cx.drop_image(image, Some(window));
         }
     }
 
@@ -369,6 +434,11 @@ impl Browser {
 
         self.active_tab = Some(tab);
         engine.set_tab_active(tab, true);
+        let cursor = self.active_tab().map(|tab| tab.cursor);
+        if let Some(page_view) = &self.page_view {
+            page_view.set_tab(Some(tab));
+            page_view.set_cursor(cursor.unwrap_or_default());
+        }
         if self.page_focus.is_focused(window) {
             engine.set_tab_focused(tab, true);
         }
@@ -416,9 +486,13 @@ impl Browser {
                 .map(|tab| tab.id);
             match next {
                 Some(next) => self.activate_tab(next, window, cx),
-                None => self
-                    .location_bar
-                    .update(cx, |location_bar, cx| location_bar.set_url("", window, cx)),
+                None => {
+                    if let Some(page_view) = &self.page_view {
+                        page_view.set_tab(None);
+                    }
+                    self.location_bar
+                        .update(cx, |location_bar, cx| location_bar.set_url("", window, cx))
+                }
             }
         }
         cx.notify();
@@ -688,23 +762,44 @@ impl Browser {
     }
 
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        // The page view tracks the page's focus itself where it is shown, and the page area does everywhere else.
+        let mut shows_page_view = false;
         let content: AnyElement = match (&self.engine_state, &self.engine, self.active_tab()) {
             (EngineState::Running, Some(engine), Some(tab)) => {
-                let frame = tab.frame.as_ref().map(|(image, scale_factor)| PageFrame {
-                    image: image.clone(),
-                    scale_factor: *scale_factor,
-                });
+                let page: AnyElement = match (&self.page_view, self.shows_remote_layer()) {
+                    (Some(page_view), true) => {
+                        shows_page_view = true;
+                        div()
+                            .size_full()
+                            .relative()
+                            .child(page_view.native_view())
+                            .child(page_size_tracker(
+                                engine.clone(),
+                                tab.id,
+                                self.page_state.clone(),
+                            ))
+                            .into_any_element()
+                    }
+                    _ => {
+                        let frame = tab.frame.as_ref().map(|(image, scale_factor)| PageFrame {
+                            image: image.clone(),
+                            scale_factor: *scale_factor,
+                        });
+                        page(
+                            engine.clone(),
+                            tab.id,
+                            frame,
+                            tab.cursor,
+                            self.page_state.clone(),
+                            self.page_focus.clone(),
+                        )
+                        .into_any_element()
+                    }
+                };
                 div()
                     .size_full()
                     .relative()
-                    .child(page(
-                        engine.clone(),
-                        tab.id,
-                        frame,
-                        tab.cursor,
-                        self.page_state.clone(),
-                        self.page_focus.clone(),
-                    ))
+                    .child(page)
                     .when_some(tab.hovered_link.clone(), |this, link| {
                         this.child(
                             div()
@@ -746,7 +841,7 @@ impl Browser {
             .flex_1()
             .min_w_0()
             .h_full()
-            .track_focus(&self.page_focus)
+            .when(!shows_page_view, |this| this.track_focus(&self.page_focus))
             .key_context("Page")
             .on_key_down(cx.listener(Self::handle_page_key_down))
             .on_key_up(cx.listener(Self::handle_page_key_up))
