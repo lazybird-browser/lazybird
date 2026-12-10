@@ -452,6 +452,82 @@ typedef struct {
     int32_t caret_height;
 } ZbInputMethodState;
 
+// The step of a WebAuthn ceremony, as signing in with a passkey, that the user is shown or asked.
+typedef enum {
+    // Choose one of `options`: accounts to sign in as, or where to create a passkey. `kind` is a ZbPasskeyChoiceKind.
+    ZB_PASSKEY_STEP_CHOICE,
+    // Touch a security key, or scan `qr_code` with a phone. `kind` is a ZbSecurityKeyPromptKind. The answer comes only
+    // when the user cancels.
+    ZB_PASSKEY_STEP_SECURITY_KEY,
+    // Enter a PIN. `kind` is a ZbPinPromptReason.
+    ZB_PASSKEY_STEP_PIN,
+    // Why the ceremony can't go on. `kind` is a ZbPasskeyMessage. It needs no answer.
+    ZB_PASSKEY_STEP_MESSAGE,
+} ZbPasskeyStep;
+
+typedef enum {
+    ZB_PASSKEY_CHOICE_ACCOUNT,
+    // The accounts, and a security key as the last option.
+    ZB_PASSKEY_CHOICE_ACCOUNT_OR_SECURITY_KEY,
+    // The accounts, for a form field that the user is in and can go on typing in.
+    ZB_PASSKEY_CHOICE_ACCOUNT_FOR_FORM_CONTROL,
+    // Where to create a passkey.
+    ZB_PASSKEY_CHOICE_AUTHENTICATOR,
+    // How to go on after the system didn't confirm that it is the user, or didn't read the passkeys it has.
+    ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_SIGN_IN,
+    ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_CREATE,
+    ZB_PASSKEY_CHOICE_PASSKEYS_NOT_READ,
+} ZbPasskeyChoiceKind;
+
+typedef enum {
+    ZB_SECURITY_KEY_SIGN_IN,
+    ZB_SECURITY_KEY_CREATE_PASSKEY,
+} ZbSecurityKeyPromptKind;
+
+typedef enum {
+    ZB_PIN_SECURITY_KEY_REQUIRED,
+    ZB_PIN_SECURITY_KEY_WRONG,
+    // A new PIN for the passkeys that the browser keeps, of at least ZB_SHORTEST_BROWSER_PIN characters.
+    ZB_PIN_NEW_BROWSER_PIN,
+    ZB_PIN_BROWSER_PIN_REQUIRED,
+    ZB_PIN_BROWSER_PIN_WRONG,
+} ZbPinPromptReason;
+
+#define ZB_SHORTEST_BROWSER_PIN 6
+
+typedef enum {
+    ZB_PASSKEY_MESSAGE_SECURITY_KEY_HAS_NO_PASSKEY,
+    ZB_PASSKEY_MESSAGE_SECURITY_KEY_ALREADY_HAS_PASSKEY,
+    ZB_PASSKEY_MESSAGE_SECURITY_KEY_PIN_BLOCKED,
+    ZB_PASSKEY_MESSAGE_SECURITY_KEY_NOT_SUPPORTED,
+    ZB_PASSKEY_MESSAGE_PHONE_HAS_NO_PASSKEY,
+    ZB_PASSKEY_MESSAGE_PHONE_ALREADY_HAS_PASSKEY,
+    ZB_PASSKEY_MESSAGE_PHONE_NOT_SUPPORTED,
+} ZbPasskeyMessage;
+
+// How far a ceremony is with a phone that scans the QR code of a security key step.
+typedef enum {
+    ZB_PHONE_SHOWS_QR_CODE,
+    ZB_PHONE_BLUETOOTH_IS_OFF,
+    ZB_PHONE_BLUETOOTH_IS_NOT_ALLOWED,
+    ZB_PHONE_NO_BLUETOOTH,
+    ZB_PHONE_CONNECTING,
+    ZB_PHONE_WAITING_FOR_USER,
+} ZbPhonePromptState;
+
+typedef struct {
+    uint64_t request_id;
+    uint32_t step; // ZbPasskeyStep
+    uint32_t kind;
+    // The site that asks: the Relying Party's ID, as example.com.
+    ZbString site;
+    ZbString const* options;
+    size_t option_count;
+    // A byte for each module of the QR code's square, nonzero for a dark one, or none.
+    uint8_t const* qr_code;
+    size_t qr_code_length;
+} ZbPasskeyPrompt;
+
 // What a tab shows that its page does, as bits of a mask. Each lingers a few seconds after the page stops.
 #define ZB_TAB_INDICATOR_PLAYING_AUDIO (1u << 0)
 #define ZB_TAB_INDICATOR_USING_LOCATION (1u << 1)
@@ -586,6 +662,13 @@ typedef struct {
     void (*paste_confirmation_cancelled)(void* context, ZbTabId tab, uint64_t request_id);
     // The developer tools' server started, listening on the port, or stopped.
     void (*devtools_changed)(void* context, bool enabled, uint16_t port);
+    // A step of a WebAuthn ceremony of the tab's page, which takes the place of the step before it, and which
+    // zb_tab_answer_passkey_prompt() answers.
+    void (*passkey_prompt)(void* context, ZbTabId tab, ZbPasskeyPrompt const* prompt);
+    // How far the ceremony is with a phone (ZbPhonePromptState), for the security key step that shows.
+    void (*passkey_phone_state)(void* context, ZbTabId tab, uint32_t state);
+    // The ceremony went on or ended without the user, which takes its step away, unless the step is a message.
+    void (*passkey_prompt_dismissed)(void* context, ZbTabId tab);
 } ZbCallbacks;
 
 typedef struct {
@@ -687,6 +770,9 @@ ZB_API void zb_tab_permission_prompt_shown(ZbTabId tab, uint64_t request_id);
 // Answers the permission prompt, allowing it with the device of this ID if it offered a choice. A system notice's
 // "Open Settings" opens the system's privacy settings.
 ZB_API void zb_tab_answer_permission_prompt(ZbTabId tab, uint64_t request_id, uint32_t outcome, char const* device_id, size_t device_id_length, bool open_system_settings);
+// Answers a step of a WebAuthn ceremony: with the index of the option chosen, with the PIN entered, or with nothing,
+// as when the user cancels, when `answered` is false.
+ZB_API void zb_tab_answer_passkey_prompt(ZbTabId tab, uint64_t request_id, bool answered, uint32_t choice, char const* pin, size_t pin_length);
 // Whether the user lets the page open its link with another application.
 ZB_API void zb_tab_answer_external_url(ZbTabId tab, uint64_t request_id, bool accepted);
 // Whether the user lets the page read the clipboard.

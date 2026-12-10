@@ -10,6 +10,7 @@ mod new_tab_page;
 mod page_bubbles;
 mod page_dialogs;
 mod page_popups;
+mod passkey_prompt;
 mod permission_prompts;
 mod sidebar;
 mod split;
@@ -153,6 +154,8 @@ struct Tab {
     indicators: crate::engine::TabIndicators,
     /// Whether the tab's sound is muted.
     muted: bool,
+    /// The step of a WebAuthn ceremony of the page, as signing in with a passkey, which shows while the tab does.
+    passkey: Option<passkey_prompt::PasskeyState>,
 }
 
 /// Where a new tab goes, and how it starts.
@@ -188,6 +191,7 @@ impl Tab {
             zoom: 1.,
             indicators: Default::default(),
             muted: false,
+            passkey: None,
         }
     }
 }
@@ -728,6 +732,15 @@ impl Browser {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.zoom = zoom;
                 }
+            }
+            EngineEvent::PasskeyPrompt(tab, prompt) => {
+                self.show_passkey_prompt(tab, prompt, window, cx)
+            }
+            EngineEvent::PasskeyPhoneState(tab, state) => {
+                self.passkey_phone_state_changed(tab, state, cx)
+            }
+            EngineEvent::PasskeyPromptDismissed(tab) => {
+                self.dismiss_passkey_prompt(tab, window, cx)
             }
             EngineEvent::DevToolsChanged(port) => {
                 self.update_menus(cx);
@@ -1983,6 +1996,7 @@ impl Render for Browser {
             .children(self.render_extension_popup(theme, cx))
             .children(self.render_extension_popup_dialog(theme, cx))
             .children(self.render_permission_prompt(theme, window, cx))
+            .children(self.render_passkey_prompt(theme, cx))
             .children(self.render_page_bubbles(theme, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))

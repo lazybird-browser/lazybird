@@ -166,6 +166,10 @@ about the build.
 - **Reading the clipboard.** A page that wants to read what you copied shows a Paste button where
   you clicked. Only clicking it lets the page read the clipboard. It can be clicked a moment after it
   shows, so that a click meant for the page can't press it.
+- **Passkeys.** Signing in with a passkey, or creating one, shows a card at the top of the page: pick
+  an account or where to keep the passkey, touch your security key or scan the QR code with your
+  phone, and enter a PIN when one is needed. Passkeys that Zadybird keeps are in this Mac's
+  keychain. Passkeys from iCloud Keychain or other browsers aren't available, as in Ladybird.
 - **Permissions.** A site that asks for the camera, the microphone, your location or notifications
   shows a card at the top of the page, with the devices to choose from where there are several.
 - **Pickers.** Date, month, week and date-and-time fields open a calendar, and time fields take a

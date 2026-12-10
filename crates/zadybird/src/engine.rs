@@ -188,6 +188,128 @@ pub enum EngineEvent {
     },
     /// The developer tools' server started, listening on this port, or stopped.
     DevToolsChanged(Option<u16>),
+    /// A step of a WebAuthn ceremony of the tab's page, as signing in with a passkey, which takes the place of the step
+    /// before it, and which [`Engine::answer_passkey_prompt`] answers.
+    PasskeyPrompt(TabId, PasskeyPrompt),
+    /// How far the ceremony is with a phone, for the security key step that shows.
+    PasskeyPhoneState(TabId, PhoneState),
+    /// The ceremony went on or ended without the user, which takes its step away, unless the step is a message.
+    PasskeyPromptDismissed(TabId),
+}
+
+/// A step of a WebAuthn ceremony that the user is shown or asked.
+#[derive(Clone, Debug)]
+pub struct PasskeyPrompt {
+    pub request: u64,
+    /// The site that asks, as `example.com`.
+    pub site: String,
+    pub step: PasskeyStep,
+}
+
+#[derive(Clone, Debug)]
+pub enum PasskeyStep {
+    /// Choose one of the options: accounts to sign in as, or where to create a passkey. No accounts means the browser
+    /// has no passkey for the site.
+    Choice {
+        kind: PasskeyChoiceKind,
+        options: Vec<String>,
+    },
+    /// Touch a security key, or scan the QR code with a phone. Only cancelling answers it.
+    SecurityKey {
+        creating: bool,
+        qr_code: Option<QrCode>,
+    },
+    Pin(PinReason),
+    /// Why the ceremony can't go on, which needs no answer.
+    Message(PasskeyMessage),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PasskeyChoiceKind {
+    Account,
+    /// The accounts, and a security key as the last option.
+    AccountOrSecurityKey,
+    /// The accounts, for a form field that the user is in and can go on typing in.
+    AccountForFormControl,
+    /// Where to create a passkey.
+    Authenticator,
+    /// How to go on after the system didn't confirm that it is the user.
+    OtherWaysToSignIn,
+    OtherWaysToCreate,
+    /// How to go on after the system didn't read the passkeys it has.
+    PasskeysNotRead,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PinReason {
+    SecurityKeyRequired,
+    SecurityKeyWrong,
+    /// A new PIN for the passkeys that the browser keeps.
+    NewBrowserPin,
+    BrowserPinRequired,
+    BrowserPinWrong,
+}
+
+impl PinReason {
+    /// The fewest characters that the PIN has.
+    pub fn shortest_pin(self) -> usize {
+        match self {
+            PinReason::SecurityKeyRequired | PinReason::SecurityKeyWrong => 4,
+            PinReason::NewBrowserPin
+            | PinReason::BrowserPinRequired
+            | PinReason::BrowserPinWrong => sys::ZB_SHORTEST_BROWSER_PIN,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PasskeyMessage {
+    SecurityKeyHasNoPasskey,
+    SecurityKeyAlreadyHasPasskey,
+    SecurityKeyPinBlocked,
+    SecurityKeyNotSupported,
+    PhoneHasNoPasskey,
+    PhoneAlreadyHasPasskey,
+    PhoneNotSupported,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhoneState {
+    ShowsQrCode,
+    BluetoothIsOff,
+    BluetoothIsNotAllowed,
+    NoBluetooth,
+    Connecting,
+    WaitingForUser,
+}
+
+/// The modules of a QR code, row by row, `true` for a dark one.
+#[derive(Clone, Debug)]
+pub struct QrCode {
+    pub size: usize,
+    pub modules: Vec<bool>,
+}
+
+impl QrCode {
+    /// The QR code that the modules make, if they make a square that one can be: from 21 to 177 modules on a side.
+    fn from_modules(modules: &[u8]) -> Option<Self> {
+        let size = (21..=177)
+            .step_by(4)
+            .find(|size| size * size == modules.len())?;
+        Some(Self {
+            size,
+            modules: modules.iter().map(|module| *module != 0).collect(),
+        })
+    }
+}
+
+/// How the user answered a step of a WebAuthn ceremony.
+#[derive(Debug)]
+pub enum PasskeyAnswer {
+    /// Cancelled, or closed the step.
+    Nothing,
+    Choice(u32),
+    Pin(String),
 }
 
 /// A page's request to open a link with another application.
@@ -873,6 +995,21 @@ impl Engine {
         sys::zb_tab_answer_paste(tab, request, accepted);
     }
 
+    pub fn answer_passkey_prompt(&self, tab: TabId, request: u64, answer: PasskeyAnswer) {
+        let (answered, choice, pin) = match &answer {
+            PasskeyAnswer::Nothing => (false, 0, None),
+            PasskeyAnswer::Choice(choice) => (true, *choice, None),
+            PasskeyAnswer::Pin(pin) => (true, 0, Some(pin.as_str())),
+        };
+        let (pin, pin_length) = pin.map_or((std::ptr::null(), 0), |pin| {
+            (pin.as_ptr().cast(), pin.len())
+        });
+        // SAFETY: The PIN is valid for the call, which copies it.
+        unsafe {
+            sys::zb_tab_answer_passkey_prompt(tab, request, answered, choice, pin, pin_length)
+        };
+    }
+
     /// Opens the source of the tab's page in a new tab.
     pub fn view_source(&self, tab: TabId) {
         sys::zb_tab_view_source(tab);
@@ -1412,6 +1549,9 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         paste_confirmation: on_paste_confirmation,
         paste_confirmation_cancelled: on_paste_confirmation_cancelled,
         devtools_changed: on_devtools_changed,
+        passkey_prompt: on_passkey_prompt,
+        passkey_phone_state: on_passkey_phone_state,
+        passkey_prompt_dismissed: on_passkey_prompt_dismissed,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -2093,6 +2233,108 @@ unsafe extern "C" fn on_paste_confirmation_cancelled(
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::PasteConfirmationCancelled { tab, request });
+}
+
+unsafe extern "C" fn on_passkey_prompt(
+    context: *mut c_void,
+    tab: TabId,
+    prompt: *const sys::ZbPasskeyPrompt,
+) {
+    // SAFETY: The engine calls back with its context and a prompt whose strings and QR code are valid for the call.
+    let (shared, prompt) = unsafe { (shared(context), &*prompt) };
+    let options = if prompt.options.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The prompt has `option_count` options.
+        unsafe { slice::from_raw_parts(prompt.options, prompt.option_count) }
+    };
+    let qr_code = if prompt.qr_code.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The prompt has `qr_code_length` bytes of QR code.
+        unsafe { slice::from_raw_parts(prompt.qr_code, prompt.qr_code_length) }
+    };
+    let step = match prompt.step {
+        sys::ZB_PASSKEY_STEP_CHOICE => PasskeyStep::Choice {
+            kind: match prompt.kind {
+                sys::ZB_PASSKEY_CHOICE_ACCOUNT_OR_SECURITY_KEY => {
+                    PasskeyChoiceKind::AccountOrSecurityKey
+                }
+                sys::ZB_PASSKEY_CHOICE_ACCOUNT_FOR_FORM_CONTROL => {
+                    PasskeyChoiceKind::AccountForFormControl
+                }
+                sys::ZB_PASSKEY_CHOICE_AUTHENTICATOR => PasskeyChoiceKind::Authenticator,
+                sys::ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_SIGN_IN => {
+                    PasskeyChoiceKind::OtherWaysToSignIn
+                }
+                sys::ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_CREATE => PasskeyChoiceKind::OtherWaysToCreate,
+                sys::ZB_PASSKEY_CHOICE_PASSKEYS_NOT_READ => PasskeyChoiceKind::PasskeysNotRead,
+                _ => PasskeyChoiceKind::Account,
+            },
+            options: options
+                .iter()
+                // SAFETY: The strings are valid for the call.
+                .map(|option| unsafe { zb_string(*option) }.unwrap_or_default())
+                .collect(),
+        },
+        sys::ZB_PASSKEY_STEP_SECURITY_KEY => PasskeyStep::SecurityKey {
+            creating: prompt.kind == sys::ZB_SECURITY_KEY_CREATE_PASSKEY,
+            qr_code: QrCode::from_modules(qr_code),
+        },
+        sys::ZB_PASSKEY_STEP_PIN => PasskeyStep::Pin(match prompt.kind {
+            sys::ZB_PIN_SECURITY_KEY_WRONG => PinReason::SecurityKeyWrong,
+            sys::ZB_PIN_NEW_BROWSER_PIN => PinReason::NewBrowserPin,
+            sys::ZB_PIN_BROWSER_PIN_REQUIRED => PinReason::BrowserPinRequired,
+            sys::ZB_PIN_BROWSER_PIN_WRONG => PinReason::BrowserPinWrong,
+            _ => PinReason::SecurityKeyRequired,
+        }),
+        _ => PasskeyStep::Message(match prompt.kind {
+            sys::ZB_PASSKEY_MESSAGE_SECURITY_KEY_ALREADY_HAS_PASSKEY => {
+                PasskeyMessage::SecurityKeyAlreadyHasPasskey
+            }
+            sys::ZB_PASSKEY_MESSAGE_SECURITY_KEY_PIN_BLOCKED => {
+                PasskeyMessage::SecurityKeyPinBlocked
+            }
+            sys::ZB_PASSKEY_MESSAGE_SECURITY_KEY_NOT_SUPPORTED => {
+                PasskeyMessage::SecurityKeyNotSupported
+            }
+            sys::ZB_PASSKEY_MESSAGE_PHONE_HAS_NO_PASSKEY => PasskeyMessage::PhoneHasNoPasskey,
+            sys::ZB_PASSKEY_MESSAGE_PHONE_ALREADY_HAS_PASSKEY => {
+                PasskeyMessage::PhoneAlreadyHasPasskey
+            }
+            sys::ZB_PASSKEY_MESSAGE_PHONE_NOT_SUPPORTED => PasskeyMessage::PhoneNotSupported,
+            _ => PasskeyMessage::SecurityKeyHasNoPasskey,
+        }),
+    };
+    shared.send(EngineEvent::PasskeyPrompt(
+        tab,
+        PasskeyPrompt {
+            request: prompt.request_id,
+            // SAFETY: The strings are valid for the call.
+            site: unsafe { zb_string(prompt.site) }.unwrap_or_default(),
+            step,
+        },
+    ));
+}
+
+unsafe extern "C" fn on_passkey_phone_state(context: *mut c_void, tab: TabId, state: u32) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    let state = match state {
+        sys::ZB_PHONE_BLUETOOTH_IS_OFF => PhoneState::BluetoothIsOff,
+        sys::ZB_PHONE_BLUETOOTH_IS_NOT_ALLOWED => PhoneState::BluetoothIsNotAllowed,
+        sys::ZB_PHONE_NO_BLUETOOTH => PhoneState::NoBluetooth,
+        sys::ZB_PHONE_CONNECTING => PhoneState::Connecting,
+        sys::ZB_PHONE_WAITING_FOR_USER => PhoneState::WaitingForUser,
+        _ => PhoneState::ShowsQrCode,
+    };
+    shared.send(EngineEvent::PasskeyPhoneState(tab, state));
+}
+
+unsafe extern "C" fn on_passkey_prompt_dismissed(context: *mut c_void, tab: TabId) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::PasskeyPromptDismissed(tab));
 }
 
 unsafe extern "C" fn on_devtools_changed(context: *mut c_void, enabled: bool, port: u16) {

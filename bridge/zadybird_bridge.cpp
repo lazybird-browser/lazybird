@@ -408,6 +408,16 @@ void zb_engine_close_devtools(void)
     run_on_engine([](Zadybird::Engine& engine) { engine.close_devtools(); });
 }
 
+void zb_tab_answer_passkey_prompt(ZbTabId tab_id, uint64_t request_id, bool answered, uint32_t choice, char const* pin, size_t pin_length)
+{
+    run_on_tab(tab_id, [request_id, answered, choice, has_pin = pin != nullptr, pin = copy_string(pin, pin_length)](Zadybird::View& view) {
+        Optional<String> pin_string;
+        if (answered && has_pin)
+            pin_string = String::from_utf8_with_replacement_character(pin);
+        view.answer_passkey_prompt(request_id, answered, choice, move(pin_string));
+    });
+}
+
 void zb_tab_answer_external_url(ZbTabId tab_id, uint64_t request_id, bool accepted)
 {
     run_on_tab(tab_id, [request_id, accepted](Zadybird::View& view) { view.answer_external_url(request_id, accepted); });

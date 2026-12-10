@@ -193,6 +193,12 @@ Notes:
   Ladybird looks for Firefox only in `/Applications/Firefox.app` and on the `PATH`, so `main()` adds
   Firefox Developer Edition and Nightly to the end of the `PATH` when there is no Firefox.app. A
   context menu offers Inspect Element while a client is connected (`can_inspect_element`).
+- **Passkeys.** Ladybird runs WebAuthn ceremonies itself, with a macOS backend that keeps passkeys
+  in the keychain, and asks its UI to show each step. `View` turns its passkey hooks into one
+  `passkey_prompt` callback per step (a choice, a security key with an optional QR code, a PIN, or
+  a message), each with an ID that `zb_tab_answer_passkey_prompt` answers. A new step answers an
+  open one with nothing, as Ladybird's Qt UI does. `browser/passkey_prompt.rs` draws the steps on
+  one card, and paints the QR code's modules itself.
 - **Tab indicators.** `View` reports Ladybird's tab indicators (playing audio, using the location,
   the microphone or the camera) and the tab's mute state together, whenever either changes
   (`tab_indicators_changed`). It also checks in `did_change_state()`, as an extension can mute a

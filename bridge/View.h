@@ -65,6 +65,8 @@ public:
     // The user answered whether the page may open its link with another application, or read the clipboard.
     void answer_external_url(u64 request_id, bool accepted);
     void answer_paste(u64 request_id, bool accepted);
+    // The user answered the step of a WebAuthn ceremony: with an option or a PIN, or with nothing.
+    void answer_passkey_prompt(u64 request_id, bool answered, u32 choice, Optional<String> pin);
 
     void permission_prompt_shown(u64 request_id);
     void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
@@ -84,6 +86,10 @@ private:
 
     void send_navigation_state();
     void send_tab_indicators();
+    void install_passkey_hooks();
+    // Starts a step of a WebAuthn ceremony, which answers the step before it with nothing if the user left it open.
+    u64 begin_passkey_step(ZbPasskeyStep);
+    void send_passkey_prompt(u64 request_id, ZbPasskeyStep, u32 kind, String const& site, Vector<ByteString> const& options = {}, ReadonlyBytes qr_code = {});
     void send_dialog(ZbDialogKind, ByteString const& message, ByteString const& default_text);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
     void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
@@ -125,6 +131,15 @@ private:
     };
     Optional<PendingQuestion> m_external_url_question;
     Optional<PendingQuestion> m_paste_question;
+    // The step of a WebAuthn ceremony that the shell shows, with what answers it.
+    struct PendingPasskeyStep {
+        u64 id { 0 };
+        ZbPasskeyStep step { ZB_PASSKEY_STEP_MESSAGE };
+        WebView::PasskeyChoiceCallback on_choice;
+        Function<void(Optional<String>)> on_pin;
+        Function<void()> on_cancel;
+    };
+    Optional<PendingPasskeyStep> m_passkey_step;
     u64 m_next_question_id { 1 };
     // Where the pointer last was over the page, in device pixels, which a tooltip shows next to.
     Gfx::IntPoint m_last_mouse_position;

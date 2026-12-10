@@ -413,6 +413,61 @@ pub struct ZbCallbacks {
     pub paste_confirmation_cancelled:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64),
     pub devtools_changed: unsafe extern "C" fn(context: *mut c_void, enabled: bool, port: u16),
+    pub passkey_prompt:
+        unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, prompt: *const ZbPasskeyPrompt),
+    pub passkey_phone_state: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, state: u32),
+    pub passkey_prompt_dismissed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
+}
+
+pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;
+pub const ZB_PASSKEY_STEP_SECURITY_KEY: u32 = 1;
+pub const ZB_PASSKEY_STEP_PIN: u32 = 2;
+pub const ZB_PASSKEY_STEP_MESSAGE: u32 = 3;
+
+pub const ZB_PASSKEY_CHOICE_ACCOUNT: u32 = 0;
+pub const ZB_PASSKEY_CHOICE_ACCOUNT_OR_SECURITY_KEY: u32 = 1;
+pub const ZB_PASSKEY_CHOICE_ACCOUNT_FOR_FORM_CONTROL: u32 = 2;
+pub const ZB_PASSKEY_CHOICE_AUTHENTICATOR: u32 = 3;
+pub const ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_SIGN_IN: u32 = 4;
+pub const ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_CREATE: u32 = 5;
+pub const ZB_PASSKEY_CHOICE_PASSKEYS_NOT_READ: u32 = 6;
+
+pub const ZB_SECURITY_KEY_SIGN_IN: u32 = 0;
+pub const ZB_SECURITY_KEY_CREATE_PASSKEY: u32 = 1;
+
+pub const ZB_PIN_SECURITY_KEY_REQUIRED: u32 = 0;
+pub const ZB_PIN_SECURITY_KEY_WRONG: u32 = 1;
+pub const ZB_PIN_NEW_BROWSER_PIN: u32 = 2;
+pub const ZB_PIN_BROWSER_PIN_REQUIRED: u32 = 3;
+pub const ZB_PIN_BROWSER_PIN_WRONG: u32 = 4;
+
+pub const ZB_SHORTEST_BROWSER_PIN: usize = 6;
+
+pub const ZB_PASSKEY_MESSAGE_SECURITY_KEY_HAS_NO_PASSKEY: u32 = 0;
+pub const ZB_PASSKEY_MESSAGE_SECURITY_KEY_ALREADY_HAS_PASSKEY: u32 = 1;
+pub const ZB_PASSKEY_MESSAGE_SECURITY_KEY_PIN_BLOCKED: u32 = 2;
+pub const ZB_PASSKEY_MESSAGE_SECURITY_KEY_NOT_SUPPORTED: u32 = 3;
+pub const ZB_PASSKEY_MESSAGE_PHONE_HAS_NO_PASSKEY: u32 = 4;
+pub const ZB_PASSKEY_MESSAGE_PHONE_ALREADY_HAS_PASSKEY: u32 = 5;
+pub const ZB_PASSKEY_MESSAGE_PHONE_NOT_SUPPORTED: u32 = 6;
+
+pub const ZB_PHONE_SHOWS_QR_CODE: u32 = 0;
+pub const ZB_PHONE_BLUETOOTH_IS_OFF: u32 = 1;
+pub const ZB_PHONE_BLUETOOTH_IS_NOT_ALLOWED: u32 = 2;
+pub const ZB_PHONE_NO_BLUETOOTH: u32 = 3;
+pub const ZB_PHONE_CONNECTING: u32 = 4;
+pub const ZB_PHONE_WAITING_FOR_USER: u32 = 5;
+
+#[repr(C)]
+pub struct ZbPasskeyPrompt {
+    pub request_id: u64,
+    pub step: u32,
+    pub kind: u32,
+    pub site: ZbString,
+    pub options: *const ZbString,
+    pub option_count: usize,
+    pub qr_code: *const u8,
+    pub qr_code_length: usize,
 }
 
 pub const ZB_TAB_INDICATOR_PLAYING_AUDIO: u32 = 1 << 0;
@@ -652,6 +707,14 @@ unsafe extern "C" {
     pub safe fn zb_tab_go_forward(tab: ZbTabId);
     pub safe fn zb_tab_reload(tab: ZbTabId);
     pub safe fn zb_tab_stop(tab: ZbTabId);
+    pub fn zb_tab_answer_passkey_prompt(
+        tab: ZbTabId,
+        request_id: u64,
+        answered: bool,
+        choice: u32,
+        pin: *const c_char,
+        pin_length: usize,
+    );
     pub safe fn zb_tab_view_source(tab: ZbTabId);
     pub safe fn zb_engine_open_devtools();
     pub safe fn zb_engine_close_devtools();

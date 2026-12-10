@@ -629,9 +629,10 @@ impl Hub {
             | EngineEvent::TabIndicators { tab, .. }
             | EngineEvent::ExternalUrlConfirmation(tab, _)
             | EngineEvent::PasteConfirmation { tab, .. }
-            | EngineEvent::PasteConfirmationCancelled { tab, .. } => {
-                Self::send_to_owner(tab, event, cx)
-            }
+            | EngineEvent::PasteConfirmationCancelled { tab, .. }
+            | EngineEvent::PasskeyPrompt(tab, _)
+            | EngineEvent::PasskeyPhoneState(tab, _)
+            | EngineEvent::PasskeyPromptDismissed(tab) => Self::send_to_owner(tab, event, cx),
         }
     }
 
