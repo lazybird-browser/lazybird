@@ -110,52 +110,93 @@ Notes:
 | ⌥⌘S          | Expand or collapse the sidebar            |
 | ⌘D           | Bookmark the page, or remove its bookmark |
 | ⇧⌘B          | Show or hide the bookmarks bar            |
+| ⌘Y           | Show the history                          |
+| ⌘,           | Open the settings                         |
+| ⌘K ⌘T        | Pick a theme                              |
 
 ## Tabs and bookmarks
 
-- **Sidebar.** Collapsed, the sidebar is a rail of the tabs' icons. Rest the pointer on it and the
-  full list expands over the page until the pointer leaves.
+- **Sidebar.** Drag its right edge to resize it, and double-click the edge for the default width.
+  Collapsed, the sidebar is a rail of the tabs' icons. Rest the pointer on it and the full list
+  slides out over the page until the pointer leaves. The width, and whether it is collapsed, are
+  kept in `zedbird-ui.json` in the profile directory.
 - **Tab groups.** Drag a tab onto another to put the two in a group, or onto a group's header to add
   it to that group. Drag a tab below the list to take it out of its group. Click a group's header
   to collapse it, and its `⋯` button to name it, color it, ungroup it, close it, or open a tab in
   it. Tabs that a page opens join the group of the page's tab.
 - **Bookmarks** are kept in `zedbird-bookmarks.tsv` in the profile directory. Click one to open it,
-  or ⌘-click or middle-click to open it in a new tab.
+  or ⌘-click or middle-click to open it in a new tab. Right-click one to open it, copy its link,
+  edit its name or URL, or delete it. The bookmarks bar shows always, only on the new tab page,
+  only while the pointer is over the toolbar, or never, as Bookmarks > Show Bookmarks Bar or the
+  Appearance settings say, and hides while there are no bookmarks.
 
-## Page menus
+## Location bar and history
 
-What a page asks the browser to show over it is drawn in GPUI, with gpui-component's popup menu
-(`browser/page_popups.rs`), over the page's native view.
+- The location bar hides `https://` until it is focused, and warns of pages served over plain HTTP.
+  The star in it bookmarks the page.
+- As you type, it lists Ladybird's suggestions: pages from the history, the browser's own pages, and
+  the search engine's suggestions when they are on in the settings (Search). ↑ and ↓ move through
+  them, Enter loads one, Escape closes the list.
+- Ladybird leaves keeping the history to its UI, so the bridge keeps it as Ladybird's Qt UI does,
+  in the profile's History database. `about:history` lists, searches and removes it.
+
+## Appearance and themes
+
+- Pages follow the system's light or dark appearance, and so do the browser's own pages.
+- The chrome follows the Appearance section of `about:settings`: the interface theme (System,
+  Light or Dark), the accent color, which tints the chrome as Ladybird's own UI does, and the
+  websites' color scheme, which pages get.
+- Zedbird also reads Zed's themes: those in `~/.config/zed/themes`, and those that Zed's
+  extensions installed. Zedbird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
+  showing each as you move through the list.
+- The new tab page is drawn in GPUI: a gradient in the theme's accent with a glow that follows the
+  pointer, the time, and the sites you visit most.
+
+## What pages show over themselves
+
+Everything a page asks the browser to show is drawn in GPUI over the page's native view.
 
 - **Context menus.** Right-click or Control-click. Links: open in a new tab (behind the current
   one), copy, download, save as. Images: open, copy the image or its address, save as. Video and
   audio: play, mute, controls, loop, picture in picture, full screen. Text: copy and search; in
   fields, cut, paste and select all; and spelling guesses. Elsewhere: back, forward and reload.
 - **`<select>` dropdowns and `<datalist>` suggestions** open under their element. A dropdown takes
-  the keyboard and starts on the chosen option; suggestions leave it to the text field.
+  the keyboard and starts on the chosen option; typing selects the option that starts with what
+  you typed. Suggestions leave the keyboard to the text field.
+- **`alert()`, `confirm()`, `prompt()`** and the question of whether to leave a page show as dialogs
+  over their tab.
+- **Pickers.** Date, month, week and datetime-local inputs open a calendar, and time inputs take a
+  typed time (9:30, 14:05, 2:05 pm). Color inputs open swatches and a hex field. File inputs open
+  the system's open panel.
 - **Save As** asks where with the system's save panel. A notice at the bottom of the page reports
   each finished or failed download, with a button that shows the file in the Finder.
+
+## Extensions
+
+Ladybird runs WebExtensions. `about:extensions` (Zedbird > Extensions) installs, enables and removes
+them; installing asks for the `.xpi` or `.zip`, and Zedbird shows Ladybird's install and permission
+prompts. Unsigned extensions need "Allow unsigned extensions" in the Advanced settings, as in
+Ladybird. Zedbird owns its profile as Ladybird does: a second Zedbird started with the same profile
+hands its URLs to the first and quits.
 
 ## What's missing
 
 - **Synchronized resizing.** The page can lag a frame behind the window while the window resizes.
   The view shows white where the page hasn't caught up. Ladybird's Qt UI holds its window's
   commits for the page's frame (`PageHost::begin_synchronized_resize`), and Zedbird doesn't yet.
-
-- **Page dialogs and pickers.** `alert()`, `confirm()` and `prompt()` are dismissed at once.
-  File pickers, color and date pickers and permission prompts don't show yet.
+- **Extension buttons and popups.** Extensions' toolbar buttons and their popups don't show yet.
+- **Permission prompts** (camera, location, notifications) aren't shown yet.
+- **File types.** GPUI's open panel can't filter by type, so a file input offers every file.
 - **Context menu extras.** Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight",
   playback speed and extension items aren't offered yet. `data:` URLs can't be saved, as in
   Ladybird's own UI.
 - **Input methods in the page.** Keys reach the page as typed text, without marked text, so IME
   composition and dead keys don't work in the page yet. The page view would have to implement
   `NSTextInputClient`. The location bar takes them.
-- **Group names** are edited in Zedbird's own simple field (`text_field.rs`), which only edits at
-  its end, rather than in the location bar's input.
 - **Gestures.** Pinch to zoom, swipe to go back, and momentum phases of scrolling aren't sent
   to the page.
-
-- **Tabs, groups and history** are not kept between runs, and there is no downloads list beyond
-  the notice that a download finished.
+- **More windows.** There is one window, so bookmarks have no "Open in New Window" yet.
+- **Tabs and groups** are not kept between runs, and there is no downloads list beyond the notice
+  that a download finished.
 - **Reordering.** Tabs can only move by being dropped on a tab or a group, and bookmarks can't be
-  reordered or renamed.
+  reordered.
