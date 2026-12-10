@@ -29,6 +29,15 @@ const PINNED_TILE_WIDTH: f32 = 40.;
 /// How long the sidebar takes to slide between the list and the rail.
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
 
+/// Where a tab dropped on another goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum DropPlace {
+    Before,
+    /// Into a group with the other.
+    Into,
+    After,
+}
+
 /// The edge of the sidebar, being dragged to resize it.
 pub struct DraggedSidebarEdge;
 
@@ -884,10 +893,15 @@ impl Browser {
             .group
             .and_then(|group| self.group(group))
             .map_or(theme.accent, |group| group.color.hsla());
+        let drop_place = self
+            .tab_drop_hint
+            .filter(|(tab, _)| *tab == id && cx.has_active_drag())
+            .map(|(_, place)| place);
 
         div()
             .id(("tab", id))
             .group("tab")
+            .relative()
             .flex_none()
             .h(px(TAB_HEIGHT))
             .px_2()
@@ -907,11 +921,63 @@ impl Browser {
                     width: dragged.width,
                 })
             })
-            .drag_over::<DraggedTab>(move |style, _, _, _| {
-                style.border_1().border_color(drop_color)
+            // The top and bottom of a tab put the dragged tab before or after it; the middle groups the two.
+            .on_drag_move(
+                cx.listener(move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
+                    let position = event.event.position;
+                    let bounds = event.bounds;
+                    let place =
+                        (bounds.contains(&position) && event.drag(cx).tab != id).then(|| {
+                            let fraction = (position.y - bounds.top()) / bounds.size.height;
+                            if fraction < 0.3 {
+                                DropPlace::Before
+                            } else if fraction > 0.7 {
+                                DropPlace::After
+                            } else {
+                                DropPlace::Into
+                            }
+                        });
+                    let hint = this.tab_drop_hint;
+                    match place {
+                        Some(place) if hint != Some((id, place)) => {
+                            this.tab_drop_hint = Some((id, place));
+                            cx.notify();
+                        }
+                        None if hint.is_some_and(|(tab, _)| tab == id) => {
+                            this.tab_drop_hint = None;
+                            cx.notify();
+                        }
+                        _ => {}
+                    }
+                }),
+            )
+            .when(drop_place == Some(DropPlace::Into), |this| {
+                this.border_1().border_color(drop_color)
             })
+            .when_some(
+                drop_place.filter(|place| *place != DropPlace::Into),
+                |this, place| {
+                    this.child(
+                        div()
+                            .absolute()
+                            .left_1()
+                            .right_1()
+                            .h(px(2.))
+                            .rounded_full()
+                            .bg(drop_color)
+                            .when(place == DropPlace::Before, |this| this.top(px(-2.)))
+                            .when(place == DropPlace::After, |this| this.bottom(px(-2.))),
+                    )
+                },
+            )
             .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                this.drop_tab_on_tab(dragged.tab, id, window, cx)
+                match this.tab_drop_hint.take().filter(|(tab, _)| *tab == id) {
+                    Some((_, DropPlace::Before)) => {
+                        this.drop_tab_beside(dragged.tab, id, false, cx)
+                    }
+                    Some((_, DropPlace::After)) => this.drop_tab_beside(dragged.tab, id, true, cx),
+                    _ => this.drop_tab_on_tab(dragged.tab, id, window, cx),
+                }
             }))
             .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
             .child(

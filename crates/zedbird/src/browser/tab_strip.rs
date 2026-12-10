@@ -23,8 +23,28 @@ const PINNED_TAB_WIDTH: f32 = 40.;
 
 impl Browser {
     /// Dropping a tab on a tab of the strip puts it before that one, in that one's group.
-    fn drop_tab_before(&mut self, dragged: TabId, target: TabId, cx: &mut Context<Self>) {
+    pub(super) fn drop_tab_before(
+        &mut self,
+        dragged: TabId,
+        target: TabId,
+        cx: &mut Context<Self>,
+    ) {
+        self.drop_tab_beside(dragged, target, false, cx);
+    }
+
+    /// Puts the dragged tab just before or after the target, in the target's group, pinned if the target is.
+    pub(super) fn drop_tab_beside(
+        &mut self,
+        dragged: TabId,
+        target: TabId,
+        after: bool,
+        cx: &mut Context<Self>,
+    ) {
         if dragged == target {
+            return;
+        }
+        if self.tab_is_pinned(target) {
+            self.drop_tab_on_pinned_tab(dragged, target, cx);
             return;
         }
         let Some(group) = self
@@ -42,7 +62,7 @@ impl Browser {
         self.move_tab(dragged, |tabs| {
             tabs.iter()
                 .position(|tab| tab.id == target)
-                .unwrap_or(tabs.len())
+                .map_or(tabs.len(), |index| index + usize::from(after))
         });
         self.prune_groups();
         cx.notify();

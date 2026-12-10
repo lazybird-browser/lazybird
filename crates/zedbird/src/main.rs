@@ -124,6 +124,16 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-g", FindNext, None),
         KeyBinding::new("cmd-shift-g", FindPrevious, None),
         KeyBinding::new("cmd-shift-j", ShowDownloads, None),
+        KeyBinding::new("cmd-shift-t", browser::ReopenClosedTab, None),
+        KeyBinding::new("cmd-1", browser::SelectTab1, None),
+        KeyBinding::new("cmd-2", browser::SelectTab2, None),
+        KeyBinding::new("cmd-3", browser::SelectTab3, None),
+        KeyBinding::new("cmd-4", browser::SelectTab4, None),
+        KeyBinding::new("cmd-5", browser::SelectTab5, None),
+        KeyBinding::new("cmd-6", browser::SelectTab6, None),
+        KeyBinding::new("cmd-7", browser::SelectTab7, None),
+        KeyBinding::new("cmd-8", browser::SelectTab8, None),
+        KeyBinding::new("cmd-9", browser::SelectLastTab, None),
         KeyBinding::new("cmd-\\", ToggleSplitView, None),
     ]);
 }

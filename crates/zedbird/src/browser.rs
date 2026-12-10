@@ -80,6 +80,16 @@ actions!(
         FindPrevious,
         ShowDownloads,
         ToggleSplitView,
+        ReopenClosedTab,
+        SelectTab1,
+        SelectTab2,
+        SelectTab3,
+        SelectTab4,
+        SelectTab5,
+        SelectTab6,
+        SelectTab7,
+        SelectTab8,
+        SelectLastTab,
     ]
 );
 
@@ -224,6 +234,8 @@ pub struct Browser {
     split: Option<split::Split>,
     split_pane: Option<split::SplitPane>,
     hovered_tab: Option<tab_previews::HoveredTab>,
+    /// Where the tab being dragged in the sidebar would go, which the tab under the pointer says.
+    tab_drop_hint: Option<(TabId, sidebar::DropPlace)>,
     extension_buttons: extension_buttons::ExtensionButtons,
     /// The tabs that were active before, the latest last, which a split shows beside the active one.
     previous_active_tabs: Vec<TabId>,
@@ -364,6 +376,7 @@ impl Browser {
             split: None,
             split_pane: None,
             hovered_tab: None,
+            tab_drop_hint: None,
             extension_buttons: Default::default(),
             previous_active_tabs: Vec::new(),
             downloads,
@@ -1473,6 +1486,18 @@ impl Browser {
         self.with_active_tab(|engine, tab| engine.zoom(tab, Zoom::Reset));
     }
 
+    /// Shows the tab at this place in the list, counting from 0, or the last one.
+    fn select_tab_at(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+        let tab = match index {
+            Some(index) => self.tabs.get(index),
+            None => self.tabs.last(),
+        };
+        if let Some(tab) = tab.map(|tab| tab.id) {
+            self.activate_tab(tab, window, cx);
+            self.focus_page(window, cx);
+        }
+    }
+
     fn next_tab(&mut self, _: &NextTab, window: &mut Window, cx: &mut Context<Self>) {
         self.cycle_tabs(1, window, cx);
     }
@@ -1637,6 +1662,33 @@ impl Render for Browser {
             )
             .on_action(cx.listener(Self::show_downloads))
             .on_action(cx.listener(Self::toggle_split_view))
+            .on_action(cx.listener(|this, _: &SelectTab1, window, cx| {
+                this.select_tab_at(Some(0), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab2, window, cx| {
+                this.select_tab_at(Some(1), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab3, window, cx| {
+                this.select_tab_at(Some(2), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab4, window, cx| {
+                this.select_tab_at(Some(3), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab5, window, cx| {
+                this.select_tab_at(Some(4), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab6, window, cx| {
+                this.select_tab_at(Some(5), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab7, window, cx| {
+                this.select_tab_at(Some(6), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectTab8, window, cx| {
+                this.select_tab_at(Some(7), window, cx)
+            }))
+            .on_action(cx.listener(|this, _: &SelectLastTab, window, cx| {
+                this.select_tab_at(None, window, cx)
+            }))
             .on_action(cx.listener(Self::find_next))
             .on_action(cx.listener(Self::find_previous))
             .on_action(cx.listener(|this, _: &AlwaysShowBookmarksBar, _, _| {
