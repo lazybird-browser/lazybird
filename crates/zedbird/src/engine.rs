@@ -86,6 +86,22 @@ pub enum EngineEvent {
         query: u64,
         suggestions: Vec<Suggestion>,
     },
+    /// The sites the user visits most, which [`Engine::query_top_sites`] asked for.
+    TopSites(Vec<HistoryPage>),
+}
+
+/// A page from the history.
+#[derive(Clone)]
+pub struct HistoryPage {
+    pub url: String,
+    pub title: String,
+    pub favicon_png: Option<Vec<u8>>,
+}
+
+impl std::fmt::Debug for HistoryPage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "HistoryPage({}, {:?})", self.url, self.title)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -616,6 +632,11 @@ impl Engine {
         sys::zb_engine_cancel_suggestions();
     }
 
+    /// Asks for the sites the user visits most, which come back as [`EngineEvent::TopSites`].
+    pub fn query_top_sites(&self, limit: usize) {
+        sys::zb_engine_query_top_sites(0, limit);
+    }
+
     /// Tells the engine whether the system's appearance is dark, which pages follow unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
         sys::zb_engine_set_system_appearance(dark);
@@ -704,7 +725,40 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         date_picker: on_date_picker,
         color_picker: on_color_picker,
         suggestions: on_suggestions,
+        top_sites: on_top_sites,
     }
+}
+
+unsafe extern "C" fn on_top_sites(
+    context: *mut c_void,
+    _request_id: u64,
+    pages: *const sys::ZbPage,
+    page_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `page_count` pages valid for the call.
+    let (shared, pages) = unsafe {
+        (
+            shared(context),
+            if pages.is_null() {
+                &[][..]
+            } else {
+                slice::from_raw_parts(pages, page_count)
+            },
+        )
+    };
+    let pages = pages
+        .iter()
+        .map(|page| HistoryPage {
+            // SAFETY: The page's strings and favicon are valid for the call.
+            url: unsafe { zb_string(page.url) }.unwrap_or_default(),
+            title: unsafe { zb_string(page.title) }.unwrap_or_default(),
+            favicon_png: (!page.favicon_png.is_null() && page.favicon_png_length > 0).then(|| {
+                // SAFETY: The favicon is `favicon_png_length` bytes.
+                unsafe { slice::from_raw_parts(page.favicon_png, page.favicon_png_length) }.to_vec()
+            }),
+        })
+        .collect();
+    shared.send(EngineEvent::TopSites(pages));
 }
 
 unsafe extern "C" fn on_suggestions(

@@ -2,6 +2,7 @@
 //! active tab's page.
 
 mod bookmarks_bar;
+mod new_tab_page;
 mod page_dialogs;
 mod page_popups;
 mod sidebar;
@@ -144,6 +145,10 @@ pub struct Browser {
     /// Whether the full list floats over the page, while the pointer rests on the rail.
     sidebar_peek: bool,
     peek_task: Option<Task<()>>,
+    /// Counts the times the sidebar was switched, and the times the list slid out over the page, which start their
+    /// slides over.
+    sidebar_toggles: usize,
+    peek_count: usize,
     bookmarks: Bookmarks,
     /// Whether the pointer is over the toolbar or the bookmarks bar, which shows the bar when the settings say to show it
     /// on hover.
@@ -153,6 +158,7 @@ pub struct Browser {
     themes: Rc<ThemeRegistry>,
     theme_picker: Option<theme_picker::ThemePicker>,
     bookmark_editor: Option<bookmarks_bar::BookmarkEditor>,
+    new_tab_page: new_tab_page::NewTabPage,
     /// The Appearance section of the settings, which the chrome follows.
     appearance_settings: AppearanceSettings,
     system_accent: gpui::Hsla,
@@ -255,6 +261,8 @@ impl Browser {
                 .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
             sidebar_peek: false,
             peek_task: None,
+            sidebar_toggles: 0,
+            peek_count: 0,
             bookmarks: Bookmarks::load(
                 profile_directory()
                     .ok()
@@ -266,6 +274,7 @@ impl Browser {
             themes: Rc::new(ThemeRegistry::load()),
             theme_picker: None,
             bookmark_editor: None,
+            new_tab_page: Default::default(),
             appearance_settings: AppearanceSettings::default(),
             system_accent: system_accent_color(),
             page_view,
@@ -358,6 +367,11 @@ impl Browser {
             }
             EngineEvent::UrlChanged(tab, url) => {
                 let is_active = self.active_tab == Some(tab);
+                let was_new_tab_page = self
+                    .tabs
+                    .iter()
+                    .find(|candidate| candidate.id == tab)
+                    .is_some_and(|tab| new_tab_page::is_new_tab_page(&tab.url));
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.url = url.clone().into();
                 }
@@ -365,6 +379,9 @@ impl Browser {
                     self.location_bar.update(cx, |location_bar, cx| {
                         location_bar.set_url(&url, window, cx)
                     });
+                    if new_tab_page::is_new_tab_page(&url) && !was_new_tab_page {
+                        self.new_tab_page_shown(window, cx);
+                    }
                 }
             }
             EngineEvent::LoadingChanged(tab, is_loading) => {
@@ -493,6 +510,7 @@ impl Browser {
                 self.show_date_picker(tab, request, window, cx)
             }
             EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
+            EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
             EngineEvent::Suggestions { query, suggestions } => {
                 self.location_bar.update(cx, |location_bar, cx| {
                     location_bar.set_suggestions(query, suggestions, cx)
@@ -694,6 +712,9 @@ impl Browser {
             location_bar.set_url(&url, window, cx)
         });
         self.sync_location_bar(cx);
+        if self.active_tab_shows_new_tab_page() {
+            self.new_tab_page_shown(window, cx);
+        }
         cx.notify();
     }
 
@@ -923,6 +944,17 @@ impl Browser {
         // The page view tracks the page's focus itself where it is shown, and the page area does everywhere else.
         let mut shows_page_view = false;
         let content: AnyElement = match (&self.engine_state, &self.engine, self.active_tab()) {
+            (EngineState::Running, Some(_), Some(tab))
+                if new_tab_page::is_new_tab_page(&tab.url) =>
+            {
+                div()
+                    .size_full()
+                    .relative()
+                    .child(self.render_new_tab_page(theme, cx))
+                    .children(self.render_page_dialog(theme, cx))
+                    .children(self.render_notice(theme, cx))
+                    .into_any_element()
+            }
             (EngineState::Running, Some(engine), Some(tab)) => {
                 let page: AnyElement = match (&self.page_view, self.shows_remote_layer()) {
                     (Some(page_view), true) => {
@@ -1062,6 +1094,7 @@ impl Browser {
     /// Switches the sidebar between the full list and the rail of icons.
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_expanded = !self.sidebar_expanded;
+        self.sidebar_toggles += 1;
         self.sidebar_peek = false;
         self.peek_task = None;
         self.save_ui_state(cx);

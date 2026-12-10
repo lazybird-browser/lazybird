@@ -241,6 +241,15 @@ typedef struct {
     bool can_be_inline_completed;
 } ZbSuggestion;
 
+// A page from the history.
+typedef struct {
+    ZbString url;
+    ZbString title;
+    // The page's favicon as a PNG, if it has one.
+    uint8_t const* favicon_png;
+    size_t favicon_png_length;
+} ZbPage;
+
 // The same values as WebView::ThemePreference.
 typedef enum {
     ZB_THEME_PREFERENCE_SYSTEM = 0,
@@ -318,6 +327,8 @@ typedef struct {
     // Suggestions for the text that zb_engine_query_suggestions() was given with this ID, best first. More may follow,
     // until `final`.
     void (*suggestions)(void* context, uint64_t query_id, ZbSuggestion const* suggestions, size_t suggestion_count, bool final);
+    // The sites zb_engine_query_top_sites() asked for, with the same ID.
+    void (*top_sites)(void* context, uint64_t request_id, ZbPage const* pages, size_t page_count);
 } ZbCallbacks;
 
 typedef struct {
@@ -375,6 +386,8 @@ ZB_API void zb_engine_save_path_chosen(uint64_t request_id, char const* path, si
 // search engine. The answer comes through `suggestions`, with the same ID. A new query replaces the last one.
 ZB_API void zb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length);
 ZB_API void zb_engine_cancel_suggestions(void);
+// Asks for the sites the user visits most, one page each, which `top_sites` answers with the same ID.
+ZB_API void zb_engine_query_top_sites(uint64_t request_id, size_t limit);
 
 // Whether the system's appearance is dark, which pages follow unless the settings say otherwise. Call it on the main
 // thread, as it also reads the system's colors.

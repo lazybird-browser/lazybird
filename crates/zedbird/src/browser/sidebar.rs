@@ -4,8 +4,9 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, Empty, Entity, Focusable as _, MouseButton, MouseMoveEvent,
-    RenderImage, SharedString, Window, anchored, deferred, div, img, point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, Context, DragMoveEvent, Empty, Entity,
+    Focusable as _, MouseButton, MouseMoveEvent, RenderImage, SharedString, Window, anchored,
+    deferred, div, ease_out_quint, img, point, prelude::*, px,
 };
 use gpui_component::input::{self, Input, InputEvent, InputState};
 
@@ -23,6 +24,8 @@ pub const RAIL_WIDTH: f32 = 52.;
 /// How long the pointer rests on the rail before the sidebar expands over the page.
 const PEEK_DELAY: Duration = Duration::from_millis(150);
 const TAB_HEIGHT: f32 = 32.;
+/// How long the sidebar takes to slide between the list and the rail.
+const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
 
 /// The edge of the sidebar, being dragged to resize it.
 pub struct DraggedSidebarEdge;
@@ -318,6 +321,7 @@ impl Browser {
             cx.background_executor().timer(PEEK_DELAY).await;
             this.update(cx, |this, cx| {
                 this.sidebar_peek = true;
+                this.peek_count += 1;
                 cx.notify();
             })
             .ok();
@@ -350,23 +354,42 @@ impl Browser {
         }
     }
 
-    /// The sidebar in the row under the toolbar: the full list, or the rail.
+    /// The sidebar in the row under the toolbar: the full list, or the rail. Switching between them slides its edge from
+    /// one width to the other.
     pub(super) fn render_sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        if !self.sidebar_expanded {
-            return self.render_rail(theme, cx);
-        }
-        div()
-            .relative()
-            .w(px(self.sidebar_width))
+        let (content, from, to) = if self.sidebar_expanded {
+            let list = div()
+                .relative()
+                .w(px(self.sidebar_width))
+                .h_full()
+                .flex()
+                .flex_col()
+                .child(self.render_tab_list(theme, cx))
+                .child(self.render_sidebar_edge(theme, cx))
+                .into_any_element();
+            (list, RAIL_WIDTH, self.sidebar_width)
+        } else {
+            (self.render_rail(theme, cx), self.sidebar_width, RAIL_WIDTH)
+        };
+        let container = div()
+            .id("sidebar")
             .flex_none()
             .h_full()
-            .flex()
-            .flex_col()
+            .overflow_hidden()
             .bg(theme.sidebar)
             .border_r_1()
             .border_color(theme.border)
-            .child(self.render_tab_list(theme, cx))
-            .child(self.render_sidebar_edge(theme, cx))
+            .child(content);
+        // The first frame shows the sidebar as it is, without sliding.
+        if self.sidebar_toggles == 0 {
+            return container.w(px(to)).into_any_element();
+        }
+        container
+            .with_animation(
+                ("sidebar-slide", self.sidebar_toggles),
+                Animation::new(SIDEBAR_SLIDE).with_easing(ease_out_quint()),
+                move |sidebar, delta| sidebar.w(px(from + (to - from) * delta)),
+            )
             .into_any_element()
     }
 
@@ -415,12 +438,15 @@ impl Browser {
                     cx.listener(|this, _, _, cx| this.end_peek(cx)),
                 )
                 .into_any_element(),
-            self.render_tab_list(theme, cx)
+            div()
+                .id("sidebar-peek")
                 .absolute()
                 .top_0()
                 .left_0()
                 .bottom_0()
-                .w(px(self.sidebar_width))
+                .overflow_hidden()
+                .flex()
+                .flex_col()
                 .bg(theme.sidebar)
                 .border_r_1()
                 .border_color(theme.border)
@@ -431,6 +457,20 @@ impl Browser {
                         this.end_peek(cx);
                     }
                 }))
+                .child(
+                    self.render_tab_list(theme, cx)
+                        .w(px(self.sidebar_width))
+                        .flex_none(),
+                )
+                // The list slides out from the rail.
+                .with_animation(
+                    ("sidebar-peek", self.peek_count),
+                    Animation::new(SIDEBAR_SLIDE).with_easing(ease_out_quint()),
+                    {
+                        let width = self.sidebar_width;
+                        move |peek, delta| peek.w(px(RAIL_WIDTH + (width - RAIL_WIDTH) * delta))
+                    },
+                )
                 .into_any_element(),
         ]
     }
@@ -813,9 +853,6 @@ impl Browser {
             .flex_col()
             .items_center()
             .gap_1()
-            .bg(theme.sidebar)
-            .border_r_1()
-            .border_color(theme.border)
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.rail_hovered(*hovered, cx)));
 
         for segment in self.segments() {

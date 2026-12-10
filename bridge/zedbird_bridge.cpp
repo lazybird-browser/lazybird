@@ -348,6 +348,13 @@ void zb_engine_cancel_suggestions(void)
     });
 }
 
+void zb_engine_query_top_sites(uint64_t request_id, size_t limit)
+{
+    run_on_engine([request_id, limit](Zedbird::Engine& engine) {
+        engine.places().send_top_sites(request_id, limit);
+    });
+}
+
 void zb_engine_set_system_appearance(bool dark)
 {
     auto colors = Zedbird::read_system_colors();

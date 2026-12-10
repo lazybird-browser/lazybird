@@ -7,6 +7,7 @@
 #include <AK/Base64.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <AK/QuickSort.h>
 #include <LibCore/EventLoop.h>
 #include <LibDatabase/Database.h>
 #include <LibGfx/Bitmap.h>
@@ -218,6 +219,50 @@ void Places::send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggesti
         });
     }
     m_callbacks.suggestions(m_callbacks.context, query_id, shell_suggestions.data(), shell_suggestions.size(), kind == WebView::AutocompleteResultKind::Final);
+}
+
+static Optional<String> site_key_for_entry(WebView::HistoryEntry const& entry);
+
+// The page of each site the user visits most, most visited first, leaving out the browser's own pages.
+void Places::send_top_sites(u64 request_id, size_t limit)
+{
+    // NB: The history lists pages by their last visit, so a long enough stretch of it holds the sites visited most.
+    auto entries = m_history_store->list_entries({}, 0, 500);
+    quick_sort(entries, [](auto const& a, auto const& b) {
+        if (a.visit_count != b.visit_count)
+            return a.visit_count > b.visit_count;
+        return a.last_visited_time > b.last_visited_time;
+    });
+
+    HashTable<String> seen_sites;
+    Vector<WebView::HistoryEntry const*> top_sites;
+    for (auto const& entry : entries) {
+        if (top_sites.size() >= limit)
+            break;
+        if (!entry.url.starts_with_bytes("http"sv))
+            continue;
+        auto site = site_key_for_entry(entry);
+        if (!site.has_value() || seen_sites.set(*site) != HashSetResult::InsertedNewEntry)
+            continue;
+        top_sites.append(&entry);
+    }
+
+    Vector<ByteString> strings;
+    strings.ensure_capacity(top_sites.size() * 2);
+    auto keep = [&](String const& string) {
+        strings.unchecked_append(string.to_byte_string());
+        return zb_string(strings.last());
+    };
+    Vector<ZbPage> pages;
+    for (auto const* entry : top_sites) {
+        pages.append({
+            .url = keep(entry->url),
+            .title = keep(entry->title.value_or(String {})),
+            .favicon_png = entry->favicon_png.has_value() ? entry->favicon_png->data() : nullptr,
+            .favicon_png_length = entry->favicon_png.has_value() ? entry->favicon_png->size() : 0,
+        });
+    }
+    m_callbacks.top_sites(m_callbacks.context, request_id, pages.data(), pages.size());
 }
 
 static Optional<String> site_key_for_entry(WebView::HistoryEntry const& entry)

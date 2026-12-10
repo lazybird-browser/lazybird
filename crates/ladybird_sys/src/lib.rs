@@ -280,6 +280,21 @@ pub struct ZbCallbacks {
         suggestion_count: usize,
         r#final: bool,
     ),
+    pub top_sites: unsafe extern "C" fn(
+        context: *mut c_void,
+        request_id: u64,
+        pages: *const ZbPage,
+        page_count: usize,
+    ),
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbPage {
+    pub url: ZbString,
+    pub title: ZbString,
+    pub favicon_png: *const u8,
+    pub favicon_png_length: usize,
 }
 
 pub const ZB_SUGGESTION_URL: u32 = 0;
@@ -384,6 +399,7 @@ unsafe extern "C" {
     pub safe fn zb_tab_color_picker_update(tab: ZbTabId, has_color: bool, color: u32, closed: bool);
     pub fn zb_engine_query_suggestions(query_id: u64, text: *const c_char, text_length: usize);
     pub safe fn zb_engine_cancel_suggestions();
+    pub safe fn zb_engine_query_top_sites(request_id: u64, limit: usize);
     pub safe fn zb_engine_set_system_appearance(dark: bool);
     pub safe fn zb_engine_set_show_bookmarks_bar(show: u32);
     pub safe fn zb_system_accent_color() -> u32;
