@@ -499,10 +499,9 @@ impl Browser {
     }
 
     /// Whether the bookmarks bar shows, as the settings say, when there are bookmarks to show in it.
+    /// Whether the settings say to show the bookmarks bar now. It shows when there are no bookmarks too, as Ladybird's
+    /// does, with a hint of what it is for.
     pub(super) fn shows_bookmarks_bar(&self) -> bool {
-        if self.bookmarks.borrow().is_empty() {
-            return false;
-        }
         match self.appearance_settings.show_bookmarks_bar {
             ShowBookmarksBar::Always => true,
             ShowBookmarksBar::Never => false,
@@ -709,8 +708,10 @@ impl Browser {
             .enumerate()
             .map(|(index, node)| self.render_bookmark_item(node, index, theme, cx))
             .collect();
+        let is_empty = items.is_empty();
         let bar = div()
             .id("bookmarks-bar")
+            .debug_selector(|| "bookmarks-bar".into())
             .relative()
             .h(px(BOOKMARKS_BAR_HEIGHT))
             .flex_none()
@@ -735,6 +736,15 @@ impl Browser {
                 .size_full(),
             )
             .children(items)
+            .when(is_empty, |this| {
+                this.child(
+                    div()
+                        .debug_selector(|| "bookmarks-bar-hint".into())
+                        .px_1()
+                        .text_color(theme.muted_text)
+                        .child("Bookmarks you add with \u{2606} in the location bar show here"),
+                )
+            })
             // The rest of the bar takes a bookmark to the end of it.
             .child(
                 div()

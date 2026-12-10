@@ -2,6 +2,7 @@
 //! engine sends, on GPUI's test platform. The engine is one that records the commands it is given, so a test checks
 //! both what the window shows and what it asked the engine to do. Nothing is read from or saved to the profile.
 
+mod bookmarks_bar;
 mod bubbles;
 mod menus;
 mod new_tab_page;

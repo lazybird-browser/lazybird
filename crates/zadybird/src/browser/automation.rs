@@ -592,6 +592,7 @@ impl Browser {
             "menu": menu,
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
+            "bookmarks_bar": self.shows_bookmarks_bar(),
             "scale_factor": window.scale_factor(),
         })
     }

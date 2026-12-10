@@ -136,10 +136,6 @@ impl Bookmarks {
         &self.items
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
-    }
-
     pub fn contains(&self, url: &str) -> bool {
         fn contains(items: &[BookmarkNode], url: &str) -> bool {
             items.iter().any(|item| match item {
