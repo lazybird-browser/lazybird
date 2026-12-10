@@ -51,6 +51,8 @@ about the build.
 | ⌘G / ⇧⌘G     | Next / previous match                     |
 | ⌘\\          | Open or close a split view                |
 | ⇧⌘J          | Show the downloads                        |
+| ⌥⌘U          | View the page's source                    |
+| ⌥⌘I          | Open the developer tools                  |
 
 ## Tabs and windows
 
@@ -172,6 +174,17 @@ about the build.
 - **Save As** asks where to save with the system's save panel. A notice at the bottom of the page
   reports each finished or failed download, with a button that shows the file in the Finder.
 
+## Developer tools
+
+- **View Page Source** (⌥⌘U, the Develop menu, or a page's context menu) opens the page's source in
+  a new tab.
+- **Developer Tools** (⌥⌘I) are Ladybird's, and they show in Firefox: Zadybird starts Ladybird's
+  developer tools server and opens Firefox connected to it, in a profile of its own. It uses
+  `/Applications/Firefox.app`, or Firefox Developer Edition or Nightly when that isn't there. While
+  Firefox is connected, a page's context menu has Inspect Element. Without Firefox, open
+  `about:debugging` in any Firefox and connect to `localhost:6000`. Develop > Stop Developer Tools
+  stops the server.
+
 ## Extensions
 
 Ladybird runs WebExtensions. `about:extensions` (Zadybird > Extensions) installs, enables and removes
@@ -193,8 +206,7 @@ Only one Zadybird runs with a profile at a time. Starting a second one opens its
 
 ## What's missing
 
-- Context menus don't yet have "Inspect Element", "View Source", "Copy Link to Highlight", playback
-  speed, or extensions' items. `data:` addresses can't be saved, as in Ladybird.
+- Context menus don't yet have "Copy Link to Highlight", playback speed, or extensions' items. `data:` addresses can't be saved, as in Ladybird.
 - In split view, the pages don't resize in step with the window, as a single page does.
 - In a window that isn't the front one, the extensions' buttons show what they show for the front
   window's tab.

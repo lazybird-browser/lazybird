@@ -62,6 +62,8 @@ pub struct Hub {
     appearance_settings: Option<AppearanceSettings>,
     tab_settings: Option<TabSettings>,
     extension_actions: Option<(Vec<ExtensionAction>, bool)>,
+    /// The port that the developer tools' server listens on, while it runs.
+    devtools_port: Option<u16>,
     closed: Vec<Closed>,
     /// The session as it was saved last.
     saved_session: Option<String>,
@@ -113,6 +115,7 @@ impl Hub {
             appearance_settings: None,
             tab_settings: None,
             extension_actions: None,
+            devtools_port: None,
             closed: Vec::new(),
             saved_session: None,
             startup_urls,
@@ -155,6 +158,10 @@ impl Hub {
 
     pub fn tab_settings(&self) -> Option<TabSettings> {
         self.tab_settings
+    }
+
+    pub fn devtools_port(&self) -> Option<u16> {
+        self.devtools_port
     }
 
     pub fn extension_actions(&self) -> Option<(Vec<ExtensionAction>, bool)> {
@@ -547,6 +554,10 @@ impl Hub {
                     hub.appearance_settings = Some(settings.clone())
                 });
                 Self::broadcast(|| EngineEvent::AppearanceSettings(settings.clone()), cx);
+            }
+            EngineEvent::DevToolsChanged(port) => {
+                cx.update_global(|hub: &mut Self, _| hub.devtools_port = port);
+                Self::send_to_focused(event, cx);
             }
             EngineEvent::TabSettings(settings) => {
                 let settings = Self::migrate_tab_settings(settings, cx);

@@ -768,6 +768,11 @@ fn context_menu_entries(
                     .push(Entry::item("Forward", run(Engine::go_forward)).enabled(can_go_forward));
                 entries.push(Entry::item("Reload", run(Engine::reload)));
                 entries.push(Entry::Separator);
+                entries.push(
+                    Entry::item("View Page Source", run(Engine::view_source))
+                        .shortcut(super::ViewSource),
+                );
+                entries.push(Entry::Separator);
             }
             text_edit_entries(&mut entries);
             entries.push(Entry::Separator);
@@ -866,6 +871,13 @@ fn context_menu_entries(
                 ));
             }
         }
+    }
+    if menu.can_inspect_element {
+        entries.push(Entry::Separator);
+        entries.push(Entry::item(
+            "Inspect Element",
+            act(ContextMenuAction::InspectElement),
+        ));
     }
     entries
 }

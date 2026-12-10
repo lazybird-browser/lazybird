@@ -393,6 +393,21 @@ void zb_tab_stop(ZbTabId tab_id)
     });
 }
 
+void zb_tab_view_source(ZbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Zadybird::View& view) { view.get_source(); });
+}
+
+void zb_engine_open_devtools(void)
+{
+    run_on_engine([](Zadybird::Engine& engine) { engine.open_devtools(); });
+}
+
+void zb_engine_close_devtools(void)
+{
+    run_on_engine([](Zadybird::Engine& engine) { engine.close_devtools(); });
+}
+
 void zb_tab_answer_external_url(ZbTabId tab_id, uint64_t request_id, bool accepted)
 {
     run_on_tab(tab_id, [request_id, accepted](Zadybird::View& view) { view.answer_external_url(request_id, accepted); });

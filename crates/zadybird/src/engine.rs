@@ -186,6 +186,8 @@ pub enum EngineEvent {
         tab: TabId,
         request: u64,
     },
+    /// The developer tools' server started, listening on this port, or stopped.
+    DevToolsChanged(Option<u16>),
 }
 
 /// A page's request to open a link with another application.
@@ -548,6 +550,8 @@ pub struct ContextMenu {
     pub source_url: Option<String>,
     pub image_can_be_copied: bool,
     pub media: Option<MediaState>,
+    /// The developer tools can show the element, as they can while a client is connected.
+    pub can_inspect_element: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -588,6 +592,8 @@ pub enum ContextMenuAction {
     IgnoreSpelling,
     LearnSpelling,
     Media(MediaToggle),
+    /// Shows the element in the developer tools.
+    InspectElement,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -867,6 +873,20 @@ impl Engine {
         sys::zb_tab_answer_paste(tab, request, accepted);
     }
 
+    /// Opens the source of the tab's page in a new tab.
+    pub fn view_source(&self, tab: TabId) {
+        sys::zb_tab_view_source(tab);
+    }
+
+    /// Starts the developer tools' server, unless it runs, and opens Firefox as its client.
+    pub fn open_devtools(&self) {
+        sys::zb_engine_open_devtools();
+    }
+
+    pub fn close_devtools(&self) {
+        sys::zb_engine_close_devtools();
+    }
+
     pub fn set_muted(&self, tab: TabId, muted: bool) {
         sys::zb_tab_set_muted(tab, muted);
     }
@@ -972,6 +992,7 @@ impl Engine {
                 },
                 0,
             ),
+            ContextMenuAction::InspectElement => (sys::ZB_CONTEXT_MENU_INSPECT_ELEMENT, 0),
         };
         sys::zb_tab_context_menu_action(tab, action, argument);
     }
@@ -1259,6 +1280,44 @@ pub fn profile_directory() -> Result<PathBuf> {
     Ok(PathBuf::from(home).join("Library/Application Support/Zadybird/Profile"))
 }
 
+/// Puts the other editions of Firefox on the `PATH`, after what it holds, where there is no `/Applications/Firefox.app`.
+/// Ladybird's developer tools open Firefox as their client, and look for it only there and on the `PATH`.
+///
+/// # Safety
+///
+/// Changes the environment, so no other thread may run yet.
+pub unsafe fn add_firefox_editions_to_path() {
+    const EDITIONS: [&str; 2] = ["Firefox Developer Edition.app", "Firefox Nightly.app"];
+
+    if std::path::Path::new("/Applications/Firefox.app").exists() {
+        return;
+    }
+    let mut directories: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    let home_applications =
+        std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Applications"));
+    let roots = [Some(PathBuf::from("/Applications")), home_applications];
+    let found: Vec<PathBuf> = EDITIONS
+        .iter()
+        .flat_map(|edition| {
+            roots
+                .iter()
+                .flatten()
+                .map(move |root| root.join(edition).join("Contents/MacOS"))
+        })
+        .filter(|directory| directory.join("firefox").is_file() && !directories.contains(directory))
+        .collect();
+    if found.is_empty() {
+        return;
+    }
+    directories.extend(found);
+    if let Ok(path) = std::env::join_paths(directories) {
+        // SAFETY: The caller makes sure that no other thread runs.
+        unsafe { std::env::set_var("PATH", path) };
+    }
+}
+
 /// Moves the profile of the browser from when it was named Zedbird to where it is now, and gives its files their new
 /// names, unless it moved already. Runs before anything reads the profile.
 pub fn migrate_profile_from_zedbird() {
@@ -1352,6 +1411,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         external_url_confirmation: on_external_url_confirmation,
         paste_confirmation: on_paste_confirmation,
         paste_confirmation_cancelled: on_paste_confirmation_cancelled,
+        devtools_changed: on_devtools_changed,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -2035,6 +2095,12 @@ unsafe extern "C" fn on_paste_confirmation_cancelled(
     shared.send(EngineEvent::PasteConfirmationCancelled { tab, request });
 }
 
+unsafe extern "C" fn on_devtools_changed(context: *mut c_void, enabled: bool, port: u16) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::DevToolsChanged(enabled.then_some(port)));
+}
+
 unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
@@ -2242,6 +2308,7 @@ unsafe extern "C" fn on_context_menu(
                 can_enter_picture_in_picture: menu.media_can_enter_picture_in_picture,
                 is_picture_in_picture: menu.media_is_picture_in_picture,
             }),
+            can_inspect_element: menu.can_inspect_element,
         }
     };
     shared.send(EngineEvent::ContextMenu(tab, menu));

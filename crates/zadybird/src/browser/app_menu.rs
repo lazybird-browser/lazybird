@@ -11,8 +11,9 @@ use gpui_component::{Icon, menu::PopupMenu};
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, FindInPage, NewPrivateWindow, NewWindow, OpenSettings, Privacy, ShowDownloads,
-    ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button,
+    Browser, CloseDevTools, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools, OpenSettings,
+    Privacy, ShowDownloads, ShowExtensions, ViewSource, page_popups::Entry, tabs::on_browser,
+    toolbar_button,
 };
 use crate::{engine::Zoom, theme::Theme};
 
@@ -142,6 +143,33 @@ impl Browser {
             .shortcut(FindInPage),
             Entry::Custom(Rc::new(move |_, cx| zoom_row(&zoom_browser, theme, cx))),
             Entry::Separator,
+            Entry::Submenu(
+                "Developer".into(),
+                vec![
+                    Entry::item(
+                        "View Page Source",
+                        on_browser(&browser, |this, window, cx| {
+                            this.view_source(&ViewSource, window, cx)
+                        }),
+                    )
+                    .enabled(self.active_tab.is_some())
+                    .shortcut(ViewSource),
+                    Entry::item(
+                        "Developer Tools",
+                        on_browser(&browser, |this, window, cx| {
+                            this.open_devtools(&OpenDevTools, window, cx)
+                        }),
+                    )
+                    .shortcut(OpenDevTools),
+                    Entry::item(
+                        "Stop Developer Tools",
+                        on_browser(&browser, |this, window, cx| {
+                            this.close_devtools(&CloseDevTools, window, cx)
+                        }),
+                    )
+                    .enabled(crate::hub::Hub::global(cx).devtools_port().is_some()),
+                ],
+            ),
             Entry::item(
                 "Settings",
                 on_browser(&browser, |this, window, cx| {

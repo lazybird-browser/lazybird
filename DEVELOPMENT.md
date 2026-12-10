@@ -186,6 +186,13 @@ Notes:
   (`external_url_confirmation`), which the shell does with a page dialog.
 - **Clipboard reads.** A page's `navigator.clipboard.read()` waits for the user to press a Paste
   button (`paste_confirmation`), which stays disabled for a second, as in Ladybird's UI.
+- **Developer tools.** View Source asks the view for its source (`zb_tab_view_source`), which
+  Ladybird opens in a new tab through `open_blank_new_tab()`. Ladybird's developer tools are a
+  server that speaks Firefox's remote debugging protocol, with Firefox as the client.
+  `Engine::open_devtools()` starts the server and has Ladybird open Firefox for the focused tab.
+  Ladybird looks for Firefox only in `/Applications/Firefox.app` and on the `PATH`, so `main()` adds
+  Firefox Developer Edition and Nightly to the end of the `PATH` when there is no Firefox.app. A
+  context menu offers Inspect Element while a client is connected (`can_inspect_element`).
 - **Tab indicators.** `View` reports Ladybird's tab indicators (playing audio, using the location,
   the microphone or the camera) and the tab's mute state together, whenever either changes
   (`tab_indicators_changed`). It also checks in `did_change_state()`, as an extension can mute a
@@ -216,8 +223,7 @@ its URLs to the first and quits. Zadybird was called Zedbird: `migrate_profile_f
 
 ## Known gaps
 
-- Context menus lack Ladybird's "Inspect Element", "View Source", "Copy Link to Highlight", playback
-  speed and extension items. `data:` URLs can't be saved, as in Ladybird's own UI.
+- Context menus lack Ladybird's "Copy Link to Highlight", playback speed and extension items. `data:` URLs can't be saved, as in Ladybird's own UI.
 - The split pane's resizing isn't synchronized with the window, as the main pane's is.
 - The extensions' buttons in a window that isn't focused show what the extensions set for the
   focused window's tab, as the engine sends them for that tab only.

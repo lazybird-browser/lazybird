@@ -19,12 +19,13 @@ use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
 
 use crate::{
     browser::{
-        AlwaysShowBookmarksBar, Browser, CloseTab, Copy, Cut, FindInPage, FindNext, FindPrevious,
-        FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar, NewPrivateWindow,
-        NewTab, NewWindow, NextTab, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo,
-        Reload, ReopenClosedTab, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
-        ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
-        ToggleBookmark, ToggleBookmarksBar, ToggleSidebar, ToggleSplitView, Undo, ZoomIn, ZoomOut,
+        AlwaysShowBookmarksBar, Browser, CloseDevTools, CloseTab, Copy, Cut, FindInPage, FindNext,
+        FindPrevious, FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar,
+        NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools, OpenLadybirdWebsite,
+        OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab, ResetZoom, SelectAll,
+        SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowDownloads,
+        ShowExtensions, ShowHistory, Stop, ToggleBookmark, ToggleBookmarksBar, ToggleSidebar,
+        ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -32,6 +33,8 @@ use crate::{
 actions!(zadybird, [Quit, About]);
 
 fn main() {
+    // SAFETY: Nothing else has started a thread yet.
+    unsafe { engine::add_firefox_editions_to_path() };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     engine::migrate_profile_from_zedbird();
 
@@ -123,6 +126,8 @@ fn bind_keys(cx: &mut App) {
         KeyBinding::new("cmd-8", browser::SelectTab8, None),
         KeyBinding::new("cmd-9", browser::SelectLastTab, None),
         KeyBinding::new("cmd-\\", ToggleSplitView, None),
+        KeyBinding::new("cmd-alt-u", ViewSource, None),
+        KeyBinding::new("cmd-alt-i", OpenDevTools, None),
     ]);
 }
 
@@ -130,6 +135,8 @@ fn bind_keys(cx: &mut App) {
 #[derive(Default)]
 pub struct MenuState {
     pub show_bookmarks_bar: ShowBookmarksBar,
+    /// Whether the developer tools' server runs, which the Develop menu can stop.
+    pub devtools_running: bool,
 }
 
 pub fn set_menus(cx: &mut App, state: &MenuState) {
@@ -220,6 +227,17 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             MenuItem::action("Forward", GoForward),
             MenuItem::separator(),
             MenuItem::action("Show All History", ShowHistory),
+        ]),
+        Menu::new("Develop").items([
+            MenuItem::action("View Page Source", ViewSource),
+            MenuItem::action("Developer Tools", OpenDevTools),
+            MenuItem::Action {
+                name: "Stop Developer Tools".into(),
+                action: Box::new(CloseDevTools),
+                os_action: None,
+                checked: false,
+                disabled: !state.devtools_running,
+            },
         ]),
         Menu::new("Window").items([
             MenuItem::action("Minimize", Minimize),

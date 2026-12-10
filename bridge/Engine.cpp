@@ -612,6 +612,42 @@ void Engine::resolve_external_url_handler(URL::URL const& url, WebView::External
     Zadybird::resolve_external_url_handler(url, move(callback));
 }
 
+void Engine::open_devtools()
+{
+    if (!devtools_enabled()) {
+        if (auto result = toggle_devtools_enabled(); result.is_error()) {
+            display_error_dialog(ByteString::formatted("Unable to start the developer tools: {}", result.error()));
+            return;
+        }
+    }
+    auto port = browser_options().devtools_port.value_or(WebView::default_devtools_port);
+    if (auto result = launch_devtools_client(); result.is_error()) {
+        // NB: A client that is connected already shows the developer tools.
+        if (result.error().string_literal() == "A DevTools client is already connected"sv)
+            return;
+        // NB: Ladybird finds only /Applications/Firefox.app or a firefox on the PATH, but any Firefox can connect from
+        //     about:debugging, which the message says.
+        display_error_dialog(ByteString::formatted("{}. Connect Firefox to localhost:{} from about:debugging to use the developer tools.", result.error(), port));
+    }
+}
+
+void Engine::close_devtools()
+{
+    if (devtools_enabled())
+        (void)toggle_devtools_enabled();
+}
+
+void Engine::on_devtools_enabled() const
+{
+    auto port = browser_options().devtools_port.value_or(WebView::default_devtools_port);
+    m_callbacks.devtools_changed(m_callbacks.context, true, port);
+}
+
+void Engine::on_devtools_disabled() const
+{
+    m_callbacks.devtools_changed(m_callbacks.context, false, 0);
+}
+
 void Engine::choose_extension_to_install()
 {
     m_callbacks.choose_extension_file(m_callbacks.context);

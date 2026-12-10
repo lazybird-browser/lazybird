@@ -800,6 +800,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         .media_is_fullscreen = media.is_fullscreen,
         .media_can_enter_picture_in_picture = media.can_enter_picture_in_picture,
         .media_is_picture_in_picture = media.is_picture_in_picture,
+        .can_inspect_element = request.can_inspect_element,
     };
 
     m_context_menu = move(request);
@@ -909,6 +910,10 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
         break;
     case ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN:
         media_action(WebView::ContextMenuMediaAction::ToggleFullscreen);
+        break;
+    case ZB_CONTEXT_MENU_INSPECT_ELEMENT:
+        if (request.can_inspect_element)
+            inspect_context_menu_element();
         break;
     }
 }

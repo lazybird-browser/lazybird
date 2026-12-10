@@ -95,6 +95,7 @@ pub struct ZbContextMenu {
     pub media_is_fullscreen: bool,
     pub media_can_enter_picture_in_picture: bool,
     pub media_is_picture_in_picture: bool,
+    pub can_inspect_element: bool,
 }
 
 pub const ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB: u32 = 0;
@@ -117,6 +118,7 @@ pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS: u32 = 16;
 pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP: u32 = 17;
 pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE: u32 = 18;
 pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN: u32 = 19;
+pub const ZB_CONTEXT_MENU_INSPECT_ELEMENT: u32 = 20;
 
 pub const ZB_SELECT_ITEM_OPTION: u32 = 0;
 pub const ZB_SELECT_ITEM_GROUP: u32 = 1;
@@ -410,6 +412,7 @@ pub struct ZbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64, x: i32, y: i32),
     pub paste_confirmation_cancelled:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, request_id: u64),
+    pub devtools_changed: unsafe extern "C" fn(context: *mut c_void, enabled: bool, port: u16),
 }
 
 pub const ZB_TAB_INDICATOR_PLAYING_AUDIO: u32 = 1 << 0;
@@ -649,6 +652,9 @@ unsafe extern "C" {
     pub safe fn zb_tab_go_forward(tab: ZbTabId);
     pub safe fn zb_tab_reload(tab: ZbTabId);
     pub safe fn zb_tab_stop(tab: ZbTabId);
+    pub safe fn zb_tab_view_source(tab: ZbTabId);
+    pub safe fn zb_engine_open_devtools();
+    pub safe fn zb_engine_close_devtools();
     pub safe fn zb_tab_set_muted(tab: ZbTabId, muted: bool);
     pub safe fn zb_tab_answer_external_url(tab: ZbTabId, request_id: u64, accepted: bool);
     pub safe fn zb_tab_answer_paste(tab: ZbTabId, request_id: u64, accepted: bool);

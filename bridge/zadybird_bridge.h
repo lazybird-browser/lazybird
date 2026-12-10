@@ -184,6 +184,8 @@ typedef struct {
     bool media_is_fullscreen;
     bool media_can_enter_picture_in_picture;
     bool media_is_picture_in_picture;
+    // The developer tools can show the element the menu is for, as they can once a client is connected.
+    bool can_inspect_element;
 } ZbContextMenu;
 
 typedef enum {
@@ -208,6 +210,7 @@ typedef enum {
     ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP,
     ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE,
     ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
+    ZB_CONTEXT_MENU_INSPECT_ELEMENT,
 } ZbContextMenuAction;
 
 typedef enum {
@@ -581,6 +584,8 @@ typedef struct {
     // of the page, and zb_tab_answer_paste() answers. The page may stop asking before then.
     void (*paste_confirmation)(void* context, ZbTabId tab, uint64_t request_id, int32_t x, int32_t y);
     void (*paste_confirmation_cancelled)(void* context, ZbTabId tab, uint64_t request_id);
+    // The developer tools' server started, listening on the port, or stopped.
+    void (*devtools_changed)(void* context, bool enabled, uint16_t port);
 } ZbCallbacks;
 
 typedef struct {
@@ -643,6 +648,12 @@ ZB_API void zb_tab_go_back(ZbTabId tab);
 ZB_API void zb_tab_go_forward(ZbTabId tab);
 ZB_API void zb_tab_reload(ZbTabId tab);
 ZB_API void zb_tab_stop(ZbTabId tab);
+// Opens the source of the tab's page in a new tab.
+ZB_API void zb_tab_view_source(ZbTabId tab);
+// Starts the developer tools' server, unless it runs, and opens Firefox as its client for the focused window's tab.
+ZB_API void zb_engine_open_devtools(void);
+// Stops the developer tools' server, which closes its client.
+ZB_API void zb_engine_close_devtools(void);
 // Mutes or unmutes the sound of the tab's pages.
 ZB_API void zb_tab_set_muted(ZbTabId tab, bool muted);
 ZB_API void zb_tab_zoom(ZbTabId tab, uint32_t zoom);

@@ -130,6 +130,10 @@ public:
     void set_tab_settings(ZbTabSettings const&);
     void send_downloads() const;
 
+    // Starts the developer tools' server and opens its client, Firefox, or stops the server.
+    void open_devtools();
+    void close_devtools();
+
     // The toolbar buttons of the extensions, and their popups; see Extensions.cpp.
     void send_extension_actions();
     void click_extension_action(ZbTabId, StringView extension_id);
@@ -164,6 +168,8 @@ private:
     virtual Web::CSS::PreferredColorScheme interface_color_scheme() const override;
     virtual void did_clear_history_since(UnixDateTime) const override;
     virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
+    virtual void on_devtools_enabled() const override;
+    virtual void on_devtools_disabled() const override;
     virtual void choose_extension_to_install() override;
     virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const&) override;
     virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const&) override;

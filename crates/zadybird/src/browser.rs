@@ -99,6 +99,9 @@ actions!(
         SelectTab7,
         SelectTab8,
         SelectLastTab,
+        ViewSource,
+        OpenDevTools,
+        CloseDevTools,
     ]
 );
 
@@ -724,6 +727,17 @@ impl Browser {
             EngineEvent::ZoomChanged(tab, zoom) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.zoom = zoom;
+                }
+            }
+            EngineEvent::DevToolsChanged(port) => {
+                self.update_menus(cx);
+                if let Some(port) = port {
+                    self.show_notice(
+                        format!("The developer tools listen on localhost:{port}"),
+                        None,
+                        window,
+                        cx,
+                    );
                 }
             }
             EngineEvent::TabIndicators {
@@ -1736,6 +1750,23 @@ impl Browser {
         self.show_browser_page("about:settings", window, cx);
     }
 
+    /// Opens the source of the active tab's page in a new tab.
+    fn view_source(&mut self, _: &ViewSource, _: &mut Window, _: &mut Context<Self>) {
+        self.with_active_tab(|engine, tab| engine.view_source(tab));
+    }
+
+    fn open_devtools(&mut self, _: &OpenDevTools, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(engine) = &self.engine {
+            engine.open_devtools();
+        }
+    }
+
+    fn close_devtools(&mut self, _: &CloseDevTools, _: &mut Window, _: &mut Context<Self>) {
+        if let Some(engine) = &self.engine {
+            engine.close_devtools();
+        }
+    }
+
     fn show_history(&mut self, _: &ShowHistory, window: &mut Window, cx: &mut Context<Self>) {
         self.show_browser_page("about:history", window, cx);
     }
@@ -1762,12 +1793,11 @@ impl Browser {
 
     /// Puts the native menus in step with the settings they show.
     fn update_menus(&self, cx: &mut Context<Self>) {
-        crate::set_menus(
-            cx,
-            &crate::MenuState {
-                show_bookmarks_bar: self.appearance_settings.show_bookmarks_bar,
-            },
-        );
+        let state = crate::MenuState {
+            show_bookmarks_bar: self.appearance_settings.show_bookmarks_bar,
+            devtools_running: Hub::global(cx).devtools_port().is_some(),
+        };
+        crate::set_menus(cx, &state);
     }
 
     pub(super) fn active_tab_is_new_tab_page(&self) -> bool {
@@ -1821,6 +1851,9 @@ impl Render for Browser {
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::view_source))
+            .on_action(cx.listener(Self::open_devtools))
+            .on_action(cx.listener(Self::close_devtools))
             .on_action(cx.listener(Self::show_history))
             .on_action(cx.listener(Self::show_extensions))
             .on_action(cx.listener(Self::toggle_theme_picker))
