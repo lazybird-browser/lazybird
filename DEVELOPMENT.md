@@ -43,6 +43,7 @@ makes.
 
   Where there is no remote layer, or with `ZADYBIRD_COPY_FRAMES=1`, the page's frames are copied
   out of CPU memory and painted as GPUI images instead (`page.rs`).
+
 - **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
   1.0.0, Longbridge's component library, which the text inputs and menus come from. It is built
   against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release at the
@@ -161,6 +162,10 @@ Notes:
   frame for the page's frame at the new size. Only the main pane does this so far.
 - Everything a page asks the browser to show, such as context menus, `<select>` options, dialogs,
   pickers and permission prompts, is drawn in GPUI over the page's native view.
+- Tooltips and form controls' validation messages are bubbles over the page
+  (`browser/page_bubbles.rs`). Ladybird says only when the pointer enters an element with a title,
+  so `View` adds where the pointer last was over the page, and the shell shows the tooltip there
+  after a short delay.
 
 ### Features with details of their own
 

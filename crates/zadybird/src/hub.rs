@@ -612,7 +612,9 @@ impl Hub {
             | EngineEvent::PermissionPrompt(tab, _)
             | EngineEvent::PermissionPromptCancelled { tab, .. }
             | EngineEvent::InputMethodState(tab, _)
-            | EngineEvent::ZoomChanged(tab, _) => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::ZoomChanged(tab, _)
+            | EngineEvent::ValidationMessage { tab, .. }
+            | EngineEvent::TooltipChanged { tab, .. } => Self::send_to_owner(tab, event, cx),
         }
     }
 

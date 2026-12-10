@@ -380,6 +380,22 @@ pub struct ZbCallbacks {
     pub input_method_state:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, state: *const ZbInputMethodState),
     pub zoom_changed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, zoom_level: f64),
+    pub validation_message: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        x: i32,
+        y: i32,
+        message: *const c_char,
+        message_length: usize,
+    ),
+    pub tooltip_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        x: i32,
+        y: i32,
+        text: *const c_char,
+        text_length: usize,
+    ),
 }
 
 #[repr(C)]

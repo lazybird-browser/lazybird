@@ -7,6 +7,7 @@ mod extension_buttons;
 mod extensions;
 mod find_bar;
 mod new_tab_page;
+mod page_bubbles;
 mod page_dialogs;
 mod page_popups;
 mod permission_prompts;
@@ -255,6 +256,10 @@ pub struct Browser {
     /// A context menu, or the options of a `<select>`, over the page.
     page_popup: Option<page_popups::PagePopup>,
     notice: Option<page_popups::Notice>,
+    /// The title of the element that the pointer rests on, and the message of a form control that did not take what
+    /// the user entered.
+    tooltip: Option<page_bubbles::PageBubble>,
+    validation_message: Option<page_bubbles::PageBubble>,
     /// A swipe through the active tab's history, while the user makes it.
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
@@ -422,6 +427,8 @@ impl Browser {
             page_focus,
             page_popup: None,
             notice: None,
+            tooltip: None,
+            validation_message: None,
             swipe: None,
             find_bar: None,
             split: None,
@@ -710,6 +717,16 @@ impl Browser {
                     tab.zoom = zoom;
                 }
             }
+            EngineEvent::ValidationMessage {
+                tab,
+                position,
+                message,
+            } => self.show_validation_message(tab, position, message, window, cx),
+            EngineEvent::TooltipChanged {
+                tab,
+                position,
+                text,
+            } => self.tooltip_changed(tab, position, text, window, cx),
             EngineEvent::PermissionPrompt(tab, prompt) => {
                 self.show_permission_prompt(tab, prompt, cx)
             }
@@ -1222,6 +1239,10 @@ impl Browser {
             cx.stop_propagation();
         }
         let text = keystroke.key_char.as_deref().filter(|_| !dead_key);
+        if self.tooltip.is_some() || self.validation_message.is_some() {
+            self.dismiss_page_bubbles();
+            cx.notify();
+        }
         self.with_active_tab(|engine, tab| {
             engine.key_event(
                 tab,
@@ -1899,6 +1920,7 @@ impl Render for Browser {
             .children(self.render_extension_popup(theme, cx))
             .children(self.render_extension_popup_dialog(theme, cx))
             .children(self.render_permission_prompt(theme, window, cx))
+            .children(self.render_page_bubbles(theme))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

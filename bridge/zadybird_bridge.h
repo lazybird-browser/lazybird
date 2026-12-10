@@ -558,6 +558,12 @@ typedef struct {
     void (*input_method_state)(void* context, ZbTabId tab, ZbInputMethodState const* state);
     // The tab's zoom level changed, as a factor of its pages' size, 1 for none.
     void (*zoom_changed)(void* context, ZbTabId tab, double zoom_level);
+    // A form control of the page did not take what the user entered, which the message says, shown next to the control
+    // at (x, y) in device pixels of the page.
+    void (*validation_message)(void* context, ZbTabId tab, int32_t x, int32_t y, char const* message, size_t message_length);
+    // The pointer rests on an element with this title, at (x, y) in device pixels of the page, or left it when `text` is
+    // null.
+    void (*tooltip_changed)(void* context, ZbTabId tab, int32_t x, int32_t y, char const* text, size_t text_length);
 } ZbCallbacks;
 
 typedef struct {

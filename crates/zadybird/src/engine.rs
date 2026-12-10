@@ -153,6 +153,20 @@ pub enum EngineEvent {
     InputMethodState(TabId, InputMethodState),
     /// The tab's zoom level changed, as a factor of its pages' size.
     ZoomChanged(TabId, f64),
+    /// A form control of the tab's page did not take what the user entered, which the message says, to be shown next to
+    /// the control, at this position in device pixels of the page.
+    ValidationMessage {
+        tab: TabId,
+        position: (f32, f32),
+        message: String,
+    },
+    /// The pointer rests on an element of the tab's page with a title, at this position in device pixels of the page,
+    /// or left it.
+    TooltipChanged {
+        tab: TabId,
+        position: (f32, f32),
+        text: Option<String>,
+    },
 }
 
 /// What the page's focused field tells an input method.
@@ -1281,6 +1295,8 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         permission_prompt_cancelled: on_permission_prompt_cancelled,
         input_method_state: on_input_method_state,
         zoom_changed: on_zoom_changed,
+        validation_message: on_validation_message,
+        tooltip_changed: on_tooltip_changed,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -1859,6 +1875,40 @@ unsafe extern "C" fn on_zoom_changed(context: *mut c_void, tab: TabId, zoom_leve
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::ZoomChanged(tab, zoom_level));
+}
+
+unsafe extern "C" fn on_validation_message(
+    context: *mut c_void,
+    tab: TabId,
+    x: i32,
+    y: i32,
+    message: *const c_char,
+    message_length: usize,
+) {
+    // SAFETY: The engine calls back with its context and a message that is valid for the call.
+    let (shared, message) = unsafe { (shared(context), string(message, message_length)) };
+    shared.send(EngineEvent::ValidationMessage {
+        tab,
+        position: (x as f32, y as f32),
+        message: message.unwrap_or_default(),
+    });
+}
+
+unsafe extern "C" fn on_tooltip_changed(
+    context: *mut c_void,
+    tab: TabId,
+    x: i32,
+    y: i32,
+    text: *const c_char,
+    text_length: usize,
+) {
+    // SAFETY: The engine calls back with its context and a text that is valid for the call, or null.
+    let (shared, text) = unsafe { (shared(context), string(text, text_length)) };
+    shared.send(EngineEvent::TooltipChanged {
+        tab,
+        position: (x as f32, y as f32),
+        text: text.filter(|text| !text.trim().is_empty()),
+    });
 }
 
 unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {

@@ -107,6 +107,8 @@ private:
     };
     Vector<PendingPermissionPrompt> m_permission_prompts;
     u64 m_next_permission_prompt_id { 1 };
+    // Where the pointer last was over the page, in device pixels, which a tooltip shows next to.
+    Gfx::IntPoint m_last_mouse_position;
 };
 
 }

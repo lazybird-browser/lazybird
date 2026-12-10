@@ -304,6 +304,18 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         callbacks.date_picker(callbacks.context, m_tab_id, zb(type), zb(current), zb(min), zb(max));
     };
 
+    on_show_validation_message = [this, &callbacks](Gfx::IntPoint position, Utf16String const& message) {
+        auto utf8 = message.to_byte_string();
+        callbacks.validation_message(callbacks.context, m_tab_id, position.x(), position.y(), utf8.characters(), utf8.length());
+    };
+
+    on_enter_tooltip_area = [this, &callbacks](ByteString const& text) {
+        callbacks.tooltip_changed(callbacks.context, m_tab_id, m_last_mouse_position.x(), m_last_mouse_position.y(), text.characters(), text.length());
+    };
+    on_leave_tooltip_area = [this, &callbacks] {
+        callbacks.tooltip_changed(callbacks.context, m_tab_id, 0, 0, nullptr, 0);
+    };
+
     on_request_color_picker = [this, &callbacks](Color current_color) {
         u32 color = (static_cast<u32>(current_color.red()) << 24) | (static_cast<u32>(current_color.green()) << 16) | (static_cast<u32>(current_color.blue()) << 8) | current_color.alpha();
         callbacks.color_picker(callbacks.context, m_tab_id, color);
@@ -961,6 +973,7 @@ void View::handle_mouse_event(ZbMouseEvent const& shell_event)
     }
 
     auto position = Gfx::IntPoint { static_cast<int>(roundf(shell_event.x)), static_cast<int>(roundf(shell_event.y)) };
+    m_last_mouse_position = position;
     event.position = position.to_type<Web::DevicePixels>();
     event.screen_position = event.position;
     event.button = static_cast<Web::UIEvents::MouseButton>(shell_event.button);

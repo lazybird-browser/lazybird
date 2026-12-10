@@ -152,6 +152,9 @@ about the build.
   to the field.
 - **Dialogs.** A page's alerts, confirmations and prompts, and the question of whether to leave a
   page, show over its tab.
+- **Form checks.** A field that doesn't take what you entered, as a required field left empty, says
+  why in a bubble under it. The bubble goes away when you type, or after a few seconds.
+- **Tooltips.** Rest the pointer on an element with a title to see it.
 - **Permissions.** A site that asks for the camera, the microphone, your location or notifications
   shows a card at the top of the page, with the devices to choose from where there are several.
 - **Pickers.** Date, month, week and date-and-time fields open a calendar, and time fields take a
