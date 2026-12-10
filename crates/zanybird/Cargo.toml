@@ -1,5 +1,5 @@
 [package]
-name = "zadybird"
+name = "zanybird"
 description = "A web browser with a GPUI shell around the Ladybird engine"
 version.workspace = true
 edition.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 build = "build.rs"
 
 [[bin]]
-name = "zadybird"
+name = "zanybird"
 path = "src/main.rs"
 
 [dependencies]

@@ -40,7 +40,7 @@ fn a_tab_playing_sound_can_be_muted_from_its_menu() {
 fn view_source_opens_the_source_in_a_new_tab() {
     let pages = Pages::serve(&[("/page.html", PAGE)]);
     let mut browser = Browser::start(&[pages.url("/page.html")]);
-    browser.action("zadybird::ViewSource");
+    browser.action("zanybird::ViewSource");
     let state = browser.wait_for("the source's tab", |state| {
         state["tabs"].as_array().map(Vec::len) == Some(2)
             && state["tabs"][1]["title"]
@@ -55,13 +55,13 @@ fn view_source_opens_the_source_in_a_new_tab() {
 fn zooming_reports_the_level_back() {
     let pages = Pages::serve(&[("/page.html", PAGE)]);
     let mut browser = Browser::start(&[pages.url("/page.html")]);
-    browser.action("zadybird::ZoomIn");
+    browser.action("zanybird::ZoomIn");
     browser.wait_for("the page to zoom in", |state| {
         state["tabs"][0]["zoom"]
             .as_f64()
             .is_some_and(|zoom| zoom > 1.)
     });
-    browser.action("zadybird::ResetZoom");
+    browser.action("zanybird::ResetZoom");
     browser.wait_for("the zoom to reset", |state| {
         state["tabs"][0]["zoom"] == json!(1.0)
     });

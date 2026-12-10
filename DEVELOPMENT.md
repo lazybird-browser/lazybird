@@ -1,17 +1,17 @@
-# Developing Zadybird
+# Developing Zanybird
 
-How Zadybird is put together, how to build it, and how its parts work. [README.md](README.md) is for
+How Zanybird is put together, how to build it, and how its parts work. [README.md](README.md) is for
 people who use the browser. [AGENTS.md](AGENTS.md) has the rules for working in the code.
 
 ## How it works
 
 ```
-┌──────────────────────── zadybird process ────────────────────────┐
+┌──────────────────────── zanybird process ────────────────────────┐
 │  main thread: GPUI                  "ladybird" thread            │
 │  ┌──────────────────────┐ commands  ┌──────────────────────────┐ │
-│  │ Browser (sidebar,    │ ────────► │ Zadybird::Engine         │ │
+│  │ Browser (sidebar,    │ ────────► │ Zanybird::Engine         │ │
 │  │ toolbar)             │           │  (WebView::Application)  │ │
-│  │ ┌──────────────────┐ │ ◄──────── │ Zadybird::View per tab   │ │
+│  │ ┌──────────────────┐ │ ◄──────── │ Zanybird::View per tab   │ │
 │  │ │ page: NSView +   │ │  events   │  (HeadlessWebView)       │ │
 │  │ │ CALayerHost      │ │           └────────────┬─────────────┘ │
 │  │ └────────▲─────────┘ │                        │               │
@@ -22,7 +22,7 @@ people who use the browser. [AGENTS.md](AGENTS.md) has the rules for working in 
               └──────────── ladybird-gpu (Compositor), ladybird-render, ladybird-net, …
 ```
 
-The engine runs inside Zadybird's own process, in place of the Hub process that Ladybird's Qt UI
+The engine runs inside Zanybird's own process, in place of the Hub process that Ladybird's Qt UI
 talks to. It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird build
 makes.
 
@@ -31,24 +31,24 @@ makes.
   the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView`. Each
   window has three `WebView::PageHost`s, each with a remote layer of Ladybird's Compositor: one shows
   the active tab, one the second pane of a split, and one the popup of an extension's toolbar
-  button. `zadybird_bridge.h` is the C interface to it. The bridge builds as part of Ladybird's own
+  button. `zanybird_bridge.h` is the C interface to it. The bridge builds as part of Ladybird's own
   CMake build (see `bridge/inject.cmake`), so it compiles with the same flags as Ladybird's
   libraries.
 - **`crates/ladybird_sys`** is the hand-written Rust declaration of that C interface, and links the
   bridge.
-- **`crates/zadybird`** is the GPUI app. It runs the engine on a thread of its own, and shows the
+- **`crates/zanybird`** is the GPUI app. It runs the engine on a thread of its own, and shows the
   page in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a `CALayerHost` for
   the Compositor's CoreAnimation context. The Compositor commits the page's frames into that
-  context, so they go to the screen through the window server, and never pass through Zadybird.
+  context, so they go to the screen through the window server, and never pass through Zanybird.
 
-  Where there is no remote layer, or with `ZADYBIRD_COPY_FRAMES=1`, the page's frames are copied
+  Where there is no remote layer, or with `ZANYBIRD_COPY_FRAMES=1`, the page's frames are copied
   out of CPU memory and painted as GPUI images instead (`page.rs`).
 
 - **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
   1.0.0, Longbridge's component library, which the text inputs and menus come from. It is built
   against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release at the
-  GPUI commit Zadybird pins, so there is one GPUI in the build. The copy has the few changes that
-  Zadybird needs, each marked `ZADYBIRD:`.
+  GPUI commit Zanybird pins, so there is one GPUI in the build. The copy has the few changes that
+  Zanybird needs, each marked `ZANYBIRD:`.
 
 ## Building
 
@@ -60,7 +60,7 @@ brew install autoconf autoconf-archive automake ccache libtool make nasm pkg-con
 ```
 
 mise installs the rest (Rust, Python, CMake, Ninja) from `mise.toml`. Then build Ladybird and the
-bridge, and run Zadybird:
+bridge, and run Zanybird:
 
 ```sh
 git submodule update --init
@@ -70,25 +70,25 @@ mise run dev        # Or: mise run dev https://ladybird.org
 ```
 
 After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes: the build
-script of `ladybird_sys` runs Ninja on the `zadybird_bridge` target. `mise tasks` lists the tasks:
+script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks` lists the tasks:
 
 | Task        | What it does                                                             |
 | ----------- | ------------------------------------------------------------------------ |
 | `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                 |
-| `build`     | Builds Zadybird                                                          |
-| `dev`       | Runs Zadybird, with any URLs to open                                     |
-| `dev:debug` | Runs Zadybird, logging every event the engine reports                    |
-| `dev:copy`  | Runs Zadybird, painting copies of the frames instead of the remote layer |
+| `build`     | Builds Zanybird                                                          |
+| `dev`       | Runs Zanybird, with any URLs to open                                     |
+| `dev:debug` | Runs Zanybird, logging every event the engine reports                    |
+| `dev:copy`  | Runs Zanybird, painting copies of the frames instead of the remote layer |
 | `fmt`       | Formats the Rust and the bridge's C++                                    |
 | `lint`      | Checks formatting and runs Clippy                                        |
 
-`cargo test -p zadybird` runs the tests.
+`cargo test -p zanybird` runs the tests.
 
 Notes:
 
 - `script/build-ladybird` stops with the `brew install` line if a build tool is missing, and installs
-  the Rust toolchain that Ladybird pins, which differs from Zadybird's.
-- mise sets `RUSTUP_TOOLCHAIN` to Zadybird's toolchain in this directory, over any Rust that a global
+  the Rust toolchain that Ladybird pins, which differs from Zanybird's.
+- mise sets `RUSTUP_TOOLCHAIN` to Zanybird's toolchain in this directory, over any Rust that a global
   mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`.
 - vcpkg hashes the CMake version into every dependency it builds, so changing the CMake version in
@@ -98,18 +98,18 @@ Notes:
 
 | Variable                      | What it does                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------- |
-| `ZADYBIRD_PROFILE_DIR`        | Where the profile is, instead of `~/Library/Application Support/Zadybird/Profile` |
-| `ZADYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of showing the remote layers           |
-| `ZADYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `ZADYBIRD_LADYBIRD_ARGS=--devtools`            |
-| `ZADYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`                 |
-| `ZADYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of having Ninja bring it up to date           |
-| `ZADYBIRD_LADYBIRD_PRESET`    | The preset that `script/build-ladybird` builds by default                         |
-| `RUST_LOG=zadybird=debug`     | Logs every event the engine reports                                               |
-| `ZADYBIRD_AUTOMATION_SOCKET`  | A Unix socket that the end-to-end tests drive the browser through                 |
+| `ZANYBIRD_PROFILE_DIR`        | Where the profile is, instead of `~/Library/Application Support/Zanybird/Profile` |
+| `ZANYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of showing the remote layers           |
+| `ZANYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `ZANYBIRD_LADYBIRD_ARGS=--devtools`            |
+| `ZANYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`                 |
+| `ZANYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of having Ninja bring it up to date           |
+| `ZANYBIRD_LADYBIRD_PRESET`    | The preset that `script/build-ladybird` builds by default                         |
+| `RUST_LOG=zanybird=debug`     | Logs every event the engine reports                                               |
+| `ZANYBIRD_AUTOMATION_SOCKET`  | A Unix socket that the end-to-end tests drive the browser through                 |
 
 ## The source
 
-`crates/zadybird/src`:
+`crates/zanybird/src`:
 
 | File              | What it holds                                                         |
 | ----------------- | --------------------------------------------------------------------- |
@@ -133,7 +133,7 @@ Notes:
 ### The engine and its events
 
 - The engine runs on its own thread, which `zb_engine_run()` starts. The shell's commands go to it
-  through `run_on_engine` and `run_on_tab` in `zadybird_bridge.cpp`, which drop a command that
+  through `run_on_engine` and `run_on_tab` in `zanybird_bridge.cpp`, which drop a command that
   comes before the engine runs. A window tells the engine of itself again once the engine is ready.
 - Each of `Engine`'s commands is a `Command`, which `run()` in `engine.rs` turns into a call of the
   bridge, or which a test's engine records.
@@ -222,26 +222,27 @@ Notes:
 
 ### The profile
 
-The profile is in `~/Library/Application Support/Zadybird/Profile`, apart from Ladybird's own.
-Ladybird keeps its settings, cookies, history and extensions there, and Zadybird keeps its own files
+The profile is in `~/Library/Application Support/Zanybird/Profile`, apart from Ladybird's own.
+Ladybird keeps its settings, cookies, history and extensions there, and Zanybird keeps its own files
 beside them:
 
 | File                      | What it holds                                                  |
 | ------------------------- | -------------------------------------------------------------- |
-| `zadybird-session.json`   | The windows, tabs and groups, to restore                       |
-| `zadybird-bookmarks.json` | The bookmarks, migrated from an older `zadybird-bookmarks.tsv` |
-| `zadybird-ui.json`        | The interface's own state, such as the chosen themes           |
+| `zanybird-session.json`   | The windows, tabs and groups, to restore                       |
+| `zanybird-bookmarks.json` | The bookmarks, migrated from an older `zanybird-bookmarks.tsv` |
+| `zanybird-ui.json`        | The interface's own state, such as the chosen themes           |
 
-The engine owns its profile, as Ladybird does: a second Zadybird started with the same profile hands
-its URLs to the first and quits. Zadybird was called Zedbird: `migrate_profile_from_zedbird()` in
-`engine.rs` moves an old profile and renames its `zedbird-*` files at startup.
+The engine owns its profile, as Ladybird does: a second Zanybird started with the same profile hands
+its URLs to the first and quits. Zanybird was called Zadybird, and before that Zedbird:
+`migrate_profile_from_former_names()` in `engine.rs` moves an old profile and renames its
+`zadybird-*` and `zedbird-*` files at startup.
 
 ## Testing
 
-`cargo test -p zadybird` runs the unit tests and the tests of the browser window's interface, in
+`cargo test -p zanybird` runs the unit tests and the tests of the browser window's interface, in
 under a second. Neither needs Ladybird, a display or the profile.
 
-The interface tests are in `crates/zadybird/src/browser/ui_tests/`. Each opens a browser window on
+The interface tests are in `crates/zanybird/src/browser/ui_tests/`. Each opens a browser window on
 GPUI's test platform, with `BrowserTest`:
 
 - The engine is `Engine::recording()`, which runs nothing and records each command it is given as
@@ -259,12 +260,12 @@ GPUI's test platform, with `BrowserTest`:
 state, and saves none. Under a test, the window has no native page view, so its pages are the
 copies of their frames, which no test sends.
 
-The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p zadybird ui_tests`
+The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p zanybird ui_tests`
 runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
 
 ### End-to-end tests
 
-`mise run test:e2e` runs the tests in `crates/zadybird/tests/e2e/`, which start the browser with
+`mise run test:e2e` runs the tests in `crates/zanybird/tests/e2e/`, which start the browser with
 the Ladybird engine. They check what the fake engine can't: that the bridge's callbacks and
 commands match, and that Ladybird sends the events the browser expects. They need the Ladybird
 build and a macOS session that can show windows, so `cargo test` skips them (`#[ignore]`). Each
@@ -273,14 +274,14 @@ to paste only text.
 
 Each test starts its own browser, with a temporary profile and home directory, on pages that a
 server in the test serves. It drives the browser through the automation channel
-(`browser/automation.rs`), which the browser opens only when `ZADYBIRD_AUTOMATION_SOCKET` names a
+(`browser/automation.rs`), which the browser opens only when `ZANYBIRD_AUTOMATION_SOCKET` names a
 Unix socket. The channel takes a JSON request per line and answers each on a line:
 
 | Request                                         | What it does                                                       |
 | ----------------------------------------------- | ------------------------------------------------------------------ |
 | `state`                                         | The window's tabs, what shows over the page, and where the page is |
 | `events`                                        | The names of the engine's events since the last request            |
-| `action`, `name`                                | Dispatches an action, as `zadybird::ViewSource`                    |
+| `action`, `name`                                | Dispatches an action, as `zanybird::ViewSource`                    |
 | `eval`, `script`                                | Runs a script in the active tab's page, returning its value        |
 | `click_page`, `selector`                        | Sends the engine a click on the page's element                     |
 | `tab_menu`, then `menu`, `item`                 | Opens the active tab's menu, and picks an item of it               |
@@ -304,12 +305,12 @@ last (`engine_muted`), so a test sees whether a command reached the engine. A sc
 page only with copied frames, since the remote layers show blank in it, so a test starts the
 browser with `Frames::Remote` only to check the native page view.
 
-The channel can also drive a browser by hand. Start it with `ZADYBIRD_AUTOMATION_SOCKET` set, and
+The channel can also drive a browser by hand. Start it with `ZANYBIRD_AUTOMATION_SOCKET` set, and
 send it requests with `nc`:
 
 ```sh
-ZADYBIRD_AUTOMATION_SOCKET=/tmp/zadybird.sock mise run dev:copy
-printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zadybird.sock
+ZANYBIRD_AUTOMATION_SOCKET=/tmp/zanybird.sock mise run dev:copy
+printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.sock
 ```
 
 ## Known gaps

@@ -10,43 +10,43 @@ use std::{
 };
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=ZADYBIRD_LADYBIRD_BUILD_DIR");
-    println!("cargo:rerun-if-env-changed=ZADYBIRD_SKIP_BRIDGE_BUILD");
+    println!("cargo:rerun-if-env-changed=ZANYBIRD_LADYBIRD_BUILD_DIR");
+    println!("cargo:rerun-if-env-changed=ZANYBIRD_SKIP_BRIDGE_BUILD");
 
     let manifest_dir =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let root = manifest_dir
         .join("../..")
         .canonicalize()
-        .expect("the crate is in the Zadybird checkout");
+        .expect("the crate is in the Zanybird checkout");
     let bridge_dir = root.join("bridge");
     rerun_if_changed_recursively(&bridge_dir);
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
-        panic!("Zadybird only runs on macOS so far");
+        panic!("Zanybird only runs on macOS so far");
     }
 
-    let build_dir = env::var_os("ZADYBIRD_LADYBIRD_BUILD_DIR")
+    let build_dir = env::var_os("ZANYBIRD_LADYBIRD_BUILD_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("third_party/ladybird/Build/release"));
     let library_dir = build_dir.join("lib");
     let app_dir = build_dir.join("bin/Ladybird.app/Contents/MacOS");
 
-    if build_dir.join("build.ninja").exists() && env::var_os("ZADYBIRD_SKIP_BRIDGE_BUILD").is_none()
+    if build_dir.join("build.ninja").exists() && env::var_os("ZANYBIRD_SKIP_BRIDGE_BUILD").is_none()
     {
         build_bridge(&build_dir);
     }
 
-    if !library_dir.join("libzadybird_bridge.dylib").exists() {
+    if !library_dir.join("libzanybird_bridge.dylib").exists() {
         println!(
-            "cargo:warning=The Ladybird bridge is not built yet, so Zadybird will not link. Run script/build-ladybird first."
+            "cargo:warning=The Ladybird bridge is not built yet, so Zanybird will not link. Run script/build-ladybird first."
         );
     }
 
     println!("cargo:rustc-link-search=native={}", library_dir.display());
-    println!("cargo:rustc-link-lib=dylib=zadybird_bridge");
+    println!("cargo:rustc-link-lib=dylib=zanybird_bridge");
     println!(
-        "cargo:rustc-env=ZADYBIRD_LADYBIRD_APP_DIR={}",
+        "cargo:rustc-env=ZANYBIRD_LADYBIRD_APP_DIR={}",
         app_dir.display()
     );
     // Dependents add this to the rpath of their executables, as a library crate's link arguments do not reach them.
@@ -55,7 +55,7 @@ fn main() {
 
 fn build_bridge(build_dir: &Path) {
     let mut command = Command::new("ninja");
-    command.arg("-C").arg(build_dir).arg("zadybird_bridge");
+    command.arg("-C").arg(build_dir).arg("zanybird_bridge");
 
     // Ladybird builds Rust crates of its own with its own toolchain. What Cargo tells this build script about our
     // toolchain and target would leak into those builds, so it is left out.

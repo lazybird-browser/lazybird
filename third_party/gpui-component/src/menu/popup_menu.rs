@@ -820,7 +820,7 @@ impl PopupMenu {
         self
     }
 
-    // ZADYBIRD: Opens with the checked item highlighted, so the arrow keys move from the current value, as a native
+    // ZANYBIRD: Opens with the checked item highlighted, so the arrow keys move from the current value, as a native
     // picker's do.
     /// Highlight the checked item, if any, so keyboard navigation starts there.
     pub fn select_checked_item(mut self) -> Self {
@@ -828,7 +828,7 @@ impl PopupMenu {
         self
     }
 
-    // ZADYBIRD: Typing in a picker selects the item whose label starts with what was typed, as a native picker does.
+    // ZANYBIRD: Typing in a picker selects the item whose label starts with what was typed, as a native picker does.
     /// Highlight the first enabled item whose label starts with `prefix`, ignoring case and leading spaces. With
     /// `after_selected`, the search starts after the highlighted item and wraps around, so that typing the same letter
     /// again moves to the next item that starts with it. Returns whether an item matched.

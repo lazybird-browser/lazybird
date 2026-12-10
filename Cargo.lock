@@ -7507,7 +7507,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "zadybird"
+name = "zanybird"
 version = "0.1.0"
 dependencies = [
  "anyhow",

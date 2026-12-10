@@ -1041,7 +1041,7 @@ pub struct DeviceSize {
 
 impl Engine {
     /// Starts the engine, which reports [`EngineEvent::Ready`] once it can take commands. `urls` are what the browser
-    /// was asked to open, which a Zadybird that has the profile already opens instead of this one.
+    /// was asked to open, which a Zanybird that has the profile already opens instead of this one.
     pub fn start(urls: &[String], cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
         let profile_directory = profile_directory()?;
         std::fs::create_dir_all(&profile_directory).with_context(|| {
@@ -1062,7 +1062,7 @@ impl Engine {
         let profile_directory =
             CString::new(profile_directory.into_os_string().into_encoded_bytes())
                 .context("the profile directory has a NUL")?;
-        let mut extra_arguments: Vec<CString> = std::env::var("ZADYBIRD_LADYBIRD_ARGS")
+        let mut extra_arguments: Vec<CString> = std::env::var("ZANYBIRD_LADYBIRD_ARGS")
             .unwrap_or_default()
             .split_whitespace()
             .filter_map(|argument| CString::new(argument).ok())
@@ -1956,11 +1956,11 @@ pub fn system_accent_color() -> gpui::Hsla {
 }
 
 pub fn profile_directory() -> Result<PathBuf> {
-    if let Some(directory) = std::env::var_os("ZADYBIRD_PROFILE_DIR") {
+    if let Some(directory) = std::env::var_os("ZANYBIRD_PROFILE_DIR") {
         return Ok(PathBuf::from(directory));
     }
     let home = std::env::var_os("HOME").context("HOME is not set")?;
-    Ok(PathBuf::from(home).join("Library/Application Support/Zadybird/Profile"))
+    Ok(PathBuf::from(home).join("Library/Application Support/Zanybird/Profile"))
 }
 
 /// Puts the other editions of Firefox on the `PATH`, after what it holds, where there is no `/Applications/Firefox.app`.
@@ -2001,18 +2001,26 @@ pub unsafe fn add_firefox_editions_to_path() {
     }
 }
 
-/// Moves the profile of the browser from when it was named Zedbird to where it is now, and gives its files their new
-/// names, unless it moved already. Runs before anything reads the profile.
-pub fn migrate_profile_from_zedbird() {
-    const OLD_PREFIX: &str = "zedbird-";
-    const NEW_PREFIX: &str = "zadybird-";
+/// The browser's former names, newest first, as its profile's directory and the prefix of its files had them.
+const FORMER_NAMES: [(&str, &str); 2] = [("Zadybird", "zadybird-"), ("Zedbird", "zedbird-")];
 
-    if std::env::var_os("ZADYBIRD_PROFILE_DIR").is_none()
+/// Moves the profile of the browser from when it had one of its former names to where it is now, and gives its files
+/// their new names, unless it moved already. Runs before anything reads the profile.
+pub fn migrate_profile_from_former_names() {
+    const NEW_PREFIX: &str = "zanybird-";
+
+    if std::env::var_os("ZANYBIRD_PROFILE_DIR").is_none()
         && let Some(home) = std::env::var_os("HOME")
     {
         let support = PathBuf::from(home).join("Library/Application Support");
-        let (old, new) = (support.join("Zedbird"), support.join("Zadybird"));
-        if old.is_dir() && !new.exists() {
+        let new = support.join("Zanybird");
+        // NB: Only the newest profile moves, as the others were moved on from before.
+        if let Some(old) = FORMER_NAMES
+            .iter()
+            .map(|(name, _)| support.join(name))
+            .find(|old| old.is_dir())
+            && !new.exists()
+        {
             match std::fs::rename(&old, &new) {
                 Ok(()) => log::info!(
                     "Moved the profile from {} to {}",
@@ -2034,7 +2042,11 @@ pub fn migrate_profile_from_zedbird() {
     };
     for entry in entries.flatten() {
         let name = entry.file_name();
-        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(OLD_PREFIX)) else {
+        let Some(rest) = name.to_str().and_then(|name| {
+            FORMER_NAMES
+                .iter()
+                .find_map(|(_, prefix)| name.strip_prefix(prefix))
+        }) else {
             continue;
         };
         let target = directory.join(format!("{NEW_PREFIX}{rest}"));

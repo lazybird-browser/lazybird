@@ -252,7 +252,7 @@ impl Browser {
                         IconName::KeyRound,
                         format!("No passkey for {site}").into(),
                         Some(
-                            "Passkeys from other browsers and from iCloud Keychain aren't available in Zadybird. Sign in \
+                            "Passkeys from other browsers and from iCloud Keychain aren't available in Zanybird. Sign in \
                              another way, then create a passkey here."
                                 .into(),
                         ),
@@ -272,9 +272,9 @@ impl Browser {
                     );
                     let body = match kind {
                         PasskeyChoiceKind::PasskeysNotRead => {
-                            "Zadybird couldn't read your passkeys from the keychain."
+                            "Zanybird couldn't read your passkeys from the keychain."
                         }
-                        _ if other_ways => "Zadybird couldn't confirm that it's you.",
+                        _ if other_ways => "Zanybird couldn't confirm that it's you.",
                         _ if creating => "Choose where to keep the passkey.",
                         _ => "Choose a passkey to sign in with.",
                     };
@@ -361,7 +361,7 @@ impl Browser {
                             Some("Turn on Bluetooth on this computer to use your phone.")
                         }
                         PhoneState::BluetoothIsNotAllowed => Some(
-                            "Allow Zadybird to use Bluetooth in System Settings to use your phone.",
+                            "Allow Zanybird to use Bluetooth in System Settings to use your phone.",
                         ),
                         PhoneState::NoBluetooth => {
                             Some("This computer has no Bluetooth, so it can't use your phone.")
@@ -413,7 +413,7 @@ impl Browser {
                         PinReason::NewBrowserPin => (
                             "Choose a PIN for your passkeys".into(),
                             format!(
-                                "Zadybird asks for this PIN each time you use a passkey that it keeps. Use at least {} \
+                                "Zanybird asks for this PIN each time you use a passkey that it keeps. Use at least {} \
                                  characters. If you forget the PIN, those passkeys are lost.",
                                 reason.shortest_pin()
                             )
@@ -421,7 +421,7 @@ impl Browser {
                         ),
                         PinReason::BrowserPinRequired | PinReason::BrowserPinWrong => (
                             "Enter the PIN of your passkeys".into(),
-                            format!("Zadybird needs the PIN of your passkeys for {site}.").into(),
+                            format!("Zanybird needs the PIN of your passkeys for {site}.").into(),
                         ),
                     };
                     let mut content: Vec<AnyElement> = state

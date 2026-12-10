@@ -3,7 +3,7 @@
 //! unless asked for:
 //!
 //! ```sh
-//! cargo test -p zadybird --test e2e -- --ignored --test-threads=1
+//! cargo test -p zanybird --test e2e -- --ignored --test-threads=1
 //! ```
 //!
 //! Each test starts its own browser, with a profile of its own, on pages that a server in the test serves.

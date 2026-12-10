@@ -84,7 +84,7 @@ fn clean_title(title: &str) -> String {
 impl Bookmarks {
     /// Loads the bookmarks of the profile directory, if any.
     pub fn load(directory: Option<&Path>) -> Self {
-        let path = directory.map(|directory| directory.join("zadybird-bookmarks.json"));
+        let path = directory.map(|directory| directory.join("zanybird-bookmarks.json"));
         let file = path
             .as_ref()
             .and_then(|path| std::fs::read_to_string(path).ok())
@@ -105,7 +105,7 @@ impl Bookmarks {
             }
             None => {
                 if let Some(directory) = directory {
-                    bookmarks.migrate_lines(&directory.join("zadybird-bookmarks.tsv"));
+                    bookmarks.migrate_lines(&directory.join("zanybird-bookmarks.tsv"));
                 }
             }
         }

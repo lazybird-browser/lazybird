@@ -315,7 +315,7 @@ fn layer_host_class() -> Option<&'static AnyClass> {
 fn page_view_class() -> &'static AnyClass {
     static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
     CLASS.get_or_init(|| {
-        let mut builder = ClassBuilder::new(c"ZadybirdPageView", class!(NSView))
+        let mut builder = ClassBuilder::new(c"ZanybirdPageView", class!(NSView))
             .expect("the class is only registered here");
         // SAFETY: Each function matches the signature of its selector.
         unsafe {

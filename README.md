@@ -1,14 +1,14 @@
-# Zadybird
+# Zanybird
 
 A web browser for macOS built on the [Ladybird](https://ladybird.org) engine, with an interface
 made in [GPUI](https://github.com/zed-industries/gpui), the UI framework of the Zed editor. Tabs go
-in a sidebar or along the top, and Zadybird can use your Zed themes.
+in a sidebar or along the top, and Zanybird can use your Zed themes.
 
-Zadybird is a proof of concept. It runs on macOS only, and there are no ready-made builds yet.
+Zanybird is a proof of concept. It runs on macOS only, and there are no ready-made builds yet.
 
-## Getting Zadybird
+## Getting Zanybird
 
-You build Zadybird yourself. You need Xcode 26 or newer, [mise](https://mise.jdx.dev), and a few
+You build Zanybird yourself. You need Xcode 26 or newer, [mise](https://mise.jdx.dev), and a few
 build tools from Homebrew:
 
 ```sh
@@ -24,7 +24,7 @@ mise run ladybird   # The first build takes an hour or more, and needs about 50 
 mise run dev        # Or: mise run dev https://ladybird.org
 ```
 
-After that, `mise run dev` builds and starts Zadybird. [DEVELOPMENT.md](DEVELOPMENT.md) has more
+After that, `mise run dev` builds and starts Zanybird. [DEVELOPMENT.md](DEVELOPMENT.md) has more
 about the build.
 
 ## Keys
@@ -93,7 +93,7 @@ about the build.
 - **The browser's menu** (the button at the end of the toolbar) opens a new window or a private
   one, the downloads, the extensions, find in page and the settings. Its zoom row zooms the page:
   − and + change the zoom, and clicking the percentage resets it.
-- **Sessions.** If "Restore previous session" is on in the settings, Zadybird opens your windows,
+- **Sessions.** If "Restore previous session" is on in the settings, Zanybird opens your windows,
   tabs and groups again when it starts. Otherwise only the pinned tabs come back. Restored tabs load
   when you first show them. ⇧⌘T reopens the tabs and windows you closed, the last first.
 
@@ -126,8 +126,8 @@ about the build.
 - The browser's look follows the Appearance section of `about:settings`: the interface theme
   (System, Light or Dark), the color theme, which tints the browser as Ladybird's own interface
   does, and the color scheme that websites get.
-- Zadybird can use Zed's themes too: those in `~/.config/zed/themes`, and those that Zed's
-  extensions installed. Zadybird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
+- Zanybird can use Zed's themes too: those in `~/.config/zed/themes`, and those that Zed's
+  extensions installed. Zanybird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
   and shows each one as you move through the list.
 - The new tab page shows the time, the date and the sites you visit most, over a gradient in the
   theme's color. It's frosted glass: what's behind the window shows through, blurred. Its
@@ -171,7 +171,7 @@ about the build.
   shows, so that a click meant for the page can't press it.
 - **Passkeys.** Signing in with a passkey, or creating one, shows a card at the top of the page: pick
   an account or where to keep the passkey, touch your security key or scan the QR code with your
-  phone, and enter a PIN when one is needed. Passkeys that Zadybird keeps are in this Mac's
+  phone, and enter a PIN when one is needed. Passkeys that Zanybird keeps are in this Mac's
   keychain. Passkeys from iCloud Keychain or other browsers aren't available, as in Ladybird.
 - **Permissions.** A site that asks for the camera, the microphone, your location or notifications
   shows a card at the top of the page, with the devices to choose from where there are several.
@@ -185,7 +185,7 @@ about the build.
 
 - **View Page Source** (⌥⌘U, the Develop menu, or a page's context menu) opens the page's source in
   a new tab.
-- **Developer Tools** (⌥⌘I) are Ladybird's, and they show in Firefox: Zadybird starts Ladybird's
+- **Developer Tools** (⌥⌘I) are Ladybird's, and they show in Firefox: Zanybird starts Ladybird's
   developer tools server and opens Firefox connected to it, in a profile of its own. It uses
   `/Applications/Firefox.app`, or Firefox Developer Edition or Nightly when that isn't there. While
   Firefox is connected, a page's context menu has Inspect Element. Without Firefox, open
@@ -194,7 +194,7 @@ about the build.
 
 ## Extensions
 
-Ladybird runs WebExtensions. `about:extensions` (Zadybird > Extensions) installs, enables and removes
+Ladybird runs WebExtensions. `about:extensions` (Zanybird > Extensions) installs, enables and removes
 them. Installing asks for the extension's `.xpi` or `.zip` file. Unsigned extensions need "Allow
 unsigned extensions" in the Advanced settings.
 
@@ -204,12 +204,13 @@ extension's popup under it.
 
 ## Your data
 
-Zadybird keeps your profile in `~/Library/Application Support/Zadybird/Profile`, apart from
-Ladybird's own: your history, cookies, settings, extensions, bookmarks and session. Zadybird used to
-be called Zedbird, and the first time it starts, it moves a profile it finds in
-`~/Library/Application Support/Zedbird` to the new place.
+Zanybird keeps your profile in `~/Library/Application Support/Zanybird/Profile`, apart from
+Ladybird's own: your history, cookies, settings, extensions, bookmarks and session. Zanybird used to
+be called Zadybird, and before that Zedbird. The first time it starts, it moves a profile it finds
+in `~/Library/Application Support/Zadybird` or `~/Library/Application Support/Zedbird` to the new
+place.
 
-Only one Zadybird runs with a profile at a time. Starting a second one opens its pages in the first.
+Only one Zanybird runs with a profile at a time. Starting a second one opens its pages in the first.
 
 ## What's missing
 

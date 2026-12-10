@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -14,9 +14,9 @@
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
 
-#include "zadybird_bridge.h"
+#include "zanybird_bridge.h"
 
-namespace Zadybird {
+namespace Zanybird {
 
 // The browsing history and the favicons it shows, which the application keeps, as Ladybird leaves them to its UI. It
 // answers about:history, and makes the location bar's suggestions from the history and the search engine.

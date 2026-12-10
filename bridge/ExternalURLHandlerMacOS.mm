@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -12,7 +12,7 @@
 
 #import <AppKit/AppKit.h>
 
-namespace Zadybird {
+namespace Zanybird {
 
 static NSString* ns_string(StringView string)
 {

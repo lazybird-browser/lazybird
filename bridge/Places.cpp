@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -23,7 +23,7 @@
 
 #include "Places.h"
 
-namespace Zadybird {
+namespace Zanybird {
 
 static constexpr size_t DEFAULT_HISTORY_PAGE_SIZE = 50;
 static constexpr size_t MAX_HISTORY_PAGE_SIZE = 100;
@@ -57,9 +57,9 @@ Places::Places(ZbCallbacks const& callbacks)
         m_autocomplete_service = make<WebView::AutocompleteService>(Core::EventLoop::current(), data_directory);
     } else {
         if (created.is_error())
-            warnln("Zadybird: Unable to open the History database: {}", created.error());
+            warnln("Zanybird: Unable to open the History database: {}", created.error());
         else if (uses_sql_database)
-            warnln("Zadybird: The History database is from a newer Ladybird, so the history is not kept this time");
+            warnln("Zanybird: The History database is from a newer Ladybird, so the history is not kept this time");
         m_favicon_store = WebView::FaviconStore::create();
         m_history_store = WebView::HistoryStore::create(*m_favicon_store);
         m_autocomplete_service = make<WebView::AutocompleteService>(Core::EventLoop::current(), Optional<ByteString> {});

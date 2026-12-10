@@ -282,7 +282,7 @@ impl Browser {
                                 .text_size(px(11.))
                                 .text_color(theme.muted_text)
                                 .child(
-                                    "Zadybird reads Zed's themes: those in ~/.config/zed/themes, and those of \
+                                    "Zanybird reads Zed's themes: those in ~/.config/zed/themes, and those of \
                                      Zed's installed extensions.",
                                 ),
                         ),

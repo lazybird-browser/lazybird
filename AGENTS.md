@@ -1,6 +1,6 @@
-# Working on Zadybird
+# Working on Zanybird
 
-Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
+Zanybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
 [DEVELOPMENT.md](DEVELOPMENT.md) for how it is put together. This file has the rules and the traps.
 
 ## Commands
@@ -19,18 +19,18 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
 
 - Don't edit `third_party/ladybird`. Ladybird is an unchanged submodule; work around it in
   `bridge/`.
-- Changes to `third_party/gpui-component` are kept few, and each is marked with a `ZADYBIRD:`
+- Changes to `third_party/gpui-component` are kept few, and each is marked with a `ZANYBIRD:`
   comment saying why.
 - Don't change the CMake version in `mise.toml`: vcpkg then rebuilds every Ladybird dependency.
 - A new file in `bridge/` must be added to the source list in `bridge/bridge.cmake`.
 
 ## The bridge's C interface
 
-- `bridge/zadybird_bridge.h` is the C interface. `crates/ladybird_sys/src/lib.rs` declares it by
+- `bridge/zanybird_bridge.h` is the C interface. `crates/ladybird_sys/src/lib.rs` declares it by
   hand, and the two must match exactly: the order and types of every struct field and function
   parameter.
 - A new callback goes at the end of `ZbCallbacks`, in the header and in `lib.rs`, and is filled in by
-  `callbacks()` in `crates/zadybird/src/engine.rs`, which turns it into an `EngineEvent`.
+  `callbacks()` in `crates/zanybird/src/engine.rs`, which turns it into an `EngineEvent`.
 - The bridge compiles with Ladybird's flags, including `-Werror` and
   `-Wmissing-designated-field-initializers`: a designated initializer lists every field.
 - Commands to the engine go through `run_on_engine` or `run_on_tab`, which run them on the engine's
@@ -52,7 +52,7 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
 - An `absolute()` element without `top_0()` or `left_0()` stays at its static position.
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
   move only to other private windows, and extensions' buttons are hidden in them.
-- Zadybird's files in the profile are named `zadybird-*.json` and found with `profile_directory()`.
+- Zanybird's files in the profile are named `zanybird-*.json` and found with `profile_directory()`.
 - A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records
   it. Nothing outside `engine.rs` calls the bridge, except the page view and `resize_sync.rs`, which
   only run with a native page view.
@@ -75,7 +75,7 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
   never for a fixed time, and check what the engine reported, not what the browser shows before the
   engine answers. What the browser shows itself belongs in a UI test.
 - What the automation channel can do grows with the tests that need it. It is off unless
-  `ZADYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
+  `ZANYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
 - To see or drive a running browser by hand, use the automation channel, as DEVELOPMENT.md shows:
   its `screenshot` request captures the window, and its input requests click, type and scroll.
   Run the browser with `mise run dev:copy` for screenshots to show the page.

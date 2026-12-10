@@ -149,17 +149,17 @@ impl Browser {
         let socket = socket_directory.path().join("a.sock");
         let home = directory.path().join("home");
         std::fs::create_dir_all(&home).expect("a home directory");
-        let log = directory.path().join("zadybird.log");
+        let log = directory.path().join("zanybird.log");
         let copy_frames = match frames {
             Frames::Copied => "1",
             Frames::Remote => "0",
         };
-        let child = Command::new(env!("CARGO_BIN_EXE_zadybird"))
+        let child = Command::new(env!("CARGO_BIN_EXE_zanybird"))
             .args(urls)
-            .env("ZADYBIRD_AUTOMATION_SOCKET", &socket)
-            .env("ZADYBIRD_PROFILE_DIR", directory.path().join("profile"))
+            .env("ZANYBIRD_AUTOMATION_SOCKET", &socket)
+            .env("ZANYBIRD_PROFILE_DIR", directory.path().join("profile"))
             .env("HOME", &home)
-            .env("ZADYBIRD_COPY_FRAMES", copy_frames)
+            .env("ZANYBIRD_COPY_FRAMES", copy_frames)
             .env("RUST_LOG", "info")
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&log).expect("the log"))

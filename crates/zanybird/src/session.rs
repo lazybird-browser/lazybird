@@ -46,7 +46,7 @@ pub struct SessionGroup {
 fn path() -> Option<PathBuf> {
     profile_directory()
         .ok()
-        .map(|directory| directory.join("zadybird-session.json"))
+        .map(|directory| directory.join("zanybird-session.json"))
 }
 
 impl Session {

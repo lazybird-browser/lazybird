@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -9,9 +9,9 @@
 #include <AK/NonnullOwnPtr.h>
 #include <LibWebView/ExtensionPopup.h>
 
-#include "zadybird_bridge.h"
+#include "zanybird_bridge.h"
 
-namespace Zadybird {
+namespace Zanybird {
 
 class Engine;
 class View;

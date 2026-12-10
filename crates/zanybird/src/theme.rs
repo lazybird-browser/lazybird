@@ -4,7 +4,7 @@
 //!
 //! - Ladybird's own, as its other frontends draw it, tinted by the color theme chosen in about:settings and accented
 //!   with the system's accent color, or the color theme's.
-//! - A Zed theme. Zadybird reads the theme files Zed does: the ones in `~/.config/zed/themes`, and the ones Zed's
+//! - A Zed theme. Zanybird reads the theme files Zed does: the ones in `~/.config/zed/themes`, and the ones Zed's
 //!   extensions installed. Each theme of a family is light or dark, and the user picks one for each appearance, as in
 //!   Zed's `theme` setting.
 

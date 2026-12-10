@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -18,7 +18,7 @@
 #include "Engine.h"
 #include "SystemColors.h"
 #include "View.h"
-#include "zadybird_bridge.h"
+#include "zanybird_bridge.h"
 
 #include <condition_variable>
 #include <mutex>
@@ -30,7 +30,7 @@ Atomic<u64> s_next_tab_id { 1 };
 
 // What the other threads queue the engine's work with, while it runs.
 Mutex s_engine_lock;
-Zadybird::Engine* s_engine { nullptr };
+Zanybird::Engine* s_engine { nullptr };
 RefPtr<Core::WeakEventLoopReference> s_engine_event_loop;
 
 template<typename Callback>
@@ -48,7 +48,7 @@ void run_on_engine(Callback&& callback)
 template<typename Callback>
 void run_on_tab(ZbTabId tab_id, Callback&& callback)
 {
-    run_on_engine([tab_id, callback = forward<Callback>(callback)](Zadybird::Engine& engine) mutable {
+    run_on_engine([tab_id, callback = forward<Callback>(callback)](Zanybird::Engine& engine) mutable {
         if (auto* view = engine.find_tab(tab_id))
             callback(*view);
     });
@@ -97,7 +97,7 @@ void signal_resize_token(HashTable<u64>& tokens, u64 token)
 
 }
 
-namespace Zadybird {
+namespace Zanybird {
 
 void synchronized_resize_frame_held(u64 token)
 {
@@ -125,7 +125,7 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
 
     // NB: The application keeps the arguments for as long as it lives, so they live as long as this does.
     Vector<ByteString> argument_storage;
-    argument_storage.append("zadybird"sv);
+    argument_storage.append("zanybird"sv);
     argument_storage.append("--profile-path"sv);
     argument_storage.append(config->profile_directory);
     for (size_t i = 0; i < config->extra_argument_count; ++i)
@@ -145,16 +145,16 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
         .strings = argument_views.span(),
     };
 
-    auto engine_or_error = Zadybird::Engine::create(arguments, ByteString { config->ladybird_app_directory }, *callbacks);
+    auto engine_or_error = Zanybird::Engine::create(arguments, ByteString { config->ladybird_app_directory }, *callbacks);
     if (engine_or_error.is_error()) {
         auto message = ByteString::formatted("{}", engine_or_error.error());
         return report_failure(message);
     }
-    OwnPtr<Zadybird::Engine> engine = engine_or_error.release_value();
+    OwnPtr<Zanybird::Engine> engine = engine_or_error.release_value();
 
-    // NB: Another Zadybird has the profile, and opened what this one was asked to open.
+    // NB: Another Zanybird has the profile, and opened what this one was asked to open.
     if (engine->should_exit_after_profile_coordination())
-        return report_failure("Zadybird is already running with this profile, which opened the pages instead."sv);
+        return report_failure("Zanybird is already running with this profile, which opened the pages instead."sv);
 
     {
         MutexLocker locker(s_engine_lock);
@@ -176,7 +176,7 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
     engine = nullptr;
 
     if (result.is_error()) {
-        warnln("Zadybird: The engine stopped: {}", result.error());
+        warnln("Zanybird: The engine stopped: {}", result.error());
         return 1;
     }
     return result.value();
@@ -184,7 +184,7 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
 
 void zb_engine_quit(void)
 {
-    run_on_engine([](Zadybird::Engine&) {
+    run_on_engine([](Zanybird::Engine&) {
         Core::EventLoop::current().quit(0);
     });
 }
@@ -197,13 +197,13 @@ ZbTabId zb_allocate_tab_id(void)
 uint64_t zb_window_begin_synchronized_resize(ZbWindowId window)
 {
     auto token = s_next_resize_token.fetch_add(1);
-    run_on_engine([window, token](Zadybird::Engine& engine) { engine.begin_synchronized_resize(window, token); });
+    run_on_engine([window, token](Zanybird::Engine& engine) { engine.begin_synchronized_resize(window, token); });
     return token;
 }
 
 bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms)
 {
-    run_on_engine([window, token, size = Gfx::IntSize { static_cast<int>(width), static_cast<int>(height) }](Zadybird::Engine& engine) {
+    run_on_engine([window, token, size = Gfx::IntSize { static_cast<int>(width), static_cast<int>(height) }](Zanybird::Engine& engine) {
         engine.await_synchronized_resize_frame(window, token, size);
     });
     return wait_for_resize_token(s_held_resize_tokens, token, timeout_ms);
@@ -211,111 +211,111 @@ bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint64_t token
 
 void zb_window_commit_synchronized_resize(ZbWindowId window, uint64_t token, uint32_t timeout_ms)
 {
-    run_on_engine([window, token](Zadybird::Engine& engine) { engine.commit_synchronized_resize(window, token); });
+    run_on_engine([window, token](Zanybird::Engine& engine) { engine.commit_synchronized_resize(window, token); });
     wait_for_resize_token(s_committed_resize_tokens, token, timeout_ms);
 }
 
 void zb_window_open(ZbWindowId window, bool is_private)
 {
-    run_on_engine([window, is_private](Zadybird::Engine& engine) {
+    run_on_engine([window, is_private](Zanybird::Engine& engine) {
         engine.open_window(window, is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
     });
 }
 
 void zb_window_close(ZbWindowId window)
 {
-    run_on_engine([window](Zadybird::Engine& engine) { engine.close_window(window); });
+    run_on_engine([window](Zanybird::Engine& engine) { engine.close_window(window); });
 }
 
 void zb_window_set_focused(ZbWindowId window)
 {
-    run_on_engine([window](Zadybird::Engine& engine) { engine.set_focused_window(window); });
+    run_on_engine([window](Zanybird::Engine& engine) { engine.set_focused_window(window); });
 }
 
 void zb_tab_create(ZbTabId tab_id, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
 {
-    run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zadybird::Engine& engine) {
+    run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zanybird::Engine& engine) {
         engine.create_tab(tab_id, window, text, size, device_pixel_ratio, active);
     });
 }
 
 void zb_tab_move_to_window(ZbTabId tab_id, ZbWindowId window)
 {
-    run_on_engine([tab_id, window](Zadybird::Engine& engine) { engine.move_tab_to_window(tab_id, window); });
+    run_on_engine([tab_id, window](Zanybird::Engine& engine) { engine.move_tab_to_window(tab_id, window); });
 }
 
 void zb_tab_close(ZbTabId tab_id)
 {
-    run_on_engine([tab_id](Zadybird::Engine& engine) {
+    run_on_engine([tab_id](Zanybird::Engine& engine) {
         engine.close_tab(tab_id);
     });
 }
 
 void zb_tab_set_active(ZbTabId tab_id, bool active)
 {
-    run_on_engine([tab_id, active](Zadybird::Engine& engine) {
+    run_on_engine([tab_id, active](Zanybird::Engine& engine) {
         engine.set_tab_active(tab_id, active);
     });
 }
 
 void zb_tab_click_extension_action(ZbTabId tab_id, char const* extension_id, size_t extension_id_length)
 {
-    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zadybird::Engine& engine) {
+    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zanybird::Engine& engine) {
         engine.click_extension_action(tab_id, extension_id);
     });
 }
 
 void zb_tab_open_extension_options(ZbTabId tab_id, char const* extension_id, size_t extension_id_length)
 {
-    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zadybird::Engine& engine) {
+    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zanybird::Engine& engine) {
         engine.open_extension_options(tab_id, extension_id);
     });
 }
 
 void zb_engine_set_extension_pinned(char const* extension_id, size_t extension_id_length, bool pinned)
 {
-    run_on_engine([extension_id = copy_string(extension_id, extension_id_length), pinned](Zadybird::Engine& engine) {
+    run_on_engine([extension_id = copy_string(extension_id, extension_id_length), pinned](Zanybird::Engine& engine) {
         engine.set_extension_pinned(extension_id, pinned);
     });
 }
 
 void zb_engine_extension_popup_shown(ZbTabId popup_tab)
 {
-    run_on_engine([popup_tab](Zadybird::Engine& engine) { engine.extension_popup_shown(popup_tab); });
+    run_on_engine([popup_tab](Zanybird::Engine& engine) { engine.extension_popup_shown(popup_tab); });
 }
 
 void zb_engine_close_extension_popup(ZbTabId owner_tab)
 {
-    run_on_engine([owner_tab](Zadybird::Engine& engine) { engine.close_extension_popup_of(owner_tab); });
+    run_on_engine([owner_tab](Zanybird::Engine& engine) { engine.close_extension_popup_of(owner_tab); });
 }
 
 void zb_engine_send_extension_actions(void)
 {
-    run_on_engine([](Zadybird::Engine& engine) { engine.send_extension_actions(); });
+    run_on_engine([](Zanybird::Engine& engine) { engine.send_extension_actions(); });
 }
 
 void zb_tab_request_preview(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) { view.request_preview(); });
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.request_preview(); });
 }
 
 void zb_engine_set_split_tab(ZbWindowId window, ZbTabId tab_id)
 {
-    run_on_engine([window, tab_id](Zadybird::Engine& engine) {
+    run_on_engine([window, tab_id](Zanybird::Engine& engine) {
         engine.set_split_tab(window, tab_id == 0 ? Optional<ZbTabId> {} : Optional<ZbTabId> { tab_id });
     });
 }
 
 void zb_tab_set_focused(ZbTabId tab_id, bool focused)
 {
-    run_on_tab(tab_id, [focused](Zadybird::View& view) {
+    run_on_tab(tab_id, [focused](Zanybird::View& view) {
         view.set_has_system_focus(focused);
     });
 }
 
 void zb_tab_resize(ZbTabId tab_id, uint32_t width, uint32_t height, double device_pixel_ratio)
 {
-    run_on_engine([tab_id, size = device_pixel_size(width, height), device_pixel_ratio](Zadybird::Engine& engine) {
+    run_on_engine([tab_id, size = device_pixel_size(width, height), device_pixel_ratio](Zanybird::Engine& engine) {
         engine.set_last_viewport(size, device_pixel_ratio);
         if (auto* view = engine.find_tab(tab_id))
             view->resize(size, device_pixel_ratio);
@@ -324,10 +324,10 @@ void zb_tab_resize(ZbTabId tab_id, uint32_t width, uint32_t height, double devic
 
 void zb_tab_load(ZbTabId tab_id, char const* text, size_t text_length)
 {
-    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zadybird::View& view) {
+    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zanybird::View& view) {
         auto url = WebView::sanitize_url(text, WebView::Application::settings().search_engine_settings().engine);
         if (!url.has_value()) {
-            warnln("Zadybird: Not a URL: {}", text);
+            warnln("Zanybird: Not a URL: {}", text);
             return;
         }
         view.load_from_browser_ui(*url);
@@ -336,7 +336,7 @@ void zb_tab_load(ZbTabId tab_id, char const* text, size_t text_length)
 
 void zb_tab_go_back(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) {
+    run_on_tab(tab_id, [](Zanybird::View& view) {
         if (view.can_navigate_back())
             view.traverse_the_history_by_delta(-1);
     });
@@ -344,7 +344,7 @@ void zb_tab_go_back(ZbTabId tab_id)
 
 void zb_tab_go_forward(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) {
+    run_on_tab(tab_id, [](Zanybird::View& view) {
         if (view.can_navigate_forward())
             view.traverse_the_history_by_delta(1);
     });
@@ -352,65 +352,65 @@ void zb_tab_go_forward(ZbTabId tab_id)
 
 void zb_tab_find(ZbTabId tab_id, char const* text, size_t text_length, bool case_sensitive)
 {
-    run_on_tab(tab_id, [text = copy_string(text, text_length), case_sensitive](Zadybird::View& view) {
+    run_on_tab(tab_id, [text = copy_string(text, text_length), case_sensitive](Zanybird::View& view) {
         view.find_in_page(Utf16String::from_utf8_with_replacement_character(text.view()), case_sensitive ? CaseSensitivity::CaseSensitive : CaseSensitivity::CaseInsensitive);
     });
 }
 
 void zb_tab_find_next(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) { view.find_in_page_next_match(); });
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.find_in_page_next_match(); });
 }
 
 void zb_tab_find_previous(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) { view.find_in_page_previous_match(); });
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.find_in_page_previous_match(); });
 }
 
 void zb_tab_find_end(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) { view.find_in_page_end(); });
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.find_in_page_end(); });
 }
 
 void zb_tab_evaluate(ZbTabId tab_id, uint64_t request_id, char const* script, size_t script_length)
 {
-    run_on_tab(tab_id, [request_id, script = copy_string(script, script_length)](Zadybird::View& view) {
+    run_on_tab(tab_id, [request_id, script = copy_string(script, script_length)](Zanybird::View& view) {
         view.evaluate(request_id, script);
     });
 }
 
 void zb_tab_reload(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) {
+    run_on_tab(tab_id, [](Zanybird::View& view) {
         view.reload();
     });
 }
 
 void zb_tab_stop(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) {
+    run_on_tab(tab_id, [](Zanybird::View& view) {
         view.stop_loading();
     });
 }
 
 void zb_tab_view_source(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) { view.get_source(); });
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.get_source(); });
 }
 
 void zb_engine_open_devtools(void)
 {
-    run_on_engine([](Zadybird::Engine& engine) { engine.open_devtools(); });
+    run_on_engine([](Zanybird::Engine& engine) { engine.open_devtools(); });
 }
 
 void zb_engine_close_devtools(void)
 {
-    run_on_engine([](Zadybird::Engine& engine) { engine.close_devtools(); });
+    run_on_engine([](Zanybird::Engine& engine) { engine.close_devtools(); });
 }
 
 void zb_tab_answer_passkey_prompt(ZbTabId tab_id, uint64_t request_id, bool answered, uint32_t choice, char const* pin, size_t pin_length)
 {
-    run_on_tab(tab_id, [request_id, answered, choice, has_pin = pin != nullptr, pin = copy_string(pin, pin_length)](Zadybird::View& view) {
+    run_on_tab(tab_id, [request_id, answered, choice, has_pin = pin != nullptr, pin = copy_string(pin, pin_length)](Zanybird::View& view) {
         Optional<String> pin_string;
         if (answered && has_pin)
             pin_string = String::from_utf8_with_replacement_character(pin);
@@ -420,22 +420,22 @@ void zb_tab_answer_passkey_prompt(ZbTabId tab_id, uint64_t request_id, bool answ
 
 void zb_tab_answer_external_url(ZbTabId tab_id, uint64_t request_id, bool accepted)
 {
-    run_on_tab(tab_id, [request_id, accepted](Zadybird::View& view) { view.answer_external_url(request_id, accepted); });
+    run_on_tab(tab_id, [request_id, accepted](Zanybird::View& view) { view.answer_external_url(request_id, accepted); });
 }
 
 void zb_tab_answer_paste(ZbTabId tab_id, uint64_t request_id, bool accepted)
 {
-    run_on_tab(tab_id, [request_id, accepted](Zadybird::View& view) { view.answer_paste(request_id, accepted); });
+    run_on_tab(tab_id, [request_id, accepted](Zanybird::View& view) { view.answer_paste(request_id, accepted); });
 }
 
 void zb_tab_set_muted(ZbTabId tab_id, bool muted)
 {
-    run_on_tab(tab_id, [muted](Zadybird::View& view) { view.set_muted(muted); });
+    run_on_tab(tab_id, [muted](Zanybird::View& view) { view.set_muted(muted); });
 }
 
 void zb_tab_zoom(ZbTabId tab_id, uint32_t zoom)
 {
-    run_on_tab(tab_id, [zoom](Zadybird::View& view) {
+    run_on_tab(tab_id, [zoom](Zanybird::View& view) {
         switch (zoom) {
         case ZB_ZOOM_IN:
             view.zoom_in();
@@ -456,28 +456,28 @@ void zb_tab_edit(ZbTabId tab_id, uint32_t command)
 {
     if (command > ZB_EDIT_REDO)
         return;
-    run_on_tab(tab_id, [command](Zadybird::View& view) {
+    run_on_tab(tab_id, [command](Zanybird::View& view) {
         view.handle_edit_command(static_cast<ZbEditCommand>(command));
     });
 }
 
 void zb_tab_pinch_event(ZbTabId tab_id, float x, float y, double scale_delta, uint32_t modifiers, bool continues_gesture)
 {
-    run_on_tab(tab_id, [x, y, scale_delta, modifiers, continues_gesture](Zadybird::View& view) {
+    run_on_tab(tab_id, [x, y, scale_delta, modifiers, continues_gesture](Zanybird::View& view) {
         view.handle_pinch_event(x, y, scale_delta, modifiers, continues_gesture);
     });
 }
 
 void zb_tab_mouse_event(ZbTabId tab_id, ZbMouseEvent const* event)
 {
-    run_on_tab(tab_id, [copy = *event](Zadybird::View& view) {
+    run_on_tab(tab_id, [copy = *event](Zanybird::View& view) {
         view.handle_mouse_event(copy);
     });
 }
 
 void zb_tab_key_event(ZbTabId tab_id, ZbKeyEvent const* event)
 {
-    run_on_tab(tab_id, [copy = *event, key = copy_string(event->key, event->key_length), text = copy_string(event->text, event->text_length)](Zadybird::View& view) mutable {
+    run_on_tab(tab_id, [copy = *event, key = copy_string(event->key, event->key_length), text = copy_string(event->text, event->text_length)](Zanybird::View& view) mutable {
         // NB: The strings of the event are only good for the call that passed them, so it gets the copies.
         copy.key = key.characters();
         copy.key_length = key.length();
@@ -491,45 +491,45 @@ void zb_tab_context_menu_action(ZbTabId tab_id, uint32_t action, uint32_t argume
 {
     if (action > ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN)
         return;
-    run_on_tab(tab_id, [action, argument](Zadybird::View& view) {
+    run_on_tab(tab_id, [action, argument](Zanybird::View& view) {
         view.do_context_menu_action(static_cast<ZbContextMenuAction>(action), argument);
     });
 }
 
 void zb_tab_select_dropdown_closed(ZbTabId tab_id, uint64_t request_id, bool has_item, uint32_t item_id)
 {
-    run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Zadybird::View& view) {
+    run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Zanybird::View& view) {
         view.select_dropdown_closed(request_id, item);
     });
 }
 
 void zb_tab_set_marked_text(ZbTabId tab_id, char const* text, size_t text_length)
 {
-    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zadybird::View& view) {
+    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zanybird::View& view) {
         view.set_marked_text_from_input_method(Utf16String::from_utf8(text));
     });
 }
 
 void zb_tab_commit_text(ZbTabId tab_id, char const* text, size_t text_length)
 {
-    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zadybird::View& view) {
+    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zanybird::View& view) {
         view.commit_text_from_input_method(Utf16String::from_utf8(text));
     });
 }
 
 void zb_tab_unmark_text(ZbTabId tab_id)
 {
-    run_on_tab(tab_id, [](Zadybird::View& view) { view.unmark_text_from_input_method(); });
+    run_on_tab(tab_id, [](Zanybird::View& view) { view.unmark_text_from_input_method(); });
 }
 
 void zb_tab_permission_prompt_shown(ZbTabId tab_id, uint64_t request_id)
 {
-    run_on_tab(tab_id, [request_id](Zadybird::View& view) { view.permission_prompt_shown(request_id); });
+    run_on_tab(tab_id, [request_id](Zanybird::View& view) { view.permission_prompt_shown(request_id); });
 }
 
 void zb_tab_answer_permission_prompt(ZbTabId tab_id, uint64_t request_id, uint32_t outcome, char const* device_id, size_t device_id_length, bool open_system_settings)
 {
-    run_on_tab(tab_id, [request_id, outcome, device_id = copy_string(device_id, device_id_length), open_system_settings](Zadybird::View& view) {
+    run_on_tab(tab_id, [request_id, outcome, device_id = copy_string(device_id, device_id_length), open_system_settings](Zanybird::View& view) {
         view.answer_permission_prompt(request_id, outcome, device_id, open_system_settings);
     });
 }
@@ -539,7 +539,7 @@ void zb_tab_dialog_closed(ZbTabId tab_id, bool accepted, char const* text, size_
     Optional<ByteString> response;
     if (text)
         response = ByteString { StringView { text, text_length } };
-    run_on_tab(tab_id, [accepted, response = move(response)](Zadybird::View& view) mutable {
+    run_on_tab(tab_id, [accepted, response = move(response)](Zanybird::View& view) mutable {
         view.dialog_closed(accepted, move(response));
     });
 }
@@ -549,11 +549,11 @@ void zb_tab_file_picker_closed(ZbTabId tab_id, ZbString const* paths, size_t pat
     Vector<ByteString> file_paths;
     for (size_t i = 0; i < path_count; ++i)
         file_paths.append(copy_string(paths[i].characters, paths[i].length));
-    run_on_tab(tab_id, [file_paths = move(file_paths)](Zadybird::View& view) {
+    run_on_tab(tab_id, [file_paths = move(file_paths)](Zanybird::View& view) {
         Vector<Web::HTML::SelectedFile> selected_files;
         for (auto const& path : file_paths) {
             if (auto file = WebView::create_selected_file(path); file.is_error())
-                warnln("Zadybird: Unable to open {}: {}", path, file.error());
+                warnln("Zanybird: Unable to open {}: {}", path, file.error());
             else
                 selected_files.append(file.release_value());
         }
@@ -566,7 +566,7 @@ void zb_tab_date_picker_closed(ZbTabId tab_id, bool has_value, char const* value
     Optional<Utf16String> picked;
     if (has_value)
         picked = Utf16String::from_utf8_with_replacement_character(StringView { value, value_length });
-    run_on_tab(tab_id, [picked = move(picked)](Zadybird::View& view) mutable {
+    run_on_tab(tab_id, [picked = move(picked)](Zanybird::View& view) mutable {
         view.date_picker_closed(move(picked));
     });
 }
@@ -576,42 +576,42 @@ void zb_tab_color_picker_update(ZbTabId tab_id, bool has_color, uint32_t color, 
     Optional<Color> picked;
     if (has_color)
         picked = Color(color >> 24, (color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
-    run_on_tab(tab_id, [picked, closed](Zadybird::View& view) {
+    run_on_tab(tab_id, [picked, closed](Zanybird::View& view) {
         view.color_picker_update(picked, closed ? Web::HTML::ColorPickerUpdateState::Closed : Web::HTML::ColorPickerUpdateState::Update);
     });
 }
 
 void zb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length)
 {
-    run_on_engine([query_id, text = copy_string(text, text_length)](Zadybird::Engine& engine) {
+    run_on_engine([query_id, text = copy_string(text, text_length)](Zanybird::Engine& engine) {
         engine.places().query_suggestions(query_id, String::from_utf8_with_replacement_character(text));
     });
 }
 
 void zb_engine_cancel_suggestions(void)
 {
-    run_on_engine([](Zadybird::Engine& engine) {
+    run_on_engine([](Zanybird::Engine& engine) {
         engine.places().cancel_suggestions();
     });
 }
 
 void zb_engine_query_top_sites(uint64_t request_id, size_t limit)
 {
-    run_on_engine([request_id, limit](Zadybird::Engine& engine) {
+    run_on_engine([request_id, limit](Zanybird::Engine& engine) {
         engine.places().send_top_sites(request_id, limit);
     });
 }
 
 void zb_engine_install_extension(char const* path, size_t path_length)
 {
-    run_on_engine([path = copy_string(path, path_length)](Zadybird::Engine& engine) {
+    run_on_engine([path = copy_string(path, path_length)](Zanybird::Engine& engine) {
         engine.begin_extension_install(path);
     });
 }
 
 void zb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id, bool accepted)
 {
-    run_on_engine([kind, request_id, accepted](Zadybird::Engine& engine) {
+    run_on_engine([kind, request_id, accepted](Zanybird::Engine& engine) {
         if (kind == ZB_EXTENSION_PROMPT_INSTALL)
             engine.answer_extension_install(request_id, accepted);
         else
@@ -621,8 +621,8 @@ void zb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id, bool 
 
 void zb_engine_set_system_appearance(bool dark)
 {
-    auto colors = Zadybird::read_system_colors();
-    run_on_engine([dark, colors](Zadybird::Engine& engine) {
+    auto colors = Zanybird::read_system_colors();
+    run_on_engine([dark, colors](Zanybird::Engine& engine) {
         engine.set_system_appearance(dark, colors);
     });
 }
@@ -631,7 +631,7 @@ void zb_engine_set_show_bookmarks_bar(uint32_t show)
 {
     if (show > ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE)
         return;
-    run_on_engine([show](Zadybird::Engine&) {
+    run_on_engine([show](Zanybird::Engine&) {
         auto& settings = WebView::Application::settings();
         auto appearance = settings.appearance();
         appearance.show_bookmarks_bar = static_cast<WebView::ShowBookmarksBar>(show);
@@ -641,7 +641,7 @@ void zb_engine_set_show_bookmarks_bar(uint32_t show)
 
 void zb_engine_download_action(uint64_t id, uint32_t action)
 {
-    run_on_engine([id, action](Zadybird::Engine& engine) {
+    run_on_engine([id, action](Zanybird::Engine& engine) {
         auto& downloader = engine.file_downloader();
         switch (action) {
         case ZB_DOWNLOAD_PAUSE:
@@ -667,19 +667,19 @@ void zb_engine_download_action(uint64_t id, uint32_t action)
 
 void zb_engine_send_downloads(void)
 {
-    run_on_engine([](Zadybird::Engine& engine) { engine.send_downloads(); });
+    run_on_engine([](Zanybird::Engine& engine) { engine.send_downloads(); });
 }
 
 void zb_engine_set_tab_settings(ZbTabSettings const* settings)
 {
-    run_on_engine([settings = *settings](Zadybird::Engine& engine) {
+    run_on_engine([settings = *settings](Zanybird::Engine& engine) {
         engine.set_tab_settings(settings);
     });
 }
 
 uint32_t zb_system_accent_color(void)
 {
-    auto accent = Zadybird::read_system_colors().accent;
+    auto accent = Zanybird::read_system_colors().accent;
     return (static_cast<u32>(accent.red()) << 24) | (static_cast<u32>(accent.green()) << 16) | (static_cast<u32>(accent.blue()) << 8) | accent.alpha();
 }
 
@@ -688,7 +688,7 @@ void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t pa
     Optional<ByteString> chosen_path;
     if (path)
         chosen_path = ByteString { StringView { path, path_length } };
-    run_on_engine([request_id, chosen_path = move(chosen_path)](Zadybird::Engine& engine) mutable {
+    run_on_engine([request_id, chosen_path = move(chosen_path)](Zanybird::Engine& engine) mutable {
         engine.save_path_chosen(request_id, move(chosen_path));
     });
 }

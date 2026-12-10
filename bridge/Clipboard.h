@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -10,7 +10,7 @@
 #include <AK/Span.h>
 #include <AK/StringView.h>
 
-namespace Zadybird {
+namespace Zanybird {
 
 // The system clipboard's text, which the engine's thread reads and writes directly.
 ByteString read_text_from_system_clipboard();

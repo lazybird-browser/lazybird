@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zadybird developers.
+ * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -16,7 +16,7 @@
 #include "Extensions.h"
 #include "View.h"
 
-namespace Zadybird {
+namespace Zanybird {
 
 ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, ZbTabId owner_tab, ZbWindowId window, String extension_id)
     : ExtensionPopup(owner_view_id, move(extension_id))
@@ -213,7 +213,7 @@ void Engine::open_extension_options(ZbTabId tab_id, StringView extension_id)
 void Engine::set_extension_pinned(StringView extension_id, bool pinned)
 {
     if (auto result = extension_registry().set_pinned_to_toolbar(extension_id, pinned); result.is_error())
-        warnln("Zadybird: Unable to move the toolbar button of the extension {}: {}", extension_id, result.error());
+        warnln("Zanybird: Unable to move the toolbar button of the extension {}: {}", extension_id, result.error());
     send_extension_actions();
 }
 
@@ -229,7 +229,7 @@ OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImpl
 
     auto view = View::create_extension_popup(*this, zb_allocate_tab_id(), owner_view);
     if (view.is_error()) {
-        warnln("Zadybird: Unable to open the popup of the extension {}: {}", extension_id, view.error());
+        warnln("Zanybird: Unable to open the popup of the extension {}: {}", extension_id, view.error());
         return {};
     }
     auto window = window_of(*owner_tab).value_or(m_focused_window);

@@ -1,4 +1,4 @@
-//! Zadybird: a web browser with a GPUI shell around the Ladybird engine.
+//! Zanybird: a web browser with a GPUI shell around the Ladybird engine.
 
 mod bookmarks;
 mod browser;
@@ -30,13 +30,13 @@ use crate::{
     engine::ShowBookmarksBar,
 };
 
-actions!(zadybird, [Quit, About]);
+actions!(zanybird, [Quit, About]);
 
 fn main() {
     // SAFETY: Nothing else has started a thread yet.
     unsafe { engine::add_firefox_editions_to_path() };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    engine::migrate_profile_from_zedbird();
+    engine::migrate_profile_from_former_names();
 
     // What to open in the first window: URLs, or searches.
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
@@ -74,11 +74,11 @@ fn main() {
 /// What the app sets up before its windows open, as a test does too: the components, the actions that belong to no
 /// window, the key bindings and the menus.
 fn init_app(cx: &mut App) {
-    // The components' themes and key bindings. Zadybird's own bindings come after, so they take precedence.
+    // The components' themes and key bindings. Zanybird's own bindings come after, so they take precedence.
     gpui_component::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &About, _| {
-        log::info!("Zadybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+        log::info!("Zanybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
     });
     bind_keys(cx);
     set_menus(cx, &MenuState::default());
@@ -155,8 +155,8 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             disabled: false,
         };
     cx.set_menus([
-        Menu::new("Zadybird").items([
-            MenuItem::action("About Zadybird", About),
+        Menu::new("Zanybird").items([
+            MenuItem::action("About Zanybird", About),
             MenuItem::separator(),
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Theme…", SelectTheme),
@@ -164,7 +164,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Quit Zadybird", Quit),
+            MenuItem::action("Quit Zanybird", Quit),
         ]),
         Menu::new("File").items([
             MenuItem::action("New Tab", NewTab),

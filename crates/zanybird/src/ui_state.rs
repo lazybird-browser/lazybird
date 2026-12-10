@@ -36,7 +36,7 @@ pub const DEFAULT_NEW_TAB_PAGE_OPACITY: f32 = 0.6;
 fn path() -> Option<PathBuf> {
     profile_directory()
         .ok()
-        .map(|directory| directory.join("zadybird-ui.json"))
+        .map(|directory| directory.join("zanybird-ui.json"))
 }
 
 impl UiState {

@@ -1,5 +1,5 @@
-//! A channel through which a program drives the running browser, for the end-to-end tests in `crates/zadybird/tests/`
-//! and for a person who drives it by hand. It is off unless `ZADYBIRD_AUTOMATION_SOCKET` names a Unix socket, which
+//! A channel through which a program drives the running browser, for the end-to-end tests in `crates/zanybird/tests/`
+//! and for a person who drives it by hand. It is off unless `ZANYBIRD_AUTOMATION_SOCKET` names a Unix socket, which
 //! the browser listens on.
 //!
 //! Each request is a JSON object on a line of its own, with an `id`, which the reply on its line repeats. A reply has
@@ -7,7 +7,7 @@
 //!
 //! - `{"op": "state"}` describes the window: its tabs, what shows over the page, and where the page is in the window.
 //! - `{"op": "events"}` returns the names of the engine's events since the last time it was asked, for waiting on one.
-//! - `{"op": "action", "name": "zadybird::ViewSource"}` dispatches an action, as its key binding would.
+//! - `{"op": "action", "name": "zanybird::ViewSource"}` dispatches an action, as its key binding would.
 //! - `{"op": "eval", "script": "document.title"}` runs a script in the active tab's page and returns what it came to.
 //! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the active tab's page, with the
 //!   mouse events that a click over the page sends the engine.
@@ -38,7 +38,7 @@
 //!   drag of its corner would, keeping its top left where it is.
 //! - `{"op": "activate"}` brings the window to the front.
 //! - `{"op": "screenshot", "path": "/tmp/a.png"}` writes a PNG of the window as the screen shows it. The remote
-//!   layers that show the pages show blank in it, so the browser has to run with `ZADYBIRD_COPY_FRAMES=1` for it to
+//!   layers that show the pages show blank in it, so the browser has to run with `ZANYBIRD_COPY_FRAMES=1` for it to
 //!   show the page. A window that isn't on screen may show a frame from before it went off.
 
 use std::{
@@ -101,9 +101,9 @@ struct Request {
 }
 
 impl Automation {
-    /// Listens on the socket that `ZADYBIRD_AUTOMATION_SOCKET` names, if it names one.
+    /// Listens on the socket that `ZANYBIRD_AUTOMATION_SOCKET` names, if it names one.
     pub fn start(cx: &mut App) {
-        let Some(path) = std::env::var_os("ZADYBIRD_AUTOMATION_SOCKET") else {
+        let Some(path) = std::env::var_os("ZANYBIRD_AUTOMATION_SOCKET") else {
             return;
         };
         std::fs::remove_file(&path).ok();

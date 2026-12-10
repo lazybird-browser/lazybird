@@ -1,11 +1,11 @@
 [package]
 name = "ladybird_sys"
-description = "Bindings to the C interface of Zadybird's bridge to the Ladybird engine"
+description = "Bindings to the C interface of Zanybird's bridge to the Ladybird engine"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 license.workspace = true
-links = "zadybird_bridge"
+links = "zanybird_bridge"
 build = "build.rs"
 
 [lib]

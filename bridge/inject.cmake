@@ -6,9 +6,9 @@
 #
 # NB: CMake creates no subdirectories during deferred calls, so bridge.cmake is included rather than added as one.
 
-set(ZADYBIRD_BRIDGE_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
+set(ZANYBIRD_BRIDGE_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
 # NB: EVAL expands the path now, so that the deferred call does not depend on what the variable holds later.
 cmake_language(EVAL CODE "
-    cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${ZADYBIRD_BRIDGE_SOURCE_DIR}/bridge.cmake]])
+    cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${ZANYBIRD_BRIDGE_SOURCE_DIR}/bridge.cmake]])
 ")
