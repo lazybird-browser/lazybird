@@ -22,9 +22,6 @@
 namespace Zedbird {
 
 // The window has one page area, which shows the active tab.
-static constexpr u64 PAGE_HOST_ID = 1;
-// The page host of the second pane of a split.
-static constexpr u64 SPLIT_PAGE_HOST_ID = 2;
 
 Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
     : WebView::Application(move(ladybird_app_directory))
@@ -119,8 +116,12 @@ void Engine::close_all_tabs()
 View* Engine::find_tab(ZbTabId tab_id)
 {
     auto it = m_tabs.find(tab_id);
-    if (it == m_tabs.end())
+    if (it == m_tabs.end()) {
+        // An extension's popup takes input as a tab does.
+        if (m_popup_view && m_popup_view->tab_id() == tab_id)
+            return m_popup_view;
         return nullptr;
+    }
     return it->value.ptr();
 }
 
@@ -185,6 +186,8 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     //     blank in between.
     if (auto* page_host = WebView::PageHost::find(PAGE_HOST_ID))
         page_host->show_view(view);
+    // The toolbar buttons of extensions show what the extensions set for the tab that shows.
+    send_extension_actions();
 }
 
 void Engine::set_split_tab(Optional<ZbTabId> tab_id)
@@ -525,6 +528,7 @@ void Engine::did_start()
     update_theme();
     send_appearance_settings();
     send_tab_settings();
+    send_extension_actions();
 }
 
 void Engine::set_system_appearance(bool dark, SystemColors colors)

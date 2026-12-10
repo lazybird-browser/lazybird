@@ -33,6 +33,8 @@ typedef uint64_t ZbTabId;
 typedef enum {
     ZB_PANE_MAIN = 0,
     ZB_PANE_SPLIT = 1,
+    // The popup of an extension's toolbar button.
+    ZB_PANE_EXTENSION_POPUP = 2,
 } ZbPane;
 
 // The same bits as Web::UIEvents::KeyModifier.
@@ -359,6 +361,33 @@ typedef enum {
     ZB_DOWNLOAD_REMOVE = 4,
 } ZbDownloadAction;
 
+// The toolbar button of an extension, as it shows for the active tab.
+typedef struct {
+    ZbString id;
+    ZbString name;
+    // What the button's tooltip says.
+    ZbString title;
+    ZbString badge_text;
+    // As 0xRRGGBBAA, or 0 for the default.
+    uint32_t badge_background_color;
+    uint32_t badge_text_color;
+    bool enabled;
+    // Whether the user put the button in the toolbar, rather than in the menu of the extensions button.
+    bool pinned;
+    bool has_options_page;
+    // The icon, as BGRA rows of `icon_stride` bytes, or none when `icon_bgra` is null.
+    uint32_t icon_width;
+    uint32_t icon_height;
+    size_t icon_stride;
+    uint8_t const* icon_bgra;
+} ZbExtensionAction;
+
+typedef enum {
+    ZB_EXTENSION_POPUP_OPEN = 0,
+    ZB_EXTENSION_POPUP_RESIZE = 1,
+    ZB_EXTENSION_POPUP_CLOSE = 2,
+} ZbExtensionPopupEvent;
+
 // The same values as WebView::HorizontalTabMinWidthPreset.
 typedef enum {
     ZB_HORIZONTAL_TAB_WIDTH_SMALL = 0,
@@ -455,6 +484,12 @@ typedef struct {
     void (*tab_preview)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
     // A download started or changed, as its progress does while it runs.
     void (*download_changed)(void* context, ZbDownload const* download);
+    // The toolbar buttons of the extensions, for the active tab, each time they change. `has_extensions` says whether any
+    // extension is loaded, with a button or not.
+    void (*extension_actions_changed)(void* context, ZbExtensionAction const* actions, size_t action_count, bool has_extensions);
+    // An extension's popup opened for the tab, changed its size, in CSS pixels, or closed. Its page's input goes to
+    // `popup_tab`, as a tab's does, and the pane ZB_PANE_EXTENSION_POPUP shows it.
+    void (*extension_popup)(void* context, uint32_t event, ZbTabId popup_tab, ZbTabId owner_tab, ZbString extension_id, uint32_t width, uint32_t height);
     // The download is forgotten.
     void (*download_removed)(void* context, uint64_t id);
 } ZbCallbacks;
@@ -484,6 +519,15 @@ ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
 ZB_API void zb_tab_set_focused(ZbTabId tab, bool focused);
 // Shows the tab in the split's second pane, which keeps it shown beside the active tab, or ends the split with 0.
 ZB_API void zb_engine_set_split_tab(ZbTabId tab);
+// Clicks the toolbar button of the extension for the tab: it opens its popup, or tells the extension.
+ZB_API void zb_tab_click_extension_action(ZbTabId tab, char const* extension_id, size_t extension_id_length);
+ZB_API void zb_tab_open_extension_options(ZbTabId tab, char const* extension_id, size_t extension_id_length);
+ZB_API void zb_engine_set_extension_pinned(char const* extension_id, size_t extension_id_length, bool pinned);
+// The shell shows the popup now, which takes input from then on.
+ZB_API void zb_engine_extension_popup_shown(ZbTabId popup_tab);
+ZB_API void zb_engine_close_extension_popup(ZbTabId owner_tab);
+// Asks for the toolbar buttons of the extensions, which extension_actions_changed() brings.
+ZB_API void zb_engine_send_extension_actions(void);
 // Asks for a picture of what the tab's page last showed, which tab_preview() brings.
 ZB_API void zb_tab_request_preview(ZbTabId tab);
 ZB_API void zb_tab_resize(ZbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);

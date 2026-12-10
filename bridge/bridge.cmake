@@ -7,6 +7,7 @@
 set(zedbird_bridge_sources
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
+    "${ZEDBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     "${ZEDBIRD_BRIDGE_SOURCE_DIR}/View.cpp"

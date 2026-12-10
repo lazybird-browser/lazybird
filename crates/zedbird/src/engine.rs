@@ -89,6 +89,21 @@ pub enum EngineEvent {
     },
     /// A picture of what the tab's page last showed, which `Engine::request_preview` asked for.
     TabPreview(TabId, Option<Frame>),
+    /// The toolbar buttons of the extensions, and whether any extension is loaded.
+    ExtensionActions {
+        actions: Vec<ExtensionAction>,
+        has_extensions: bool,
+    },
+    /// An extension's popup opened, changed its size, in CSS pixels, or closed. Its page's input goes to `popup_tab`.
+    ExtensionPopup {
+        event: ExtensionPopupEvent,
+        popup_tab: TabId,
+        owner_tab: TabId,
+        width: u32,
+        height: u32,
+    },
+    /// The CoreAnimation context that shows the extension's popup.
+    ExtensionPopupLayerChanged(Option<NonZeroU32>),
     DownloadChanged(Download),
     DownloadRemoved(u64),
     /// The page asks the user something, which [`Engine::dialog_closed`] answers.
@@ -237,6 +252,29 @@ pub struct AppearanceSettings {
     pub color_theme: String,
     pub show_bookmarks_bar: ShowBookmarksBar,
     pub show_home_button: bool,
+}
+
+/// The toolbar button of an extension, as it shows for the active tab.
+#[derive(Debug)]
+pub struct ExtensionAction {
+    pub id: String,
+    pub name: String,
+    pub title: String,
+    pub badge_text: String,
+    pub badge_background_color: Option<gpui::Hsla>,
+    pub badge_text_color: Option<gpui::Hsla>,
+    pub enabled: bool,
+    /// Whether the user put the button in the toolbar, rather than in the menu of the extensions button.
+    pub pinned: bool,
+    pub has_options_page: bool,
+    pub icon: Option<Frame>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtensionPopupEvent {
+    Open,
+    Resize,
+    Close,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -869,6 +907,49 @@ impl Engine {
         });
     }
 
+    /// Clicks the toolbar button of the extension for the tab, which opens its popup or tells the extension.
+    pub fn click_extension_action(&self, tab: TabId, extension_id: &str) {
+        // SAFETY: The ID is valid for the call, which copies it.
+        unsafe {
+            sys::zb_tab_click_extension_action(
+                tab,
+                extension_id.as_ptr().cast(),
+                extension_id.len(),
+            )
+        };
+    }
+
+    pub fn open_extension_options(&self, tab: TabId, extension_id: &str) {
+        // SAFETY: The ID is valid for the call, which copies it.
+        unsafe {
+            sys::zb_tab_open_extension_options(
+                tab,
+                extension_id.as_ptr().cast(),
+                extension_id.len(),
+            )
+        };
+    }
+
+    pub fn set_extension_pinned(&self, extension_id: &str, pinned: bool) {
+        // SAFETY: The ID is valid for the call, which copies it.
+        unsafe {
+            sys::zb_engine_set_extension_pinned(
+                extension_id.as_ptr().cast(),
+                extension_id.len(),
+                pinned,
+            )
+        };
+    }
+
+    /// The shell shows the extension's popup, which takes input from then on.
+    pub fn extension_popup_shown(&self, popup_tab: TabId) {
+        sys::zb_engine_extension_popup_shown(popup_tab);
+    }
+
+    pub fn close_extension_popup(&self, owner_tab: TabId) {
+        sys::zb_engine_close_extension_popup(owner_tab);
+    }
+
     /// Asks for a picture of what the tab's page last showed, which comes as `TabPreview`.
     pub fn request_preview(&self, tab: TabId) {
         sys::zb_tab_request_preview(tab);
@@ -988,7 +1069,96 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         download_changed: on_download_changed,
         download_removed: on_download_removed,
         tab_preview: on_tab_preview,
+        extension_actions_changed: on_extension_actions_changed,
+        extension_popup: on_extension_popup,
     }
+}
+
+unsafe extern "C" fn on_extension_actions_changed(
+    context: *mut c_void,
+    actions: *const sys::ZbExtensionAction,
+    action_count: usize,
+    has_extensions: bool,
+) {
+    // SAFETY: The engine calls back with its context and `action_count` actions whose strings and icons are valid for
+    // the call.
+    let (shared, actions) = unsafe {
+        (
+            shared(context),
+            if actions.is_null() {
+                &[][..]
+            } else {
+                std::slice::from_raw_parts(actions, action_count)
+            },
+        )
+    };
+    let color = |rgba: u32| (rgba != 0).then(|| gpui::Hsla::from(gpui::rgba(rgba)));
+    let actions = actions
+        .iter()
+        .map(|action| {
+            // SAFETY: As above.
+            let text = |string| unsafe { zb_string(string) }.unwrap_or_default();
+            let icon =
+                (!action.icon_bgra.is_null() && action.icon_width != 0 && action.icon_height != 0)
+                    .then(|| {
+                        Frame {
+                            width: action.icon_width,
+                            height: action.icon_height,
+                            device_pixel_ratio: 1.,
+                            // SAFETY: As above.
+                            bgra: unsafe {
+                                copy_pixels(
+                                    action.icon_width,
+                                    action.icon_height,
+                                    action.icon_stride,
+                                    action.icon_bgra,
+                                    false,
+                                )
+                            },
+                        }
+                    });
+            ExtensionAction {
+                id: text(action.id),
+                name: text(action.name),
+                title: text(action.title),
+                badge_text: text(action.badge_text),
+                badge_background_color: color(action.badge_background_color),
+                badge_text_color: color(action.badge_text_color),
+                enabled: action.enabled,
+                pinned: action.pinned,
+                has_options_page: action.has_options_page,
+                icon,
+            }
+        })
+        .collect();
+    shared.send(EngineEvent::ExtensionActions {
+        actions,
+        has_extensions,
+    });
+}
+
+unsafe extern "C" fn on_extension_popup(
+    context: *mut c_void,
+    event: u32,
+    popup_tab: TabId,
+    owner_tab: TabId,
+    _extension_id: sys::ZbString,
+    width: u32,
+    height: u32,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ExtensionPopup {
+        event: match event {
+            sys::ZB_EXTENSION_POPUP_OPEN => ExtensionPopupEvent::Open,
+            sys::ZB_EXTENSION_POPUP_RESIZE => ExtensionPopupEvent::Resize,
+            _ => ExtensionPopupEvent::Close,
+        },
+        popup_tab,
+        owner_tab,
+        width,
+        height,
+    });
 }
 
 unsafe extern "C" fn on_tab_preview(
@@ -1534,10 +1704,10 @@ unsafe extern "C" fn on_remote_layer_changed(context: *mut c_void, pane: u32, co
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     let context_id = NonZeroU32::new(context_id);
-    shared.send(if pane == sys::ZB_PANE_SPLIT {
-        EngineEvent::SplitLayerChanged(context_id)
-    } else {
-        EngineEvent::RemoteLayerChanged(context_id)
+    shared.send(match pane {
+        sys::ZB_PANE_SPLIT => EngineEvent::SplitLayerChanged(context_id),
+        sys::ZB_PANE_EXTENSION_POPUP => EngineEvent::ExtensionPopupLayerChanged(context_id),
+        _ => EngineEvent::RemoteLayerChanged(context_id),
     });
 }
 

@@ -2,6 +2,7 @@
 //! active tab's page.
 
 mod bookmarks_bar;
+mod extension_buttons;
 mod extensions;
 mod find_bar;
 mod new_tab_page;
@@ -223,6 +224,7 @@ pub struct Browser {
     split: Option<split::Split>,
     split_pane: Option<split::SplitPane>,
     hovered_tab: Option<tab_previews::HoveredTab>,
+    extension_buttons: extension_buttons::ExtensionButtons,
     /// The tabs that were active before, the latest last, which a split shows beside the active one.
     previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
@@ -362,6 +364,7 @@ impl Browser {
             split: None,
             split_pane: None,
             hovered_tab: None,
+            extension_buttons: Default::default(),
             previous_active_tabs: Vec::new(),
             downloads,
             downloads_window: None,
@@ -556,6 +559,7 @@ impl Browser {
                     page_view.set_cursor(cursor);
                 }
                 self.split_tab_cursor_changed(tab, cursor);
+                self.extension_popup_cursor_changed(tab, cursor);
             }
             EngineEvent::RemoteLayerChanged(context_id) => {
                 match &self.page_view {
@@ -578,6 +582,27 @@ impl Browser {
                 }
             }
             EngineEvent::SplitLayerChanged(layer) => self.split_layer_changed(layer),
+            EngineEvent::ExtensionActions {
+                actions,
+                has_extensions,
+            } => self.extension_actions_changed(actions, has_extensions, window, cx),
+            EngineEvent::ExtensionPopup {
+                event,
+                popup_tab,
+                owner_tab,
+                width,
+                height,
+            } => self.extension_popup_changed(
+                event,
+                popup_tab,
+                owner_tab,
+                (width, height),
+                window,
+                cx,
+            ),
+            EngineEvent::ExtensionPopupLayerChanged(layer) => {
+                self.extension_popup_layer_changed(layer)
+            }
             EngineEvent::TabPreview(tab, preview) => {
                 let preview = preview.and_then(render_image);
                 self.set_tab_preview(tab, preview, window, cx)
@@ -1236,7 +1261,7 @@ impl Browser {
     }
 
     fn render_extension_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut buttons = Vec::new();
+        let mut buttons = self.render_extension_toolbar_buttons(theme, cx);
         let downloads = self.downloads.read(cx);
         if !downloads.is_empty() {
             let progress = downloads.active_progress();
@@ -1703,6 +1728,7 @@ impl Render for Browser {
                     })
             })
             .children(self.render_tab_preview(theme))
+            .children(self.render_extension_popup(theme, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))

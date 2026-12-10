@@ -10,6 +10,7 @@
 #include <AK/NonnullOwnPtr.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ExtensionToolbarIcons.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/Settings.h>
 
@@ -21,6 +22,13 @@ namespace Zedbird {
 
 class Engine;
 class View;
+
+// The page host of the page area, which shows the active tab.
+static constexpr u64 PAGE_HOST_ID = 1;
+// The page host of the second pane of a split.
+static constexpr u64 SPLIT_PAGE_HOST_ID = 2;
+// The page host of the popup of an extension's toolbar button.
+static constexpr u64 EXTENSION_POPUP_PAGE_HOST_ID = 3;
 
 // Tells the engine when the settings that the shell's interface follows change.
 class AppearanceObserver final : public WebView::SettingsObserver {
@@ -107,6 +115,16 @@ public:
     void set_tab_settings(ZbTabSettings const&);
     void send_downloads() const;
 
+    // The toolbar buttons of the extensions, and their popups; see Extensions.cpp.
+    void send_extension_actions();
+    void click_extension_action(ZbTabId, StringView extension_id);
+    void open_extension_options(ZbTabId, StringView extension_id);
+    void set_extension_pinned(StringView extension_id, bool pinned);
+    void show_extension_popup_view(View&);
+    void extension_popup_view_will_close(View&);
+    void extension_popup_shown(ZbTabId popup_tab);
+    void close_extension_popup_of(ZbTabId owner_tab);
+
 private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
 
@@ -134,6 +152,8 @@ private:
     virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const&) override;
     virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const&) override;
     virtual void show_extension_notice(String const& title, String const& text) override;
+    virtual void extensions_did_change() override;
+    virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;
 
     // Whether pages get the dark palette: as the settings say, or as the system's appearance is.
     bool websites_prefer_dark() const;
@@ -152,6 +172,9 @@ private:
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
     Optional<ZbTabId> m_active_tab;
     Optional<ZbTabId> m_split_tab;
+    // The view of the extension popup that is open, if any, whose input comes as a tab's does.
+    View* m_popup_view { nullptr };
+    OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };
     bool m_page_host_created { false };

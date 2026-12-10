@@ -18,6 +18,7 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ExtensionPopup.h>
 #include <LibWebView/PageBackingStores.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
@@ -52,6 +53,20 @@ ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, Web::D
     // Without a remote layer the shell paints the frames itself, so the Compositor has to leave them where the CPU can
     // read them.
     view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
+    view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
+    return view;
+}
+
+ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, ZbTabId tab_id, WebView::ViewImplementation& owner_view)
+{
+    auto device_pixel_ratio = owner_view.device_pixel_ratio();
+    // NB: The page is laid out at the popup's least size until it asks for another.
+    auto size = (WebView::ExtensionPopup::minimum_size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
+    auto view = adopt_own(*new View(engine, tab_id, size, device_pixel_ratio));
+    view->m_is_extension_popup = true;
+    view->set_owner_view(owner_view);
+    TRY(view->initialize_tab(Web::HTML::VisibilityState::Visible));
+    view->set_presents_from_cpu_memory(false);
     view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
     return view;
 }

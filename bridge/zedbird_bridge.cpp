@@ -170,6 +170,42 @@ void zb_tab_set_active(ZbTabId tab_id, bool active)
     });
 }
 
+void zb_tab_click_extension_action(ZbTabId tab_id, char const* extension_id, size_t extension_id_length)
+{
+    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zedbird::Engine& engine) {
+        engine.click_extension_action(tab_id, extension_id);
+    });
+}
+
+void zb_tab_open_extension_options(ZbTabId tab_id, char const* extension_id, size_t extension_id_length)
+{
+    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zedbird::Engine& engine) {
+        engine.open_extension_options(tab_id, extension_id);
+    });
+}
+
+void zb_engine_set_extension_pinned(char const* extension_id, size_t extension_id_length, bool pinned)
+{
+    run_on_engine([extension_id = copy_string(extension_id, extension_id_length), pinned](Zedbird::Engine& engine) {
+        engine.set_extension_pinned(extension_id, pinned);
+    });
+}
+
+void zb_engine_extension_popup_shown(ZbTabId popup_tab)
+{
+    run_on_engine([popup_tab](Zedbird::Engine& engine) { engine.extension_popup_shown(popup_tab); });
+}
+
+void zb_engine_close_extension_popup(ZbTabId owner_tab)
+{
+    run_on_engine([owner_tab](Zedbird::Engine& engine) { engine.close_extension_popup_of(owner_tab); });
+}
+
+void zb_engine_send_extension_actions(void)
+{
+    run_on_engine([](Zedbird::Engine& engine) { engine.send_extension_actions(); });
+}
+
 void zb_tab_request_preview(ZbTabId tab_id)
 {
     run_on_tab(tab_id, [](Zedbird::View& view) { view.request_preview(); });

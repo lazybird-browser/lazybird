@@ -20,6 +20,8 @@ class View final : public WebView::HeadlessWebView {
 public:
     // Opens a tab with a page of its own, or one that shows the traversable that a page opened.
     static ErrorOr<NonnullOwnPtr<View>> create(Engine&, ZbTabId, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
+    // The view of the popup of an extension's toolbar button, which is part of the tab whose button it is.
+    static ErrorOr<NonnullOwnPtr<View>> create_extension_popup(Engine&, ZbTabId, WebView::ViewImplementation& owner_view);
 
     virtual ~View() override;
 

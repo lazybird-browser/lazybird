@@ -153,6 +153,29 @@ pub struct ZbMouseEvent {
 
 pub const ZB_PANE_MAIN: u32 = 0;
 pub const ZB_PANE_SPLIT: u32 = 1;
+pub const ZB_PANE_EXTENSION_POPUP: u32 = 2;
+
+pub const ZB_EXTENSION_POPUP_OPEN: u32 = 0;
+pub const ZB_EXTENSION_POPUP_RESIZE: u32 = 1;
+pub const ZB_EXTENSION_POPUP_CLOSE: u32 = 2;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbExtensionAction {
+    pub id: ZbString,
+    pub name: ZbString,
+    pub title: ZbString,
+    pub badge_text: ZbString,
+    pub badge_background_color: u32,
+    pub badge_text_color: u32,
+    pub enabled: bool,
+    pub pinned: bool,
+    pub has_options_page: bool,
+    pub icon_width: u32,
+    pub icon_height: u32,
+    pub icon_stride: usize,
+    pub icon_bgra: *const u8,
+}
 
 pub const ZB_WHEEL_PHASE_NONE: u32 = 0;
 pub const ZB_WHEEL_PHASE_ONGOING: u32 = 1;
@@ -327,6 +350,21 @@ pub struct ZbCallbacks {
         bgra: *const u8,
     ),
     pub download_changed: unsafe extern "C" fn(context: *mut c_void, download: *const ZbDownload),
+    pub extension_actions_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        actions: *const ZbExtensionAction,
+        action_count: usize,
+        has_extensions: bool,
+    ),
+    pub extension_popup: unsafe extern "C" fn(
+        context: *mut c_void,
+        event: u32,
+        popup_tab: ZbTabId,
+        owner_tab: ZbTabId,
+        extension_id: ZbString,
+        width: u32,
+        height: u32,
+    ),
     pub download_removed: unsafe extern "C" fn(context: *mut c_void, id: u64),
 }
 
@@ -478,6 +516,24 @@ unsafe extern "C" {
     pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
     pub safe fn zb_engine_set_split_tab(tab: ZbTabId);
     pub safe fn zb_tab_request_preview(tab: ZbTabId);
+    pub unsafe fn zb_tab_click_extension_action(
+        tab: ZbTabId,
+        extension_id: *const c_char,
+        extension_id_length: usize,
+    );
+    pub unsafe fn zb_tab_open_extension_options(
+        tab: ZbTabId,
+        extension_id: *const c_char,
+        extension_id_length: usize,
+    );
+    pub unsafe fn zb_engine_set_extension_pinned(
+        extension_id: *const c_char,
+        extension_id_length: usize,
+        pinned: bool,
+    );
+    pub safe fn zb_engine_extension_popup_shown(popup_tab: ZbTabId);
+    pub safe fn zb_engine_close_extension_popup(owner_tab: ZbTabId);
+    pub safe fn zb_engine_send_extension_actions();
     pub safe fn zb_tab_resize(tab: ZbTabId, width: u32, height: u32, device_pixel_ratio: f64);
     pub fn zb_tab_load(tab: ZbTabId, text: *const c_char, text_length: usize);
     pub safe fn zb_tab_go_back(tab: ZbTabId);

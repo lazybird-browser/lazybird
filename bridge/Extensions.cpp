@@ -1,0 +1,278 @@
+/*
+ * Copyright (c) 2026, the Zedbird developers.
+ *
+ * SPDX-License-Identifier: BSD-2-Clause
+ */
+
+#include <LibGfx/Bitmap.h>
+#include <LibWebView/Application.h>
+#include <LibWebView/Extension.h>
+#include <LibWebView/ExtensionActions.h>
+#include <LibWebView/ExtensionRegistry.h>
+#include <LibWebView/ExtensionToolbarIcons.h>
+#include <LibWebView/PageHost.h>
+
+#include "Engine.h"
+#include "Extensions.h"
+#include "View.h"
+
+namespace Zedbird {
+
+ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, ZbTabId owner_tab, String extension_id)
+    : ExtensionPopup(owner_view_id, move(extension_id))
+    , m_engine(engine)
+    , m_view(move(view))
+    , m_owner_tab(owner_tab)
+{
+    attach_to_view();
+    m_view->set_accepts_input(false);
+    m_engine.show_extension_popup_view(*m_view);
+    send(ZB_EXTENSION_POPUP_OPEN);
+}
+
+ExtensionPopupInShell::~ExtensionPopupInShell()
+{
+    send(ZB_EXTENSION_POPUP_CLOSE);
+    m_engine.extension_popup_view_will_close(*m_view);
+}
+
+WebView::ViewImplementation& ExtensionPopupInShell::view()
+{
+    return *m_view;
+}
+
+void ExtensionPopupInShell::did_resize(Gfx::IntSize size)
+{
+    auto device_pixel_ratio = m_view->device_pixel_ratio();
+    auto device_size = (size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
+    m_view->resize(device_size, device_pixel_ratio);
+    send(ZB_EXTENSION_POPUP_RESIZE);
+}
+
+void ExtensionPopupInShell::send(ZbExtensionPopupEvent event) const
+{
+    auto const& callbacks = m_engine.callbacks();
+    auto id = extension_id().bytes_as_string_view();
+    callbacks.extension_popup(callbacks.context, event, m_view->tab_id(), m_owner_tab, { id.characters_without_null_termination(), id.length() }, size().width(), size().height());
+}
+
+// The pixels of an icon as BGRA, which the shell takes.
+static Vector<u8> bgra_pixels_of(Gfx::Bitmap const& bitmap)
+{
+    Vector<u8> pixels;
+    pixels.resize(static_cast<size_t>(bitmap.width()) * bitmap.height() * 4);
+    bool swap = bitmap.format() == Gfx::BitmapFormat::RGBA8888 || bitmap.format() == Gfx::BitmapFormat::RGBx8888;
+    bool opaque = bitmap.format() == Gfx::BitmapFormat::RGBx8888 || bitmap.format() == Gfx::BitmapFormat::BGRx8888;
+    for (int y = 0; y < bitmap.height(); ++y) {
+        auto const* row = bitmap.scanline_u8(y);
+        auto* out = pixels.data() + static_cast<size_t>(y) * bitmap.width() * 4;
+        for (int x = 0; x < bitmap.width(); ++x) {
+            out[x * 4 + 0] = row[x * 4 + (swap ? 2 : 0)];
+            out[x * 4 + 1] = row[x * 4 + 1];
+            out[x * 4 + 2] = row[x * 4 + (swap ? 0 : 2)];
+            out[x * 4 + 3] = opaque ? 255 : row[x * 4 + 3];
+        }
+    }
+    return pixels;
+}
+
+static u32 rgba_of(Optional<Array<u8, 4>> const& color)
+{
+    if (!color.has_value())
+        return 0;
+    return (static_cast<u32>((*color)[0]) << 24) | (static_cast<u32>((*color)[1]) << 16) | (static_cast<u32>((*color)[2]) << 8) | (*color)[3];
+}
+
+void Engine::extensions_did_change()
+{
+    send_extension_actions();
+}
+
+void Engine::send_extension_actions()
+{
+    if (!m_toolbar_icons)
+        m_toolbar_icons = make<WebView::ExtensionToolbarIcons>([this] { send_extension_actions(); });
+
+    // The buttons show what the extensions set for the active tab, or for every tab.
+    Optional<u64> tab_view_id;
+    if (m_active_tab.has_value()) {
+        if (auto* view = find_tab(*m_active_tab))
+            tab_view_id = view->view_id();
+    }
+
+    struct Button {
+        ByteString id;
+        ByteString name;
+        ByteString title;
+        ByteString badge_text;
+        u32 badge_background_color { 0 };
+        u32 badge_text_color { 0 };
+        bool enabled { true };
+        bool pinned { false };
+        bool has_options_page { false };
+        u32 icon_width { 0 };
+        u32 icon_height { 0 };
+        Vector<u8> icon;
+    };
+    Vector<Button> buttons;
+    Vector<u64> load_serials;
+    bool has_extensions = false;
+    for (auto const& extension : extension_registry().extensions()) {
+        if (!extension->is_loaded())
+            continue;
+        has_extensions = true;
+        if (!extension->has_browser_action())
+            continue;
+        load_serials.append(extension->load_serial());
+        auto state = extension->action_state(tab_view_id);
+        if (!state.has_value())
+            continue;
+
+        Button button {
+            .id = extension->id().to_byte_string(),
+            .name = extension->name().to_byte_string(),
+            .title = state->title.to_byte_string(),
+            .badge_text = state->badge_text.to_byte_string(),
+            .badge_background_color = rgba_of(state->badge_background_color),
+            .badge_text_color = rgba_of(state->badge_text_color),
+            .enabled = state->enabled,
+            .pinned = extension_registry().is_pinned_to_toolbar(extension->id()),
+            .has_options_page = extension->options_url().has_value(),
+            .icon_width = 0,
+            .icon_height = 0,
+            .icon = {},
+        };
+        // The icon that the extension set is RGBA; that of the manifest is decoded once, in a process of its own.
+        if (state->icon_serial != 0 && state->icon_rgba.size() == static_cast<size_t>(state->icon_width) * state->icon_height * 4) {
+            button.icon_width = state->icon_width;
+            button.icon_height = state->icon_height;
+            button.icon.resize(state->icon_rgba.size());
+            for (size_t index = 0; index < state->icon_rgba.size(); index += 4) {
+                button.icon[index + 0] = state->icon_rgba[index + 2];
+                button.icon[index + 1] = state->icon_rgba[index + 1];
+                button.icon[index + 2] = state->icon_rgba[index + 0];
+                button.icon[index + 3] = state->icon_rgba[index + 3];
+            }
+        } else if (auto icon = m_toolbar_icons->icon_of(*extension); icon.has_value() && icon->is_valid() && icon->bitmap()) {
+            auto const& bitmap = *icon->bitmap();
+            button.icon_width = bitmap.width();
+            button.icon_height = bitmap.height();
+            button.icon = bgra_pixels_of(bitmap);
+        }
+        buttons.append(move(button));
+    }
+    m_toolbar_icons->keep_only(load_serials);
+
+    auto zb = [](ByteString const& string) { return ZbString { string.characters(), string.length() }; };
+    Vector<ZbExtensionAction> actions;
+    for (auto const& button : buttons) {
+        actions.append({
+            .id = zb(button.id),
+            .name = zb(button.name),
+            .title = zb(button.title),
+            .badge_text = zb(button.badge_text),
+            .badge_background_color = button.badge_background_color,
+            .badge_text_color = button.badge_text_color,
+            .enabled = button.enabled,
+            .pinned = button.pinned,
+            .has_options_page = button.has_options_page,
+            .icon_width = button.icon_width,
+            .icon_height = button.icon_height,
+            .icon_stride = static_cast<size_t>(button.icon_width) * 4,
+            .icon_bgra = button.icon.is_empty() ? nullptr : button.icon.data(),
+        });
+    }
+    m_callbacks.extension_actions_changed(m_callbacks.context, actions.data(), actions.size(), has_extensions);
+}
+
+void Engine::click_extension_action(ZbTabId tab_id, StringView extension_id)
+{
+    auto* view = find_tab(tab_id);
+    if (!view)
+        return;
+    if (auto result = WebView::ExtensionActions::click(*view, extension_id); result.is_error()) {
+        auto message = result.error().to_byte_string();
+        m_callbacks.error(m_callbacks.context, message.characters(), message.length());
+    }
+}
+
+void Engine::open_extension_options(ZbTabId tab_id, StringView extension_id)
+{
+    auto* view = find_tab(tab_id);
+    if (!view)
+        return;
+    if (auto result = WebView::ExtensionActions::open_options_page(*view, extension_id); result.is_error()) {
+        auto message = result.error().to_byte_string();
+        m_callbacks.error(m_callbacks.context, message.characters(), message.length());
+    }
+}
+
+void Engine::set_extension_pinned(StringView extension_id, bool pinned)
+{
+    if (auto result = extension_registry().set_pinned_to_toolbar(extension_id, pinned); result.is_error())
+        warnln("Zedbird: Unable to move the toolbar button of the extension {}: {}", extension_id, result.error());
+    send_extension_actions();
+}
+
+OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id)
+{
+    Optional<ZbTabId> owner_tab;
+    for (auto& [tab_id, view] : m_tabs) {
+        if (view.ptr() == &owner_view)
+            owner_tab = tab_id;
+    }
+    if (!owner_tab.has_value())
+        return WebView::Application::create_extension_popup(owner_view, move(extension_id));
+
+    auto view = View::create_extension_popup(*this, zb_allocate_tab_id(), owner_view);
+    if (view.is_error()) {
+        warnln("Zedbird: Unable to open the popup of the extension {}: {}", extension_id, view.error());
+        return {};
+    }
+    return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, move(extension_id));
+}
+
+void Engine::show_extension_popup_view(View& view)
+{
+    m_popup_view = &view;
+    if (!WebView::PageHost::find(EXTENSION_POPUP_PAGE_HOST_ID)) {
+        WebView::PageHost::create(EXTENSION_POPUP_PAGE_HOST_ID,
+            {
+                .on_remote_layer_change = [this](auto host_handle) {
+                    u32 context_id = 0;
+                    if (host_handle.kind == Compositing::RemoteLayerHostKind::CoreAnimationContext)
+                        context_id = static_cast<u32>(host_handle.id);
+                    m_callbacks.remote_layer_changed(m_callbacks.context, ZB_PANE_EXTENSION_POPUP, context_id); },
+                .on_synchronized_resize_frame_held = [](u64) {},
+                .on_synchronized_resize_committed = [](u64) {},
+            });
+    }
+    if (auto* page_host = WebView::PageHost::find(EXTENSION_POPUP_PAGE_HOST_ID)) {
+        page_host->add_view(view);
+        page_host->show_view(&view);
+    }
+}
+
+void Engine::extension_popup_view_will_close(View& view)
+{
+    if (auto* page_host = WebView::PageHost::find(EXTENSION_POPUP_PAGE_HOST_ID)) {
+        page_host->show_view(nullptr);
+        page_host->remove_view(view);
+    }
+    if (m_popup_view == &view)
+        m_popup_view = nullptr;
+}
+
+void Engine::extension_popup_shown(ZbTabId popup_tab)
+{
+    if (m_popup_view && m_popup_view->tab_id() == popup_tab)
+        m_popup_view->set_accepts_input(true);
+}
+
+void Engine::close_extension_popup_of(ZbTabId owner_tab)
+{
+    if (auto* view = find_tab(owner_tab))
+        close_extension_popup(view->view_id());
+}
+
+}
