@@ -152,7 +152,7 @@ impl Browser {
         let origin = self.page_state.borrow().origin()?;
 
         let title: SharedString = if prompt.system_denied_notice {
-            format!("Zedbird can't {feature}").into()
+            format!("Zadybird can't {feature}").into()
         } else {
             format!("{} wants to {feature}", prompt.requester).into()
         };
@@ -163,7 +163,7 @@ impl Browser {
                     .text_color(theme.muted_text)
                     .whitespace_normal()
                     .child(format!(
-                        "Your system's privacy settings don't let Zedbird {feature}."
+                        "Your system's privacy settings don't let Zadybird {feature}."
                     ))
                     .into_any_element(),
             );
@@ -173,7 +173,7 @@ impl Browser {
                     .text_color(theme.muted_text)
                     .whitespace_normal()
                     .child(format!(
-                        "Your system will then ask you to let Zedbird {feature}."
+                        "Your system will then ask you to let Zadybird {feature}."
                     ))
                     .into_any_element(),
             );

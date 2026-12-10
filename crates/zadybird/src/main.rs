@@ -1,4 +1,4 @@
-//! Zedbird: a web browser with a GPUI shell around the Ladybird engine.
+//! Zadybird: a web browser with a GPUI shell around the Ladybird engine.
 
 mod bookmarks;
 mod browser;
@@ -29,10 +29,11 @@ use crate::{
     engine::ShowBookmarksBar,
 };
 
-actions!(zedbird, [Quit, About]);
+actions!(zadybird, [Quit, About]);
 
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    engine::migrate_profile_from_zedbird();
 
     // What to open in the first window: URLs, or searches.
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
@@ -40,11 +41,11 @@ fn main() {
     gpui_platform::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
-            // The components' themes and key bindings. Zedbird's own bindings come after, so they take precedence.
+            // The components' themes and key bindings. Zadybird's own bindings come after, so they take precedence.
             gpui_component::init(cx);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.on_action(|_: &About, _| {
-                log::info!("Zedbird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+                log::info!("Zadybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
             });
             bind_keys(cx);
             set_menus(cx, &MenuState::default());
@@ -141,8 +142,8 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             disabled: false,
         };
     cx.set_menus([
-        Menu::new("Zedbird").items([
-            MenuItem::action("About Zedbird", About),
+        Menu::new("Zadybird").items([
+            MenuItem::action("About Zadybird", About),
             MenuItem::separator(),
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Theme…", SelectTheme),
@@ -150,7 +151,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),
             MenuItem::separator(),
-            MenuItem::action("Quit Zedbird", Quit),
+            MenuItem::action("Quit Zadybird", Quit),
         ]),
         Menu::new("File").items([
             MenuItem::action("New Tab", NewTab),

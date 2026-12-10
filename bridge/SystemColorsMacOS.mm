@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -11,7 +11,7 @@
 
 #import <AppKit/AppKit.h>
 
-namespace Zedbird {
+namespace Zadybird {
 
 static Optional<Gfx::Color> color_in_appearance(NSColor* color, NSAppearanceName appearance_name)
 {

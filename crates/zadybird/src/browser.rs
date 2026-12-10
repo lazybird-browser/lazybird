@@ -48,7 +48,7 @@ use crate::{
 };
 
 actions!(
-    zedbird,
+    zadybird,
     [
         NewTab,
         NewWindow,
@@ -880,7 +880,7 @@ impl Browser {
     }
 
     fn tab_settings_changed(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
-        // Zedbird kept the sidebar's state itself before the settings did, and showed its tabs in the sidebar, which the
+        // Zadybird kept the sidebar's state itself before the settings did, and showed its tabs in the sidebar, which the
         // settings now say once.
         let migrated =
             std::mem::replace(&mut self.ui_state.borrow_mut().tab_settings_migrated, true);
@@ -1733,7 +1733,7 @@ impl Render for Browser {
             .active_tab()
             .map(|tab| tab.title.to_string())
             .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| "Zedbird".into());
+            .unwrap_or_else(|| "Zadybird".into());
         match self.privacy {
             Privacy::Normal => window.set_window_title(&title),
             Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),

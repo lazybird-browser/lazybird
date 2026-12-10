@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -8,7 +8,7 @@
 
 #include <LibGfx/Color.h>
 
-namespace Zedbird {
+namespace Zadybird {
 
 // The colors of the system's appearance that pages take on. AppKit is only asked on the main thread.
 struct SystemColors {

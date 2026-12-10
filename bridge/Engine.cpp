@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -19,7 +19,7 @@
 
 #include <stdlib.h>
 
-namespace Zedbird {
+namespace Zadybird {
 
 // The window has one page area, which shows the active tab.
 
@@ -32,7 +32,7 @@ Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
     if (auto theme = Gfx::load_system_theme(theme_path.string()); !theme.is_error())
         m_theme = theme.release_value();
     else
-        warnln("Zedbird: Unable to load the theme at {}: {}", theme_path, theme.error());
+        warnln("Zadybird: Unable to load the theme at {}: {}", theme_path, theme.error());
 
     m_download_observer = make<DownloadObserver>(m_callbacks);
 }
@@ -206,7 +206,7 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
 
     auto view_or_error = View::create(*this, tab_id, window_is_private(window), viewport_size, device_pixel_ratio);
     if (view_or_error.is_error()) {
-        warnln("Zedbird: Unable to open a tab: {}", view_or_error.error());
+        warnln("Zadybird: Unable to open a tab: {}", view_or_error.error());
         m_callbacks.tab_closed(m_callbacks.context, tab_id);
         return;
     }
@@ -386,9 +386,9 @@ void Engine::add_to_page_host(View& view, ZbWindowId window_id)
     auto host_id = page_host_id(window_id, ZB_PANE_MAIN);
     if (!window.main_host_created) {
         window.main_host_created = true;
-        // ZEDBIRD_COPY_FRAMES=1 has the shell paint copies of the frames instead, as where there are no remote layers.
-        if (auto copy_frames = getenv("ZEDBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
-            dbgln("Zedbird: Copying the frames of pages to the shell");
+        // ZADYBIRD_COPY_FRAMES=1 has the shell paint copies of the frames instead, as where there are no remote layers.
+        if (auto copy_frames = getenv("ZADYBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
+            dbgln("Zadybird: Copying the frames of pages to the shell");
             m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, 0);
             return;
         }
@@ -406,7 +406,7 @@ void Engine::add_to_page_host(View& view, ZbWindowId window_id)
 void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayerHostHandle host_handle)
 {
     auto context_id = context_id_of(host_handle);
-    dbgln("Zedbird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
+    dbgln("Zadybird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
 
     // NB: Either the Compositor has remote layers or it has none, whichever window asks.
     m_remote_layer_context_id = context_id;
@@ -499,7 +499,7 @@ Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::Act
 
     auto view = View::create(engine, zb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
     if (view.is_error()) {
-        warnln("Zedbird: Unable to open a tab: {}", view.error());
+        warnln("Zadybird: Unable to open a tab: {}", view.error());
         return {};
     }
     return engine.adopt_tab(view.release_value(), opener, activate_tab == Web::HTML::ActivateTab::Yes);
@@ -689,7 +689,7 @@ void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
 
 void Engine::did_start()
 {
-    // A second Zedbird started with the profile hands its URLs to this one.
+    // A second Zadybird started with the profile hands its URLs to this one.
     browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls); };
     browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
 
@@ -759,7 +759,7 @@ void Engine::update_theme()
     auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, dark ? "Dark.ini"sv : "Default.ini"sv);
     auto theme = Gfx::load_system_theme(theme_path.string());
     if (theme.is_error()) {
-        warnln("Zedbird: Unable to load the theme at {}: {}", theme_path, theme.error());
+        warnln("Zadybird: Unable to load the theme at {}: {}", theme_path, theme.error());
         return;
     }
     m_theme_is_dark = dark;

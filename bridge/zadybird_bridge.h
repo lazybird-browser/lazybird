@@ -1,11 +1,11 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
 /*
- * The C interface between Zedbird's GPUI shell and the Ladybird engine.
+ * The C interface between Zadybird's GPUI shell and the Ladybird engine.
  *
  * The engine runs on a thread of its own, inside Ladybird's event loop, which zb_engine_run() enters and only leaves
  * once zb_engine_quit() is called. Every other function may be called from any thread: it queues its work on the

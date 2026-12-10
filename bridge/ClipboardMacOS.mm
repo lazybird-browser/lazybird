@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -8,7 +8,7 @@
 
 #import <AppKit/AppKit.h>
 
-namespace Zedbird {
+namespace Zadybird {
 
 ByteString read_text_from_system_clipboard()
 {

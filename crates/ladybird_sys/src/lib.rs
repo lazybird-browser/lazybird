@@ -1,4 +1,4 @@
-//! Bindings to bridge/zedbird_bridge.h, the C interface of Zedbird's bridge to the Ladybird engine. See that header
+//! Bindings to bridge/zadybird_bridge.h, the C interface of Zadybird's bridge to the Ladybird engine. See that header
 //! for what each of these does; this crate only declares them.
 
 #![allow(non_camel_case_types)]
@@ -7,7 +7,7 @@ use std::ffi::{c_char, c_int, c_void};
 
 /// The `Contents/MacOS` directory of the Ladybird.app that the bridge was built with, which holds the helper
 /// processes the engine starts, with the engine's resources in `../Resources`.
-pub const LADYBIRD_APP_DIRECTORY: &str = env!("ZEDBIRD_LADYBIRD_APP_DIR");
+pub const LADYBIRD_APP_DIRECTORY: &str = env!("ZADYBIRD_LADYBIRD_APP_DIR");
 
 pub type ZbTabId = u64;
 pub type ZbWindowId = u64;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -30,7 +30,7 @@
 
 #include <math.h>
 
-namespace Zedbird {
+namespace Zadybird {
 
 using Web::UIEvents::KeyCode;
 using Web::UIEvents::KeyModifier;
@@ -220,7 +220,7 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
     on_new_web_view = [this](Web::HTML::ActivateTab activate_tab, auto, WebView::CanonicalTraversable& traversable) -> String {
         auto view = View::create(m_engine, zb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
         if (view.is_error()) {
-            dbgln("Zedbird: Unable to open a tab for a new window: {}", view.error());
+            dbgln("Zadybird: Unable to open a tab for a new window: {}", view.error());
             return {};
         }
         return m_engine.adopt_tab(view.release_value(), m_tab_id, activate_tab == Web::HTML::ActivateTab::Yes).handle();
@@ -515,7 +515,7 @@ void View::did_present_frame_in_remote_layer(Gfx::IntSize size, double device_pi
 {
     if (exchange(m_has_presented_in_remote_layer, true))
         return;
-    dbgln("Zedbird: Tab {} presents {}x{} frames at {}x in the remote layer", m_tab_id, size.width(), size.height(), device_pixel_ratio);
+    dbgln("Zadybird: Tab {} presents {}x{} frames at {}x in the remote layer", m_tab_id, size.width(), size.height(), device_pixel_ratio);
 }
 
 void View::send_frame()
@@ -541,7 +541,7 @@ void View::send_frame()
     case Gfx::BitmapFormat::RGBx8888:
     case Gfx::BitmapFormat::RGBA8888:
     case Gfx::BitmapFormat::Invalid:
-        dbgln("Zedbird: Frames in {} are not supported", Gfx::bitmap_format_name(bitmap->format()));
+        dbgln("Zadybird: Frames in {} are not supported", Gfx::bitmap_format_name(bitmap->format()));
         return;
     }
 
@@ -591,7 +591,7 @@ WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::Is
 {
     auto view = View::create(m_engine, zb_allocate_tab_id(), is_private, viewport_size(), m_device_pixel_ratio);
     if (view.is_error()) {
-        dbgln("Zedbird: Unable to open a tab: {}", view.error());
+        dbgln("Zadybird: Unable to open a tab: {}", view.error());
         return nullptr;
     }
     return &m_engine.adopt_tab(view.release_value(), m_tab_id, m_activates_new_tab);

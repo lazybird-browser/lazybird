@@ -498,8 +498,8 @@ impl Hub {
         match event {
             EngineEvent::Ready(result) => {
                 if let Err(error) = &result {
-                    // Another Zedbird has the profile, and opened the pages this one was asked to.
-                    if error.starts_with("Zedbird is already running") {
+                    // Another Zadybird has the profile, and opened the pages this one was asked to.
+                    if error.starts_with("Zadybird is already running") {
                         log::info!("{error}");
                         cx.quit();
                         return;
@@ -616,7 +616,7 @@ impl Hub {
         }
     }
 
-    /// Ladybird does not restore the previous session unless its settings say to, which Zedbird says once, as it did
+    /// Ladybird does not restore the previous session unless its settings say to, which Zadybird says once, as it did
     /// before the settings had a say.
     fn migrate_tab_settings(mut settings: TabSettings, cx: &mut App) -> TabSettings {
         let hub = Self::global(cx);
@@ -639,7 +639,7 @@ fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Zedbird".into()),
+            title: Some("Zadybird".into()),
             appears_transparent: true,
             traffic_light_position: Some(point(px(14.), px(15.))),
         }),

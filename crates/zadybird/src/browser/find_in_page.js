@@ -1,5 +1,5 @@
 // Finds what the find bar asks for in the page, which the engine's own find cannot: matches of a regular expression or
-// of whole words, and where every match is down the page, for the marks on the scrollbar. Zedbird runs it as the page's
+// of whole words, and where every match is down the page, for the marks on the scrollbar. Zadybird runs it as the page's
 // console would, with __OPTIONS__ replaced by the options as JSON, and reads back the JSON it returns:
 // { count, index, markers } or { error }.
 //
@@ -9,7 +9,7 @@
 (() => {
   const options = __OPTIONS__;
   const MAX_MATCHES = 2000;
-  const state = (window.__zedbirdFind ??= { matches: [], index: 0 });
+  const state = (window.__zadybirdFind ??= { matches: [], index: 0 });
 
   // The page's document and those of the frames in it that it can reach, in the order they show.
   const documents = () => {
@@ -34,10 +34,10 @@
     for (const doc of documents()) {
       const highlights = doc.defaultView?.CSS?.highlights;
       if (highlights) {
-        highlights.delete("zedbird-find");
-        highlights.delete("zedbird-find-current");
+        highlights.delete("zadybird-find");
+        highlights.delete("zadybird-find-current");
       }
-      doc.getElementById("zedbird-find-style")?.remove();
+      doc.getElementById("zadybird-find-style")?.remove();
     }
   };
 
@@ -203,21 +203,21 @@
         .filter((match) => match.doc === doc)
         .map((match) => match.range);
       if (view?.CSS?.highlights && view.Highlight) {
-        if (!doc.getElementById("zedbird-find-style")) {
+        if (!doc.getElementById("zadybird-find-style")) {
           const style = doc.createElement("style");
-          style.id = "zedbird-find-style";
+          style.id = "zadybird-find-style";
           style.textContent =
-            "::highlight(zedbird-find) { background-color: rgba(255, 213, 0, 0.45); }" +
-            "::highlight(zedbird-find-current) { background-color: rgb(255, 150, 50); color: black; }";
+            "::highlight(zadybird-find) { background-color: rgba(255, 213, 0, 0.45); }" +
+            "::highlight(zadybird-find-current) { background-color: rgb(255, 150, 50); color: black; }";
           (doc.head ?? doc.documentElement).appendChild(style);
         }
-        view.CSS.highlights.set("zedbird-find", new view.Highlight(...ranges));
+        view.CSS.highlights.set("zadybird-find", new view.Highlight(...ranges));
         if (doc === current.doc)
           view.CSS.highlights.set(
-            "zedbird-find-current",
+            "zadybird-find-current",
             new view.Highlight(current.range),
           );
-        else view.CSS.highlights.delete("zedbird-find-current");
+        else view.CSS.highlights.delete("zadybird-find-current");
       } else if (doc === current.doc) {
         const selection = doc.getSelection();
         selection?.removeAllRanges();

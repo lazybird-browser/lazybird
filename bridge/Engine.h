@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -16,9 +16,9 @@
 
 #include "Places.h"
 #include "SystemColors.h"
-#include "zedbird_bridge.h"
+#include "zadybird_bridge.h"
 
-namespace Zedbird {
+namespace Zadybird {
 
 class Engine;
 class View;
@@ -30,7 +30,7 @@ constexpr u64 page_host_id(ZbWindowId window, ZbPane pane)
     return window * 4 + static_cast<u64>(pane) + 1;
 }
 
-// The page host held a frame for a synchronized resize, or let it go; see zedbird_bridge.cpp.
+// The page host held a frame for a synchronized resize, or let it go; see zadybird_bridge.cpp.
 void synchronized_resize_frame_held(u64 token);
 void synchronized_resize_committed(u64 token);
 
@@ -175,7 +175,7 @@ private:
     // Gives every page the palette of the appearance they follow.
     void update_theme();
     void send_appearance_settings() const;
-    // Opens tabs for the URLs that a second Zedbird started with the profile was asked to open.
+    // Opens tabs for the URLs that a second Zadybird started with the profile was asked to open.
     void open_urls_from_another_browser(Vector<URL::URL>);
 
     // Puts a tab in the page host of the window, which shows the active one in its remote layer.

@@ -1,4 +1,4 @@
-# Tools and tasks for working on Zedbird. `mise install` installs the tools, and `mise tasks` lists the tasks.
+# Tools and tasks for working on Zadybird. `mise install` installs the tools, and `mise tasks` lists the tasks.
 #
 # Homebrew still provides the rest of Ladybird's build tools, which mise has no builds of: script/build-ladybird names
 # the ones that are missing.
@@ -22,22 +22,22 @@ description = "Build Ladybird and the bridge (the first build takes an hour or m
 run = "script/build-ladybird"
 
 [tasks.build]
-description = "Build Zedbird, and the bridge if it changed"
+description = "Build Zadybird, and the bridge if it changed"
 run = "cargo build"
 
 [tasks.dev]
-description = "Run Zedbird, with any URLs to open"
+description = "Run Zadybird, with any URLs to open"
 alias = "r"
 run = "cargo run --"
 
 [tasks."dev:debug"]
-description = "Run Zedbird, logging every event the engine reports"
-env = { RUST_LOG = "info,zedbird=debug" }
+description = "Run Zadybird, logging every event the engine reports"
+env = { RUST_LOG = "info,zadybird=debug" }
 run = "cargo run --"
 
 [tasks."dev:copy"]
-description = "Run Zedbird, painting copies of the frames instead of showing the Compositor's remote layer"
-env = { ZEDBIRD_COPY_FRAMES = "1", RUST_LOG = "info,zedbird=debug" }
+description = "Run Zadybird, painting copies of the frames instead of showing the Compositor's remote layer"
+env = { ZADYBIRD_COPY_FRAMES = "1", RUST_LOG = "info,zadybird=debug" }
 run = "cargo run --"
 
 [tasks.fmt]

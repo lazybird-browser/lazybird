@@ -1,4 +1,4 @@
-# Zedbird
+# Zadybird
 
 A web browser with a [GPUI](https://github.com/zed-industries/gpui) shell around the
 [Ladybird](https://ladybird.org) engine. The tabs are in a sidebar or along the top, as the
@@ -9,12 +9,12 @@ This is a proof of concept. It runs on macOS only.
 ## How it works
 
 ```
-┌──────────────────────── zedbird process ────────────────────────┐
+┌──────────────────────── zadybird process ────────────────────────┐
 │  main thread: GPUI                  "ladybird" thread            │
 │  ┌──────────────────────┐ commands  ┌──────────────────────────┐ │
-│  │ Browser (sidebar,    │ ────────► │ Zedbird::Engine          │ │
+│  │ Browser (sidebar,    │ ────────► │ Zadybird::Engine          │ │
 │  │ toolbar)             │           │  (WebView::Application)  │ │
-│  │ ┌──────────────────┐ │ ◄──────── │ Zedbird::View per tab    │ │
+│  │ ┌──────────────────┐ │ ◄──────── │ Zadybird::View per tab    │ │
 │  │ │ page: NSView +   │ │  events   │  (HeadlessWebView)       │ │
 │  │ │ CALayerHost      │ │           └────────────┬─────────────┘ │
 │  │ └────────▲─────────┘ │                        │               │
@@ -30,28 +30,28 @@ This is a proof of concept. It runs on macOS only.
   the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView`. The
   engine has up to three `WebView::PageHost`s, each with a remote layer of Ladybird's Compositor:
   one shows the active tab, one the second pane of a split, and one the popup of an extension's
-  toolbar button. `zedbird_bridge.h` is the C interface to it.
+  toolbar button. `zadybird_bridge.h` is the C interface to it.
   The bridge builds as part of Ladybird's own CMake build (see `bridge/inject.cmake`), so it
   compiles with the same flags as Ladybird's libraries.
 - **`crates/ladybird_sys`** is the Rust declaration of that C interface, and links the bridge.
-- **`crates/zedbird`** is the GPUI app. It runs the engine on a dedicated thread, and shows the page
+- **`crates/zadybird`** is the GPUI app. It runs the engine on a dedicated thread, and shows the page
   in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a `CALayerHost` for the
   Compositor's CoreAnimation context. The Compositor commits the page's frames into that context,
-  so they go to the screen through the window server, and never pass through Zedbird. The view
+  so they go to the screen through the window server, and never pass through Zadybird. The view
   sends mouse input and key releases to the engine itself. It leaves key presses to GPUI, so key
   bindings work over the page as they do everywhere else, and the page area sends GPUI's key
   presses on to the engine.
 
-  Where there is no remote layer, or with `ZEDBIRD_COPY_FRAMES=1`, the page's frames are copied
+  Where there is no remote layer, or with `ZADYBIRD_COPY_FRAMES=1`, the page's frames are copied
   out of CPU memory and painted as GPUI images instead (`page.rs`).
 
 - **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
   1.0.0, Longbridge's component library, which the location bar's text input comes from. It is
   built against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release
-  at the GPUI commit Zedbird pins, so there is one GPUI in the build. The copy has the few changes
-  that GPUI's main branch needs, each marked `ZEDBIRD:`.
+  at the GPUI commit Zadybird pins, so there is one GPUI in the build. The copy has the few changes
+  that GPUI's main branch needs, each marked `ZADYBIRD:`.
 
-The engine runs inside Zedbird's own process, in place of the Hub that Ladybird's Qt UI talks to.
+The engine runs inside Zadybird's own process, in place of the Hub that Ladybird's Qt UI talks to.
 It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird build makes.
 
 ## Building
@@ -64,7 +64,7 @@ brew install autoconf autoconf-archive automake ccache libtool make nasm pkg-con
 ```
 
 mise installs the rest (Rust, Python, CMake, Ninja) from `mise.toml`. Then build Ladybird and the
-bridge, and run Zedbird:
+bridge, and run Zadybird:
 
 ```sh
 git submodule update --init
@@ -76,27 +76,28 @@ mise run dev        # Or: mise run dev https://ladybird.org
 After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes. `mise tasks`
 lists the other tasks:
 
-| Task        | What it does                                                            |
-| ----------- | ----------------------------------------------------------------------- |
-| `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                |
-| `build`     | Builds Zedbird                                                          |
-| `dev`       | Runs Zedbird, with any URLs to open                                     |
-| `dev:debug` | Runs Zedbird, logging every event the engine reports                    |
-| `dev:copy`  | Runs Zedbird, painting copies of the frames instead of the remote layer |
-| `fmt`       | Formats the Rust and the bridge's C++                                   |
-| `lint`      | Checks formatting and runs Clippy                                       |
+| Task        | What it does                                                             |
+| ----------- | ------------------------------------------------------------------------ |
+| `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                 |
+| `build`     | Builds Zadybird                                                          |
+| `dev`       | Runs Zadybird, with any URLs to open                                     |
+| `dev:debug` | Runs Zadybird, logging every event the engine reports                    |
+| `dev:copy`  | Runs Zadybird, painting copies of the frames instead of the remote layer |
+| `fmt`       | Formats the Rust and the bridge's C++                                    |
+| `lint`      | Checks formatting and runs Clippy                                        |
 
 Notes:
 
 - `script/build-ladybird` stops with the `brew install` line if a build tool is missing, and installs
-  the Rust toolchain that Ladybird pins (it differs from Zedbird's).
-- mise sets `RUSTUP_TOOLCHAIN` to Zedbird's toolchain in this directory, over any Rust that a global
+  the Rust toolchain that Ladybird pins (it differs from Zadybird's).
+- mise sets `RUSTUP_TOOLCHAIN` to Zadybird's toolchain in this directory, over any Rust that a global
   mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point Cargo at
-  it with `ZEDBIRD_LADYBIRD_BUILD_DIR=third_party/ladybird/Build/debug`.
-- The profile is in `~/Library/Application Support/Zedbird/Profile`, apart from Ladybird's own.
-  `ZEDBIRD_PROFILE_DIR` moves it.
-- `ZEDBIRD_LADYBIRD_ARGS` passes options to the engine, as in `ZEDBIRD_LADYBIRD_ARGS=--devtools`.
+  it with `ZADYBIRD_LADYBIRD_BUILD_DIR=third_party/ladybird/Build/debug`.
+- The profile is in `~/Library/Application Support/Zadybird/Profile`, apart from Ladybird's own.
+  `ZADYBIRD_PROFILE_DIR` moves it. Zadybird was called Zedbird, and moves a profile it finds in
+  `Application Support/Zedbird` here the first time it starts.
+- `ZADYBIRD_LADYBIRD_ARGS` passes options to the engine, as in `ZADYBIRD_LADYBIRD_ARGS=--devtools`.
 
 ## Keys
 
@@ -153,9 +154,9 @@ Notes:
 - **The browser's menu** (the button at the end of the toolbar) opens a new window or a private
   one, the downloads, the extensions, find in page and the settings, and zooms the page: − and +
   change the zoom, and the percentage resets it.
-- **Sessions.** Zedbird keeps its windows, tabs and groups in `zedbird-session.json` in the profile
+- **Sessions.** Zadybird keeps its windows, tabs and groups in `zadybird-session.json` in the profile
   directory, and opens them again when it starts if "Restore previous session" is on in the
-  settings, which Zedbird turns on once. Otherwise only the pinned tabs come back. Restored tabs
+  settings, which Zadybird turns on once. Otherwise only the pinned tabs come back. Restored tabs
   load when they are first shown. ⇧⌘T reopens the tabs and windows you closed, the last first.
 - **Previews.** Rest the pointer on a tab to see a picture of its page, as the Compositor last
   showed it.
@@ -166,7 +167,7 @@ Notes:
   it to that group. Drag a tab below the list to take it out of its group. Click a group's header
   to collapse it, and its `⋯` button to name it, color it, ungroup it, close it, or open a tab in
   it. Tabs that a page opens join the group of the page's tab.
-- **Bookmarks** are kept in `zedbird-bookmarks.json` in the profile directory. Click one to open it,
+- **Bookmarks** are kept in `zadybird-bookmarks.json` in the profile directory. Click one to open it,
   or ⌘-click or middle-click to open it in a new tab. Right-click one to open it, copy its link,
   edit its name or URL, move it into a folder, or delete it. Folders open as menus, with their
   folders as submenus, and open in a new tab or a new window. Drag a bookmark onto a folder to put it there, or onto another bookmark to
@@ -190,8 +191,8 @@ Notes:
 - The chrome follows the Appearance section of `about:settings`: the interface theme (System,
   Light or Dark), the accent color, which tints the chrome as Ladybird's own UI does, and the
   websites' color scheme, which pages get.
-- Zedbird also reads Zed's themes: those in `~/.config/zed/themes`, and those that Zed's
-  extensions installed. Zedbird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
+- Zadybird also reads Zed's themes: those in `~/.config/zed/themes`, and those that Zed's
+  extensions installed. Zadybird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
   showing each as you move through the list.
 - The new tab page is drawn in GPUI: a gradient in the theme's accent with a glow that follows the
   pointer, the time, and the sites you visit most, which its settings button can hide.
@@ -236,10 +237,10 @@ Everything a page asks the browser to show is drawn in GPUI over the page's nati
 
 ## Extensions
 
-Ladybird runs WebExtensions. `about:extensions` (Zedbird > Extensions) installs, enables and removes
-them; installing asks for the `.xpi` or `.zip`, and Zedbird shows Ladybird's install and permission
+Ladybird runs WebExtensions. `about:extensions` (Zadybird > Extensions) installs, enables and removes
+them; installing asks for the `.xpi` or `.zip`, and Zadybird shows Ladybird's install and permission
 prompts. Unsigned extensions need "Allow unsigned extensions" in the Advanced settings, as in
-Ladybird. Zedbird owns its profile as Ladybird does: a second Zedbird started with the same profile
+Ladybird. Zadybird owns its profile as Ladybird does: a second Zadybird started with the same profile
 hands its URLs to the first and quits.
 
 Extensions' toolbar buttons show in the toolbar, with their badges, and the extensions button (the

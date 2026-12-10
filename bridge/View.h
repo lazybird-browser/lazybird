@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zedbird developers.
+ * Copyright (c) 2026, the Zadybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -8,9 +8,9 @@
 
 #include <LibWebView/HeadlessWebView.h>
 
-#include "zedbird_bridge.h"
+#include "zadybird_bridge.h"
 
-namespace Zedbird {
+namespace Zadybird {
 
 class Engine;
 

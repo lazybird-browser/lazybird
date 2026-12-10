@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Builds Ladybird from the submodule in third_party/ladybird, along with the bridge in bridge/ that Zedbird links to.
+Builds Ladybird from the submodule in third_party/ladybird, along with the bridge in bridge/ that Zadybird links to.
 
 This goes through Ladybird's own build tooling (Meta/ladybird.py), which fetches vcpkg and builds Ladybird's
 dependencies, then configures Ladybird's CMake build with the bridge added to it. The first build takes a while and
@@ -18,9 +18,9 @@ import sys
 
 from pathlib import Path
 
-ZEDBIRD_ROOT = Path(__file__).resolve().parent.parent
-LADYBIRD_SOURCE_DIR = ZEDBIRD_ROOT / "third_party" / "ladybird"
-INJECT_FILE = ZEDBIRD_ROOT / "bridge" / "inject.cmake"
+ZADYBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_SOURCE_DIR = ZADYBIRD_ROOT / "third_party" / "ladybird"
+INJECT_FILE = ZADYBIRD_ROOT / "bridge" / "inject.cmake"
 INJECT_VARIABLE = "CMAKE_PROJECT_ladybird_INCLUDE"
 
 
@@ -28,7 +28,7 @@ def ensure_submodule():
     if (LADYBIRD_SOURCE_DIR / "Meta" / "ladybird.py").exists():
         return
     print("Fetching the Ladybird submodule...")
-    subprocess.check_call(["git", "submodule", "update", "--init", "third_party/ladybird"], cwd=ZEDBIRD_ROOT)
+    subprocess.check_call(["git", "submodule", "update", "--init", "third_party/ladybird"], cwd=ZADYBIRD_ROOT)
 
 
 # The tools Ladybird's build runs, and the Homebrew formula of each. See Ladybird's BuildInstructionsLadybird.md.
@@ -66,7 +66,7 @@ def cmake_cache_value(build_dir: Path, name: str):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--preset", default=os.environ.get("ZEDBIRD_LADYBIRD_PRESET", "Release"))
+    parser.add_argument("--preset", default=os.environ.get("ZADYBIRD_LADYBIRD_PRESET", "Release"))
     parser.add_argument("--jobs", "-j")
     args = parser.parse_args()
 
@@ -120,11 +120,11 @@ def main():
 
     # The bridge depends on the ladybird target, which builds every helper process into Ladybird.app and copies the
     # resources next to them.
-    ladybird.build_main(build_dir, args.jobs, "zedbird_bridge")
+    ladybird.build_main(build_dir, args.jobs, "zadybird_bridge")
 
     print()
     print(f"Built Ladybird and the bridge in {build_dir}")
-    print("Run Zedbird with: cargo run")
+    print("Run Zadybird with: cargo run")
 
 
 if __name__ == "__main__":

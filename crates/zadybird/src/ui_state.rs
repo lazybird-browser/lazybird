@@ -27,7 +27,7 @@ pub struct UiState {
 fn path() -> Option<PathBuf> {
     profile_directory()
         .ok()
-        .map(|directory| directory.join("zedbird-ui.json"))
+        .map(|directory| directory.join("zadybird-ui.json"))
 }
 
 impl UiState {

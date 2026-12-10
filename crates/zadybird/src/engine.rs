@@ -631,7 +631,7 @@ pub struct DeviceSize {
 
 impl Engine {
     /// Starts the engine, which reports [`EngineEvent::Ready`] once it can take commands. `urls` are what the browser
-    /// was asked to open, which a Zedbird that has the profile already opens instead of this one.
+    /// was asked to open, which a Zadybird that has the profile already opens instead of this one.
     pub fn start(urls: &[String], cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
         let profile_directory = profile_directory()?;
         std::fs::create_dir_all(&profile_directory).with_context(|| {
@@ -652,7 +652,7 @@ impl Engine {
         let profile_directory =
             CString::new(profile_directory.into_os_string().into_encoded_bytes())
                 .context("the profile directory has a NUL")?;
-        let mut extra_arguments: Vec<CString> = std::env::var("ZEDBIRD_LADYBIRD_ARGS")
+        let mut extra_arguments: Vec<CString> = std::env::var("ZADYBIRD_LADYBIRD_ARGS")
             .unwrap_or_default()
             .split_whitespace()
             .filter_map(|argument| CString::new(argument).ok())
@@ -1174,11 +1174,57 @@ pub fn system_accent_color() -> gpui::Hsla {
 }
 
 pub fn profile_directory() -> Result<PathBuf> {
-    if let Some(directory) = std::env::var_os("ZEDBIRD_PROFILE_DIR") {
+    if let Some(directory) = std::env::var_os("ZADYBIRD_PROFILE_DIR") {
         return Ok(PathBuf::from(directory));
     }
     let home = std::env::var_os("HOME").context("HOME is not set")?;
-    Ok(PathBuf::from(home).join("Library/Application Support/Zedbird/Profile"))
+    Ok(PathBuf::from(home).join("Library/Application Support/Zadybird/Profile"))
+}
+
+/// Moves the profile of the browser from when it was named Zedbird to where it is now, and gives its files their new
+/// names, unless it moved already. Runs before anything reads the profile.
+pub fn migrate_profile_from_zedbird() {
+    const OLD_PREFIX: &str = "zedbird-";
+    const NEW_PREFIX: &str = "zadybird-";
+
+    if std::env::var_os("ZADYBIRD_PROFILE_DIR").is_none()
+        && let Some(home) = std::env::var_os("HOME")
+    {
+        let support = PathBuf::from(home).join("Library/Application Support");
+        let (old, new) = (support.join("Zedbird"), support.join("Zadybird"));
+        if old.is_dir() && !new.exists() {
+            match std::fs::rename(&old, &new) {
+                Ok(()) => log::info!(
+                    "Moved the profile from {} to {}",
+                    old.display(),
+                    new.display()
+                ),
+                Err(error) => {
+                    log::error!("Unable to move the profile from {}: {error}", old.display())
+                }
+            }
+        }
+    }
+
+    let Ok(directory) = profile_directory() else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(&directory) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|name| name.strip_prefix(OLD_PREFIX)) else {
+            continue;
+        };
+        let target = directory.join(format!("{NEW_PREFIX}{rest}"));
+        if target.exists() {
+            continue;
+        }
+        if let Err(error) = std::fs::rename(entry.path(), &target) {
+            log::error!("Unable to rename {}: {error}", entry.path().display());
+        }
+    }
 }
 
 fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {

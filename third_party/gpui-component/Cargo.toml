@@ -560,7 +560,7 @@ optional = true
 version = "0.3"
 optional = true
 
-# ZEDBIRD: The crate is written against GPUI's release, whose names GPUI's main branch has deprecated.
+# ZADYBIRD: The crate is written against GPUI's release, whose names GPUI's main branch has deprecated.
 [lints.rust]
 deprecated = "allow"
 
