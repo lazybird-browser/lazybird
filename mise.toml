@@ -25,17 +25,17 @@ run = "script/build-ladybird"
 description = "Build Zedbird, and the bridge if it changed"
 run = "cargo build"
 
-[tasks.run]
+[tasks.dev]
 description = "Run Zedbird, with any URLs to open"
 alias = "r"
 run = "cargo run --"
 
-[tasks."run:debug"]
+[tasks."dev:debug"]
 description = "Run Zedbird, logging every event the engine reports"
 env = { RUST_LOG = "info,zedbird=debug" }
 run = "cargo run --"
 
-[tasks."run:copy"]
+[tasks."dev:copy"]
 description = "Run Zedbird, painting copies of the frames instead of showing the Compositor's remote layer"
 env = { ZEDBIRD_COPY_FRAMES = "1", RUST_LOG = "info,zedbird=debug" }
 run = "cargo run --"

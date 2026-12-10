@@ -70,7 +70,7 @@ bridge, and run Zedbird:
 git submodule update --init
 mise install
 mise run ladybird   # The first build takes an hour or more, and needs about 50 GB of disk.
-mise run run        # Or: mise run run https://ladybird.org
+mise run dev        # Or: mise run dev https://ladybird.org
 ```
 
 After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes. `mise tasks`
@@ -80,9 +80,9 @@ lists the other tasks:
 | ----------- | ----------------------------------------------------------------------- |
 | `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                |
 | `build`     | Builds Zedbird                                                          |
-| `run`       | Runs Zedbird, with any URLs to open                                     |
-| `run:debug` | Runs Zedbird, logging every event the engine reports                    |
-| `run:copy`  | Runs Zedbird, painting copies of the frames instead of the remote layer |
+| `dev`       | Runs Zedbird, with any URLs to open                                     |
+| `dev:debug` | Runs Zedbird, logging every event the engine reports                    |
+| `dev:copy`  | Runs Zedbird, painting copies of the frames instead of the remote layer |
 | `fmt`       | Formats the Rust and the bridge's C++                                   |
 | `lint`      | Checks formatting and runs Clippy                                       |
 
