@@ -26,6 +26,8 @@ ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View>
     , m_window(window)
 {
     attach_to_view();
+    // NB: The shell shows the popup's dialogs over it, which attach_to_view() closes at once otherwise.
+    m_view->install_dialog_hooks();
     m_view->set_accepts_input(false);
     m_engine.show_extension_popup_view(*m_view, m_window);
     send(ZB_EXTENSION_POPUP_OPEN);

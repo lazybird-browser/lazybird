@@ -132,6 +132,14 @@ impl Entry {
 }
 
 impl Browser {
+    /// The tab whose `<select>` the open menu shows the options of, if it does.
+    pub(super) fn page_popup_tab(&self) -> Option<TabId> {
+        match self.page_popup.as_ref()?.kind {
+            PagePopupKind::Select { tab, .. } => Some(tab),
+            PagePopupKind::ContextMenu => None,
+        }
+    }
+
     pub(super) fn show_context_menu(
         &mut self,
         tab: TabId,
@@ -142,7 +150,8 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        if self.active_tab != Some(tab) {
+        let in_popup = self.extension_popup_tab() == Some(tab);
+        if self.active_tab != Some(tab) && !in_popup {
             return;
         }
         let (x, y) = context_menu.position;
@@ -151,6 +160,7 @@ impl Browser {
         };
         let (can_go_back, can_go_forward) = self
             .active_tab()
+            .filter(|_| !in_popup)
             .map_or((false, false), |tab| (tab.can_go_back, tab.can_go_forward));
 
         let entries =
@@ -208,7 +218,8 @@ impl Browser {
         };
         let (x, y, width, height) = dropdown.rect;
         let position = self.page_to_window(tab, x, y + height);
-        let (Some(position), true) = (position, self.active_tab == Some(tab)) else {
+        let shown = self.active_tab == Some(tab) || self.extension_popup_tab() == Some(tab);
+        let (Some(position), true) = (position, shown) else {
             engine.select_dropdown_closed(tab, dropdown.request, None);
             return;
         };

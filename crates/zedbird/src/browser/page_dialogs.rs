@@ -4,7 +4,7 @@
 
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, MouseButton, Rgba,
-    SharedString, Subscription, Window, div, prelude::*, px,
+    SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
 };
 use gpui_component::{
     button::{Button, ButtonVariants as _},
@@ -263,6 +263,14 @@ impl Browser {
         );
     }
 
+    /// Where the dialog of the tab's page goes: the tab's, or the extension popup's when the tab is the popup's page.
+    fn dialog_slot(&mut self, tab: TabId) -> Option<&mut Option<PageDialog>> {
+        if self.extension_popup_tab() == Some(tab) {
+            return Some(&mut self.extension_buttons.popup_dialog);
+        }
+        self.tab_mut(tab).map(|tab| &mut tab.dialog)
+    }
+
     fn set_page_dialog(
         &mut self,
         tab: TabId,
@@ -270,13 +278,13 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_active = self.active_tab == Some(tab);
-        let Some(tab_state) = self.tab_mut(tab) else {
+        let is_shown = self.active_tab == Some(tab) || self.extension_popup_tab() == Some(tab);
+        let focus = dialog.focus_target(cx);
+        let Some(slot) = self.dialog_slot(tab) else {
             return;
         };
-        let focus = dialog.focus_target(cx);
-        tab_state.dialog = Some(dialog);
-        if is_active {
+        *slot = Some(dialog);
+        if is_shown {
             self.close_page_popup(cx);
             window.focus(&focus, cx);
         }
@@ -302,7 +310,7 @@ impl Browser {
 
     fn preview_color(&mut self, tab: TabId, color: Rgba, cx: &mut Context<Self>) {
         if let Some(PageDialog::Color { current, .. }) =
-            self.tab_mut(tab).and_then(|tab| tab.dialog.as_mut())
+            self.dialog_slot(tab).and_then(|dialog| dialog.as_mut())
         {
             *current = color;
         }
@@ -320,7 +328,7 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         if let Some(PageDialog::Color { hex, .. }) =
-            self.tab_mut(tab).and_then(|tab| tab.dialog.as_ref())
+            self.dialog_slot(tab).and_then(|dialog| dialog.as_ref())
         {
             let hex = hex.clone();
             hex.update(cx, |hex, cx| hex.set_value(hex_of(color), window, cx));
@@ -339,7 +347,7 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        let Some(dialog) = self.tab_mut(tab).and_then(|tab| tab.dialog.take()) else {
+        let Some(dialog) = self.dialog_slot(tab).and_then(Option::take) else {
             return;
         };
         match &dialog {
@@ -365,8 +373,8 @@ impl Browser {
                             if let PageDialog::Date { error: slot, .. } = &mut dialog {
                                 *slot = Some(error.into());
                             }
-                            if let Some(tab) = self.tab_mut(tab) {
-                                tab.dialog = Some(dialog);
+                            if let Some(slot) = self.dialog_slot(tab) {
+                                *slot = Some(dialog);
                             }
                             cx.notify();
                             return;
@@ -387,10 +395,19 @@ impl Browser {
                 );
             }
         }
-        if self.active_tab == Some(tab) {
+        self.focus_after_dialog(tab, window, cx);
+        cx.notify();
+    }
+
+    /// Gives the keyboard back to the page whose dialog closed.
+    fn focus_after_dialog(&self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.extension_popup_tab() == Some(tab) {
+            if let Some(view) = &self.extension_buttons.popup_view {
+                window.focus(&view.focus_handle(cx), cx);
+            }
+        } else if self.active_tab == Some(tab) {
             window.focus(&self.page_focus, cx);
         }
-        cx.notify();
     }
 
     pub(super) fn render_page_dialog(
@@ -400,8 +417,51 @@ impl Browser {
     ) -> Option<AnyElement> {
         let tab = self.active_tab()?;
         let dialog = tab.dialog.as_ref()?;
-        let tab_id = tab.id;
+        Some(
+            div()
+                .id("page-dialog-scrim")
+                .absolute()
+                .inset_0()
+                .flex()
+                .justify_center()
+                .items_start()
+                .pt(px(48.))
+                .bg(gpui::black().opacity(if theme.is_dark { 0.4 } else { 0.15 }))
+                .occlude()
+                .child(self.render_dialog_card(tab.id, &tab.url, dialog, theme, cx))
+                .into_any_element(),
+        )
+    }
 
+    /// The dialog of an extension's popup, which shows over the popup.
+    pub(super) fn render_extension_popup_dialog(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let tab = self.extension_popup_tab()?;
+        let dialog = self.extension_buttons.popup_dialog.as_ref()?;
+        let origin = self.extension_popup_origin()?;
+        Some(
+            deferred(
+                anchored()
+                    .position(origin + point(px(8.), px(8.)))
+                    .snap_to_window_with_margin(px(8.))
+                    .child(self.render_dialog_card(tab, "", dialog, theme, cx)),
+            )
+            .with_priority(3)
+            .into_any_element(),
+        )
+    }
+
+    fn render_dialog_card(
+        &self,
+        tab_id: TabId,
+        url: &str,
+        dialog: &PageDialog,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let (title, body, buttons): (Option<SharedString>, AnyElement, Vec<AnyElement>) =
             match dialog {
                 PageDialog::Message {
@@ -410,7 +470,7 @@ impl Browser {
                     input,
                     ..
                 } => {
-                    let host: SharedString = host_of(&tab.url).into();
+                    let host: SharedString = host_of(url).into();
                     let title = match kind {
                         DialogKind::BeforeUnload => "Leave this page?".into(),
                         _ if host.is_empty() => "This page says".into(),
@@ -496,10 +556,10 @@ impl Browser {
                                 if let Some(engine) = &this.engine {
                                     engine.date_picker_closed(tab_id, Some(""));
                                 }
-                                if let Some(tab) = this.tab_mut(tab_id) {
-                                    tab.dialog = None;
+                                if let Some(slot) = this.dialog_slot(tab_id) {
+                                    *slot = None;
                                 }
-                                window.focus(&this.page_focus, cx);
+                                this.focus_after_dialog(tab_id, window, cx);
                                 cx.notify();
                             }))
                             .into_any_element(),
@@ -593,58 +653,44 @@ impl Browser {
             | PageDialog::Date { focus, .. }
             | PageDialog::Color { focus, .. } => focus.clone(),
         };
-        Some(
-            div()
-                .id("page-dialog-scrim")
-                .absolute()
-                .inset_0()
-                .flex()
-                .justify_center()
-                .items_start()
-                .pt(px(48.))
-                .bg(gpui::black().opacity(if theme.is_dark { 0.4 } else { 0.15 }))
-                .occlude()
-                .child(
+        div()
+            .id("page-dialog")
+            .track_focus(&focus)
+            .key_context("PageDialog")
+            .w(px(380.))
+            .p_4()
+            .flex()
+            .flex_col()
+            .gap_3()
+            .rounded_xl()
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_2xl()
+            .text_color(theme.text)
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_action(cx.listener(move |this, _: &input::Escape, window, cx| {
+                this.close_page_dialog(tab_id, false, window, cx)
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                match event.keystroke.key.as_str() {
+                    "escape" => this.close_page_dialog(tab_id, false, window, cx),
+                    "enter" => this.close_page_dialog(tab_id, true, window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }))
+            .when_some(title, |this, title| {
+                this.child(
                     div()
-                        .id("page-dialog")
-                        .track_focus(&focus)
-                        .key_context("PageDialog")
-                        .w(px(380.))
-                        .p_4()
-                        .flex()
-                        .flex_col()
-                        .gap_3()
-                        .rounded_xl()
-                        .bg(theme.surface)
-                        .border_1()
-                        .border_color(theme.border)
-                        .shadow_2xl()
-                        .text_color(theme.text)
-                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                        .on_action(cx.listener(move |this, _: &input::Escape, window, cx| {
-                            this.close_page_dialog(tab_id, false, window, cx)
-                        }))
-                        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                            match event.keystroke.key.as_str() {
-                                "escape" => this.close_page_dialog(tab_id, false, window, cx),
-                                "enter" => this.close_page_dialog(tab_id, true, window, cx),
-                                _ => return,
-                            }
-                            cx.stop_propagation();
-                        }))
-                        .when_some(title, |this, title| {
-                            this.child(
-                                div()
-                                    .text_size(px(15.))
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(title),
-                            )
-                        })
-                        .child(body)
-                        .child(div().flex().justify_end().gap_2().children(buttons)),
+                        .text_size(px(15.))
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .child(title),
                 )
-                .into_any_element(),
-        )
+            })
+            .child(body)
+            .child(div().flex().justify_end().gap_2().children(buttons))
+            .into_any_element()
     }
 }
 

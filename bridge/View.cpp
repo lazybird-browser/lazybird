@@ -267,24 +267,7 @@ View::View(Engine& engine, ZbTabId tab_id, Web::DevicePixelSize initial_viewport
         callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
     };
 
-    on_request_alert = [this](Utf16String const& message) {
-        send_dialog(ZB_DIALOG_ALERT, message.to_byte_string(), {});
-    };
-    on_request_confirm = [this](Utf16String const& message) {
-        send_dialog(ZB_DIALOG_CONFIRM, message.to_byte_string(), {});
-    };
-    on_request_prompt = [this](Utf16String const& message, Utf16String const& default_text) {
-        send_dialog(ZB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
-    };
-    on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
-        // NB: A tab that is closing goes anyway, as the user already asked to close it.
-        if (m_closing) {
-            on_complete(true);
-            return;
-        }
-        m_before_unload_callback = move(on_complete);
-        send_dialog(ZB_DIALOG_BEFORE_UNLOAD, {}, {});
-    };
+    install_dialog_hooks();
 
     on_request_file_picker = [this, &callbacks](Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles allow_multiple_files) {
         Vector<ByteString> accept;
@@ -443,6 +426,28 @@ void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString cons
             WebView::Application::the().capture_authorizer().open_system_settings(*device);
     }
     pending.callback(prompt_outcome);
+}
+
+void View::install_dialog_hooks()
+{
+    on_request_alert = [this](Utf16String const& message) {
+        send_dialog(ZB_DIALOG_ALERT, message.to_byte_string(), {});
+    };
+    on_request_confirm = [this](Utf16String const& message) {
+        send_dialog(ZB_DIALOG_CONFIRM, message.to_byte_string(), {});
+    };
+    on_request_prompt = [this](Utf16String const& message, Utf16String const& default_text) {
+        send_dialog(ZB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
+    };
+    on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
+        // NB: A tab that is closing goes anyway, as the user already asked to close it.
+        if (m_closing) {
+            on_complete(true);
+            return;
+        }
+        m_before_unload_callback = move(on_complete);
+        send_dialog(ZB_DIALOG_BEFORE_UNLOAD, {}, {});
+    };
 }
 
 void View::dialog_closed(bool accepted, Optional<ByteString> text)

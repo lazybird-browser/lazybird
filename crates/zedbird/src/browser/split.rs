@@ -72,6 +72,14 @@ impl Browser {
         x: f32,
         y: f32,
     ) -> Option<gpui::Point<gpui::Pixels>> {
+        // The extension popup's page is laid out at the scale of the window's pages.
+        if self.extension_popup_tab() == Some(tab) {
+            let origin = self.extension_popup_origin()?;
+            let (_, scale_factor) = self.page_state.borrow().last_size()?;
+            return Some(
+                origin + gpui::point(gpui::px(x / scale_factor), gpui::px(y / scale_factor)),
+            );
+        }
         match (&self.split, &self.split_pane) {
             (Some(split), Some(pane)) if split.right == tab => pane.state.borrow().to_window(x, y),
             _ => self.page_state.borrow().to_window(x, y),

@@ -44,6 +44,8 @@ public:
 
     // The user answered the dialog the page asked for.
     void dialog_closed(bool accepted, Optional<ByteString> text);
+    // Has the shell show the page's dialogs, as after an extension popup took them over.
+    void install_dialog_hooks();
 
     // Runs the script as the page's console would, and hands the shell what it came to.
     void evaluate(u64 request_id, ByteString const& script);

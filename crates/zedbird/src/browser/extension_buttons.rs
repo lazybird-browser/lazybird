@@ -48,10 +48,14 @@ pub(super) struct ExtensionButtons {
     extensions: Vec<ToolbarExtension>,
     has_extensions: bool,
     popup: Option<OpenPopup>,
-    popup_view: Option<PageView>,
+    pub(super) popup_view: Option<PageView>,
     popup_layer: Option<NonZeroU32>,
     /// Where the last button that the user clicked is, which its popup opens under.
     last_anchor: Option<Point<Pixels>>,
+    /// Where the popup was last painted, in the window, which its menus and dialogs open from.
+    popup_origin: std::rc::Rc<std::cell::Cell<Option<Point<Pixels>>>>,
+    /// What the popup's page asks of the user.
+    pub(super) popup_dialog: Option<super::page_dialogs::PageDialog>,
 }
 
 impl Browser {
@@ -150,6 +154,11 @@ impl Browser {
                     .is_some_and(|popup| popup.popup_tab == popup_tab)
                 {
                     self.extension_buttons.popup = None;
+                    self.extension_buttons.popup_dialog = None;
+                    self.extension_buttons.popup_origin.set(None);
+                    if self.page_popup_tab() == Some(popup_tab) {
+                        self.close_page_popup(cx);
+                    }
                     if let Some(view) = &self.extension_buttons.popup_view {
                         view.set_tab(None);
                     }
@@ -165,6 +174,12 @@ impl Browser {
         if let Some(view) = &self.extension_buttons.popup_view {
             view.set_remote_layer(layer);
         }
+    }
+
+    /// Where the open extension popup is in the window.
+    pub(super) fn extension_popup_origin(&self) -> Option<Point<Pixels>> {
+        self.extension_buttons.popup.as_ref()?;
+        self.extension_buttons.popup_origin.get()
     }
 
     /// The tab that the open extension popup's page is, if a popup is open.
@@ -438,7 +453,19 @@ impl Browser {
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation()
                                     })
-                                    .child(view.native_view()),
+                                    .relative()
+                                    .child(view.native_view())
+                                    .child({
+                                        let origin = self.extension_buttons.popup_origin.clone();
+                                        gpui::canvas(
+                                            |_, _, _| {},
+                                            move |bounds, _, _, _| origin.set(Some(bounds.origin)),
+                                        )
+                                        .absolute()
+                                        .top_0()
+                                        .left_0()
+                                        .size_full()
+                                    }),
                             ),
                     ),
             )

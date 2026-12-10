@@ -1857,6 +1857,7 @@ impl Render for Browser {
             })
             .children(self.render_tab_preview(theme))
             .children(self.render_extension_popup(theme, cx))
+            .children(self.render_extension_popup_dialog(theme, cx))
             .children(self.render_permission_prompt(theme, window, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
