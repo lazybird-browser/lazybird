@@ -13,6 +13,8 @@ use gpui::{
     KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
     actions, div, prelude::*, px,
 };
+use gpui_component::Icon;
+use gpui_kit_assets::IconName;
 
 use crate::{
     bookmarks::Bookmarks,
@@ -20,12 +22,13 @@ use crate::{
         DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind, TabId, Zoom,
         profile_directory,
     },
-    location_bar::{LocationBar, LocationBarEvent},
+    location_bar::{BookmarkState, LocationBar, LocationBarEvent},
     page::{PageFrame, PageState, modifier_bits, page, page_size_tracker},
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
     text_field::TextField,
     theme::Theme,
+    ui_state::UiState,
 };
 
 actions!(
@@ -57,8 +60,15 @@ actions!(
     ]
 );
 
-const SIDEBAR_WIDTH: f32 = 240.;
+const DEFAULT_SIDEBAR_WIDTH: f32 = 240.;
+const MIN_SIDEBAR_WIDTH: f32 = 160.;
+const MAX_SIDEBAR_WIDTH: f32 = 480.;
 const TOOLBAR_HEIGHT: f32 = 44.;
+/// The least room between the toolbar's buttons and the location bar, and after the location bar, which moves the
+/// window when dragged.
+const TOOLBAR_DRAG_GAP: f32 = 28.;
+/// The widest the location bar gets.
+const MAX_LOCATION_BAR_WIDTH: f32 = 860.;
 /// Room for the window's traffic lights at the start of the toolbar.
 const TRAFFIC_LIGHTS_WIDTH: f32 = 78.;
 /// The page size that tabs start with before the page area is first laid out.
@@ -118,12 +128,15 @@ pub struct Browser {
     group_editor: Option<GroupEditor>,
     /// Whether the sidebar shows the full list, rather than the rail of icons.
     sidebar_expanded: bool,
+    /// How wide the full list is, which the user sets by dragging its edge.
+    sidebar_width: f32,
     /// Whether the full list floats over the page, while the pointer rests on the rail.
     sidebar_peek: bool,
     peek_task: Option<Task<()>>,
     bookmarks: Bookmarks,
     bookmarks_bar_open: bool,
     location_bar: Entity<LocationBar>,
+    theme: Theme,
     /// The native view that shows the active tab's page from the Compositor's remote layer.
     page_view: Option<PageView>,
     /// The CoreAnimation context the page view shows, if any. Without one, the page area paints copies of the frames.
@@ -134,6 +147,8 @@ pub struct Browser {
     page_popup: Option<page_popups::PagePopup>,
     notice: Option<page_popups::Notice>,
     page_state: Rc<RefCell<PageState>>,
+    ui_state: UiState,
+    save_ui_state: Option<Task<()>>,
     /// What to open once the engine is ready.
     startup_urls: Vec<String>,
     _engine_events: Option<Task<()>>,
@@ -196,12 +211,14 @@ impl Browser {
                     engine.set_tab_focused(tab, false);
                 }
             }),
-            cx.observe_window_appearance(window, |_, window, cx| {
-                gpui_component::Theme::sync_system_appearance(Some(window), cx);
-                cx.notify();
+            cx.observe_window_appearance(window, |this, window, cx| {
+                this.appearance_changed(window, cx);
             }),
         ];
         gpui_component::Theme::sync_system_appearance(Some(window), cx);
+        let theme = Theme::for_appearance(window.appearance());
+        location_bar.update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
+        let ui_state = UiState::load();
 
         Self {
             engine,
@@ -211,7 +228,11 @@ impl Browser {
             groups: Vec::new(),
             next_group_id: 1,
             group_editor: None,
-            sidebar_expanded: true,
+            sidebar_expanded: !ui_state.sidebar_collapsed,
+            sidebar_width: ui_state
+                .sidebar_width
+                .unwrap_or(DEFAULT_SIDEBAR_WIDTH)
+                .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
             sidebar_peek: false,
             peek_task: None,
             bookmarks: Bookmarks::load(
@@ -221,12 +242,15 @@ impl Browser {
             ),
             bookmarks_bar_open: true,
             location_bar,
+            theme,
             page_view,
             remote_layer: None,
             page_focus,
             page_popup: None,
             notice: None,
             page_state: Rc::default(),
+            ui_state,
+            save_ui_state: None,
             startup_urls,
             _engine_events: engine_events,
             _subscriptions: subscriptions,
@@ -426,7 +450,28 @@ impl Browser {
                 self.show_notice(message, None, window, cx);
             }
         }
+        self.sync_location_bar(cx);
         cx.notify();
+    }
+
+    fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        gpui_component::Theme::sync_system_appearance(Some(window), cx);
+        self.theme = Theme::for_appearance(window.appearance());
+        let theme = self.theme;
+        self.location_bar
+            .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
+        cx.notify();
+    }
+
+    /// Tells the location bar whether the active tab's page can be bookmarked, and whether it is.
+    pub(super) fn sync_location_bar(&mut self, cx: &mut Context<Self>) {
+        let state = BookmarkState {
+            can_bookmark: self.active_tab().is_some_and(|tab| can_bookmark(&tab.url)),
+            is_bookmarked: self.active_tab_is_bookmarked(),
+        };
+        self.location_bar.update(cx, |location_bar, cx| {
+            location_bar.set_bookmark_state(state, cx)
+        });
     }
 
     fn handle_location_bar_event(
@@ -445,6 +490,7 @@ impl Browser {
                 window.focus(&self.page_focus, cx);
             }
             LocationBarEvent::Cancel => window.focus(&self.page_focus, cx),
+            LocationBarEvent::ToggleBookmark => self.toggle_bookmark(&ToggleBookmark, window, cx),
         }
     }
 
@@ -538,6 +584,7 @@ impl Browser {
         self.location_bar.update(cx, |location_bar, cx| {
             location_bar.set_url(&url, window, cx)
         });
+        self.sync_location_bar(cx);
         cx.notify();
     }
 
@@ -670,6 +717,12 @@ impl Browser {
         let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
         let is_loading = tab.is_some_and(|tab| tab.is_loading);
+        // The location bar starts where the page does, when the sidebar is wide enough to leave it room.
+        let buttons_width = if self.sidebar_expanded {
+            self.sidebar_width
+        } else {
+            0.
+        };
 
         div()
             .id("toolbar")
@@ -677,8 +730,6 @@ impl Browser {
             .flex_none()
             .flex()
             .items_center()
-            .gap_1()
-            .pl(px(TRAFFIC_LIGHTS_WIDTH))
             .pr_2()
             .bg(theme.chrome)
             .border_b_1()
@@ -691,55 +742,77 @@ impl Browser {
                     window.start_window_move();
                 }
             })
-            .child(toolbar_button("toggle-sidebar", "◧", true, theme).on_click(
-                cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)),
-            ))
             .child(
-                toolbar_button("back", "‹", can_go_back, theme)
-                    .on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx))),
+                div()
+                    .flex_none()
+                    .min_w(px(buttons_width))
+                    .pl(px(TRAFFIC_LIGHTS_WIDTH))
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .child(
+                        toolbar_button("toggle-sidebar", IconName::PanelLeft, true, theme)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.toggle_sidebar(&ToggleSidebar, window, cx)
+                            })),
+                    )
+                    .child(
+                        toolbar_button("back", IconName::ArrowLeft, can_go_back, theme).on_click(
+                            cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)),
+                        ),
+                    )
+                    .child(
+                        toolbar_button("forward", IconName::ArrowRight, can_go_forward, theme)
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.go_forward(&GoForward, window, cx)
+                            })),
+                    )
+                    .child(
+                        toolbar_button(
+                            "reload",
+                            if is_loading {
+                                IconName::X
+                            } else {
+                                IconName::RotateCw
+                            },
+                            tab.is_some(),
+                            theme,
+                        )
+                        .on_click(cx.listener(
+                            move |this, _, window, cx| {
+                                if is_loading {
+                                    this.stop(&Stop, window, cx);
+                                } else {
+                                    this.reload(&Reload, window, cx);
+                                }
+                            },
+                        )),
+                    ),
             )
-            .child(
-                toolbar_button("forward", "›", can_go_forward, theme).on_click(
-                    cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)),
-                ),
-            )
-            .child(
-                toolbar_button(
-                    "reload",
-                    if is_loading { "✕" } else { "↻" },
-                    tab.is_some(),
-                    theme,
-                )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if is_loading {
-                        this.stop(&Stop, window, cx);
-                    } else {
-                        this.reload(&Reload, window, cx);
-                    }
-                })),
-            )
+            // The gaps either side of the location bar are left empty, for moving the window.
+            .child(div().flex_none().w(px(TOOLBAR_DRAG_GAP)))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .mx_2()
+                    .max_w(px(MAX_LOCATION_BAR_WIDTH))
                     .flex()
                     .child(self.location_bar.clone()),
             )
-            .child({
-                let is_bookmarked = self.active_tab_is_bookmarked();
-                let can_bookmark = tab.is_some_and(|tab| !tab.url.is_empty());
-                toolbar_button(
-                    "bookmark",
-                    if is_bookmarked { "★" } else { "☆" },
-                    can_bookmark,
-                    theme,
-                )
-                .when(is_bookmarked, |this| this.text_color(theme.accent))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.toggle_bookmark(&ToggleBookmark, window, cx)
-                }))
-            })
+            .child(div().flex_none().w(px(TOOLBAR_DRAG_GAP)))
+            .child(
+                div()
+                    .ml_auto()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_1()
+                    .children(self.render_extension_buttons(theme, cx)),
+            )
+    }
+
+    fn render_extension_buttons(&self, _: Theme, _: &mut Context<Self>) -> Vec<AnyElement> {
+        Vec::new()
     }
 
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
@@ -886,7 +959,22 @@ impl Browser {
         self.sidebar_expanded = !self.sidebar_expanded;
         self.sidebar_peek = false;
         self.peek_task = None;
+        self.save_ui_state(cx);
         cx.notify();
+    }
+
+    /// Saves what the browser remembers of its interface, once it has stopped changing for a moment, as while the user
+    /// drags the sidebar's edge.
+    pub(super) fn save_ui_state(&mut self, cx: &mut Context<Self>) {
+        self.ui_state.sidebar_width = Some(self.sidebar_width);
+        self.ui_state.sidebar_collapsed = !self.sidebar_expanded;
+        let state = self.ui_state.clone();
+        self.save_ui_state = Some(cx.spawn(async move |_, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(500))
+                .await;
+            cx.background_spawn(async move { state.save() }).await;
+        }));
     }
 
     fn toggle_bookmarks_bar(
@@ -911,7 +999,7 @@ impl Browser {
 
 impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = Theme::for_appearance(window.appearance());
+        let theme = self.theme;
 
         let title = self
             .active_tab()
@@ -968,15 +1056,18 @@ impl Render for Browser {
             )
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .child(self.render_toolbar(theme, cx))
-            .when(self.bookmarks_bar_open, |this| {
-                this.child(self.render_bookmarks_bar(theme, cx))
-            })
+            .children(self.render_bookmarks_bar(theme, cx))
             .child(
                 div()
                     .relative()
                     .flex()
                     .flex_1()
                     .min_h_0()
+                    .on_drag_move(cx.listener(
+                        |this, event: &gpui::DragMoveEvent<sidebar::DraggedSidebarEdge>, _, cx| {
+                            this.resize_sidebar(event, cx)
+                        },
+                    ))
                     .child(self.render_sidebar(theme, cx))
                     .child(self.render_page_area(theme, cx))
                     .children(self.render_sidebar_peek(theme, cx)),
@@ -987,7 +1078,7 @@ impl Render for Browser {
 
 fn toolbar_button(
     id: &'static str,
-    label: &'static str,
+    icon: IconName,
     enabled: bool,
     theme: Theme,
 ) -> gpui::Stateful<gpui::Div> {
@@ -999,7 +1090,6 @@ fn toolbar_button(
         .items_center()
         .justify_center()
         .rounded_md()
-        .text_size(px(18.))
         .occlude()
         .when(enabled, |this| {
             this.text_color(theme.text)
@@ -1009,7 +1099,12 @@ fn toolbar_button(
         .when(!enabled, |this| {
             this.text_color(theme.muted_text).opacity(0.5)
         })
-        .child(label)
+        .child(Icon::new(icon).size(px(16.)))
+}
+
+/// Whether a page can be bookmarked: not the new tab page, nor a tab with nothing in it yet.
+fn can_bookmark(url: &str) -> bool {
+    !url.is_empty() && url != "about:newtab" && url != "about:blank"
 }
 
 fn message(text: impl Into<SharedString>, theme: Theme) -> AnyElement {

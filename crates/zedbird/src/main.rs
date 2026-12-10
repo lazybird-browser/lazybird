@@ -9,6 +9,7 @@ mod page_view;
 mod tab_groups;
 mod text_field;
 mod theme;
+mod ui_state;
 
 use gpui::{
     App, AppContext as _, Bounds, KeyBinding, Menu, MenuItem, SystemMenuType, TaskExt as _,
@@ -30,7 +31,7 @@ fn main() {
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
 
     gpui_platform::application()
-        .with_assets(gpui_kit_assets::Assets)
+        .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
             // The components' themes and key bindings. Zedbird's own bindings come after, so they take precedence.
             gpui_component::init(cx);

@@ -4,11 +4,13 @@
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    AnyElement, Context, Focusable as _, MouseButton, MouseMoveEvent, RenderImage, SharedString,
-    Window, anchored, deferred, div, img, point, prelude::*, px,
+    AnyElement, Context, DragMoveEvent, Empty, Focusable as _, MouseButton, MouseMoveEvent,
+    RenderImage, SharedString, Window, anchored, deferred, div, img, point, prelude::*, px,
 };
 
-use super::{Browser, GroupEditor, NewTab, SIDEBAR_WIDTH, Tab};
+use super::{
+    Browser, DEFAULT_SIDEBAR_WIDTH, GroupEditor, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab, Tab,
+};
 use crate::{
     engine::TabId,
     tab_groups::{GroupColor, GroupId, TabGroup},
@@ -22,19 +24,29 @@ pub const RAIL_WIDTH: f32 = 52.;
 const PEEK_DELAY: Duration = Duration::from_millis(150);
 const TAB_HEIGHT: f32 = 32.;
 
+/// The edge of the sidebar, being dragged to resize it.
+pub struct DraggedSidebarEdge;
+
+impl Render for DraggedSidebarEdge {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Empty
+    }
+}
+
 /// A tab being dragged in the sidebar.
 pub struct DraggedTab {
     tab: TabId,
     title: SharedString,
     favicon: Option<Arc<RenderImage>>,
     theme: Theme,
+    width: f32,
 }
 
 impl Render for DraggedTab {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         div()
-            .w(px(SIDEBAR_WIDTH - 24.))
+            .w(px(self.width - 24.))
             .h(px(TAB_HEIGHT))
             .px_2()
             .flex()
@@ -318,20 +330,63 @@ impl Browser {
         cx.notify();
     }
 
+    /// Follows the edge of the sidebar as the user drags it. The row under the toolbar starts at the window's left edge.
+    pub(super) fn resize_sidebar(
+        &mut self,
+        event: &DragMoveEvent<DraggedSidebarEdge>,
+        cx: &mut Context<Self>,
+    ) {
+        let width = f32::from(event.event.position.x - event.bounds.left())
+            .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
+            .round();
+        if width != self.sidebar_width {
+            self.sidebar_width = width;
+            self.save_ui_state(cx);
+            cx.notify();
+        }
+    }
+
     /// The sidebar in the row under the toolbar: the full list, or the rail.
     pub(super) fn render_sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
-        if self.sidebar_expanded {
-            self.render_tab_list(theme, cx)
-                .w(px(SIDEBAR_WIDTH))
-                .flex_none()
-                .h_full()
-                .bg(theme.sidebar)
-                .border_r_1()
-                .border_color(theme.border)
-                .into_any_element()
-        } else {
-            self.render_rail(theme, cx)
+        if !self.sidebar_expanded {
+            return self.render_rail(theme, cx);
         }
+        div()
+            .relative()
+            .w(px(self.sidebar_width))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .bg(theme.sidebar)
+            .border_r_1()
+            .border_color(theme.border)
+            .child(self.render_tab_list(theme, cx))
+            .child(self.render_sidebar_edge(theme, cx))
+            .into_any_element()
+    }
+
+    /// The strip along the sidebar's right edge that resizes it, or sets it back to its first width on a double click.
+    fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .id("sidebar-edge")
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .right_0()
+            .w(px(5.))
+            .cursor_col_resize()
+            .hover(|this| this.bg(theme.accent.opacity(0.35)))
+            .on_drag(DraggedSidebarEdge, |_, _, _, cx| {
+                cx.new(|_| DraggedSidebarEdge)
+            })
+            .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    this.sidebar_width = DEFAULT_SIDEBAR_WIDTH;
+                    this.save_ui_state(cx);
+                    cx.notify();
+                }
+            }))
     }
 
     /// The full list floating over the page, while the pointer rests on the rail. Covering the page lets GPUI see the
@@ -361,7 +416,7 @@ impl Browser {
                 .top_0()
                 .left_0()
                 .bottom_0()
-                .w(px(SIDEBAR_WIDTH))
+                .w(px(self.sidebar_width))
                 .bg(theme.sidebar)
                 .border_r_1()
                 .border_color(theme.border)
@@ -663,6 +718,7 @@ impl Browser {
             title: title.clone(),
             favicon: tab.favicon.clone(),
             theme,
+            width: self.sidebar_width,
         };
         let drop_color = tab
             .group
@@ -688,6 +744,7 @@ impl Browser {
                     title: dragged.title.clone(),
                     favicon: dragged.favicon.clone(),
                     theme: dragged.theme,
+                    width: dragged.width,
                 })
             })
             .drag_over::<DraggedTab>(move |style, _, _, _| {

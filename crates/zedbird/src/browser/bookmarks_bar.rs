@@ -19,7 +19,11 @@ impl Browser {
             return;
         };
         let (url, title) = (tab.url.clone(), tab.title.clone());
+        if !super::can_bookmark(&url) {
+            return;
+        }
         self.bookmarks.toggle(&url, &title);
+        self.sync_location_bar(cx);
         cx.notify();
     }
 
@@ -44,7 +48,15 @@ impl Browser {
         }
     }
 
-    pub(super) fn render_bookmarks_bar(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+    /// The bookmarks bar, while it is open and has bookmarks to show.
+    pub(super) fn render_bookmarks_bar(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        if !self.bookmarks_bar_open || self.bookmarks.is_empty() {
+            return None;
+        }
         let bar = div()
             .id("bookmarks-bar")
             .h(px(BOOKMARKS_BAR_HEIGHT))
@@ -59,18 +71,7 @@ impl Browser {
             .border_color(theme.border)
             .text_size(px(12.));
 
-        if self.bookmarks.is_empty() {
-            return bar
-                .child(
-                    div()
-                        .px_2()
-                        .text_color(theme.muted_text)
-                        .child("Press ⌘D or ☆ to bookmark a page, and it shows here."),
-                )
-                .into_any_element();
-        }
-
-        bar.children(self.bookmarks.iter().enumerate().map(|(index, bookmark)| {
+        let bar = bar.children(self.bookmarks.iter().enumerate().map(|(index, bookmark)| {
             let url = bookmark.url.clone();
             let title: SharedString = if bookmark.title.is_empty() {
                 bookmark.url.clone()
@@ -163,7 +164,7 @@ impl Browser {
                         this.open_bookmark(&url, true, window, cx)
                     }),
                 )
-        }))
-        .into_any_element()
+        }));
+        Some(bar.into_any_element())
     }
 }

@@ -14,6 +14,13 @@ pub struct Theme {
     pub accent: Hsla,
     pub selection: Hsla,
     pub status: Hsla,
+    pub warning: Hsla,
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::for_appearance(WindowAppearance::Light)
+    }
 }
 
 impl Theme {
@@ -31,6 +38,7 @@ impl Theme {
                 accent: rgb(0x2f6feb).into(),
                 selection: rgb(0xb6d1ff).into(),
                 status: rgb(0xf6f8fa).into(),
+                warning: rgb(0xb35900).into(),
             },
             WindowAppearance::Dark | WindowAppearance::VibrantDark => Self {
                 chrome: rgb(0x23262b).into(),
@@ -44,6 +52,7 @@ impl Theme {
                 accent: rgb(0x4c8dff).into(),
                 selection: rgb(0x264f8f).into(),
                 status: rgb(0x2b2f35).into(),
+                warning: rgb(0xf0a04b).into(),
             },
         }
     }
