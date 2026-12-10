@@ -344,7 +344,9 @@ impl Browser {
             cx.defer_in(window, |this, window, cx| this.engine_started(window, cx));
         }
 
-        let page_view = engine.clone().and_then(|engine| {
+        // NB: A test has no Compositor to show pages, and builds no AppKit views off the main thread, so its pages are
+        //     the copies of their frames.
+        let page_view = engine.clone().filter(|_| !cx.is_test()).and_then(|engine| {
             PageView::new(engine, window, cx)
                 .inspect_err(|error| log::error!("Unable to create the page view: {error:#}"))
                 .ok()
@@ -2013,6 +2015,7 @@ fn toolbar_button(
 ) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
+        .debug_selector(move || format!("{id}-button"))
         .size(px(28.))
         .flex_none()
         .flex()
@@ -2070,3 +2073,6 @@ fn render_image(frame: Frame) -> Option<Arc<RenderImage>> {
         }
     }
 }
+
+#[cfg(test)]
+mod ui_tests;

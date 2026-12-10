@@ -44,15 +44,7 @@ fn main() {
     gpui_platform::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
-            // The components' themes and key bindings. Zadybird's own bindings come after, so they take precedence.
-            gpui_component::init(cx);
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            cx.on_action(|_: &About, _| {
-                log::info!("Zadybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
-            });
-            bind_keys(cx);
-            set_menus(cx, &MenuState::default());
-
+            init_app(cx);
             hub::Hub::init(startup_urls, cx);
 
             // The app ends with the last browser window, whatever other windows are open.
@@ -76,6 +68,19 @@ fn main() {
 
             cx.activate(true);
         });
+}
+
+/// What the app sets up before its windows open, as a test does too: the components, the actions that belong to no
+/// window, the key bindings and the menus.
+fn init_app(cx: &mut App) {
+    // The components' themes and key bindings. Zadybird's own bindings come after, so they take precedence.
+    gpui_component::init(cx);
+    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &About, _| {
+        log::info!("Zadybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+    });
+    bind_keys(cx);
+    set_menus(cx, &MenuState::default());
 }
 
 fn bind_keys(cx: &mut App) {

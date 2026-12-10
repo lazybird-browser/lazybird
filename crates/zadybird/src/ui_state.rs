@@ -22,6 +22,9 @@ pub struct UiState {
     pub tab_settings_migrated: bool,
     /// Whether the settings were told to restore the previous session, which they do not by default.
     pub session_restore_migrated: bool,
+    /// The file that the state came from and is saved to, which a state of no file, as a test's, is not.
+    #[serde(skip)]
+    path: Option<PathBuf>,
 }
 
 fn path() -> Option<PathBuf> {
@@ -35,22 +38,26 @@ impl UiState {
         let Some(path) = path() else {
             return Self::default();
         };
-        match std::fs::read_to_string(&path) {
+        let state = match std::fs::read_to_string(&path) {
             Ok(contents) => serde_json::from_str(&contents).unwrap_or_else(|error| {
                 log::warn!("Ignoring {}: {error}", path.display());
                 Self::default()
             }),
             Err(_) => Self::default(),
+        };
+        Self {
+            path: Some(path),
+            ..state
         }
     }
 
     pub fn save(&self) {
-        let Some(path) = path() else {
+        let Some(path) = &self.path else {
             return;
         };
         let result = serde_json::to_string_pretty(self)
             .map_err(std::io::Error::other)
-            .and_then(|contents| std::fs::write(&path, contents));
+            .and_then(|contents| std::fs::write(path, contents));
         if let Err(error) = result {
             log::error!("Unable to save {}: {error}", path.display());
         }

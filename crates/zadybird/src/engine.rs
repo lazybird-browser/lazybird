@@ -304,7 +304,7 @@ impl QrCode {
 }
 
 /// How the user answered a step of a WebAuthn ceremony.
-#[derive(Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PasskeyAnswer {
     /// Cancelled, or closed the step.
     Nothing,
@@ -554,7 +554,7 @@ pub struct Download {
     pub created_time: i64,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DownloadAction {
     Pause,
     Resume,
@@ -645,8 +645,9 @@ impl TabSettings {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ContextMenuKind {
+    #[default]
     Page,
     Link,
     Image,
@@ -654,7 +655,7 @@ pub enum ContextMenuKind {
 }
 
 /// What the user asked for a context menu on.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct ContextMenu {
     pub kind: ContextMenuKind,
     /// Where the menu was asked for, in device pixels of the page.
@@ -695,7 +696,7 @@ pub struct MediaState {
 }
 
 /// What the user picked from a context menu, which acts on the element the menu was opened on.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextMenuAction {
     OpenLinkInNewTab,
     CopyLink,
@@ -718,7 +719,7 @@ pub enum ContextMenuAction {
     InspectElement,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 /// What a media element's context menu switches on or off.
 pub enum MediaToggle {
     Play,
@@ -798,9 +799,237 @@ impl Shared {
     }
 }
 
+/// What the shell has the engine do. Each of [`Engine`]'s commands is one of these, which the engine's thread carries
+/// out, or which a test records.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    OpenWindow {
+        window: WindowId,
+        is_private: bool,
+    },
+    CloseWindow(WindowId),
+    SetFocusedWindow(WindowId),
+    MoveTabToWindow {
+        tab: TabId,
+        window: WindowId,
+    },
+    CreateTab {
+        tab: TabId,
+        window: WindowId,
+        text: String,
+        size: DeviceSize,
+        scale_factor: f32,
+        active: bool,
+    },
+    CloseTab(TabId),
+    SetTabActive {
+        tab: TabId,
+        active: bool,
+    },
+    SetTabFocused {
+        tab: TabId,
+        focused: bool,
+    },
+    ResizeTab {
+        tab: TabId,
+        size: DeviceSize,
+        scale_factor: f32,
+    },
+    Load {
+        tab: TabId,
+        text: String,
+    },
+    GoBack(TabId),
+    GoForward(TabId),
+    Reload(TabId),
+    Find {
+        tab: TabId,
+        text: String,
+        case_sensitive: bool,
+    },
+    FindNext(TabId),
+    FindPrevious(TabId),
+    FindEnd(TabId),
+    Evaluate {
+        tab: TabId,
+        request: u64,
+        script: String,
+    },
+    Stop(TabId),
+    AnswerExternalUrl {
+        tab: TabId,
+        request: u64,
+        accepted: bool,
+    },
+    AnswerPaste {
+        tab: TabId,
+        request: u64,
+        accepted: bool,
+    },
+    AnswerPasskeyPrompt {
+        tab: TabId,
+        request: u64,
+        answer: PasskeyAnswer,
+    },
+    ViewSource(TabId),
+    OpenDevTools,
+    CloseDevTools,
+    SetMuted {
+        tab: TabId,
+        muted: bool,
+    },
+    Zoom {
+        tab: TabId,
+        zoom: Zoom,
+    },
+    Edit {
+        tab: TabId,
+        command: EditCommand,
+    },
+    MouseEvent {
+        tab: TabId,
+        event: sys::ZbMouseEvent,
+    },
+    PinchEvent {
+        tab: TabId,
+        position: (f32, f32),
+        scale_delta: f64,
+        modifiers: u32,
+        continues_gesture: bool,
+    },
+    KeyEvent {
+        tab: TabId,
+        kind: KeyEventKind,
+        key: String,
+        text: Option<String>,
+        modifiers: u32,
+        repeat: bool,
+    },
+    ContextMenuAction {
+        tab: TabId,
+        action: ContextMenuAction,
+    },
+    SelectDropdownClosed {
+        tab: TabId,
+        request: u64,
+        item: Option<u32>,
+    },
+    SavePathChosen {
+        request: u64,
+        path: Option<PathBuf>,
+    },
+    DialogClosed {
+        tab: TabId,
+        accepted: bool,
+        text: Option<String>,
+    },
+    SetMarkedText {
+        tab: TabId,
+        text: String,
+    },
+    CommitText {
+        tab: TabId,
+        text: String,
+    },
+    UnmarkText(TabId),
+    PermissionPromptShown {
+        tab: TabId,
+        request: u64,
+    },
+    AnswerPermissionPrompt {
+        tab: TabId,
+        request: u64,
+        outcome: PermissionOutcome,
+        device: Option<String>,
+        open_system_settings: bool,
+    },
+    FilePickerClosed {
+        tab: TabId,
+        paths: Vec<PathBuf>,
+    },
+    DatePickerClosed {
+        tab: TabId,
+        value: Option<String>,
+    },
+    ColorPickerUpdate {
+        tab: TabId,
+        color: Option<gpui::Rgba>,
+        closed: bool,
+    },
+    QuerySuggestions {
+        query: u64,
+        text: String,
+    },
+    CancelSuggestions,
+    InstallExtension(PathBuf),
+    AnswerExtensionPrompt {
+        kind: ExtensionPromptKind,
+        request: u64,
+        accepted: bool,
+    },
+    QueryTopSites {
+        limit: usize,
+    },
+    SetSystemAppearance {
+        dark: bool,
+    },
+    SetShowBookmarksBar(ShowBookmarksBar),
+    ClickExtensionAction {
+        tab: TabId,
+        extension_id: String,
+    },
+    OpenExtensionOptions {
+        tab: TabId,
+        extension_id: String,
+    },
+    SetExtensionPinned {
+        extension_id: String,
+        pinned: bool,
+    },
+    ExtensionPopupShown(TabId),
+    CloseExtensionPopup(TabId),
+    RequestPreview(TabId),
+    SetSplitTab {
+        window: WindowId,
+        tab: Option<TabId>,
+    },
+    DownloadAction {
+        id: u64,
+        action: DownloadAction,
+    },
+    SendDownloads,
+    SetTabSettings(TabSettings),
+}
+
+/// Where the commands go.
+#[derive(Clone)]
+enum Backend {
+    /// The Ladybird engine, on its own thread.
+    Ladybird(Arc<Shared>),
+    /// A test, which reads what the shell asked for.
+    #[cfg(test)]
+    Recorder(Arc<Recorder>),
+}
+
 #[derive(Clone)]
 pub struct Engine {
-    shared: Arc<Shared>,
+    backend: Backend,
+}
+
+/// The commands that a test's engine was given, oldest first, and the tab IDs it gives out.
+#[cfg(test)]
+#[derive(Default)]
+pub struct Recorder {
+    commands: Mutex<Vec<Command>>,
+    next_tab: std::sync::atomic::AtomicU64,
+}
+
+#[cfg(test)]
+impl Recorder {
+    /// The commands given since the last time this was called.
+    pub fn take(&self) -> Vec<Command> {
+        std::mem::take(&mut self.commands.lock())
+    }
 }
 
 /// A position or size of the page, in device pixels.
@@ -872,35 +1101,68 @@ impl Engine {
             })
             .detach();
 
-        Ok((Self { shared }, receiver))
+        Ok((
+            Self {
+                backend: Backend::Ladybird(shared),
+            },
+            receiver,
+        ))
+    }
+
+    /// An engine that records the commands it is given, for a test to read, and runs nothing.
+    #[cfg(test)]
+    pub fn recording() -> (Self, Arc<Recorder>) {
+        let recorder = Arc::new(Recorder {
+            commands: Mutex::default(),
+            next_tab: 1.into(),
+        });
+        (
+            Self {
+                backend: Backend::Recorder(recorder.clone()),
+            },
+            recorder,
+        )
+    }
+
+    fn send(&self, command: Command) {
+        match &self.backend {
+            Backend::Ladybird(shared) => run(shared, command),
+            #[cfg(test)]
+            Backend::Recorder(recorder) => recorder.commands.lock().push(command),
+        }
     }
 
     pub fn allocate_tab_id(&self) -> TabId {
-        sys::zb_allocate_tab_id()
+        match &self.backend {
+            Backend::Ladybird(_) => sys::zb_allocate_tab_id(),
+            #[cfg(test)]
+            Backend::Recorder(recorder) => recorder
+                .next_tab
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        }
     }
 
     /// A window of the shell opened, which tabs can go in. The tabs of a private window are in the private session.
     pub fn open_window(&self, window: WindowId, is_private: bool) {
-        sys::zb_window_open(window, is_private);
+        self.send(Command::OpenWindow { window, is_private });
     }
 
     /// The window closed, after its tabs did.
     pub fn close_window(&self, window: WindowId) {
-        sys::zb_window_close(window);
+        self.send(Command::CloseWindow(window));
     }
 
     /// The user works in the window, where the tabs that come from elsewhere go.
     pub fn set_focused_window(&self, window: WindowId) {
-        sys::zb_window_set_focused(window);
+        self.send(Command::SetFocusedWindow(window));
     }
 
     /// Moves the tab to another window, hidden until that window shows it.
     pub fn move_tab_to_window(&self, tab: TabId, window: WindowId) {
-        sys::zb_tab_move_to_window(tab, window);
+        self.send(Command::MoveTabToWindow { tab, window });
     }
 
     /// Opens a tab in the window that loads `text`, a URL or a search, or the new tab page when it is empty.
-    #[allow(clippy::too_many_arguments)]
     pub fn create_tab(
         &self,
         tab: TabId,
@@ -910,148 +1172,141 @@ impl Engine {
         scale_factor: f32,
         active: bool,
     ) {
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe {
-            sys::zb_tab_create(
-                tab,
-                window,
-                text.as_ptr().cast(),
-                text.len(),
-                size.width,
-                size.height,
-                scale_factor as f64,
-                active,
-            )
-        };
+        self.send(Command::CreateTab {
+            tab,
+            window,
+            text: text.to_owned(),
+            size,
+            scale_factor,
+            active,
+        });
     }
 
     pub fn close_tab(&self, tab: TabId) {
-        self.shared.frames.lock().remove(&tab);
-        sys::zb_tab_close(tab);
+        self.send(Command::CloseTab(tab));
     }
 
     pub fn set_tab_active(&self, tab: TabId, active: bool) {
-        sys::zb_tab_set_active(tab, active);
+        self.send(Command::SetTabActive { tab, active });
     }
 
     pub fn set_tab_focused(&self, tab: TabId, focused: bool) {
-        sys::zb_tab_set_focused(tab, focused);
+        self.send(Command::SetTabFocused { tab, focused });
     }
 
     pub fn resize_tab(&self, tab: TabId, size: DeviceSize, scale_factor: f32) {
-        sys::zb_tab_resize(tab, size.width, size.height, scale_factor as f64);
+        self.send(Command::ResizeTab {
+            tab,
+            size,
+            scale_factor,
+        });
     }
 
     pub fn load(&self, tab: TabId, text: &str) {
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe { sys::zb_tab_load(tab, text.as_ptr().cast(), text.len()) };
+        self.send(Command::Load {
+            tab,
+            text: text.to_owned(),
+        });
     }
 
     pub fn go_back(&self, tab: TabId) {
-        sys::zb_tab_go_back(tab);
+        self.send(Command::GoBack(tab));
     }
 
     pub fn go_forward(&self, tab: TabId) {
-        sys::zb_tab_go_forward(tab);
+        self.send(Command::GoForward(tab));
     }
 
     pub fn reload(&self, tab: TabId) {
-        sys::zb_tab_reload(tab);
+        self.send(Command::Reload(tab));
     }
 
     /// Finds the text in the tab's page, which highlights the matches and shows the first; `FindResult` says which.
     pub fn find(&self, tab: TabId, text: &str, case_sensitive: bool) {
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe { sys::zb_tab_find(tab, text.as_ptr().cast(), text.len(), case_sensitive) };
+        self.send(Command::Find {
+            tab,
+            text: text.to_owned(),
+            case_sensitive,
+        });
     }
 
     pub fn find_next(&self, tab: TabId) {
-        sys::zb_tab_find_next(tab);
+        self.send(Command::FindNext(tab));
     }
 
     pub fn find_previous(&self, tab: TabId) {
-        sys::zb_tab_find_previous(tab);
+        self.send(Command::FindPrevious(tab));
     }
 
     pub fn find_end(&self, tab: TabId) {
-        sys::zb_tab_find_end(tab);
+        self.send(Command::FindEnd(tab));
     }
 
     /// Runs the script in the tab's page, as its console would, which `ScriptResult` answers with the same ID.
     pub fn evaluate(&self, tab: TabId, request_id: u64, script: &str) {
-        // SAFETY: The script is valid for the call, which copies it.
-        unsafe { sys::zb_tab_evaluate(tab, request_id, script.as_ptr().cast(), script.len()) };
+        self.send(Command::Evaluate {
+            tab,
+            request: request_id,
+            script: script.to_owned(),
+        });
     }
 
     pub fn stop(&self, tab: TabId) {
-        sys::zb_tab_stop(tab);
+        self.send(Command::Stop(tab));
     }
 
     pub fn answer_external_url(&self, tab: TabId, request: u64, accepted: bool) {
-        sys::zb_tab_answer_external_url(tab, request, accepted);
+        self.send(Command::AnswerExternalUrl {
+            tab,
+            request,
+            accepted,
+        });
     }
 
     pub fn answer_paste(&self, tab: TabId, request: u64, accepted: bool) {
-        sys::zb_tab_answer_paste(tab, request, accepted);
+        self.send(Command::AnswerPaste {
+            tab,
+            request,
+            accepted,
+        });
     }
 
     pub fn answer_passkey_prompt(&self, tab: TabId, request: u64, answer: PasskeyAnswer) {
-        let (answered, choice, pin) = match &answer {
-            PasskeyAnswer::Nothing => (false, 0, None),
-            PasskeyAnswer::Choice(choice) => (true, *choice, None),
-            PasskeyAnswer::Pin(pin) => (true, 0, Some(pin.as_str())),
-        };
-        let (pin, pin_length) = pin.map_or((std::ptr::null(), 0), |pin| {
-            (pin.as_ptr().cast(), pin.len())
+        self.send(Command::AnswerPasskeyPrompt {
+            tab,
+            request,
+            answer,
         });
-        // SAFETY: The PIN is valid for the call, which copies it.
-        unsafe {
-            sys::zb_tab_answer_passkey_prompt(tab, request, answered, choice, pin, pin_length)
-        };
     }
 
     /// Opens the source of the tab's page in a new tab.
     pub fn view_source(&self, tab: TabId) {
-        sys::zb_tab_view_source(tab);
+        self.send(Command::ViewSource(tab));
     }
 
     /// Starts the developer tools' server, unless it runs, and opens Firefox as its client.
     pub fn open_devtools(&self) {
-        sys::zb_engine_open_devtools();
+        self.send(Command::OpenDevTools);
     }
 
     pub fn close_devtools(&self) {
-        sys::zb_engine_close_devtools();
+        self.send(Command::CloseDevTools);
     }
 
     pub fn set_muted(&self, tab: TabId, muted: bool) {
-        sys::zb_tab_set_muted(tab, muted);
+        self.send(Command::SetMuted { tab, muted });
     }
 
     pub fn zoom(&self, tab: TabId, zoom: Zoom) {
-        let zoom = match zoom {
-            Zoom::In => sys::ZB_ZOOM_IN,
-            Zoom::Out => sys::ZB_ZOOM_OUT,
-            Zoom::Reset => sys::ZB_ZOOM_RESET,
-        };
-        sys::zb_tab_zoom(tab, zoom);
+        self.send(Command::Zoom { tab, zoom });
     }
 
     pub fn edit(&self, tab: TabId, command: EditCommand) {
-        let command = match command {
-            EditCommand::Cut => sys::ZB_EDIT_CUT,
-            EditCommand::Copy => sys::ZB_EDIT_COPY,
-            EditCommand::Paste => sys::ZB_EDIT_PASTE,
-            EditCommand::SelectAll => sys::ZB_EDIT_SELECT_ALL,
-            EditCommand::Undo => sys::ZB_EDIT_UNDO,
-            EditCommand::Redo => sys::ZB_EDIT_REDO,
-        };
-        sys::zb_tab_edit(tab, command);
+        self.send(Command::Edit { tab, command });
     }
 
     pub fn mouse_event(&self, tab: TabId, event: &sys::ZbMouseEvent) {
-        // SAFETY: The event is valid for the call, which copies it.
-        unsafe { sys::zb_tab_mouse_event(tab, event) };
+        self.send(Command::MouseEvent { tab, event: *event });
     }
 
     /// Sends a step of a touchpad pinch to the page, centered at a point in device pixels. The page's scale grows by
@@ -1059,12 +1314,18 @@ impl Engine {
     pub fn pinch_event(
         &self,
         tab: TabId,
-        (x, y): (f32, f32),
+        position: (f32, f32),
         scale_delta: f64,
         modifiers: u32,
         continues_gesture: bool,
     ) {
-        sys::zb_tab_pinch_event(tab, x, y, scale_delta, modifiers, continues_gesture);
+        self.send(Command::PinchEvent {
+            tab,
+            position,
+            scale_delta,
+            modifiers,
+            continues_gesture,
+        });
     }
 
     /// Sends a key to the page: `key` as GPUI names it, and the text it types.
@@ -1077,107 +1338,66 @@ impl Engine {
         modifiers: u32,
         repeat: bool,
     ) {
-        let text = text.unwrap_or_default();
-        let event = sys::ZbKeyEvent {
-            r#type: match kind {
-                KeyEventKind::Down => sys::ZB_KEY_DOWN,
-                KeyEventKind::Up => sys::ZB_KEY_UP,
-            },
+        self.send(Command::KeyEvent {
+            tab,
+            kind,
+            key: key.to_owned(),
+            text: text.map(str::to_owned),
             modifiers,
             repeat,
-            key: key.as_ptr().cast(),
-            key_length: key.len(),
-            text: text.as_ptr().cast(),
-            text_length: text.len(),
-        };
-        // SAFETY: The event and its strings are valid for the call, which copies them.
-        unsafe { sys::zb_tab_key_event(tab, &event) };
+        });
     }
 
     pub fn context_menu_action(&self, tab: TabId, action: ContextMenuAction) {
-        let (action, argument) = match action {
-            ContextMenuAction::OpenLinkInNewTab => (sys::ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB, 0),
-            ContextMenuAction::CopyLink => (sys::ZB_CONTEXT_MENU_COPY_LINK, 0),
-            ContextMenuAction::DownloadLink => (sys::ZB_CONTEXT_MENU_DOWNLOAD_LINK, 0),
-            ContextMenuAction::SaveLinkAs => (sys::ZB_CONTEXT_MENU_SAVE_LINK_AS, 0),
-            ContextMenuAction::OpenSourceInNewTab => {
-                (sys::ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB, 0)
-            }
-            ContextMenuAction::OpenSource => (sys::ZB_CONTEXT_MENU_OPEN_SOURCE, 0),
-            ContextMenuAction::CopySourceUrl => (sys::ZB_CONTEXT_MENU_COPY_SOURCE_URL, 0),
-            ContextMenuAction::SaveSourceAs => (sys::ZB_CONTEXT_MENU_SAVE_SOURCE_AS, 0),
-            ContextMenuAction::CopyImage => (sys::ZB_CONTEXT_MENU_COPY_IMAGE, 0),
-            ContextMenuAction::OpenSelectedUrlInNewTab => {
-                (sys::ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB, 0)
-            }
-            ContextMenuAction::SearchSelection => (sys::ZB_CONTEXT_MENU_SEARCH_SELECTION, 0),
-            ContextMenuAction::ReplaceMisspelling(index) => {
-                (sys::ZB_CONTEXT_MENU_REPLACE_MISSPELLING, index)
-            }
-            ContextMenuAction::IgnoreSpelling => (sys::ZB_CONTEXT_MENU_IGNORE_SPELLING, 0),
-            ContextMenuAction::LearnSpelling => (sys::ZB_CONTEXT_MENU_LEARN_SPELLING, 0),
-            ContextMenuAction::Media(action) => (
-                match action {
-                    MediaToggle::Play => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY,
-                    MediaToggle::Mute => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE,
-                    MediaToggle::Controls => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS,
-                    MediaToggle::Loop => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP,
-                    MediaToggle::PictureInPicture => {
-                        sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE
-                    }
-                    MediaToggle::Fullscreen => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
-                },
-                0,
-            ),
-            ContextMenuAction::InspectElement => (sys::ZB_CONTEXT_MENU_INSPECT_ELEMENT, 0),
-        };
-        sys::zb_tab_context_menu_action(tab, action, argument);
+        self.send(Command::ContextMenuAction { tab, action });
     }
 
     /// Tells the page which of the options of its request the user picked, if any.
     pub fn select_dropdown_closed(&self, tab: TabId, request: u64, item: Option<u32>) {
-        sys::zb_tab_select_dropdown_closed(tab, request, item.is_some(), item.unwrap_or_default());
+        self.send(Command::SelectDropdownClosed { tab, request, item });
     }
 
     /// Answers [`EngineEvent::ChooseSavePath`], with `None` when the user chose not to save.
     pub fn save_path_chosen(&self, request: u64, path: Option<&std::path::Path>) {
-        let path = path.map(|path| path.as_os_str().as_encoded_bytes());
-        let (characters, length) = path.map_or((std::ptr::null(), 0), |path| {
-            (path.as_ptr().cast::<c_char>(), path.len())
+        self.send(Command::SavePathChosen {
+            request,
+            path: path.map(std::path::Path::to_path_buf),
         });
-        // SAFETY: The path is valid for the call, which copies it.
-        unsafe { sys::zb_engine_save_path_chosen(request, characters, length) };
     }
 
     /// Answers the tab's dialog: whether the user accepted it, and for a prompt, what they typed.
     pub fn dialog_closed(&self, tab: TabId, accepted: bool, text: Option<&str>) {
-        let (characters, length) = text.map_or((std::ptr::null(), 0), |text| {
-            (text.as_ptr().cast(), text.len())
+        self.send(Command::DialogClosed {
+            tab,
+            accepted,
+            text: text.map(str::to_owned),
         });
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe { sys::zb_tab_dialog_closed(tab, accepted, characters, length) };
     }
 
     /// An input method's text so far, which the page's focused field shows marked.
     pub fn set_marked_text(&self, tab: TabId, text: &str) {
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe { sys::zb_tab_set_marked_text(tab, text.as_ptr().cast(), text.len()) };
+        self.send(Command::SetMarkedText {
+            tab,
+            text: text.to_owned(),
+        });
     }
 
     /// The text an input method settled on, which replaces what it marked.
     pub fn commit_text(&self, tab: TabId, text: &str) {
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe { sys::zb_tab_commit_text(tab, text.as_ptr().cast(), text.len()) };
+        self.send(Command::CommitText {
+            tab,
+            text: text.to_owned(),
+        });
     }
 
     /// Ends the input method's composition, keeping what it marked.
     pub fn unmark_text(&self, tab: TabId) {
-        sys::zb_tab_unmark_text(tab);
+        self.send(Command::UnmarkText(tab));
     }
 
     /// The prompt shows, as each time its tab is shown again.
     pub fn permission_prompt_shown(&self, tab: TabId, request: u64) {
-        sys::zb_tab_permission_prompt_shown(tab, request);
+        self.send(Command::PermissionPromptShown { tab, request });
     }
 
     /// Answers the permission prompt, with the device the user chose, if it offered a choice. `open_system_settings`
@@ -1190,164 +1410,500 @@ impl Engine {
         device: Option<&str>,
         open_system_settings: bool,
     ) {
-        let outcome = match outcome {
-            PermissionOutcome::AllowAlways => sys::ZB_PERMISSION_ALLOW_ALWAYS,
-            PermissionOutcome::AllowOnce => sys::ZB_PERMISSION_ALLOW_ONCE,
-            PermissionOutcome::Block => sys::ZB_PERMISSION_BLOCK,
-            PermissionOutcome::Dismissed => sys::ZB_PERMISSION_DISMISSED,
-        };
-        let device = device.unwrap_or_default();
-        // SAFETY: The device's ID is valid for the call, which copies it.
-        unsafe {
-            sys::zb_tab_answer_permission_prompt(
-                tab,
-                request,
-                outcome,
-                device.as_ptr().cast(),
-                device.len(),
-                open_system_settings,
-            )
-        };
+        self.send(Command::AnswerPermissionPrompt {
+            tab,
+            request,
+            outcome,
+            device: device.map(str::to_owned),
+            open_system_settings,
+        });
     }
 
     /// The files the user picked, or none when they cancelled.
     pub fn file_picker_closed(&self, tab: TabId, paths: &[std::path::PathBuf]) {
-        let paths: Vec<&[u8]> = paths
-            .iter()
-            .map(|path| path.as_os_str().as_encoded_bytes())
-            .collect();
-        let strings: Vec<sys::ZbString> = paths
-            .iter()
-            .map(|path| sys::ZbString {
-                characters: path.as_ptr().cast(),
-                length: path.len(),
-            })
-            .collect();
-        // SAFETY: The paths are valid for the call, which copies them.
-        unsafe { sys::zb_tab_file_picker_closed(tab, strings.as_ptr(), strings.len()) };
+        self.send(Command::FilePickerClosed {
+            tab,
+            paths: paths.to_vec(),
+        });
     }
 
     /// The value the user picked, in the input's format, or none when they cancelled.
     pub fn date_picker_closed(&self, tab: TabId, value: Option<&str>) {
-        let (characters, length) = value.map_or((std::ptr::null(), 0), |value| {
-            (value.as_ptr().cast(), value.len())
+        self.send(Command::DatePickerClosed {
+            tab,
+            value: value.map(str::to_owned),
         });
-        // SAFETY: The value is valid for the call, which copies it.
-        unsafe { sys::zb_tab_date_picker_closed(tab, value.is_some(), characters, length) };
     }
 
     /// The color the user is choosing, or none, and whether they are done.
     pub fn color_picker_update(&self, tab: TabId, color: Option<gpui::Rgba>, closed: bool) {
-        let packed = color.map_or(0, |color| {
-            let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
-            (channel(color.r) << 24)
-                | (channel(color.g) << 16)
-                | (channel(color.b) << 8)
-                | channel(color.a)
-        });
-        sys::zb_tab_color_picker_update(tab, color.is_some(), packed, closed);
+        self.send(Command::ColorPickerUpdate { tab, color, closed });
     }
 
     /// Asks for suggestions for what the user typed in the location bar, which come back as
     /// [`EngineEvent::Suggestions`] with the same ID.
     pub fn query_suggestions(&self, query: u64, text: &str) {
-        // SAFETY: The text is valid for the call, which copies it.
-        unsafe { sys::zb_engine_query_suggestions(query, text.as_ptr().cast(), text.len()) };
+        self.send(Command::QuerySuggestions {
+            query,
+            text: text.to_owned(),
+        });
     }
 
     pub fn cancel_suggestions(&self) {
-        sys::zb_engine_cancel_suggestions();
+        self.send(Command::CancelSuggestions);
     }
 
     /// Installs the extension packed in the file, once the user accepts the prompt this shows.
     pub fn install_extension(&self, path: &std::path::Path) {
-        let path = path.as_os_str().as_encoded_bytes();
-        // SAFETY: The path is valid for the call, which copies it.
-        unsafe { sys::zb_engine_install_extension(path.as_ptr().cast(), path.len()) };
+        self.send(Command::InstallExtension(path.to_path_buf()));
     }
 
     pub fn answer_extension_prompt(&self, kind: ExtensionPromptKind, request: u64, accepted: bool) {
-        let kind = match kind {
-            ExtensionPromptKind::Install => sys::ZB_EXTENSION_PROMPT_INSTALL,
-            ExtensionPromptKind::Permissions => sys::ZB_EXTENSION_PROMPT_PERMISSIONS,
-        };
-        sys::zb_engine_answer_extension_prompt(kind, request, accepted);
+        self.send(Command::AnswerExtensionPrompt {
+            kind,
+            request,
+            accepted,
+        });
     }
 
     /// Asks for the sites the user visits most, which come back as [`EngineEvent::TopSites`].
     pub fn query_top_sites(&self, limit: usize) {
-        sys::zb_engine_query_top_sites(0, limit);
+        self.send(Command::QueryTopSites { limit });
     }
 
     /// Tells the engine whether the system's appearance is dark, which pages follow unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
-        sys::zb_engine_set_system_appearance(dark);
+        self.send(Command::SetSystemAppearance { dark });
     }
 
     pub fn set_show_bookmarks_bar(&self, show: ShowBookmarksBar) {
-        sys::zb_engine_set_show_bookmarks_bar(match show {
-            ShowBookmarksBar::Always => sys::ZB_SHOW_BOOKMARKS_BAR_ALWAYS,
-            ShowBookmarksBar::Never => sys::ZB_SHOW_BOOKMARKS_BAR_NEVER,
-            ShowBookmarksBar::OnHover => sys::ZB_SHOW_BOOKMARKS_BAR_ON_HOVER,
-            ShowBookmarksBar::OnNewTabPage => sys::ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE,
-        });
+        self.send(Command::SetShowBookmarksBar(show));
     }
 
     /// Clicks the toolbar button of the extension for the tab, which opens its popup or tells the extension.
     pub fn click_extension_action(&self, tab: TabId, extension_id: &str) {
-        // SAFETY: The ID is valid for the call, which copies it.
-        unsafe {
-            sys::zb_tab_click_extension_action(
-                tab,
-                extension_id.as_ptr().cast(),
-                extension_id.len(),
-            )
-        };
+        self.send(Command::ClickExtensionAction {
+            tab,
+            extension_id: extension_id.to_owned(),
+        });
     }
 
     pub fn open_extension_options(&self, tab: TabId, extension_id: &str) {
-        // SAFETY: The ID is valid for the call, which copies it.
-        unsafe {
-            sys::zb_tab_open_extension_options(
-                tab,
-                extension_id.as_ptr().cast(),
-                extension_id.len(),
-            )
-        };
+        self.send(Command::OpenExtensionOptions {
+            tab,
+            extension_id: extension_id.to_owned(),
+        });
     }
 
     pub fn set_extension_pinned(&self, extension_id: &str, pinned: bool) {
-        // SAFETY: The ID is valid for the call, which copies it.
-        unsafe {
-            sys::zb_engine_set_extension_pinned(
-                extension_id.as_ptr().cast(),
-                extension_id.len(),
-                pinned,
-            )
-        };
+        self.send(Command::SetExtensionPinned {
+            extension_id: extension_id.to_owned(),
+            pinned,
+        });
     }
 
     /// The shell shows the extension's popup, which takes input from then on.
     pub fn extension_popup_shown(&self, popup_tab: TabId) {
-        sys::zb_engine_extension_popup_shown(popup_tab);
+        self.send(Command::ExtensionPopupShown(popup_tab));
     }
 
     pub fn close_extension_popup(&self, owner_tab: TabId) {
-        sys::zb_engine_close_extension_popup(owner_tab);
+        self.send(Command::CloseExtensionPopup(owner_tab));
     }
 
     /// Asks for a picture of what the tab's page last showed, which comes as `TabPreview`.
     pub fn request_preview(&self, tab: TabId) {
-        sys::zb_tab_request_preview(tab);
+        self.send(Command::RequestPreview(tab));
     }
 
     /// Shows the tab in the second pane of a split, beside the active tab, or ends the split.
     pub fn set_split_tab(&self, window: WindowId, tab: Option<TabId>) {
-        sys::zb_engine_set_split_tab(window, tab.unwrap_or(0));
+        self.send(Command::SetSplitTab { window, tab });
     }
 
     pub fn download_action(&self, id: u64, action: DownloadAction) {
-        sys::zb_engine_download_action(
+        self.send(Command::DownloadAction { id, action });
+    }
+
+    /// Asks for every download the engine knows of, which come as `DownloadChanged`.
+    pub fn send_downloads(&self) {
+        self.send(Command::SendDownloads);
+    }
+
+    pub fn set_tab_settings(&self, settings: TabSettings) {
+        self.send(Command::SetTabSettings(settings));
+    }
+
+    /// The tab's newest frame, if it sent one since the last time this was called.
+    pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
+        match &self.backend {
+            Backend::Ladybird(shared) => shared.frames.lock().remove(&tab),
+            #[cfg(test)]
+            Backend::Recorder(_) => None,
+        }
+    }
+}
+
+/// Has the engine carry out the command, on its own thread.
+fn run(shared: &Shared, command: Command) {
+    match command {
+        Command::OpenWindow { window, is_private } => sys::zb_window_open(window, is_private),
+        Command::CloseWindow(window) => sys::zb_window_close(window),
+        Command::SetFocusedWindow(window) => sys::zb_window_set_focused(window),
+        Command::MoveTabToWindow { tab, window } => sys::zb_tab_move_to_window(tab, window),
+        Command::CreateTab {
+            tab,
+            window,
+            text,
+            size,
+            scale_factor,
+            active,
+        } => {
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe {
+                sys::zb_tab_create(
+                    tab,
+                    window,
+                    text.as_ptr().cast(),
+                    text.len(),
+                    size.width,
+                    size.height,
+                    scale_factor as f64,
+                    active,
+                )
+            };
+        }
+        Command::CloseTab(tab) => {
+            shared.frames.lock().remove(&tab);
+            sys::zb_tab_close(tab);
+        }
+        Command::SetTabActive { tab, active } => sys::zb_tab_set_active(tab, active),
+        Command::SetTabFocused { tab, focused } => sys::zb_tab_set_focused(tab, focused),
+        Command::ResizeTab {
+            tab,
+            size,
+            scale_factor,
+        } => sys::zb_tab_resize(tab, size.width, size.height, scale_factor as f64),
+        Command::Load { tab, text } => {
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe { sys::zb_tab_load(tab, text.as_ptr().cast(), text.len()) };
+        }
+        Command::GoBack(tab) => sys::zb_tab_go_back(tab),
+        Command::GoForward(tab) => sys::zb_tab_go_forward(tab),
+        Command::Reload(tab) => sys::zb_tab_reload(tab),
+        Command::Find {
+            tab,
+            text,
+            case_sensitive,
+        } => {
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe { sys::zb_tab_find(tab, text.as_ptr().cast(), text.len(), case_sensitive) };
+        }
+        Command::FindNext(tab) => sys::zb_tab_find_next(tab),
+        Command::FindPrevious(tab) => sys::zb_tab_find_previous(tab),
+        Command::FindEnd(tab) => sys::zb_tab_find_end(tab),
+        Command::Evaluate {
+            tab,
+            request,
+            script,
+        } => {
+            // SAFETY: The script is valid for the call, which copies it.
+            unsafe { sys::zb_tab_evaluate(tab, request, script.as_ptr().cast(), script.len()) };
+        }
+        Command::Stop(tab) => sys::zb_tab_stop(tab),
+        Command::AnswerExternalUrl {
+            tab,
+            request,
+            accepted,
+        } => sys::zb_tab_answer_external_url(tab, request, accepted),
+        Command::AnswerPaste {
+            tab,
+            request,
+            accepted,
+        } => sys::zb_tab_answer_paste(tab, request, accepted),
+        Command::AnswerPasskeyPrompt {
+            tab,
+            request,
+            answer,
+        } => {
+            let (answered, choice, pin) = match &answer {
+                PasskeyAnswer::Nothing => (false, 0, None),
+                PasskeyAnswer::Choice(choice) => (true, *choice, None),
+                PasskeyAnswer::Pin(pin) => (true, 0, Some(pin.as_str())),
+            };
+            let (pin, pin_length) = pin.map_or((std::ptr::null(), 0), |pin| {
+                (pin.as_ptr().cast(), pin.len())
+            });
+            // SAFETY: The PIN is valid for the call, which copies it.
+            unsafe {
+                sys::zb_tab_answer_passkey_prompt(tab, request, answered, choice, pin, pin_length)
+            };
+        }
+        Command::ViewSource(tab) => sys::zb_tab_view_source(tab),
+        Command::OpenDevTools => sys::zb_engine_open_devtools(),
+        Command::CloseDevTools => sys::zb_engine_close_devtools(),
+        Command::SetMuted { tab, muted } => sys::zb_tab_set_muted(tab, muted),
+        Command::Zoom { tab, zoom } => sys::zb_tab_zoom(
+            tab,
+            match zoom {
+                Zoom::In => sys::ZB_ZOOM_IN,
+                Zoom::Out => sys::ZB_ZOOM_OUT,
+                Zoom::Reset => sys::ZB_ZOOM_RESET,
+            },
+        ),
+        Command::Edit { tab, command } => sys::zb_tab_edit(
+            tab,
+            match command {
+                EditCommand::Cut => sys::ZB_EDIT_CUT,
+                EditCommand::Copy => sys::ZB_EDIT_COPY,
+                EditCommand::Paste => sys::ZB_EDIT_PASTE,
+                EditCommand::SelectAll => sys::ZB_EDIT_SELECT_ALL,
+                EditCommand::Undo => sys::ZB_EDIT_UNDO,
+                EditCommand::Redo => sys::ZB_EDIT_REDO,
+            },
+        ),
+        Command::MouseEvent { tab, event } => {
+            // SAFETY: The event is valid for the call, which copies it.
+            unsafe { sys::zb_tab_mouse_event(tab, &event) };
+        }
+        Command::PinchEvent {
+            tab,
+            position: (x, y),
+            scale_delta,
+            modifiers,
+            continues_gesture,
+        } => sys::zb_tab_pinch_event(tab, x, y, scale_delta, modifiers, continues_gesture),
+        Command::KeyEvent {
+            tab,
+            kind,
+            key,
+            text,
+            modifiers,
+            repeat,
+        } => {
+            let text = text.unwrap_or_default();
+            let event = sys::ZbKeyEvent {
+                r#type: match kind {
+                    KeyEventKind::Down => sys::ZB_KEY_DOWN,
+                    KeyEventKind::Up => sys::ZB_KEY_UP,
+                },
+                modifiers,
+                repeat,
+                key: key.as_ptr().cast(),
+                key_length: key.len(),
+                text: text.as_ptr().cast(),
+                text_length: text.len(),
+            };
+            // SAFETY: The event and its strings are valid for the call, which copies them.
+            unsafe { sys::zb_tab_key_event(tab, &event) };
+        }
+        Command::ContextMenuAction { tab, action } => {
+            let (action, argument) = match action {
+                ContextMenuAction::OpenLinkInNewTab => {
+                    (sys::ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB, 0)
+                }
+                ContextMenuAction::CopyLink => (sys::ZB_CONTEXT_MENU_COPY_LINK, 0),
+                ContextMenuAction::DownloadLink => (sys::ZB_CONTEXT_MENU_DOWNLOAD_LINK, 0),
+                ContextMenuAction::SaveLinkAs => (sys::ZB_CONTEXT_MENU_SAVE_LINK_AS, 0),
+                ContextMenuAction::OpenSourceInNewTab => {
+                    (sys::ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB, 0)
+                }
+                ContextMenuAction::OpenSource => (sys::ZB_CONTEXT_MENU_OPEN_SOURCE, 0),
+                ContextMenuAction::CopySourceUrl => (sys::ZB_CONTEXT_MENU_COPY_SOURCE_URL, 0),
+                ContextMenuAction::SaveSourceAs => (sys::ZB_CONTEXT_MENU_SAVE_SOURCE_AS, 0),
+                ContextMenuAction::CopyImage => (sys::ZB_CONTEXT_MENU_COPY_IMAGE, 0),
+                ContextMenuAction::OpenSelectedUrlInNewTab => {
+                    (sys::ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB, 0)
+                }
+                ContextMenuAction::SearchSelection => (sys::ZB_CONTEXT_MENU_SEARCH_SELECTION, 0),
+                ContextMenuAction::ReplaceMisspelling(index) => {
+                    (sys::ZB_CONTEXT_MENU_REPLACE_MISSPELLING, index)
+                }
+                ContextMenuAction::IgnoreSpelling => (sys::ZB_CONTEXT_MENU_IGNORE_SPELLING, 0),
+                ContextMenuAction::LearnSpelling => (sys::ZB_CONTEXT_MENU_LEARN_SPELLING, 0),
+                ContextMenuAction::Media(action) => (
+                    match action {
+                        MediaToggle::Play => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY,
+                        MediaToggle::Mute => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE,
+                        MediaToggle::Controls => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS,
+                        MediaToggle::Loop => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP,
+                        MediaToggle::PictureInPicture => {
+                            sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE
+                        }
+                        MediaToggle::Fullscreen => sys::ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
+                    },
+                    0,
+                ),
+                ContextMenuAction::InspectElement => (sys::ZB_CONTEXT_MENU_INSPECT_ELEMENT, 0),
+            };
+            sys::zb_tab_context_menu_action(tab, action, argument);
+        }
+        Command::SelectDropdownClosed { tab, request, item } => sys::zb_tab_select_dropdown_closed(
+            tab,
+            request,
+            item.is_some(),
+            item.unwrap_or_default(),
+        ),
+        Command::SavePathChosen { request, path } => {
+            let path = path
+                .as_ref()
+                .map(|path| path.as_os_str().as_encoded_bytes());
+            let (characters, length) = path.map_or((std::ptr::null(), 0), |path| {
+                (path.as_ptr().cast::<c_char>(), path.len())
+            });
+            // SAFETY: The path is valid for the call, which copies it.
+            unsafe { sys::zb_engine_save_path_chosen(request, characters, length) };
+        }
+        Command::DialogClosed {
+            tab,
+            accepted,
+            text,
+        } => {
+            let (characters, length) = text.as_deref().map_or((std::ptr::null(), 0), |text| {
+                (text.as_ptr().cast(), text.len())
+            });
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe { sys::zb_tab_dialog_closed(tab, accepted, characters, length) };
+        }
+        Command::SetMarkedText { tab, text } => {
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe { sys::zb_tab_set_marked_text(tab, text.as_ptr().cast(), text.len()) };
+        }
+        Command::CommitText { tab, text } => {
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe { sys::zb_tab_commit_text(tab, text.as_ptr().cast(), text.len()) };
+        }
+        Command::UnmarkText(tab) => sys::zb_tab_unmark_text(tab),
+        Command::PermissionPromptShown { tab, request } => {
+            sys::zb_tab_permission_prompt_shown(tab, request)
+        }
+        Command::AnswerPermissionPrompt {
+            tab,
+            request,
+            outcome,
+            device,
+            open_system_settings,
+        } => {
+            let outcome = match outcome {
+                PermissionOutcome::AllowAlways => sys::ZB_PERMISSION_ALLOW_ALWAYS,
+                PermissionOutcome::AllowOnce => sys::ZB_PERMISSION_ALLOW_ONCE,
+                PermissionOutcome::Block => sys::ZB_PERMISSION_BLOCK,
+                PermissionOutcome::Dismissed => sys::ZB_PERMISSION_DISMISSED,
+            };
+            let device = device.unwrap_or_default();
+            // SAFETY: The device's ID is valid for the call, which copies it.
+            unsafe {
+                sys::zb_tab_answer_permission_prompt(
+                    tab,
+                    request,
+                    outcome,
+                    device.as_ptr().cast(),
+                    device.len(),
+                    open_system_settings,
+                )
+            };
+        }
+        Command::FilePickerClosed { tab, paths } => {
+            let paths: Vec<&[u8]> = paths
+                .iter()
+                .map(|path| path.as_os_str().as_encoded_bytes())
+                .collect();
+            let strings: Vec<sys::ZbString> = paths
+                .iter()
+                .map(|path| sys::ZbString {
+                    characters: path.as_ptr().cast(),
+                    length: path.len(),
+                })
+                .collect();
+            // SAFETY: The paths are valid for the call, which copies them.
+            unsafe { sys::zb_tab_file_picker_closed(tab, strings.as_ptr(), strings.len()) };
+        }
+        Command::DatePickerClosed { tab, value } => {
+            let (characters, length) = value.as_deref().map_or((std::ptr::null(), 0), |value| {
+                (value.as_ptr().cast(), value.len())
+            });
+            // SAFETY: The value is valid for the call, which copies it.
+            unsafe { sys::zb_tab_date_picker_closed(tab, value.is_some(), characters, length) };
+        }
+        Command::ColorPickerUpdate { tab, color, closed } => {
+            let packed = color.map_or(0, |color| {
+                let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
+                (channel(color.r) << 24)
+                    | (channel(color.g) << 16)
+                    | (channel(color.b) << 8)
+                    | channel(color.a)
+            });
+            sys::zb_tab_color_picker_update(tab, color.is_some(), packed, closed);
+        }
+        Command::QuerySuggestions { query, text } => {
+            // SAFETY: The text is valid for the call, which copies it.
+            unsafe { sys::zb_engine_query_suggestions(query, text.as_ptr().cast(), text.len()) };
+        }
+        Command::CancelSuggestions => sys::zb_engine_cancel_suggestions(),
+        Command::InstallExtension(path) => {
+            let path = path.as_os_str().as_encoded_bytes();
+            // SAFETY: The path is valid for the call, which copies it.
+            unsafe { sys::zb_engine_install_extension(path.as_ptr().cast(), path.len()) };
+        }
+        Command::AnswerExtensionPrompt {
+            kind,
+            request,
+            accepted,
+        } => {
+            let kind = match kind {
+                ExtensionPromptKind::Install => sys::ZB_EXTENSION_PROMPT_INSTALL,
+                ExtensionPromptKind::Permissions => sys::ZB_EXTENSION_PROMPT_PERMISSIONS,
+            };
+            sys::zb_engine_answer_extension_prompt(kind, request, accepted);
+        }
+        Command::QueryTopSites { limit } => sys::zb_engine_query_top_sites(0, limit),
+        Command::SetSystemAppearance { dark } => sys::zb_engine_set_system_appearance(dark),
+        Command::SetShowBookmarksBar(show) => sys::zb_engine_set_show_bookmarks_bar(match show {
+            ShowBookmarksBar::Always => sys::ZB_SHOW_BOOKMARKS_BAR_ALWAYS,
+            ShowBookmarksBar::Never => sys::ZB_SHOW_BOOKMARKS_BAR_NEVER,
+            ShowBookmarksBar::OnHover => sys::ZB_SHOW_BOOKMARKS_BAR_ON_HOVER,
+            ShowBookmarksBar::OnNewTabPage => sys::ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE,
+        }),
+        Command::ClickExtensionAction { tab, extension_id } => {
+            // SAFETY: The ID is valid for the call, which copies it.
+            unsafe {
+                sys::zb_tab_click_extension_action(
+                    tab,
+                    extension_id.as_ptr().cast(),
+                    extension_id.len(),
+                )
+            };
+        }
+        Command::OpenExtensionOptions { tab, extension_id } => {
+            // SAFETY: The ID is valid for the call, which copies it.
+            unsafe {
+                sys::zb_tab_open_extension_options(
+                    tab,
+                    extension_id.as_ptr().cast(),
+                    extension_id.len(),
+                )
+            };
+        }
+        Command::SetExtensionPinned {
+            extension_id,
+            pinned,
+        } => {
+            // SAFETY: The ID is valid for the call, which copies it.
+            unsafe {
+                sys::zb_engine_set_extension_pinned(
+                    extension_id.as_ptr().cast(),
+                    extension_id.len(),
+                    pinned,
+                )
+            };
+        }
+        Command::ExtensionPopupShown(popup_tab) => sys::zb_engine_extension_popup_shown(popup_tab),
+        Command::CloseExtensionPopup(owner_tab) => sys::zb_engine_close_extension_popup(owner_tab),
+        Command::RequestPreview(tab) => sys::zb_tab_request_preview(tab),
+        Command::SetSplitTab { window, tab } => {
+            sys::zb_engine_set_split_tab(window, tab.unwrap_or(0))
+        }
+        Command::DownloadAction { id, action } => sys::zb_engine_download_action(
             id,
             match action {
                 DownloadAction::Pause => sys::ZB_DOWNLOAD_PAUSE,
@@ -1356,34 +1912,24 @@ impl Engine {
                 DownloadAction::Retry => sys::ZB_DOWNLOAD_RETRY,
                 DownloadAction::Remove => sys::ZB_DOWNLOAD_REMOVE,
             },
-        );
-    }
-
-    /// Asks for every download the engine knows of, which come as `DownloadChanged`.
-    pub fn send_downloads(&self) {
-        sys::zb_engine_send_downloads();
-    }
-
-    pub fn set_tab_settings(&self, settings: TabSettings) {
-        let settings = settings.to_sys();
-        // SAFETY: The settings live through the call, which copies them.
-        unsafe { sys::zb_engine_set_tab_settings(&settings) };
-    }
-
-    /// The tab's newest frame, if it sent one since the last time this was called.
-    pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
-        self.shared.frames.lock().remove(&tab)
+        ),
+        Command::SendDownloads => sys::zb_engine_send_downloads(),
+        Command::SetTabSettings(settings) => {
+            let settings = settings.to_sys();
+            // SAFETY: The settings live through the call, which copies them.
+            unsafe { sys::zb_engine_set_tab_settings(&settings) };
+        }
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zoom {
     In,
     Out,
     Reset,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditCommand {
     Cut,
     Copy,
@@ -1393,7 +1939,7 @@ pub enum EditCommand {
     Redo,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyEventKind {
     Down,
     Up,

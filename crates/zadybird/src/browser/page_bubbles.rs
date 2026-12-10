@@ -187,6 +187,7 @@ impl Browser {
         {
             let card = div()
                 .id("paste-prompt")
+                .debug_selector(|| "paste-prompt".into())
                 .occlude()
                 .p_1p5()
                 .rounded_lg()
@@ -200,6 +201,7 @@ impl Browser {
                 }))
                 .child(
                     Button::new("paste-prompt-paste")
+                        .debug_selector(|| "paste-prompt-paste".into())
                         .label("Paste")
                         .primary()
                         .disabled(!prompt.enabled)
@@ -225,6 +227,7 @@ impl Browser {
                 self.page_to_window(message.tab, message.position.0, message.position.1)
         {
             let bubble = div()
+                .debug_selector(|| "validation-message".into())
                 .max_w(px(320.))
                 .flex()
                 .items_start()
@@ -265,6 +268,7 @@ impl Browser {
                 self.page_to_window(tooltip.tab, tooltip.position.0, tooltip.position.1)
         {
             let bubble = div()
+                .debug_selector(|| "tooltip".into())
                 .max_w(px(360.))
                 .px_2()
                 .py_1()

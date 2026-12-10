@@ -217,7 +217,10 @@ impl Browser {
         }
 
         let button = |id: &'static str, label: &'static str, primary: bool| {
-            let button = Button::new(id).label(label).w_full();
+            let button = Button::new(id)
+                .debug_selector(move || id.into())
+                .label(label)
+                .w_full();
             if primary {
                 button.primary()
             } else {
@@ -293,6 +296,7 @@ impl Browser {
 
         let card = div()
             .id("permission-prompt")
+            .debug_selector(|| "permission-prompt".into())
             .occlude()
             .w(px(CARD_WIDTH))
             .p_4()

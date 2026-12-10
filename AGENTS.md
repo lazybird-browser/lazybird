@@ -52,6 +52,23 @@ Zadybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
   move only to other private windows, and extensions' buttons are hidden in them.
 - Zadybird's files in the profile are named `zadybird-*.json` and found with `profile_directory()`.
+- A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records
+  it. Nothing outside `engine.rs` calls the bridge, except the page view and `resize_sync.rs`, which
+  only run with a native page view.
+
+## Tests
+
+- Test a change to the browser window's interface in `browser/ui_tests/`, with `BrowserTest`, as
+  DEVELOPMENT.md describes: send the `EngineEvent` the engine would, drive the window as the user
+  would, and check what shows and the `Command`s it gave. Don't call the method under test directly
+  when an event or input reaches it.
+- Give an element a test clicks or looks for a `.debug_selector(...)`. A `Button`'s selector is its
+  ID.
+- A UI test reads and writes nothing in the profile; `Hub::init_for_test` keeps it that way. Code that
+  saves something checks that it has a file to save to, as `UiState` and `Bookmarks` do.
+- Wait with `BrowserTest::wait`, which moves the test clock, and write timers with
+  `cx.background_executor().timer(...)`, which that clock drives. Never sleep in a test.
+- After writing a test, break the code it covers by hand and watch it fail.
 
 ## Writing
 

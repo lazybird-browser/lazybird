@@ -958,6 +958,7 @@ impl Browser {
 
         div()
             .id(("tab", id))
+            .debug_selector(move || format!("tab-{id}"))
             .group("tab")
             .relative()
             .flex_none()
@@ -1059,6 +1060,7 @@ impl Browser {
             .child(
                 div()
                     .id(("close-tab", id))
+                    .debug_selector(move || format!("close-tab-{id}"))
                     .flex_none()
                     .size(px(18.))
                     .flex()
@@ -1121,6 +1123,7 @@ impl Browser {
         };
         div()
             .id(("pinned-tab", id))
+            .debug_selector(move || format!("pinned-tab-{id}"))
             .flex_none()
             .w(px(width))
             .h(px(TAB_HEIGHT))
@@ -1248,6 +1251,7 @@ impl Browser {
         let is_active = self.active_tab == Some(id);
         div()
             .id(("rail-tab", id))
+            .debug_selector(move || format!("rail-tab-{id}"))
             .flex_none()
             .size(px(32.))
             .flex()

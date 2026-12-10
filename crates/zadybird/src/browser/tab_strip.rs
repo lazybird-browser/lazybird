@@ -238,6 +238,7 @@ impl Browser {
 
         div()
             .id(("strip-tab", id))
+            .debug_selector(move || format!("strip-tab-{id}"))
             .group("strip-tab")
             .relative()
             .flex_1()
@@ -354,6 +355,7 @@ impl Browser {
         let is_active = self.active_tab == Some(id);
         div()
             .id(("strip-pinned-tab", id))
+            .debug_selector(move || format!("strip-pinned-tab-{id}"))
             .flex_none()
             .w(px(PINNED_TAB_WIDTH))
             .h(px(STRIP_TAB_HEIGHT))

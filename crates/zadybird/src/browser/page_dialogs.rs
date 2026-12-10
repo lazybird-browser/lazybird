@@ -545,6 +545,7 @@ impl Browser {
                     if let Some(cancel) = cancel {
                         buttons.push(
                             Button::new("dialog-cancel")
+                                .debug_selector(|| "dialog-cancel".into())
                                 .label(cancel)
                                 .ghost()
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -555,6 +556,7 @@ impl Browser {
                     }
                     buttons.push(
                         Button::new("dialog-accept")
+                            .debug_selector(|| "dialog-accept".into())
                             .label(accept)
                             .primary()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -600,6 +602,7 @@ impl Browser {
                         .into_any_element();
                     let mut buttons = vec![
                         Button::new("date-clear")
+                            .debug_selector(|| "date-clear".into())
                             .label("Clear")
                             .ghost()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -615,6 +618,7 @@ impl Browser {
                             }))
                             .into_any_element(),
                         Button::new("date-cancel")
+                            .debug_selector(|| "date-cancel".into())
                             .label("Cancel")
                             .ghost()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -625,6 +629,7 @@ impl Browser {
                     if time.is_some() {
                         buttons.push(
                             Button::new("date-accept")
+                                .debug_selector(|| "date-accept".into())
                                 .label("OK")
                                 .primary()
                                 .on_click(cx.listener(move |this, _, window, cx| {
@@ -681,6 +686,7 @@ impl Browser {
                         .into_any_element();
                     let buttons = vec![
                         Button::new("color-cancel")
+                            .debug_selector(|| "color-cancel".into())
                             .label("Cancel")
                             .ghost()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -688,6 +694,7 @@ impl Browser {
                             }))
                             .into_any_element(),
                         Button::new("color-accept")
+                            .debug_selector(|| "color-accept".into())
                             .label("OK")
                             .primary()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -737,6 +744,7 @@ impl Browser {
                         .into_any_element();
                     let buttons = vec![
                         Button::new("external-url-cancel")
+                            .debug_selector(|| "external-url-cancel".into())
                             .label("Cancel")
                             .ghost()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -744,6 +752,7 @@ impl Browser {
                             }))
                             .into_any_element(),
                         Button::new("external-url-open")
+                            .debug_selector(|| "external-url-open".into())
                             .label(open)
                             .primary()
                             .on_click(cx.listener(move |this, _, window, cx| {
@@ -765,6 +774,7 @@ impl Browser {
         };
         div()
             .id("page-dialog")
+            .debug_selector(|| "page-dialog".into())
             .track_focus(&focus)
             .key_context("PageDialog")
             .w(px(380.))

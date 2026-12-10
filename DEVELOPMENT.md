@@ -134,6 +134,8 @@ Notes:
 - The engine runs on its own thread, which `zb_engine_run()` starts. The shell's commands go to it
   through `run_on_engine` and `run_on_tab` in `zadybird_bridge.cpp`, which drop a command that
   comes before the engine runs. A window tells the engine of itself again once the engine is ready.
+- Each of `Engine`'s commands is a `Command`, which `run()` in `engine.rs` turns into a call of the
+  bridge, or which a test's engine records.
 - The engine's callbacks (`ZbCallbacks`) become `EngineEvent`s, which `Hub::dispatch` sends to the
   window they are for: a tab's events to the window that has the tab, a window's to that window, and
   the rest to the focused window or to every window.
@@ -226,6 +228,32 @@ beside them:
 The engine owns its profile, as Ladybird does: a second Zadybird started with the same profile hands
 its URLs to the first and quits. Zadybird was called Zedbird: `migrate_profile_from_zedbird()` in
 `engine.rs` moves an old profile and renames its `zedbird-*` files at startup.
+
+## Testing
+
+`cargo test -p zadybird` runs the unit tests and the tests of the browser window's interface, in
+under a second. Neither needs Ladybird, a display or the profile.
+
+The interface tests are in `crates/zadybird/src/browser/ui_tests/`. Each opens a browser window on
+GPUI's test platform, with `BrowserTest`:
+
+- The engine is `Engine::recording()`, which runs nothing and records each command it is given as
+  a `Command`. `BrowserTest::commands()` returns the commands since it was last called, so a test
+  checks what the window asked the engine to do.
+- `BrowserTest::send()` hands the window an `EngineEvent` through `Hub::dispatch`, as the engine's
+  callbacks would, such as a passkey prompt or a tab that plays sound.
+- `click`, `right_click`, `keys` and `type_text` drive the window as the user would. `click` finds
+  its target by the element's debug selector (`.debug_selector(...)`), which GPUI records in debug
+  builds only.
+- `wait` moves GPUI's test clock, for what waits on a timer, as the tooltip's delay.
+- `menu_items` and `choose_menu_item` read and pick from the menu that is open, by label.
+
+`Hub::init_for_test` starts the hub with no profile: it loads no session, bookmarks or interface
+state, and saves none. Under a test, the window has no native page view, so its pages are the
+copies of their frames, which no test sends.
+
+The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p zadybird ui_tests`
+runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
 
 ## Known gaps
 

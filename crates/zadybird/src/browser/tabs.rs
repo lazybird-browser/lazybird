@@ -237,6 +237,7 @@ impl Browser {
                     this.child(
                         div()
                             .id(("tab-audio", id))
+                            .debug_selector(move || format!("tab-audio-{id}"))
                             .flex_none()
                             .size(px(18.))
                             .flex()
@@ -310,6 +311,7 @@ impl Browser {
         Some(
             badge
                 .id(("tab-icon-audio", id))
+                .debug_selector(move || format!("tab-icon-audio-{id}"))
                 .cursor_pointer()
                 .text_color(theme.text)
                 .child(

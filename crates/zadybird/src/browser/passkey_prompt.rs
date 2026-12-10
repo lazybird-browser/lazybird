@@ -231,6 +231,7 @@ impl Browser {
 
         let cancel = |label: &'static str, cx: &mut Context<Self>| {
             Button::new("passkey-cancel")
+                .debug_selector(|| "passkey-cancel".into())
                 .label(label)
                 .ghost()
                 .w_full()
@@ -300,6 +301,7 @@ impl Browser {
                             .child(
                                 div()
                                     .id(("passkey-option", index))
+                                    .debug_selector(move || format!("passkey-option-{index}"))
                                     .h(px(OPTION_ROW_HEIGHT))
                                     .px_2()
                                     .flex()
@@ -450,7 +452,7 @@ impl Browser {
                             .child(div().flex_1().child(cancel("Cancel", cx)))
                             .child(
                                 div().flex_1().child(
-                                    Button::new("passkey-continue")
+                                    Button::new("passkey-continue").debug_selector(|| "passkey-continue".into())
                                         .label("Continue")
                                         .primary()
                                         .w_full()
@@ -504,6 +506,7 @@ impl Browser {
         let leaves_keyboard_to_page = state.leaves_keyboard_to_page();
         let card = div()
             .id("passkey-prompt")
+            .debug_selector(|| "passkey-prompt".into())
             .track_focus(&state.focus)
             .key_context("PasskeyPrompt")
             .occlude()
@@ -529,6 +532,25 @@ impl Browser {
             })
             .on_action(cx.listener(move |this, _: &input::Escape, window, cx| {
                 this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx)
+            }))
+            // Tab goes between the two fields of a new PIN, which nothing else moves the keyboard between.
+            .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key != "tab" {
+                    return;
+                }
+                let Some(state) = this.tab_mut(tab_id).and_then(|tab| tab.passkey.as_ref()) else {
+                    return;
+                };
+                let (Some(pin), Some(again)) = (&state.pin, &state.pin_again) else {
+                    return;
+                };
+                let next = if pin.focus_handle(cx).is_focused(window) {
+                    again.focus_handle(cx)
+                } else {
+                    pin.focus_handle(cx)
+                };
+                window.focus(&next, cx);
+                cx.stop_propagation();
             }))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {

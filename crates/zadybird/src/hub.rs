@@ -69,6 +69,8 @@ pub struct Hub {
     saved_session: Option<String>,
     /// What the browser was asked to open when it started.
     startup_urls: Vec<String>,
+    /// Whether the session is read from the profile and saved to it, which a test's is not.
+    persist: bool,
     _tasks: Vec<Task<()>>,
 }
 
@@ -81,8 +83,6 @@ impl Hub {
             Ok((engine, events)) => (Some(engine), None, Some(events)),
             Err(error) => (None, Some(format!("{error:#}").into()), None),
         };
-        let downloads = cx.new(|_| Downloads::new(engine.clone()));
-
         let mut tasks = Vec::new();
         if let Some(mut events) = events {
             tasks.push(cx.spawn(async move |cx| {
@@ -98,6 +98,48 @@ impl Hub {
             }
         }));
 
+        let bookmarks = Bookmarks::load(profile_directory().ok().as_deref());
+        Self::set_global(
+            engine,
+            engine_failure,
+            bookmarks,
+            UiState::load(),
+            startup_urls,
+            true,
+            tasks,
+            cx,
+        );
+        Self::open_window(WindowContents::Startup, cx);
+    }
+
+    /// Starts a hub for a test, with an engine that records what it is told, and nothing read from or saved to the
+    /// profile. The test opens the windows, and hands the hub the engine's events with [`Hub::dispatch`].
+    #[cfg(test)]
+    pub fn init_for_test(engine: Engine, cx: &mut App) {
+        Self::set_global(
+            Some(engine),
+            None,
+            Bookmarks::load(None),
+            UiState::default(),
+            Vec::new(),
+            false,
+            Vec::new(),
+            cx,
+        );
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn set_global(
+        engine: Option<Engine>,
+        engine_failure: Option<SharedString>,
+        bookmarks: Bookmarks,
+        ui_state: UiState,
+        startup_urls: Vec<String>,
+        persist: bool,
+        tasks: Vec<Task<()>>,
+        cx: &mut App,
+    ) {
+        let downloads = cx.new(|_| Downloads::new(engine.clone()));
         cx.set_global(Self {
             engine,
             engine_failure,
@@ -108,10 +150,8 @@ impl Hub {
             next_window_id: 1,
             downloads,
             downloads_window: None,
-            bookmarks: Rc::new(RefCell::new(Bookmarks::load(
-                profile_directory().ok().as_deref(),
-            ))),
-            ui_state: Rc::new(RefCell::new(UiState::load())),
+            bookmarks: Rc::new(RefCell::new(bookmarks)),
+            ui_state: Rc::new(RefCell::new(ui_state)),
             appearance_settings: None,
             tab_settings: None,
             extension_actions: None,
@@ -119,9 +159,9 @@ impl Hub {
             closed: Vec::new(),
             saved_session: None,
             startup_urls,
+            persist,
             _tasks: tasks,
         });
-        Self::open_window(WindowContents::Startup, cx);
     }
 
     pub fn global(cx: &App) -> &Self {
@@ -330,7 +370,7 @@ impl Hub {
             let restore = hub
                 .tab_settings
                 .is_some_and(|settings| settings.restore_previous_session);
-            let session = Session::load();
+            let session = if hub.persist { Session::load() } else { None };
             let (mut first, rest) = match session {
                 // The window that the user worked in last is the last one, which the first window takes.
                 Some(mut session) if restore && !session.windows.is_empty() => {
@@ -403,7 +443,7 @@ impl Hub {
     /// window to close stays in it, to open again with the browser.
     fn save_session(now: bool, cx: &mut App) {
         let hub = Self::global(cx);
-        if !hub.running || hub.quitting {
+        if !hub.running || hub.quitting || !hub.persist {
             return;
         }
         // The window that the user works in goes last, to be in front once restored.
@@ -436,7 +476,8 @@ impl Hub {
             .map(|window| window.handle)
     }
 
-    fn handles(&self) -> Vec<WindowHandle<Browser>> {
+    /// The browser windows, in the order they opened.
+    pub fn handles(&self) -> Vec<WindowHandle<Browser>> {
         self.windows.iter().map(|window| window.handle).collect()
     }
 
@@ -498,7 +539,7 @@ impl Hub {
         }
     }
 
-    fn dispatch(event: EngineEvent, cx: &mut App) {
+    pub fn dispatch(event: EngineEvent, cx: &mut App) {
         if !cx.has_global::<Self>() {
             return;
         }

@@ -170,6 +170,7 @@ impl Browser {
                                     .gap_2()
                                     .child(
                                         Button::new("extension-cancel")
+                                            .debug_selector(|| "extension-cancel".into())
                                             .label("Cancel")
                                             .ghost()
                                             .on_click(cx.listener(|this, _, window, cx| {
@@ -178,6 +179,7 @@ impl Browser {
                                     )
                                     .child(
                                         Button::new("extension-accept")
+                                            .debug_selector(|| "extension-accept".into())
                                             .label(prompt.accept_label.clone())
                                             .primary()
                                             .on_click(cx.listener(|this, _, window, cx| {

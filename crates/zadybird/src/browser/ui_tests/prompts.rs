@@ -1,0 +1,362 @@
+//! What a page asks the user: passkeys, opening other applications, reading the clipboard, permissions and dialogs.
+
+use std::time::Duration;
+
+use gpui::TestAppContext;
+
+use super::BrowserTest;
+use crate::engine::{
+    Command, Dialog, DialogKind, EngineEvent, ExternalUrlRequest, PasskeyAnswer, PasskeyChoiceKind,
+    PasskeyMessage, PasskeyPrompt, PasskeyStep, Permission, PermissionOutcome, PermissionPrompt,
+    PinReason, QrCode, TabId,
+};
+
+fn passkey(tab: TabId, request: u64, step: PasskeyStep) -> EngineEvent {
+    EngineEvent::PasskeyPrompt(
+        tab,
+        PasskeyPrompt {
+            request,
+            site: "example.com".into(),
+            step,
+        },
+    )
+}
+
+/// The answers to the passkey prompts among the commands.
+fn passkey_answers(commands: Vec<Command>) -> Vec<(u64, PasskeyAnswer)> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::AnswerPasskeyPrompt {
+                request, answer, ..
+            } => Some((request, answer)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn choosing_an_account_answers_with_its_index(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(passkey(
+        tab,
+        7,
+        PasskeyStep::Choice {
+            kind: PasskeyChoiceKind::AccountOrSecurityKey,
+            options: vec![
+                "one@example.com".into(),
+                "two@example.com".into(),
+                "Security key".into(),
+            ],
+        },
+    ));
+    assert!(test.shows("passkey-option-2"));
+
+    test.click("passkey-option-1");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![(7, PasskeyAnswer::Choice(1))]
+    );
+    assert!(!test.shows("passkey-prompt"), "an answered step goes away");
+}
+
+#[gpui::test]
+fn no_passkey_for_the_site_says_so_and_answers_nothing(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(passkey(
+        tab,
+        1,
+        PasskeyStep::Choice {
+            kind: PasskeyChoiceKind::Account,
+            options: Vec::new(),
+        },
+    ));
+    assert!(!test.shows("passkey-option-0"));
+    test.click("passkey-cancel");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![(1, PasskeyAnswer::Nothing)]
+    );
+}
+
+#[gpui::test]
+fn a_security_key_pin_needs_four_characters(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(passkey(
+        tab,
+        3,
+        PasskeyStep::Pin(PinReason::SecurityKeyRequired),
+    ));
+
+    test.type_text("123");
+    test.keys("enter");
+    test.click("passkey-continue");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![],
+        "a short PIN isn't sent"
+    );
+
+    test.type_text("4");
+    test.keys("enter");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![(3, PasskeyAnswer::Pin("1234".into()))]
+    );
+}
+
+#[gpui::test]
+fn a_new_browser_pin_is_typed_twice(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(passkey(tab, 4, PasskeyStep::Pin(PinReason::NewBrowserPin)));
+
+    test.type_text("secret");
+    test.click("passkey-continue");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![],
+        "the PIN isn't confirmed yet"
+    );
+
+    test.keys("tab");
+    test.type_text("secreT");
+    test.click("passkey-continue");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![],
+        "the two PINs differ"
+    );
+
+    test.keys("backspace");
+    test.type_text("t");
+    test.click("passkey-continue");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![(4, PasskeyAnswer::Pin("secret".into()))]
+    );
+}
+
+#[gpui::test]
+fn escape_cancels_the_step(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(passkey(
+        tab,
+        5,
+        PasskeyStep::Pin(PinReason::BrowserPinRequired),
+    ));
+    test.keys("escape");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![(5, PasskeyAnswer::Nothing)]
+    );
+    assert!(!test.shows("passkey-prompt"));
+}
+
+#[gpui::test]
+fn the_engine_takes_a_step_away_but_not_a_message(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let qr_code = QrCode {
+        size: 21,
+        modules: vec![true; 21 * 21],
+    };
+    test.send(passkey(
+        tab,
+        6,
+        PasskeyStep::SecurityKey {
+            creating: false,
+            qr_code: Some(qr_code),
+        },
+    ));
+    assert!(test.shows("passkey-prompt"));
+    test.send(EngineEvent::PasskeyPromptDismissed(tab));
+    assert!(!test.shows("passkey-prompt"));
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![],
+        "a dismissed step has no answer"
+    );
+
+    test.send(passkey(
+        tab,
+        7,
+        PasskeyStep::Message(PasskeyMessage::SecurityKeyPinBlocked),
+    ));
+    test.send(EngineEvent::PasskeyPromptDismissed(tab));
+    assert!(
+        test.shows("passkey-prompt"),
+        "a message stays until the user closes it"
+    );
+}
+
+#[gpui::test]
+fn a_tab_shows_its_own_passkey_step(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let [background, active] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    test.send(passkey(
+        background,
+        1,
+        PasskeyStep::Pin(PinReason::SecurityKeyRequired),
+    ));
+    assert!(!test.shows("passkey-prompt"), "the step waits for its tab");
+    test.update(|browser, window, cx| browser.activate_tab(background, window, cx));
+    assert!(test.shows("passkey-prompt"));
+    test.update(|browser, window, cx| browser.activate_tab(active, window, cx));
+    assert!(!test.shows("passkey-prompt"));
+}
+
+fn external_url(tab: TabId, request: u64) -> EngineEvent {
+    EngineEvent::ExternalUrlConfirmation(
+        tab,
+        ExternalUrlRequest {
+            request,
+            url: "zoommtg://example.com/join".into(),
+            initiator: Some("https://example.com".into()),
+            application: Some("zoom.us".into()),
+        },
+    )
+}
+
+fn external_url_answers(commands: Vec<Command>) -> Vec<(u64, bool)> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::AnswerExternalUrl {
+                request, accepted, ..
+            } => Some((request, accepted)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn a_link_to_another_application_asks_first(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+
+    test.send(external_url(tab, 1));
+    assert!(test.shows("page-dialog"));
+    test.click("external-url-cancel");
+    assert_eq!(external_url_answers(test.commands()), vec![(1, false)]);
+    assert!(!test.shows("page-dialog"));
+
+    test.send(external_url(tab, 2));
+    test.click("external-url-open");
+    assert_eq!(external_url_answers(test.commands()), vec![(2, true)]);
+}
+
+#[gpui::test]
+fn enter_does_not_open_another_application(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(external_url(tab, 1));
+    test.keys("enter");
+    assert_eq!(external_url_answers(test.commands()), vec![]);
+    assert!(test.shows("page-dialog"));
+    test.keys("escape");
+    assert_eq!(external_url_answers(test.commands()), vec![(1, false)]);
+}
+
+#[gpui::test]
+fn a_page_dialog_goes_before_another_application(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::Dialog(
+        tab,
+        Dialog {
+            kind: DialogKind::Alert,
+            message: "Hello".into(),
+            default_text: String::new(),
+        },
+    ));
+    test.send(external_url(tab, 1));
+    assert_eq!(external_url_answers(test.commands()), vec![(1, false)]);
+    assert!(test.shows("dialog-accept"), "the alert still shows");
+}
+
+fn paste_answers(commands: Vec<Command>) -> Vec<(u64, bool)> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::AnswerPaste {
+                request, accepted, ..
+            } => Some((request, accepted)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn the_paste_button_waits_a_moment_before_it_can_be_pressed(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::PasteConfirmation {
+        tab,
+        request: 1,
+        position: (100., 100.),
+    });
+
+    test.click("paste-prompt-paste");
+    assert_eq!(
+        paste_answers(test.commands()),
+        vec![],
+        "the button is still disabled"
+    );
+
+    test.wait(Duration::from_secs(1));
+    test.click("paste-prompt-paste");
+    assert_eq!(paste_answers(test.commands()), vec![(1, true)]);
+    assert!(!test.shows("paste-prompt"));
+}
+
+#[gpui::test]
+fn the_page_can_stop_asking_to_paste(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::PasteConfirmation {
+        tab,
+        request: 1,
+        position: (100., 100.),
+    });
+    assert!(test.shows("paste-prompt"));
+    test.send(EngineEvent::PasteConfirmationCancelled { tab, request: 1 });
+    assert!(!test.shows("paste-prompt"));
+    assert_eq!(paste_answers(test.commands()), vec![]);
+}
+
+#[gpui::test]
+fn a_permission_prompt_answers_with_the_users_choice(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::PermissionPrompt(
+        tab,
+        PermissionPrompt {
+            request: 9,
+            permission: Permission::Camera,
+            requester: "example.com".into(),
+            system_denied_notice: false,
+            show_os_hint: false,
+            devices: Vec::new(),
+        },
+    ));
+    test.click("permission-allow-once");
+    let answers: Vec<_> = test
+        .commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::AnswerPermissionPrompt {
+                request, outcome, ..
+            } => Some((request, outcome)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(answers, vec![(9, PermissionOutcome::AllowOnce)]);
+    assert!(!test.shows("permission-prompt"));
+}
