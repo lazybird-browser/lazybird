@@ -16,7 +16,8 @@ use crate::{engine::TabId, page_view::SwipeUpdate, theme::Theme};
 
 const INDICATOR_SIZE: f32 = 44.;
 
-const INDICATOR_TRAVEL: f32 = 72.;
+/// The gap between the indicator and the side of the page when the indicator is all the way in.
+const INDICATOR_INSET: f32 = 8.;
 
 const INDICATOR_EXIT: Duration = Duration::from_millis(220);
 
@@ -116,7 +117,7 @@ impl Browser {
             return None;
         }
         let ready = swipe.progress >= 1.;
-        let offset = -INDICATOR_SIZE + (INDICATOR_SIZE + INDICATOR_TRAVEL) * ease(swipe.progress);
+        let offset = -INDICATOR_SIZE + (INDICATOR_SIZE + INDICATOR_INSET) * ease(swipe.progress);
         let indicator = div()
             .absolute()
             .top(gpui::relative(0.5))
