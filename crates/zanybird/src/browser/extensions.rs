@@ -2,8 +2,8 @@
 //! an extension and asks the user before Ladybird installs it or gives it more permissions.
 
 use gpui::{
-    AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, PathPromptOptions, Window,
-    deferred, div, prelude::*, px,
+    AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, Window, deferred, div, prelude::*,
+    px,
 };
 use gpui_component::button::{Button, ButtonVariants as _};
 
@@ -20,17 +20,12 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // FIXME: Offer only .xpi and .zip files. GPUI's open panel cannot limit the file types.
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: false,
-            multiple: false,
-            prompt: Some("Install".into()),
-        });
-        cx.spawn_in(window, async move |_, _| {
-            if let Ok(Ok(Some(paths))) = paths.await
-                && let Some(path) = paths.first()
-            {
+        // AppKit runs the events of the app while the panel shows. So the panel opens from its own task, outside of any
+        // update.
+        cx.spawn_in(window, async move |_, cx| {
+            let accept = vec![".xpi".to_owned(), ".zip".to_owned()];
+            let paths = crate::open_panel::choose_files(false, accept, "Install", cx).await;
+            if let Some(path) = paths.first() {
                 engine.install_extension(path);
             }
         })

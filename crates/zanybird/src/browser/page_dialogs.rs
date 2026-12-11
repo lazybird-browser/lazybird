@@ -181,7 +181,7 @@ impl Browser {
         // AppKit runs the events of the app while the panel shows. So the panel opens from its own task, outside of any
         // update.
         cx.spawn_in(window, async move |_, cx| {
-            let paths = crate::open_panel::choose_files(allow_multiple, accept, cx).await;
+            let paths = crate::open_panel::choose_files(allow_multiple, accept, "Choose", cx).await;
             engine.file_picker_closed(tab, &paths);
         })
         .detach();

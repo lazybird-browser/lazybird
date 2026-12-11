@@ -17,10 +17,12 @@ unsafe extern "C" {}
 const RESPONSE_OK: isize = 1;
 
 /// `accept` holds MIME types such as `image/*` or `application/pdf`, or extensions such as `.png`. If `accept` is empty
-/// or names a type that the system does not know, the panel allows any file. Returns no files when the user cancels.
+/// or names a type that the system does not know, the panel allows any file. `prompt` labels the panel's default
+/// button. Returns no files when the user cancels.
 pub async fn choose_files(
     allow_multiple: bool,
     accept: Vec<String>,
+    prompt: &str,
     _: &mut gpui::AsyncWindowContext,
 ) -> Vec<PathBuf> {
     let (sender, receiver) = oneshot::channel();
@@ -34,7 +36,7 @@ pub async fn choose_files(
         let _: () = msg_send![&*panel, setCanChooseFiles: true];
         let _: () = msg_send![&*panel, setCanChooseDirectories: false];
         let _: () = msg_send![&*panel, setAllowsMultipleSelection: allow_multiple];
-        let prompt = ns_string("Choose");
+        let prompt = ns_string(prompt);
         let _: () = msg_send![&*panel, setPrompt: &*prompt];
         if let Some(types) = content_types(&accept) {
             let count: usize = msg_send![&*types, count];

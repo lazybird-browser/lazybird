@@ -1,21 +1,22 @@
-//! Outside macOS, GPUI's open dialog chooses the files. It cannot limit the files to the types that a page's file input
-//! accepts, so it allows any file.
+//! Outside macOS, GPUI's open dialog chooses the files. It cannot limit the files to the types asked for, so it allows
+//! any file.
 
 use std::path::PathBuf;
 
 use gpui::{AsyncWindowContext, PathPromptOptions};
 
-/// Returns no files when the user cancels.
+/// `prompt` labels the dialog's default button. Returns no files when the user cancels.
 pub async fn choose_files(
     allow_multiple: bool,
     _accept: Vec<String>,
+    prompt: &str,
     cx: &mut AsyncWindowContext,
 ) -> Vec<PathBuf> {
     let options = PathPromptOptions {
         files: true,
         directories: false,
         multiple: allow_multiple,
-        prompt: None,
+        prompt: Some(prompt.to_owned().into()),
     };
     let Ok(receiver) = cx.update(|_, cx| cx.prompt_for_paths(options)) else {
         return Vec::new();
