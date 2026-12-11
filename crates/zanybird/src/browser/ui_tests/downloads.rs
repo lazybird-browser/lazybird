@@ -62,6 +62,15 @@ fn the_downloads_button_shows_the_downloads(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_browser_menu_leaves_the_downloads_to_the_button(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(download(1, DownloadStatus::Completed));
+    test.click("app-menu-button");
+    let labels = test.menu_labels();
+    assert!(!labels.contains(&"Downloads".to_owned()), "{labels:?}");
+}
+
+#[gpui::test]
 fn clear_finished_removes_the_downloads_that_ended(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.send(download(1, DownloadStatus::Completed));
