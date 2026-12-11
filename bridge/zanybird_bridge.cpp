@@ -299,6 +299,11 @@ void zb_tab_request_preview(ZbTabId tab_id)
     run_on_tab(tab_id, [](Zanybird::View& view) { view.request_preview(); });
 }
 
+void zb_tab_take_screenshot(ZbTabId tab_id, uint64_t request_id, bool full_page)
+{
+    run_on_tab(tab_id, [request_id, full_page](Zanybird::View& view) { view.capture_screenshot(request_id, full_page); });
+}
+
 void zb_engine_set_split_tab(ZbWindowId window, ZbTabId tab_id)
 {
     run_on_engine([window, tab_id](Zanybird::Engine& engine) {

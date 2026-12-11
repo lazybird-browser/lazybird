@@ -273,6 +273,7 @@ impl Browser {
                 .h_full()
                 .min_w_0()
                 .child(content)
+                .children(self.render_screenshot(tab.id, theme, cx))
                 // The active pane is marked along its top.
                 .child(
                     div()

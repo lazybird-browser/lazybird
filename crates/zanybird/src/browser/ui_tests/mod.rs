@@ -8,6 +8,7 @@ mod extensions;
 mod menus;
 mod new_tab_page;
 mod prompts;
+mod screenshot;
 mod site_settings;
 mod tabs;
 
@@ -158,6 +159,23 @@ impl BrowserTest {
         self.cx
             .simulate_mouse_move(position, None, Modifiers::none());
         self.cx.simulate_click(position, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
+    /// Presses the left button at one point, moves to the other in steps, and lets go there, as the user drags.
+    pub fn drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
+        self.cx.simulate_mouse_move(from, None, Modifiers::none());
+        self.cx
+            .simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        self.cx.run_until_parked();
+        for step in 1..=4 {
+            let position = from + (to - from) * (step as f32 / 4.);
+            self.cx
+                .simulate_mouse_move(position, Some(MouseButton::Left), Modifiers::none());
+            self.cx.run_until_parked();
+        }
+        self.cx
+            .simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
         self.cx.run_until_parked();
     }
 

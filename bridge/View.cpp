@@ -1367,6 +1367,44 @@ void View::request_preview()
     });
 }
 
+void View::capture_screenshot(u64 request_id, bool full_page)
+{
+    if (!full_page) {
+        // What the Compositor last showed, so that the screenshot is what the user sees, even of a page that changes.
+        take_frame_snapshot([this, weak_this = make_weak_ptr<View>(), request_id](Optional<Gfx::ShareableBitmap> snapshot) {
+            if (!weak_this)
+                return;
+            send_screenshot(request_id, snapshot.has_value() && snapshot->is_valid() ? snapshot->bitmap() : nullptr);
+        });
+        return;
+    }
+
+    m_pending_full_page_screenshot = request_id;
+    page().async_take_document_screenshot(request_screenshot_of_page(), false);
+}
+
+void View::did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const& screenshot)
+{
+    // NB: Ladybird's own screenshots, which it saves itself, come here too.
+    auto request_id = exchange(m_pending_full_page_screenshot, {});
+    if (!request_id.has_value()) {
+        ViewImplementation::did_receive_screenshot(Badge<View> {}, screenshot);
+        return;
+    }
+    send_screenshot(*request_id, screenshot.is_valid() ? screenshot.bitmap() : nullptr);
+}
+
+void View::send_screenshot(u64 request_id, Gfx::Bitmap const* bitmap)
+{
+    auto const& callbacks = m_engine.callbacks();
+    if (!bitmap || bitmap->width() <= 0 || bitmap->height() <= 0
+        || (bitmap->format() != Gfx::BitmapFormat::BGRx8888 && bitmap->format() != Gfx::BitmapFormat::BGRA8888)) {
+        callbacks.screenshot(callbacks.context, m_tab_id, request_id, 0, 0, 0, nullptr);
+        return;
+    }
+    callbacks.screenshot(callbacks.context, m_tab_id, request_id, bitmap->width(), bitmap->height(), bitmap->pitch(), bitmap->scanline_u8(0));
+}
+
 void View::evaluate(u64 request_id, ByteString const& script)
 {
     auto source = String::from_utf8(script.view());

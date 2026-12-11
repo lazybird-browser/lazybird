@@ -13,6 +13,7 @@ mod page_dialogs;
 mod page_popups;
 mod passkey_prompt;
 mod permission_prompts;
+mod screenshot;
 mod sidebar;
 mod site_settings;
 mod split;
@@ -92,6 +93,7 @@ actions!(
         FindNext,
         FindPrevious,
         ShowDownloads,
+        TakeScreenshot,
         ToggleSplitView,
         ReopenClosedTab,
         SelectTab1,
@@ -275,6 +277,8 @@ pub struct Browser {
     /// A context menu, or the options of a `<select>`, over the page.
     page_popup: Option<page_popups::PagePopup>,
     site_settings: Option<site_settings::SiteSettingsPanel>,
+    /// The screenshot that the user takes of the active tab's page.
+    screenshot: Option<screenshot::Screenshot>,
     /// What the window was last told to draw behind its contents: the blur that the new tab page shows through.
     background_appearance: WindowBackgroundAppearance,
     notice: Option<page_popups::Notice>,
@@ -453,6 +457,7 @@ impl Browser {
             page_focus,
             page_popup: None,
             site_settings: None,
+            screenshot: None,
             background_appearance: WindowBackgroundAppearance::Opaque,
             notice: None,
             tooltip: None,
@@ -555,6 +560,14 @@ impl Browser {
                 }
             }
             EngineEvent::UrlChanged(tab, url) => {
+                // The still of a page that another took the place of is of nothing there now.
+                if self
+                    .tabs
+                    .iter()
+                    .any(|candidate| candidate.id == tab && *candidate.url != *url)
+                {
+                    self.close_screenshot_of(tab, window, cx);
+                }
                 let is_active = self.active_tab == Some(tab);
                 let was_new_tab_page = self
                     .tabs
@@ -752,6 +765,11 @@ impl Browser {
             EngineEvent::PasskeyPhoneState(tab, state) => {
                 self.passkey_phone_state_changed(tab, state, cx)
             }
+            EngineEvent::Screenshot {
+                tab,
+                request,
+                image,
+            } => self.screenshot_taken(tab, request, image, window, cx),
             EngineEvent::SiteSettings(tab, settings) => {
                 self.site_settings_changed(tab, settings, cx)
             }
@@ -1091,8 +1109,9 @@ impl Browser {
         if self.active_tab == Some(tab) {
             return;
         }
-        // The panel of a site's settings is for the tab that was active.
+        // The panel of a site's settings, and a screenshot, are of the tab that was active.
         self.close_site_settings(cx);
+        self.close_screenshot(window, cx);
         let Some(engine) = self.engine.clone() else {
             return;
         };
@@ -1184,6 +1203,7 @@ impl Browser {
         {
             self.close_site_settings(cx);
         }
+        self.close_screenshot_of(tab, window, cx);
         let removed = self.tabs.remove(index);
         self.prune_groups();
         self.previous_active_tabs.retain(|other| *other != tab);
@@ -1473,6 +1493,7 @@ impl Browser {
         if !self.downloads.read(cx).is_empty() {
             buttons.push(self.render_downloads_button(theme, cx));
         }
+        buttons.push(self.render_screenshot_button(theme, cx));
         buttons.extend(self.render_app_menu_button(theme, cx));
         buttons
     }
@@ -1599,6 +1620,7 @@ impl Browser {
                     .children(self.render_find_markers(theme))
                     .children(self.render_split_drop_zone(theme, cx))
                     .children(self.render_find_bar(theme, cx))
+                    .children(self.render_screenshot(tab.id, theme, cx))
                     .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))
@@ -1929,6 +1951,9 @@ impl Render for Browser {
                 cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
             )
             .on_action(cx.listener(Self::show_downloads))
+            .on_action(cx.listener(|this, _: &TakeScreenshot, window, cx| {
+                this.toggle_screenshot(window, cx)
+            }))
             .on_action(cx.listener(Self::toggle_split_view))
             .on_action(cx.listener(|this, _: &SelectTab1, window, cx| {
                 this.select_tab_at(Some(0), window, cx)

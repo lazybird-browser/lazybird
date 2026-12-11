@@ -379,6 +379,11 @@ impl Browser {
         }
     }
 
+    /// The home folder that the browser runs with, in which its downloads folder is.
+    pub fn home(&self) -> PathBuf {
+        self.directory.path().join("home")
+    }
+
     pub fn active_tab(&mut self) -> Value {
         let state = self.state();
         let active = state["active_tab"].clone();

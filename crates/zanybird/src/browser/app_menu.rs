@@ -12,8 +12,8 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, CloseDevTools, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools, OpenSettings,
-    Privacy, ShowDownloads, ShowExtensions, ViewSource, page_popups::Entry, tabs::on_browser,
-    toolbar_button,
+    Privacy, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource, page_popups::Entry,
+    tabs::on_browser, toolbar_button,
 };
 use crate::{engine::Zoom, theme::Theme};
 
@@ -135,6 +135,14 @@ impl Browser {
                     this.show_extensions(&ShowExtensions, window, cx)
                 }),
             ),
+            Entry::item(
+                "Take Screenshot",
+                on_browser(&browser, |this, window, cx| {
+                    this.toggle_screenshot(window, cx)
+                }),
+            )
+            .enabled(self.can_take_screenshot())
+            .shortcut(TakeScreenshot),
             Entry::item(
                 "Find in Page\u{2026}",
                 on_browser(&browser, |this, window, cx| this.open_find_bar(window, cx)),

@@ -419,6 +419,15 @@ pub struct ZbCallbacks {
     pub passkey_prompt_dismissed: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
     pub site_settings:
         unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId, settings: *const ZbSiteSettings),
+    pub screenshot: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        request_id: u64,
+        width: u32,
+        height: u32,
+        stride: usize,
+        bgra: *const u8,
+    ),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -726,6 +735,7 @@ unsafe extern "C" {
     pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
     pub safe fn zb_engine_set_split_tab(window: ZbWindowId, tab: ZbTabId);
     pub safe fn zb_tab_request_preview(tab: ZbTabId);
+    pub safe fn zb_tab_take_screenshot(tab: ZbTabId, request_id: u64, full_page: bool);
     pub unsafe fn zb_tab_click_extension_action(
         tab: ZbTabId,
         extension_id: *const c_char,

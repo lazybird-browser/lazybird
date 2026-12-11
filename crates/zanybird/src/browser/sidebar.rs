@@ -535,6 +535,7 @@ impl Browser {
                     })),
             )
             .child(div().flex_1())
+            .child(self.render_screenshot_button(theme, cx))
             // NB: Extensions do not run in private windows.
             .when(self.privacy == Privacy::Normal, |this| {
                 this.children(self.render_extension_toolbar_buttons(theme, cx))

@@ -57,6 +57,8 @@ public:
 
     // Hands the shell a small picture of the frame that the Compositor last showed of the page.
     void request_preview();
+    // Hands the shell a screenshot of the frame on display, or of the whole page, by the ID it asked with.
+    void capture_screenshot(u64 request_id, bool full_page);
     bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
 
     // The shell shows a permission prompt of the page, or the user answered it.
@@ -93,8 +95,10 @@ private:
     virtual void did_request_context_menu(WebView::ContextMenuRequest) override;
     virtual void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition) override;
     virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
+    virtual void did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const&) override;
 
     void send_navigation_state();
+    void send_screenshot(u64 request_id, Gfx::Bitmap const*);
     void send_tab_indicators();
     void send_site_settings();
     void install_passkey_hooks();
@@ -153,6 +157,9 @@ private:
     };
     Optional<PendingPasskeyStep> m_passkey_step;
     u64 m_next_question_id { 1 };
+    // The screenshot of the whole page that the shell asked for, by its ID, which did_receive_screenshot() brings.
+    // NB: A screenshot that the engine drops, as when the page changes, never comes, so a later one takes its place.
+    Optional<u64> m_pending_full_page_screenshot;
     // Where the pointer last was over the page, in device pixels, which a tooltip shows next to.
     Gfx::IntPoint m_last_mouse_position;
 };

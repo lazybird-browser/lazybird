@@ -724,6 +724,8 @@ typedef struct {
     // The settings of the site of the tab's page, while zb_tab_watch_site_settings() watches them: once when it starts,
     // and again whenever they or what was blocked on the page change.
     void (*site_settings)(void* context, ZbTabId tab, ZbSiteSettings const* settings);
+    // The screenshot that zb_tab_take_screenshot() asked for with the ID, in device pixels, or none when `bgra` is null.
+    void (*screenshot)(void* context, ZbTabId tab, uint64_t request_id, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
 } ZbCallbacks;
 
 typedef struct {
@@ -779,6 +781,8 @@ ZB_API void zb_engine_close_extension_popup(ZbTabId owner_tab);
 ZB_API void zb_engine_send_extension_actions(void);
 // Asks for a picture of what the tab's page last showed, which tab_preview() brings.
 ZB_API void zb_tab_request_preview(ZbTabId tab);
+// Asks for a screenshot of what the tab's page shows, or of the whole page, which screenshot() brings with the ID.
+ZB_API void zb_tab_take_screenshot(ZbTabId tab, uint64_t request_id, bool full_page);
 ZB_API void zb_tab_resize(ZbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
 // Loads what the user typed: a URL, or a search for the text.
 ZB_API void zb_tab_load(ZbTabId tab, char const* text, size_t text_length);

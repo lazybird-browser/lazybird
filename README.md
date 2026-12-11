@@ -51,6 +51,7 @@ about the build.
 | ⌘G / ⇧⌘G     | Next / previous match                     |
 | ⌘\\          | Open or close a split view                |
 | ⇧⌘J          | Show the downloads                        |
+| ⇧⌘S          | Take a screenshot of the page             |
 | ⌥⌘U          | View the page's source                    |
 | ⌥⌘I          | Open the developer tools                  |
 
@@ -148,6 +149,11 @@ about the build.
   a sentence, and in the frames of a page that come from the same site.
 - **Downloads** are listed in a window of their own (⇧⌘J, or the toolbar's downloads button, which
   shows their progress). There you can pause, resume, cancel and retry them, and show their files.
+- **Screenshots** (⇧⌘S, or the camera button next to the browser's menu) cover the page with a
+  still of it. Drag out the part to keep, then move it or resize it by its handles, or pick **Save
+  visible** for all of what shows or **Save full page** for the whole page. **Copy** puts the picture
+  on the clipboard, and **Download** saves it as a PNG in your Downloads folder. Esc, or the button
+  again, gives it up. Ladybird takes a whole page up to 16,384 pixels tall.
 - **Swipe** two fingers left or right on the touchpad to go back or forward, where the page can't
   scroll that way.
 - **Pinch** on the touchpad to zoom into the page where your fingers are, and pinch out to go back.

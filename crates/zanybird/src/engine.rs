@@ -198,6 +198,13 @@ pub enum EngineEvent {
     /// The settings of the site of the tab's page, while [`Engine::watch_site_settings`] watches them, or none for a page
     /// that is not from a website.
     SiteSettings(TabId, Option<SiteSettings>),
+    /// The screenshot that [`Engine::take_screenshot`] asked for with the ID, in device pixels, or none when the engine
+    /// could not take it.
+    Screenshot {
+        tab: TabId,
+        request: u64,
+        image: Option<Frame>,
+    },
 }
 
 /// Whether media may play on its own, with sound or at all.
@@ -1095,6 +1102,11 @@ pub enum Command {
     ExtensionPopupShown(TabId),
     CloseExtensionPopup(TabId),
     RequestPreview(TabId),
+    TakeScreenshot {
+        tab: TabId,
+        request: u64,
+        full_page: bool,
+    },
     SetSplitTab {
         window: WindowId,
         tab: Option<TabId>,
@@ -1659,6 +1671,16 @@ impl Engine {
         self.send(Command::RequestPreview(tab));
     }
 
+    /// Asks for a screenshot of what the tab's page shows, or of the whole page, which comes as `Screenshot` with the
+    /// request's ID.
+    pub fn take_screenshot(&self, tab: TabId, request: u64, full_page: bool) {
+        self.send(Command::TakeScreenshot {
+            tab,
+            request,
+            full_page,
+        });
+    }
+
     /// Shows the tab in the second pane of a split, beside the active tab, or ends the split.
     pub fn set_split_tab(&self, window: WindowId, tab: Option<TabId>) {
         self.send(Command::SetSplitTab { window, tab });
@@ -2073,6 +2095,11 @@ fn run(shared: &Shared, command: Command) {
         Command::ExtensionPopupShown(popup_tab) => sys::zb_engine_extension_popup_shown(popup_tab),
         Command::CloseExtensionPopup(owner_tab) => sys::zb_engine_close_extension_popup(owner_tab),
         Command::RequestPreview(tab) => sys::zb_tab_request_preview(tab),
+        Command::TakeScreenshot {
+            tab,
+            request,
+            full_page,
+        } => sys::zb_tab_take_screenshot(tab, request, full_page),
         Command::SetSplitTab { window, tab } => {
             sys::zb_engine_set_split_tab(window, tab.unwrap_or(0))
         }
@@ -2284,6 +2311,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         passkey_phone_state: on_passkey_phone_state,
         passkey_prompt_dismissed: on_passkey_prompt_dismissed,
         site_settings: on_site_settings,
+        screenshot: on_screenshot,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -2395,6 +2423,32 @@ unsafe extern "C" fn on_tab_preview(
         bgra: unsafe { copy_pixels(width, height, stride, bgra, true) },
     });
     shared.send(EngineEvent::TabPreview(tab, preview));
+}
+
+unsafe extern "C" fn on_screenshot(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+    width: u32,
+    height: u32,
+    stride: usize,
+    bgra: *const u8,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    let image = (width != 0 && height != 0 && !bgra.is_null()).then(|| Frame {
+        width,
+        height,
+        device_pixel_ratio: 1.,
+        // SAFETY: The engine passes `height` rows of pixels `stride` bytes apart, valid for the call. A page's frames
+        // are opaque, whatever their format says, as the page paints its canvas color under them.
+        bgra: unsafe { copy_pixels(width, height, stride, bgra, true) },
+    });
+    shared.send(EngineEvent::Screenshot {
+        tab,
+        request,
+        image,
+    });
 }
 
 unsafe extern "C" fn on_download_changed(context: *mut c_void, download: *const sys::ZbDownload) {

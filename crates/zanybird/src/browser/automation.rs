@@ -15,6 +15,10 @@
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers what the page asks, as its buttons do.
 //! - `{"op": "site_settings"}` opens the panel of the active tab's site settings, as its button does, and with
 //!   `"menu": "autoplay"` opens the panel's autoplay menu too, as the panel's button does.
+//! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar's button does.
+//!   `"visible"` and `"full_page"` save all of what shows or the whole page, and `"copy"`, `"download"` and `"cancel"`
+//!   do what the buttons of the selection or the picture do. `state` says what the screenshot shows under
+//!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in points of the page.
 //!
 //! These give the window input as a user would, at positions of the window's content in points from its top left:
 //!
@@ -263,6 +267,11 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 }
                 Ok(Value::Null)
             }
+            "page_screenshot" => request["action"]
+                .as_str()
+                .ok_or_else(|| "the action is missing".to_owned())
+                .and_then(|action| browser.automation_screenshot_action(action, window, cx))
+                .map(|()| Value::Null),
             "menu" => browser.automation_choose_menu_item(request, window, cx),
             "answer" => browser.automation_answer(request, window, cx),
             _ => Err(format!("no op {op:?}")),
@@ -605,6 +614,7 @@ impl Browser {
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(),
             "site_settings": self.automation_site_settings(),
+            "screenshot": self.automation_screenshot(),
             "scale_factor": window.scale_factor(),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
         })

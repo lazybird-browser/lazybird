@@ -222,6 +222,15 @@ Notes:
   settings, the page's site, or what content blocking blocked on it change. It reads them as
   Ladybird's Qt panel does, from `Settings` and the view's permission rows, and the `zb_tab_set_site_*`
   commands change them there. `browser/site_settings.rs` draws the panel.
+- **Screenshots.** `zb_tab_take_screenshot` asks for a picture of what the page shows, which `View`
+  takes from the Compositor's last frame (`take_frame_snapshot()`, as tab previews do), or of the
+  whole page, which WebContent paints. `View` overrides `did_receive_screenshot()` to keep the whole
+  page's picture rather than have Ladybird save it, and passes on the screenshots it didn't ask for.
+  Either comes back as `screenshot`, with the ID it was asked for. `browser/screenshot.rs` shows the
+  first as a still over the page, as Ladybird's Qt UI does, so that the user selects what they saw;
+  crops the selection from it in device pixels; and encodes the PNG, for the clipboard or the
+  downloads folder (`XDG_DOWNLOAD_DIR`, or `~/Downloads`, as Ladybird finds it), on a background
+  thread.
 - **The application's name.** Outside an app bundle, macOS names an application by its executable,
   as `zanybird`, unless the executable carries an Info.plist. `crates/zanybird/build.rs` links
   `crates/zanybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
@@ -306,6 +315,7 @@ Unix socket. The channel takes a JSON request per line and answers each on a lin
 | `resize`, `width`, `height`, `steps`            | Resizes the window in steps, as a drag of its corner does          |
 | `activate`                                      | Brings the window to the front                                     |
 | `site_settings`, `menu`                         | Opens the site settings panel, and its autoplay menu               |
+| `page_screenshot`, `action`                     | Starts a screenshot of the page, or does what its buttons do       |
 | `screenshot`, `path`                            | Writes a PNG of the window as the screen shows it                  |
 
 The input requests give the window input as a user would, at points of the window from its top

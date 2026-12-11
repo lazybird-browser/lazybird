@@ -2,7 +2,7 @@
 //! bookmarks, what the browser remembers of its interface, the tabs and windows the user closed, and the session, which
 //! opens again when the browser starts.
 
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui::{
@@ -71,6 +71,8 @@ pub struct Hub {
     startup_urls: Vec<String>,
     /// Whether the session is read from the profile and saved to it, which a test's is not.
     persist: bool,
+    /// Where screenshots are saved: the downloads folder, as Ladybird finds it. A test has none, unless it sets one.
+    screenshots_directory: Option<PathBuf>,
     _tasks: Vec<Task<()>>,
 }
 
@@ -160,6 +162,7 @@ impl Hub {
             saved_session: None,
             startup_urls,
             persist,
+            screenshots_directory: persist.then(downloads_directory).flatten(),
             _tasks: tasks,
         });
     }
@@ -178,6 +181,15 @@ impl Hub {
 
     pub fn is_running(&self) -> bool {
         self.running
+    }
+
+    pub fn screenshots_directory(&self) -> Option<PathBuf> {
+        self.screenshots_directory.clone()
+    }
+
+    #[cfg(test)]
+    pub fn set_screenshots_directory(directory: PathBuf, cx: &mut App) {
+        cx.global_mut::<Self>().screenshots_directory = Some(directory);
     }
 
     pub fn downloads(&self) -> Entity<Downloads> {
@@ -687,7 +699,8 @@ impl Hub {
             | EngineEvent::PasskeyPrompt(tab, _)
             | EngineEvent::PasskeyPhoneState(tab, _)
             | EngineEvent::PasskeyPromptDismissed(tab)
-            | EngineEvent::SiteSettings(tab, _) => Self::send_to_owner(tab, event, cx),
+            | EngineEvent::SiteSettings(tab, _)
+            | EngineEvent::Screenshot { tab, .. } => Self::send_to_owner(tab, event, cx),
         }
     }
 
@@ -723,4 +736,12 @@ fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
         window_min_size: Some(size(px(640.), px(400.))),
         ..Default::default()
     }
+}
+
+/// The downloads folder, as Ladybird finds it: what `XDG_DOWNLOAD_DIR` names, or else the one in the home folder.
+fn downloads_directory() -> Option<PathBuf> {
+    std::env::var_os("XDG_DOWNLOAD_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Downloads")))
 }
