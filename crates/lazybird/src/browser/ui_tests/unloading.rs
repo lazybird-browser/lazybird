@@ -130,3 +130,26 @@ fn a_tab_that_the_user_showed_while_the_engine_discarded_it_loads_again(cx: &mut
     );
     assert!(!test.is_unloaded(tab));
 }
+
+#[gpui::test]
+fn a_long_notice_shows_all_its_text(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.org"]);
+    let mut notice_height = |text: &str| {
+        test.send(EngineEvent::Notice {
+            title: "Lazybird can't unload this tab".into(),
+            text: text.into(),
+        });
+        test.find("notice-message")
+            .expect("the notice shows")
+            .size
+            .height
+    };
+    let one_line = notice_height("");
+    let long = notice_height(
+        "Another open tab uses the same process. Unloading this tab would free no memory.",
+    );
+    assert!(
+        long >= one_line * 2.,
+        "the message wraps: {long:?} and {one_line:?}"
+    );
+}

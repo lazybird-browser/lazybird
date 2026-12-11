@@ -687,11 +687,9 @@ impl Browser {
                 .occlude()
                 .child(
                     div()
+                        .debug_selector(|| "notice-message".into())
                         .flex_1()
                         .min_w_0()
-                        .overflow_hidden()
-                        .text_ellipsis()
-                        .whitespace_nowrap()
                         .child(notice.message.clone()),
                 )
                 .when_some(path, |this, path| {
