@@ -179,6 +179,11 @@ Notes:
 - **History.** Ladybird leaves keeping the history to its UI, so the bridge keeps it as Ladybird's Qt
   UI does, in the profile's `History.db` (`bridge/Places.cpp`), which also answers the location
   bar's suggestions.
+- **Ladybird's pages that its UI answers.** `about:history` and `about:downloads` send their
+  messages to the UI, as Ladybird's Qt UI answers them. `Places` gets them through
+  `ApplicationWebUI` and sends those of a downloads page to a `DownloadsPage`
+  (`bridge/DownloadsPage.cpp`). Opening a downloaded file goes to the shell
+  (`open_downloaded_file`), as AppKit opens files on the main thread.
 - **Completing in the location bar.** Ladybird marks a suggestion `can_be_inline_completed` only
   for an address the user went to directly, which the history counts from the visits that
   `zb_tab_load` makes with `from_location_bar`. `location_bar.rs` completes the typed text to the

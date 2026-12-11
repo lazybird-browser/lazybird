@@ -71,10 +71,17 @@ Places::Places(ZbCallbacks const& callbacks)
     };
 
     WebView::WebUI::add_application_page("history"_string, "History"_string);
+    WebView::WebUI::add_application_page("downloads"_string, "Downloads"_string);
     WebView::ApplicationWebUI::set_callbacks({
-        .on_open = [](u64, String const&, WebView::IsPrivate) {},
-        .on_message = [this](u64 id, String name, JsonValue data) { history_page_received_message(id, name, data); },
-        .on_close = [](u64) {},
+        .on_open = [this](u64 id, String const& host, WebView::IsPrivate is_private) {
+            if (host == "downloads"sv)
+                m_downloads_pages.set(id, make<DownloadsPage>(id, is_private, m_callbacks)); },
+        .on_message = [this](u64 id, String name, JsonValue data) {
+            if (auto page = m_downloads_pages.get(id); page.has_value())
+                (*page)->received_message(name, data);
+            else
+                history_page_received_message(id, name, data); },
+        .on_close = [this](u64 id) { m_downloads_pages.remove(id); },
     });
 }
 

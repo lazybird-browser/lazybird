@@ -40,6 +40,11 @@ pub enum EngineEvent {
     /// The engine closed the tab's page to free memory. The tab stays, and its page comes back when
     /// [`Engine::create_tab`] creates it again.
     TabDiscarded(TabId),
+    /// The user asked about:downloads to open the file, or with `reveal`, to show it in the Finder.
+    OpenDownloadedFile {
+        path: PathBuf,
+        reveal: bool,
+    },
     TitleChanged(TabId, String),
     UrlChanged(TabId, String),
     LoadingChanged(TabId, bool),
@@ -2312,6 +2317,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         site_settings: on_site_settings,
         screenshot: on_screenshot,
         tab_discarded: on_tab_discarded,
+        open_downloaded_file: on_open_downloaded_file,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -3200,6 +3206,21 @@ unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {
     let shared = unsafe { shared(context) };
     shared.frames.lock().remove(&tab);
     shared.send(EngineEvent::TabClosed(tab));
+}
+
+unsafe extern "C" fn on_open_downloaded_file(
+    context: *mut c_void,
+    path: sys::ZbString,
+    reveal: bool,
+) {
+    // SAFETY: The engine calls back with its context, and the path is valid for the call.
+    let (shared, path) = unsafe { (shared(context), zb_string(path)) };
+    if let Some(path) = path {
+        shared.send(EngineEvent::OpenDownloadedFile {
+            path: path.into(),
+            reveal,
+        });
+    }
 }
 
 unsafe extern "C" fn on_tab_discarded(context: *mut c_void, tab: TabId) {

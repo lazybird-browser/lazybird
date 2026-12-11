@@ -644,6 +644,7 @@ impl Hub {
             | EngineEvent::Suggestions { .. }
             | EngineEvent::ChooseExtensionFile
             | EngineEvent::ExtensionPrompt(_)
+            | EngineEvent::OpenDownloadedFile { .. }
             | EngineEvent::Notice { .. } => Self::send_to_focused(event, cx),
             EngineEvent::ExtensionPopup { owner_tab, .. } => {
                 Self::send_to_owner(owner_tab, event, cx)

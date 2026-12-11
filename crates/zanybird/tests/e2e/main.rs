@@ -6,6 +6,7 @@
 //! ```
 
 mod bookmarks;
+mod downloads;
 mod input;
 mod prompts;
 mod screenshot;

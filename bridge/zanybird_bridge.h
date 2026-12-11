@@ -734,6 +734,8 @@ typedef struct {
     // unloaded. The shell keeps the tab, and calls zb_tab_create() with the same ID when the user shows it again. The
     // tab then comes back with its history.
     void (*tab_discarded)(void* context, ZbTabId tab);
+    // The user asked about:downloads to open a downloaded file, or with `reveal`, to show it in the Finder.
+    void (*open_downloaded_file)(void* context, ZbString path, bool reveal);
 } ZbCallbacks;
 
 typedef struct {

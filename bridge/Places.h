@@ -14,6 +14,7 @@
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
 
+#include "DownloadsPage.h"
 #include "zanybird_bridge.h"
 
 namespace Zanybird {
@@ -53,6 +54,8 @@ private:
     OwnPtr<WebView::AutocompleteService> m_autocomplete_service;
     OwnPtr<WebView::Autocomplete> m_autocomplete;
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_suggestion_requests;
+    // The open about:downloads pages, by the ID of their WebUI. The other application pages are about:history.
+    HashMap<u64, NonnullOwnPtr<DownloadsPage>> m_downloads_pages;
     u64 m_next_suggestion_request_id { 1 };
 };
 

@@ -4,6 +4,7 @@
 
 set(zanybird_bridge_sources
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
+    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/DownloadsPage.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
@@ -32,6 +33,7 @@ target_link_libraries(zanybird_bridge PRIVATE
     AK
     LibCore
     LibDatabase
+    LibFileSystem
     LibGfx
     LibHTTP
     LibIPC

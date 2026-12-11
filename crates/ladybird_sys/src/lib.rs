@@ -429,6 +429,8 @@ pub struct ZbCallbacks {
         bgra: *const u8,
     ),
     pub tab_discarded: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
+    pub open_downloaded_file:
+        unsafe extern "C" fn(context: *mut c_void, path: ZbString, reveal: bool),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;

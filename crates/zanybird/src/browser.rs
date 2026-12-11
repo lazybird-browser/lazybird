@@ -543,6 +543,13 @@ impl Browser {
             }
             EngineEvent::TabClosed(tab) => self.remove_tab(tab, window, cx),
             EngineEvent::TabDiscarded(tab) => self.tab_discarded(tab, window, cx),
+            EngineEvent::OpenDownloadedFile { path, reveal } => {
+                if reveal {
+                    cx.reveal_path(&path);
+                } else {
+                    cx.open_with_system(&path);
+                }
+            }
             EngineEvent::TitleChanged(tab, title) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.title = title.into();
