@@ -16,6 +16,7 @@
 
 #include "Clipboard.h"
 #include "Engine.h"
+#include "Extensions.h"
 #include "ExternalURLHandler.h"
 #include "View.h"
 
@@ -118,8 +119,8 @@ View* Engine::find_tab(ZbTabId tab_id)
     auto it = m_tabs.find(tab_id);
     if (it == m_tabs.end()) {
         // The shell sends input to an extension's popup by its tab ID, as it does to a tab.
-        if (m_popup_view && m_popup_view->tab_id() == tab_id)
-            return m_popup_view;
+        if (m_popup && m_popup->popup_view().tab_id() == tab_id)
+            return &m_popup->popup_view();
         return nullptr;
     }
     return it->value.ptr();

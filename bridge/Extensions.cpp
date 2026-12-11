@@ -31,14 +31,14 @@ ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View>
     // popup instead, so install the shell's hooks again.
     m_view->install_dialog_hooks();
     m_view->set_accepts_input(false);
-    m_engine.show_extension_popup_view(*m_view, m_window);
-    send(ZB_EXTENSION_POPUP_OPEN);
+    m_engine.show_extension_popup_view(*this, m_window);
 }
 
 ExtensionPopupInShell::~ExtensionPopupInShell()
 {
-    send(ZB_EXTENSION_POPUP_CLOSE);
-    m_engine.extension_popup_view_will_close(*m_view, m_window);
+    if (m_is_ready_to_show)
+        send(ZB_EXTENSION_POPUP_CLOSE);
+    m_engine.extension_popup_view_will_close(*this, m_window);
 }
 
 WebView::ViewImplementation& ExtensionPopupInShell::view()
@@ -51,7 +51,16 @@ void ExtensionPopupInShell::did_resize(Gfx::IntSize size)
     auto device_pixel_ratio = m_view->device_pixel_ratio();
     auto device_size = (size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
     m_view->resize(device_size, device_pixel_ratio);
-    send(ZB_EXTENSION_POPUP_RESIZE);
+    if (m_is_ready_to_show)
+        send(ZB_EXTENSION_POPUP_RESIZE);
+}
+
+void ExtensionPopupInShell::did_become_ready_to_show()
+{
+    m_is_ready_to_show = true;
+    send(ZB_EXTENSION_POPUP_OPEN);
+    // The shell drops the frames of a popup that it does not know yet.
+    m_view->send_frame();
 }
 
 void ExtensionPopupInShell::send(ZbExtensionPopupEvent event) const
@@ -195,6 +204,12 @@ void Engine::click_extension_action(ZbTabId tab_id, StringView extension_id)
     auto* view = find_tab(tab_id);
     if (!view)
         return;
+    // The shell does not know of a popup that is not ready to show yet. Another click on its button cancels it, as it
+    // would close the popup once shown.
+    if (auto* popup = m_popup; popup && !popup->is_ready_to_show() && popup->owner_view_id() == view->view_id() && popup->extension_id() == extension_id) {
+        close_extension_popup(view->view_id());
+        return;
+    }
     if (auto result = WebView::ExtensionActions::click(*view, extension_id); result.is_error()) {
         auto message = result.error().to_byte_string();
         m_callbacks.error(m_callbacks.context, message.characters(), message.length());
@@ -238,9 +253,10 @@ OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImpl
     return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, window, move(extension_id));
 }
 
-void Engine::show_extension_popup_view(View& view, ZbWindowId window_id)
+void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, ZbWindowId window_id)
 {
-    m_popup_view = &view;
+    m_popup = &popup;
+    auto& view = popup.popup_view();
     auto host_id = page_host_id(window_id, ZB_PANE_EXTENSION_POPUP);
     if (!WebView::PageHost::find(host_id)) {
         WebView::PageHost::create(host_id,
@@ -256,20 +272,20 @@ void Engine::show_extension_popup_view(View& view, ZbWindowId window_id)
     }
 }
 
-void Engine::extension_popup_view_will_close(View& view, ZbWindowId window_id)
+void Engine::extension_popup_view_will_close(ExtensionPopupInShell& popup, ZbWindowId window_id)
 {
     if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_EXTENSION_POPUP))) {
         page_host->show_view(nullptr);
-        page_host->remove_view(view);
+        page_host->remove_view(popup.popup_view());
     }
-    if (m_popup_view == &view)
-        m_popup_view = nullptr;
+    if (m_popup == &popup)
+        m_popup = nullptr;
 }
 
 void Engine::extension_popup_shown(ZbTabId popup_tab)
 {
-    if (m_popup_view && m_popup_view->tab_id() == popup_tab)
-        m_popup_view->set_accepts_input(true);
+    if (m_popup && m_popup->popup_view().tab_id() == popup_tab)
+        m_popup->popup_view().set_accepts_input(true);
 }
 
 void Engine::close_extension_popup_of(ZbTabId owner_tab)

@@ -216,7 +216,9 @@ Notes:
   its own origin.
 - **Extensions.** `bridge/Extensions.cpp` sends the shell the toolbar buttons of the extensions for
   the focused window's tab. A popup is a view of its own in its window's popup page host, which a
-  native view under its button shows.
+  native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with
+  content, at a settled size), and only then does the shell hear of it; another click on the button
+  before then cancels it.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
 - **Links to other applications.** Ladybird leaves finding the application that opens a URL to its
   UI. `bridge/ExternalURLHandlerMacOS.mm` asks `NSWorkspace`, as Ladybird's macOS UI does, and

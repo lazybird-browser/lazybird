@@ -23,6 +23,7 @@
 namespace Zanybird {
 
 class Engine;
+class ExtensionPopupInShell;
 class View;
 
 // Each window has one page host for each pane: the main pane with the active tab, the second pane of a split, and the
@@ -142,8 +143,8 @@ public:
     void click_extension_action(ZbTabId, StringView extension_id);
     void open_extension_options(ZbTabId, StringView extension_id);
     void set_extension_pinned(StringView extension_id, bool pinned);
-    void show_extension_popup_view(View&, ZbWindowId);
-    void extension_popup_view_will_close(View&, ZbWindowId);
+    void show_extension_popup_view(ExtensionPopupInShell&, ZbWindowId);
+    void extension_popup_view_will_close(ExtensionPopupInShell&, ZbWindowId);
     void extension_popup_shown(ZbTabId popup_tab);
     void close_extension_popup_of(ZbTabId owner_tab);
 
@@ -217,8 +218,8 @@ private:
     HashMap<ZbTabId, ZbWindowId> m_tab_windows;
     // 0 means that no window is open.
     ZbWindowId m_focused_window { 0 };
-    // The shell sends input to the popup by its tab ID, as it does to a tab. ExtensionPopupInShell owns the view.
-    View* m_popup_view { nullptr };
+    // The shell sends input to the popup by its tab ID, as it does to a tab. The application owns the popup.
+    ExtensionPopupInShell* m_popup { nullptr };
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };
