@@ -4,7 +4,7 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, NewTab, TRAFFIC_LIGHTS_WIDTH, Tab,
-    sidebar::{DraggedTab, Segment, tab_icon},
+    sidebar::{DraggedTab, Segment, TabIconLook, tab_icon},
 };
 use crate::{
     engine::{HorizontalTabWidth, TabId},
@@ -247,7 +247,7 @@ impl Browser {
                     .hover(|this| this.bg(theme.hover))
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
             .child(
                 div()
                     .flex_1()

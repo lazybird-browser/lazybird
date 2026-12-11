@@ -730,6 +730,10 @@ typedef struct {
     // The answer to zb_tab_take_screenshot() with the same ID, in device pixels. There is no screenshot when `bgra` is
     // null.
     void (*screenshot)(void* context, ZbTabId tab, uint64_t request_id, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
+    // The engine closed the tab's page to free memory, as it does to a tab that stayed hidden for long or that the user
+    // unloaded. The shell keeps the tab, and calls zb_tab_create() with the same ID when the user shows it again. The
+    // tab then comes back with its history.
+    void (*tab_discarded)(void* context, ZbTabId tab);
 } ZbCallbacks;
 
 typedef struct {
@@ -773,6 +777,12 @@ ZB_API void zb_tab_create(ZbTabId tab, ZbWindowId window, char const* text, size
 ZB_API void zb_tab_move_to_window(ZbTabId tab, ZbWindowId window);
 ZB_API void zb_tab_close(ZbTabId tab);
 ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
+// Ladybird does not discard a pinned tab.
+ZB_API void zb_tab_set_pinned(ZbTabId tab, bool pinned);
+// The user asked to unload the tab, which must be hidden. The engine also unloads the other tabs that its process shows,
+// so that the process ends. Then `tab_discarded` comes for each tab. If the engine cannot unload the tab, `notice` says
+// why.
+ZB_API void zb_tab_unload(ZbTabId tab);
 ZB_API void zb_tab_set_focused(ZbTabId tab, bool focused);
 // Shows the tab in the second pane of the split, beside the active tab. A `tab` of 0 ends the split.
 ZB_API void zb_engine_set_split_tab(ZbWindowId window, ZbTabId tab);

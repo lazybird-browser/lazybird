@@ -250,11 +250,11 @@ impl Browser {
         else {
             return false;
         };
-        let url = {
+        let (url, pinned) = {
             let tab = &mut self.tabs[index];
             tab.unloaded = false;
             tab.is_loading = true;
-            tab.url.to_string()
+            (tab.url.to_string(), tab.pinned)
         };
         let (size, scale_factor) = self
             .page_state
@@ -262,7 +262,40 @@ impl Browser {
             .last_size()
             .unwrap_or((super::DEFAULT_PAGE_SIZE, window.scale_factor()));
         engine.create_tab(tab, self.window_id, &url, size, scale_factor, active);
+        if pinned {
+            engine.set_tab_pinned(tab, true);
+        }
         true
+    }
+
+    pub(super) fn tab_discarded(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_active = self.active_tab == Some(tab);
+        let Some(state) = self.tab_mut(tab) else {
+            return;
+        };
+        state.unloaded = true;
+        state.is_loading = false;
+        // The engine tells the history of the tab again when the tab comes back.
+        state.can_go_back = false;
+        state.can_go_forward = false;
+        state.dialog = None;
+        state.permission_prompts.clear();
+        state.passkey = None;
+        state.indicators = Default::default();
+        let frame = state.frame.take();
+        if let Some((image, _)) = frame {
+            cx.drop_image(image, Some(window));
+        }
+        // The user came back to the tab while the engine discarded it.
+        if is_active {
+            self.load_tab(tab, true, window);
+        }
+        cx.notify();
     }
 
     fn detach_tab(

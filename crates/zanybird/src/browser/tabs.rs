@@ -63,6 +63,7 @@ impl Browser {
         let can_split = !in_split
             && self.active_tab.is_some_and(|active| active != tab)
             && self.page_view.is_some();
+        let can_unload_here = !self.privacy.is_private() && self.tabs.len() > 1;
         let browser = cx.entity().downgrade();
 
         let mut entries = vec![
@@ -94,6 +95,15 @@ impl Browser {
             )
             // A tab that has not loaded has no page to mute yet.
             .enabled(!unloaded),
+            Entry::item(
+                "Unload Tab",
+                on_browser(&browser, move |this, window, cx| {
+                    this.unload_tab(tab, window, cx)
+                }),
+            )
+            // Ladybird keeps a pinned tab, a tab that shows and the tabs of a private window loaded. The active tab can
+            // unload after another tab shows in its place.
+            .enabled(!unloaded && !pinned && !in_split && can_unload_here),
             if in_group {
                 Entry::item(
                     "Remove from Group",
@@ -170,6 +180,34 @@ impl Browser {
             .unwrap_or(entries.len());
         entries.splice(at..at, self.move_to_window_entries(tab, cx));
         self.show_chrome_menu(entries, window, cx);
+    }
+
+    pub(super) fn unload_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_tab == Some(tab) {
+            // Ladybird unloads only a hidden tab. So the tab that showed before takes its place, or else the tab below.
+            let Some(index) = self.tab_index(tab) else {
+                return;
+            };
+            let previous = self
+                .previous_active_tabs
+                .iter()
+                .rev()
+                .copied()
+                .find(|other| *other != tab && self.tab_index(*other).is_some());
+            let neighbor = self
+                .tabs
+                .get(index + 1)
+                .or_else(|| index.checked_sub(1).and_then(|above| self.tabs.get(above)))
+                .map(|other| other.id);
+            let Some(next) = previous.or(neighbor) else {
+                return;
+            };
+            self.activate_tab(next, window, cx);
+            self.focus_page(window, cx);
+        }
+        if let Some(engine) = &self.engine {
+            engine.unload_tab(tab);
+        }
     }
 
     pub(super) fn toggle_tab_muted(&mut self, tab: TabId, cx: &mut Context<Self>) {
@@ -405,6 +443,11 @@ impl Browser {
         let mut moved = self.tabs.remove(index);
         moved.pinned = pinned;
         moved.group = None;
+        if !moved.unloaded
+            && let Some(engine) = &self.engine
+        {
+            engine.set_tab_pinned(tab, pinned);
+        }
         let to = self.pinned_count();
         self.tabs.insert(to, moved);
         self.prune_groups();

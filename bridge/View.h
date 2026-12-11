@@ -30,6 +30,12 @@ public:
     void resize(Web::DevicePixelSize, double device_pixel_ratio);
     void set_active(bool);
     void close();
+    // Closes the view, as close() does, but the shell keeps the tab. The tab loads its page again when the user shows it.
+    void close_to_discard();
+    bool is_discarding() const { return m_discarding; }
+    // The user asked to unload the tab. Ladybird unloads it with the other tabs that its process shows, so that the
+    // process ends. If it cannot, this returns why, for the user.
+    Optional<StringView> unload_by_user_or_explain();
 
     void handle_mouse_event(ZbMouseEvent const&);
     void handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture);
@@ -88,6 +94,8 @@ private:
     virtual void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition) override;
     virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
     virtual void did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const&) override;
+    virtual bool supports_discarding() const override;
+    virtual void did_request_discard() override;
 
     void send_navigation_state();
     void send_screenshot(u64 request_id, Gfx::Bitmap const*);
@@ -108,6 +116,7 @@ private:
     Engine& m_engine;
     ZbTabId m_tab_id { 0 };
     bool m_closing { false };
+    bool m_discarding { false };
     bool m_has_presented_in_remote_layer { false };
     Optional<bool> m_reported_can_go_back;
     Optional<bool> m_reported_can_go_forward;

@@ -10,6 +10,7 @@ mod prompts;
 mod screenshot;
 mod site_settings;
 mod tabs;
+mod unloading;
 
 use std::{sync::Arc, time::Duration};
 

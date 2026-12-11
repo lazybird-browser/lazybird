@@ -140,8 +140,8 @@ struct Tab {
     pinned: bool,
     /// The dialog shows only while the tab shows.
     dialog: Option<page_dialogs::PageDialog>,
-    /// The tab comes from a restored session, and the engine has not opened it yet. The engine opens it when the tab
-    /// shows.
+    /// The engine has no page for the tab: the tab comes from a restored session, or the engine discarded its page to
+    /// free memory. The engine opens the page when the tab shows.
     unloaded: bool,
     /// Oldest first. Only the first prompt shows, and only while the tab shows.
     permission_prompts: Vec<permission_prompts::PendingPermission>,
@@ -532,6 +532,7 @@ impl Browser {
                 }
             }
             EngineEvent::TabClosed(tab) => self.remove_tab(tab, window, cx),
+            EngineEvent::TabDiscarded(tab) => self.tab_discarded(tab, window, cx),
             EngineEvent::TitleChanged(tab, title) => {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.title = title.into();
@@ -1050,6 +1051,9 @@ impl Browser {
         let tab = engine.allocate_tab_id();
         let activate = !options.background || self.active_tab.is_none();
         engine.create_tab(tab, self.window_id, text, size, scale_factor, activate);
+        if options.pinned {
+            engine.set_tab_pinned(tab, true);
+        }
 
         let mut new_tab = Tab::new(tab);
         new_tab.pinned = options.pinned;

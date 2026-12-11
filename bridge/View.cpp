@@ -51,6 +51,10 @@ ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, WebVie
     // A tab stays hidden until the shell makes it the active tab.
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Hidden, traversable));
     view->set_current_tab_of_window(false);
+    // Ladybird discards only a tab whose history the UI keeps, so that the tab can come back. A private window keeps
+    // none, as in Ladybird.
+    if (is_private == WebView::IsPrivate::No)
+        view->set_reports_session_history(true);
     // Without a remote layer, the shell paints the frames itself. So the Compositor must keep the frames in memory that
     // the CPU can read.
     view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
@@ -555,6 +559,55 @@ void View::close()
     request_close();
     // The tab must close also when the page does not answer.
     schedule_forced_close();
+}
+
+void View::close_to_discard()
+{
+    m_discarding = true;
+    close();
+}
+
+bool View::supports_discarding() const
+{
+    return !m_is_extension_popup;
+}
+
+void View::did_request_discard()
+{
+    m_engine.discard_tab(*this);
+}
+
+Optional<StringView> View::unload_by_user_or_explain()
+{
+    auto now = MonotonicTime::now();
+    if (other_tabs_to_unload_by_user(now).has_value()) {
+        unload_by_user();
+        return {};
+    }
+
+    using WebView::DiscardBlockers;
+    struct Reason {
+        DiscardBlockers blocker;
+        StringView text;
+    };
+    // These are the reasons that keep a tab that the user asks to unload. Ladybird's process manager says the same.
+    static constexpr Array reasons {
+        Reason { DiscardBlockers::NotRestorable, "A private window does not keep the history that brings the tab back."sv },
+        Reason { DiscardBlockers::Visible, "The tab is visible."sv },
+        Reason { DiscardBlockers::Pinned, "The tab is pinned."sv },
+        Reason { DiscardBlockers::Loading, "The tab is loading."sv },
+        Reason { DiscardBlockers::Crashed, "The tab crashed."sv },
+        Reason { DiscardBlockers::DevToolsConnected, "The developer tools are open for the tab."sv },
+        Reason { DiscardBlockers::UserEdits, "You typed into the page. Nothing would bring back what you typed."sv },
+        Reason { DiscardBlockers::AwaitingPermissionPrompt, "The page waits for you to answer a permission request."sv },
+    };
+    auto blockers = discard_blockers(DiscardReason::UserRequest, now);
+    for (auto const& reason : reasons) {
+        if (has_flag(blockers, reason.blocker))
+            return reason.text;
+    }
+    // A process ends only when it shows no other page. Unloading the tab would free no memory.
+    return "Another open tab uses the same process. Unloading this tab would free no memory."sv;
 }
 
 void View::did_accept_presented_backing_store(i32, Gfx::IntRect)

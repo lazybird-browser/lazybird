@@ -2,8 +2,8 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::{
     Anchor, Animation, AnimationExt as _, AnyElement, Context, DragMoveEvent, Empty, Entity,
-    Focusable as _, MouseButton, MouseMoveEvent, RenderImage, SharedString, Window, anchored,
-    deferred, div, ease_out_quint, img, point, prelude::*, px,
+    Focusable as _, MouseButton, MouseMoveEvent, PathBuilder, RenderImage, SharedString, Window,
+    anchored, canvas, deferred, div, ease_out_quint, img, point, prelude::*, px,
 };
 use gpui_component::input::{self, Input, InputEvent, InputState};
 use gpui_kit_assets::IconName;
@@ -71,7 +71,7 @@ impl Render for DraggedTab {
             .text_color(theme.text)
             .font_family(".SystemUIFont")
             .text_size(px(13.))
-            .child(tab_icon(self.favicon.clone(), false, theme))
+            .child(tab_icon(self.favicon.clone(), TabIconLook::Loaded, theme))
             .child(
                 div()
                     .flex_1()
@@ -1017,7 +1017,7 @@ impl Browser {
                     _ => this.drop_tab_on_tab(dragged.tab, id, window, cx),
                 }
             }))
-            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
             .child(
                 div()
                     .flex_1()
@@ -1280,15 +1280,35 @@ impl Browser {
             .size(px(16.))
             .flex()
             .items_center()
-            .child(tab_icon(tab.favicon.clone(), tab.is_loading, theme))
+            .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
             .children(self.render_tab_icon_badge(tab, theme, cx))
             .into_any_element()
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum TabIconLook {
+    Loaded,
+    Loading,
+    /// The engine has no page for the tab, as Ladybird shows it: a faded icon in a dashed ring.
+    Unloaded,
+}
+
+impl TabIconLook {
+    pub(super) fn of(tab: &Tab) -> Self {
+        if tab.unloaded {
+            Self::Unloaded
+        } else if tab.is_loading {
+            Self::Loading
+        } else {
+            Self::Loaded
+        }
+    }
+}
+
 pub(super) fn tab_icon(
     favicon: Option<Arc<RenderImage>>,
-    is_loading: bool,
+    look: TabIconLook,
     theme: Theme,
 ) -> AnyElement {
     let icon: AnyElement = match favicon {
@@ -1296,19 +1316,66 @@ pub(super) fn tab_icon(
         None => div()
             .size(px(8.))
             .rounded_full()
-            .bg(if is_loading {
+            .bg(if look == TabIconLook::Loading {
                 theme.accent
             } else {
                 theme.muted_text
             })
             .into_any_element(),
     };
+    let unloaded = look == TabIconLook::Unloaded;
     div()
+        .relative()
         .w(px(16.))
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
-        .child(icon)
+        .child(
+            div()
+                .flex()
+                .when(unloaded, |this| this.opacity(0.5))
+                .child(icon),
+        )
+        .when(unloaded, |this| {
+            this.child(
+                div()
+                    .debug_selector(|| "unloaded-ring".into())
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full()
+                    .child(unloaded_ring(theme).size_full()),
+            )
+        })
         .into_any_element()
+}
+
+/// Ladybird's sizes for the ring.
+fn unloaded_ring(theme: Theme) -> gpui::Canvas<()> {
+    const RADIUS: f32 = 9.25;
+    const LINE_WIDTH: f32 = 1.5;
+    const DASHES: f32 = 10.;
+    const DASH_FRACTION: f32 = 0.65;
+    let color = theme.muted_text;
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let period = std::f32::consts::TAU * RADIUS / DASHES;
+            let mut path = PathBuilder::stroke(px(LINE_WIDTH)).dash_array(&[
+                px(period * DASH_FRACTION),
+                px(period * (1. - DASH_FRACTION)),
+            ]);
+            let center = bounds.center();
+            let radii = point(px(RADIUS), px(RADIUS));
+            let top = point(center.x, center.y - px(RADIUS));
+            let bottom = point(center.x, center.y + px(RADIUS));
+            path.move_to(top);
+            path.arc_to(radii, px(0.), false, true, bottom);
+            path.arc_to(radii, px(0.), false, true, top);
+            if let Ok(path) = path.build() {
+                window.paint_path(path, color);
+            }
+        },
+    )
 }

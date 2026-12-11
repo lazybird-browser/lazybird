@@ -428,6 +428,7 @@ pub struct ZbCallbacks {
         stride: usize,
         bgra: *const u8,
     ),
+    pub tab_discarded: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -732,6 +733,8 @@ unsafe extern "C" {
     pub safe fn zb_tab_move_to_window(tab: ZbTabId, window: ZbWindowId);
     pub safe fn zb_tab_close(tab: ZbTabId);
     pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);
+    pub safe fn zb_tab_set_pinned(tab: ZbTabId, pinned: bool);
+    pub safe fn zb_tab_unload(tab: ZbTabId);
     pub safe fn zb_tab_set_focused(tab: ZbTabId, focused: bool);
     pub safe fn zb_engine_set_split_tab(window: ZbWindowId, tab: ZbTabId);
     pub safe fn zb_tab_request_preview(tab: ZbTabId);

@@ -185,6 +185,14 @@ Notes:
   first such suggestion, as Ladybird's `Omnibox` does, in a simpler form: it completes only at the
   end of the text, keeps the completion while the user types into it, and completes nothing after a
   key that deletes until the user types again.
+- **Discarding tabs.** Ladybird's `TabDiscarder` asks a view's UI to discard a tab that stayed
+  hidden for long, or for memory, and `unload_by_user()` asks for the tabs of one process.
+  `View::did_request_discard()` asks Ladybird to keep the tab's state (its sessionStorage and mute
+  state), keeps the tab's session history in the `Engine`, and closes the view. The shell gets
+  `tab_discarded`, marks the tab unloaded, and creates it again with the same ID when it shows;
+  `Engine::create_tab` then restores the history and the state. Ladybird discards only tabs whose
+  history the view reports (`set_reports_session_history`), which the bridge turns on for tabs of
+  normal windows, and never a pinned tab, which the shell tells it of (`zb_tab_set_pinned`).
 - **Find in page.** Plain text is found by the engine. Whole words and regular expressions are found
   by `browser/find_in_page.js`, a script in the page, which highlights the matches with the CSS
   Custom Highlight API. It finds matches across the elements of a block and in the page's frames of

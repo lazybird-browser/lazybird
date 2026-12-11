@@ -649,6 +649,7 @@ impl Hub {
                 Self::send_to_owner(owner_tab, event, cx)
             }
             EngineEvent::TabClosed(tab)
+            | EngineEvent::TabDiscarded(tab)
             | EngineEvent::TitleChanged(tab, _)
             | EngineEvent::UrlChanged(tab, _)
             | EngineEvent::LoadingChanged(tab, _)

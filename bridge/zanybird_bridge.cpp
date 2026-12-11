@@ -259,6 +259,20 @@ void zb_tab_set_active(ZbTabId tab_id, bool active)
     });
 }
 
+void zb_tab_set_pinned(ZbTabId tab_id, bool pinned)
+{
+    run_on_engine([tab_id, pinned](Zanybird::Engine& engine) {
+        engine.set_tab_pinned(tab_id, pinned);
+    });
+}
+
+void zb_tab_unload(ZbTabId tab_id)
+{
+    run_on_engine([tab_id](Zanybird::Engine& engine) {
+        engine.unload_tab(tab_id);
+    });
+}
+
 void zb_tab_click_extension_action(ZbTabId tab_id, char const* extension_id, size_t extension_id_length)
 {
     run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Zanybird::Engine& engine) {

@@ -549,7 +549,8 @@ impl Browser {
                     "engine_muted": tab.engine_muted,
                     "playing_audio": tab.indicators.playing_audio,
                     "zoom": tab.zoom,
-
+                    "unloaded": tab.unloaded,
+                    "can_go_back": tab.can_go_back,
                 })
             })
             .collect();

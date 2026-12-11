@@ -12,6 +12,7 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/ExtensionToolbarIcons.h>
 #include <LibWebView/FileDownloader.h>
+#include <LibWebView/SessionHistory.h>
 #include <LibWebView/Settings.h>
 
 #include "Places.h"
@@ -83,8 +84,12 @@ public:
     void close_window(ZbWindowId);
     void set_focused_window(ZbWindowId);
 
+    // A tab that the engine discarded comes back where the user left it. Then `text` is not used.
     void create_tab(ZbTabId, ZbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
     void close_tab(ZbTabId);
+    void discard_tab(View&);
+    void unload_tab(ZbTabId);
+    void set_tab_pinned(ZbTabId, bool);
     void set_tab_active(ZbTabId, bool);
     void move_tab_to_window(ZbTabId, ZbWindowId);
     // An empty tab ID ends the split.
@@ -194,9 +199,17 @@ private:
         WebView::IsPrivate is_private { WebView::IsPrivate::No };
     };
 
+    // What a discarded tab needs to come back as the user left it. Ladybird keeps the rest, such as the sessionStorage of
+    // the tab, under the state ID.
+    struct DiscardedTab {
+        WebView::SessionHistorySnapshot history;
+        u64 state_id { 0 };
+    };
+
     ZbCallbacks m_callbacks;
     Core::AnonymousBuffer m_theme;
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
+    HashMap<ZbTabId, DiscardedTab> m_discarded_tabs;
     HashMap<ZbWindowId, WindowState> m_windows;
     HashMap<ZbTabId, ZbWindowId> m_tab_windows;
     // 0 means that no window is open.

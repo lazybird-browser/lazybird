@@ -37,6 +37,9 @@ pub enum EngineEvent {
         is_private: bool,
     },
     TabClosed(TabId),
+    /// The engine closed the tab's page to free memory. The tab stays, and its page comes back when
+    /// [`Engine::create_tab`] creates it again.
+    TabDiscarded(TabId),
     TitleChanged(TabId, String),
     UrlChanged(TabId, String),
     LoadingChanged(TabId, bool),
@@ -888,6 +891,11 @@ pub enum Command {
         tab: TabId,
         active: bool,
     },
+    SetTabPinned {
+        tab: TabId,
+        pinned: bool,
+    },
+    UnloadTab(TabId),
     SetTabFocused {
         tab: TabId,
         focused: bool,
@@ -1268,6 +1276,15 @@ impl Engine {
 
     pub fn close_tab(&self, tab: TabId) {
         self.send(Command::CloseTab(tab));
+    }
+
+    pub fn set_tab_pinned(&self, tab: TabId, pinned: bool) {
+        self.send(Command::SetTabPinned { tab, pinned });
+    }
+
+    /// The tab must be hidden. The engine answers with `TabDiscarded`, or with a `Notice` that says why it cannot.
+    pub fn unload_tab(&self, tab: TabId) {
+        self.send(Command::UnloadTab(tab));
     }
 
     pub fn set_tab_active(&self, tab: TabId, active: bool) {
@@ -1718,6 +1735,8 @@ fn run(shared: &Shared, command: Command) {
             sys::zb_tab_close(tab);
         }
         Command::SetTabActive { tab, active } => sys::zb_tab_set_active(tab, active),
+        Command::SetTabPinned { tab, pinned } => sys::zb_tab_set_pinned(tab, pinned),
+        Command::UnloadTab(tab) => sys::zb_tab_unload(tab),
         Command::SetTabFocused { tab, focused } => sys::zb_tab_set_focused(tab, focused),
         Command::ResizeTab {
             tab,
@@ -2292,6 +2311,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         passkey_prompt_dismissed: on_passkey_prompt_dismissed,
         site_settings: on_site_settings,
         screenshot: on_screenshot,
+        tab_discarded: on_tab_discarded,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -3180,6 +3200,13 @@ unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {
     let shared = unsafe { shared(context) };
     shared.frames.lock().remove(&tab);
     shared.send(EngineEvent::TabClosed(tab));
+}
+
+unsafe extern "C" fn on_tab_discarded(context: *mut c_void, tab: TabId) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.frames.lock().remove(&tab);
+    shared.send(EngineEvent::TabDiscarded(tab));
 }
 
 unsafe extern "C" fn on_title_changed(

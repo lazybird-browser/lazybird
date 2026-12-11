@@ -218,6 +218,14 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
     if (active)
         set_tab_active(tab_id, true);
 
+    if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value()) {
+        view.restore_state_of_discarded_tab(discarded->state_id);
+        auto restored = view.restore_session_history_from_snapshot(move(discarded->history));
+        if (!restored.is_error())
+            return;
+        warnln("Zanybird: Unable to restore the history of a discarded tab: {}", restored.error());
+    }
+
     Optional<URL::URL> url;
     if (!text.is_empty())
         url = WebView::sanitize_url(text, settings().search_engine_settings().engine);
@@ -226,8 +234,42 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
 
 void Engine::close_tab(ZbTabId tab_id)
 {
-    if (auto* view = find_tab(tab_id))
+    if (auto* view = find_tab(tab_id)) {
         view->close();
+        return;
+    }
+    if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value())
+        WebView::ViewImplementation::forget_state_of_discarded_tab(discarded->state_id);
+}
+
+void Engine::discard_tab(View& view)
+{
+    // Ladybird gives the final answer. The tab may have started to do something that the user would miss.
+    auto state_id = view.keep_state_for_discarding();
+    if (!state_id.has_value())
+        return;
+    m_discarded_tabs.set(view.tab_id(), { .history = view.session_history_snapshot(), .state_id = *state_id });
+    view.close_to_discard();
+}
+
+void Engine::unload_tab(ZbTabId tab_id)
+{
+    auto* view = find_tab(tab_id);
+    if (!view)
+        return;
+    auto reason = view->unload_by_user_or_explain();
+    if (!reason.has_value())
+        return;
+    auto zb_string_of_view = [](StringView string) -> ZbString {
+        return { string.characters_without_null_termination(), string.length() };
+    };
+    m_callbacks.notice(m_callbacks.context, zb_string_of_view("Zanybird can't unload this tab"sv), zb_string_of_view(*reason));
+}
+
+void Engine::set_tab_pinned(ZbTabId tab_id, bool pinned)
+{
+    if (auto* view = find_tab(tab_id))
+        view->set_pinned(pinned);
 }
 
 void Engine::set_tab_active(ZbTabId tab_id, bool active)
@@ -454,7 +496,13 @@ void Engine::tab_did_close(View& view)
         }
     }
     m_tab_windows.remove(tab_id);
-    m_callbacks.tab_closed(m_callbacks.context, tab_id);
+    if (view.is_discarding()) {
+        // The pages of the tab could write to its sessionStorage until they closed.
+        view.update_state_of_discarded_tab();
+        m_callbacks.tab_discarded(m_callbacks.context, tab_id);
+    } else {
+        m_callbacks.tab_closed(m_callbacks.context, tab_id);
+    }
 
     // The view calls this function from its own code. So destroy the view later, after that call returns.
     Core::deferred_invoke([this, tab_id] {

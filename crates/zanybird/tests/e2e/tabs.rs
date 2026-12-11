@@ -10,6 +10,8 @@ const AUDIO: &str = r#"<!doctype html><title>audio</title>
 
 const PAGE: &str = "<!doctype html><title>page</title><p>Hello</p>";
 
+const SECOND: &str = "<!doctype html><title>second</title><p>Second</p>";
+
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_tab_playing_sound_can_be_muted_from_its_menu() {
@@ -31,6 +33,49 @@ fn a_tab_playing_sound_can_be_muted_from_its_menu() {
     browser.wait_for("the engine to unmute the tab", |state| {
         state["tabs"][0]["engine_muted"] == false
     });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_unloaded_tab_comes_back_with_its_history_and_session_storage() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let mut browser = Browser::start(&[pages.url("/first.html")]);
+    let second = pages.url("/second.html");
+    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "type", "text": second.trim_start_matches("http://") }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for("the second page", |state| {
+        state["tabs"][0]["title"] == "second" && state["tabs"][0]["can_go_back"] == true
+    });
+    browser.eval("sessionStorage.setItem('kept', 'yes')");
+
+    // The new tab page is of another site than the pages. So its process does not keep the pages' process.
+    browser.action("zanybird::NewTab");
+    browser.wait_for("the new tab", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+            && state["active_tab"] == state["tabs"][1]["id"]
+    });
+    browser.action("zanybird::PreviousTab");
+    browser.wait_for("the first tab to show", |state| {
+        state["active_tab"] == state["tabs"][0]["id"]
+    });
+
+    browser.request(json!({ "op": "tab_menu" }));
+    browser.request(json!({ "op": "menu", "item": "Unload Tab" }));
+    browser.wait_for("the engine to discard the tab", |state| {
+        state["tabs"][0]["unloaded"] == true && state["active_tab"] == state["tabs"][1]["id"]
+    });
+
+    browser.action("zanybird::PreviousTab");
+    browser.wait_for("the tab to come back where it was", |state| {
+        let tab = &state["tabs"][0];
+        tab["unloaded"] == false
+            && tab["loading"] == false
+            && tab["url"] == json!(second)
+            && tab["title"] == "second"
+            && tab["can_go_back"] == true
+    });
+    browser.wait_for_eval("sessionStorage.getItem('kept')", json!("yes"));
 }
 
 #[test]
