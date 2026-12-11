@@ -939,6 +939,10 @@ pub enum Command {
         window: WindowId,
         display: WindowDisplay,
     },
+    ReportWindow {
+        window: WindowId,
+        report: WindowReport,
+    },
     MoveTabToWindow {
         tab: TabId,
         window: WindowId,
@@ -1221,6 +1225,30 @@ pub struct DeviceSize {
     pub height: u32,
 }
 
+/// What extensions see of a window. The shell reports it at each change.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowReport {
+    pub focused: bool,
+    /// The window closes. It reports nothing after this.
+    pub closing: bool,
+    pub state: WindowState,
+    /// The frame of the window in points of the screen: x, y, width and height.
+    pub bounds: (i32, i32, i32, i32),
+    /// In the order of the tab strip.
+    pub tabs: Vec<TabId>,
+    /// The index in `tabs` of the tab that the window shows.
+    pub current_tab: Option<usize>,
+    /// The tab that the user moved, when a move made this report.
+    pub moved_tab: Option<TabId>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowState {
+    Normal,
+    Maximized,
+    Fullscreen,
+}
+
 /// The display that a window is on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowDisplay {
@@ -1398,6 +1426,11 @@ impl Engine {
     /// The pages of the window render at the display's rate, in step with it where the engine can follow the display.
     pub fn set_window_display(&self, window: WindowId, display: WindowDisplay) {
         self.send(Command::SetWindowDisplay { window, display });
+    }
+
+    /// Extensions see the window as the report says.
+    pub fn report_window(&self, window: WindowId, report: WindowReport) {
+        self.send(Command::ReportWindow { window, report });
     }
 
     /// The tab stays hidden until the other window shows it.
@@ -1891,6 +1924,28 @@ fn run(shared: &Shared, command: Command) {
             display.id.unwrap_or_default(),
             display.refresh_rate,
         ),
+        Command::ReportWindow { window, report } => {
+            let sys_report = sys::ZbWindowReport {
+                is_focused: report.focused,
+                is_closing: report.closing,
+                state: match report.state {
+                    WindowState::Normal => sys::ZB_WINDOW_STATE_NORMAL,
+                    WindowState::Maximized => sys::ZB_WINDOW_STATE_MAXIMIZED,
+                    WindowState::Fullscreen => sys::ZB_WINDOW_STATE_FULLSCREEN,
+                },
+                x: report.bounds.0,
+                y: report.bounds.1,
+                width: report.bounds.2,
+                height: report.bounds.3,
+                tabs: report.tabs.as_ptr(),
+                tab_count: report.tabs.len(),
+                has_current_tab: report.current_tab.is_some(),
+                current_tab_index: report.current_tab.unwrap_or_default() as u32,
+                moved_tab: report.moved_tab.unwrap_or_default(),
+            };
+            // SAFETY: The report and its tabs are valid for the call. The call copies them.
+            unsafe { sys::zb_window_report(window, &sys_report) };
+        }
         Command::MoveTabToWindow { tab, window } => sys::zb_tab_move_to_window(tab, window),
         Command::CreateTab {
             tab,

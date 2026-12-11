@@ -121,6 +121,9 @@ impl Browser {
         let moved = self.tabs.remove(from);
         let to = index(&self.tabs).min(self.tabs.len());
         self.tabs.insert(to, moved);
+        if to != from {
+            self.moved_tab = Some(tab);
+        }
     }
 
     pub(super) fn prune_groups(&mut self) {

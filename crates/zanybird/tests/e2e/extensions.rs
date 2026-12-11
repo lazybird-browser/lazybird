@@ -20,8 +20,8 @@ const BADGE_EXTENSION: &[(&str, &str)] = &[
         "background.js",
         r#"const name = url => new URL(url).pathname.replace(/\W|html/g, '');
 const badge = tab => tab.url && browser.browserAction.setBadgeText({ tabId: tab.id, text: name(tab.url) });
-// Extensions see a tab only a moment after it opens, without the window reports that Ladybird's own UI sends.
-setInterval(() => browser.tabs.query({}).then(tabs => tabs.forEach(badge)), 200);"#,
+browser.tabs.query({}).then(tabs => tabs.forEach(badge));
+browser.tabs.onUpdated.addListener((id, change, tab) => badge(tab));"#,
     ),
 ];
 
@@ -74,17 +74,8 @@ const ALERT_EXTENSION: &[(&str, &str)] = &[
   "name": "Alert Test",
   "version": "1.0",
   "browser_specific_settings": { "gecko": { "id": "alert-test@zanybird.org" } },
-  "browser_action": { "default_title": "Alert Test", "default_popup": "popup.html" },
-  "background": { "scripts": ["background.js"] }
+  "browser_action": { "default_title": "Alert Test", "default_popup": "popup.html" }
 }"#,
-    ),
-    // Ladybird opens a popup only for a tab that extensions see, which they do a moment after the tab opens.
-    (
-        "background.js",
-        r#"const ready = () => browser.tabs.query({}).then(tabs => tabs.length
-  ? browser.browserAction.setBadgeText({ text: "ready" })
-  : setTimeout(ready, 100));
-ready();"#,
     ),
     (
         "popup.html",
@@ -102,8 +93,8 @@ fn a_dialog_of_an_extensions_popup_names_the_extension() {
     let extension = extension_directory(ALERT_EXTENSION);
     let pages = Pages::serve(&[("/one.html", ONE)]);
     let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
-    browser.wait_for("the extension to see the tab", |state| {
-        badge(state) == "ready"
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "alert-test@zanybird.org"
     });
     browser.request(json!({ "op": "extension_button", "extension": "alert-test@zanybird.org" }));
     let state = browser.wait_for("the popup's alert", |state| {
@@ -114,4 +105,69 @@ fn a_dialog_of_an_extensions_popup_names_the_extension() {
         "{:#}",
         state["popup_dialog"]
     );
+}
+
+/// The badge says how many windows the extension sees, and then how many tabs each has.
+const WINDOWS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Windows Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "windows-test@zanybird.org" } },
+  "browser_action": { "default_title": "Windows Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"setInterval(() => browser.windows.getAll({ populate: true }).then(windows => browser.browserAction.setBadgeText({
+  text: windows.length + ":" + windows.map(window => window.tabs.length).join(""),
+})), 100);"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn extensions_see_the_tabs_in_their_windows() {
+    let extension = extension_directory(WINDOWS_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("one window with its tab", |state| badge(state) == "1:1");
+    // A tab that the browser has not loaded yet, such as a restored tab that never showed, has no page for extensions.
+    browser.action("zanybird::NewTab");
+    browser.wait_for("one window with two tabs", |state| badge(state) == "1:2");
+
+    browser.action("zanybird::NewWindow");
+    let state = browser.wait_for("the new window", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let second = state["windows"][1].clone();
+    browser.wait_for_in(&second, "the second window with its tab", |state| {
+        badge(state) == "2:21"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn extensions_see_no_page_in_an_unloaded_tab() {
+    let extension = extension_directory(WINDOWS_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("one window with its tab", |state| badge(state) == "1:1");
+    browser.action("zanybird::NewTab");
+    browser.wait_for("one window with two tabs", |state| badge(state) == "1:2");
+    browser.action("zanybird::PreviousTab");
+    browser.wait_for("the first tab to show", |state| {
+        state["active_tab"] == state["tabs"][0]["id"]
+    });
+    browser.request(json!({ "op": "tab_menu" }));
+    browser.request(json!({ "op": "menu", "item": "Unload Tab" }));
+    browser.wait_for("the engine to discard the tab", |state| {
+        state["tabs"][0]["unloaded"] == true
+    });
+    browser.wait_for("one window with the tab that has a page", |state| {
+        badge(state) == "1:1"
+    });
 }

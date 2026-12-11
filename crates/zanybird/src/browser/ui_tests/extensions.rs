@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, ExtensionAction, WindowId};
+use crate::engine::{Command, EngineEvent, ExtensionAction, WindowId, WindowReport};
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
@@ -110,4 +110,87 @@ fn each_window_shows_the_buttons_for_its_own_tab(cx: &mut TestAppContext) {
     );
     test.send_extensions_for(Some(own));
     assert_eq!(test.panel_names().len(), 2);
+}
+
+fn window_reports(commands: Vec<Command>) -> Vec<WindowReport> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::ReportWindow { report, .. } => Some(report),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn extensions_hear_of_the_tabs_of_the_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let tabs = test.tabs();
+    test.keys("secondary-t");
+    let new_tab = test.active_tab();
+    let report = window_reports(test.commands())
+        .pop()
+        .expect("the window reports its new tab");
+    assert_eq!(report.tabs, [tabs[0], tabs[1], new_tab]);
+    assert_eq!(report.current_tab, Some(2));
+    assert!(!report.closing);
+    assert_eq!(report.moved_tab, None);
+
+    // Nothing that extensions see changed.
+    test.update(|_, _, cx| cx.notify());
+    assert_eq!(window_reports(test.commands()), []);
+}
+
+#[gpui::test]
+fn extensions_hear_which_tab_the_user_moved(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let [first, second] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    // The sidebar lists the tabs from the top.
+    let from = test.center_of(&format!("tab-{second}"));
+    let first_bounds = test
+        .find(&format!("tab-{first}"))
+        .expect("the first tab shows");
+    let to = first_bounds.center() - gpui::point(gpui::px(0.), first_bounds.size.height / 3.);
+    test.drag(from, to);
+    let reports = window_reports(test.commands());
+    let report = reports.last().expect("the move makes a report");
+    assert_eq!(report.tabs, [second, first]);
+    assert_eq!(report.moved_tab, Some(second));
+}
+
+#[gpui::test]
+fn extensions_hear_that_the_window_closes_before_its_tabs_do(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.update(|_, window, _| window.remove_window());
+    let commands: Vec<_> = test
+        .commands()
+        .into_iter()
+        .filter(|command| {
+            matches!(
+                command,
+                Command::ReportWindow { .. } | Command::CloseTab { .. }
+            )
+        })
+        .collect();
+    assert!(
+        matches!(
+            &commands[..],
+            [Command::ReportWindow { report, .. }, Command::CloseTab { tab: closed, .. }]
+                if report.closing && *closed == tab
+        ),
+        "{commands:#?}"
+    );
+}
+
+#[gpui::test]
+fn extensions_hear_the_new_size_of_the_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.resize(gpui::size(gpui::px(900.), gpui::px(700.)));
+    let report = window_reports(test.commands())
+        .pop()
+        .expect("the window reports its new size");
+    assert_eq!((report.bounds.2, report.bounds.3), (900, 700));
 }

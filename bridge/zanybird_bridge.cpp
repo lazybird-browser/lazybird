@@ -241,6 +241,27 @@ void zb_window_set_display(ZbWindowId window, bool has_display_id, uint64_t disp
     });
 }
 
+void zb_window_report(ZbWindowId window, ZbWindowReport const* report)
+{
+    Zanybird::ShellWindowReport copy {
+        .is_focused = report->is_focused,
+        .is_closing = report->is_closing,
+        .state = report->state <= ZB_WINDOW_STATE_FULLSCREEN ? static_cast<WebView::WindowState>(report->state) : WebView::WindowState::Normal,
+        .bounds = { report->x, report->y, report->width, report->height },
+        .tabs = {},
+        .current_index = {},
+        .moved_tab = {},
+    };
+    copy.tabs.append(report->tabs, report->tab_count);
+    if (report->has_current_tab && report->current_tab_index < report->tab_count)
+        copy.current_index = report->current_tab_index;
+    if (report->moved_tab != 0)
+        copy.moved_tab = report->moved_tab;
+    run_on_engine([window, report = move(copy)](Zanybird::Engine& engine) {
+        engine.report_window(window, report);
+    });
+}
+
 void zb_tab_create(ZbTabId tab_id, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
 {
     run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zanybird::Engine& engine) {

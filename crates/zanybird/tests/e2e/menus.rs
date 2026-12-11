@@ -106,15 +106,8 @@ const MENU_EXTENSION: &[(&str, &str)] = &[
     ),
     (
         "background.js",
-        r#"// Extensions see a tab only a moment after it opens, without the window reports that Ladybird's own UI sends. A
-// click before then reaches the extension without its tab.
-const addItems = () => browser.tabs.query({}).then(tabs => {
-  if (tabs.length === 0)
-    return setTimeout(addItems, 100);
-  browser.menus.create({ id: "first", title: "First Item", contexts: ["all"] });
-  browser.menus.create({ id: "second", title: "Second Item", contexts: ["all"] });
-});
-addItems();
+        r#"browser.menus.create({ id: "first", title: "First Item", contexts: ["all"] });
+browser.menus.create({ id: "second", title: "Second Item", contexts: ["all"] });
 browser.menus.onClicked.addListener((info, tab) => browser.tabs.sendMessage(tab.id, "clicked " + info.menuItemId));"#,
     ),
     (
@@ -130,7 +123,7 @@ fn the_items_of_an_extension_reach_it() {
     let pages = Pages::serve(&[("/text.html", TEXT)]);
     let mut browser = Browser::start_with_extension(&[pages.url("/text.html")], extension.path());
     let words = browser.page_rect("#words").center();
-    // The extension adds its items once it sees the tab, which is after the page loads.
+    // The extension adds its items once its background page runs, which can be after the page loads.
     let item = "Menu Test > Second Item";
     let started = std::time::Instant::now();
     loop {

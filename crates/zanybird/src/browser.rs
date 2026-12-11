@@ -308,6 +308,10 @@ pub struct Browser {
     app_menu: app_menu::AppMenu,
     /// The latest is last. A split shows the latest beside the active tab.
     previous_active_tabs: Vec<TabId>,
+    /// What extensions last heard of this window.
+    window_report: Option<crate::engine::WindowReport>,
+    /// The tab that the user moved since the last report.
+    moved_tab: Option<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
     downloads_panel: Option<downloads_panel::DownloadsPanel>,
     /// The bounds of the downloads button at the last paint. The downloads panel hangs from these bounds.
@@ -414,8 +418,10 @@ impl Browser {
             // A window that moves to another display changes its bounds.
             cx.observe_window_bounds(window, |this, window, cx| {
                 this.send_display(window, cx);
+                this.report_window(window, cx);
             }),
             cx.observe_window_activation(window, |this, window, cx| {
+                this.report_window(window, cx);
                 if window.is_window_active() {
                     Hub::window_activated(this.window_id, cx);
                     // gpui-component's theme is global. The menus and fields take their colors from the active window,
@@ -497,6 +503,8 @@ impl Browser {
             extension_buttons: Default::default(),
             app_menu: Default::default(),
             previous_active_tabs: Vec::new(),
+            window_report: None,
+            moved_tab: None,
             downloads,
             downloads_panel: None,
             downloads_button: Rc::default(),
@@ -512,6 +520,14 @@ impl Browser {
         };
         this.update_theme(window, cx);
         this.send_display(window, cx);
+        // Each change to the browser can change what extensions see of the window.
+        cx.defer_in(window, |this, window, cx| {
+            let browser = cx.entity();
+            this._subscriptions
+                .push(cx.observe_in(&browser, window, |this, _, window, cx| {
+                    this.report_window(window, cx)
+                }));
+        });
         this
     }
 

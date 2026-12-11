@@ -11,6 +11,7 @@
 #include <AK/NonnullOwnPtr.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/ExtensionToolbarIcons.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/SessionHistory.h>
@@ -21,6 +22,17 @@
 #include "zanybird_bridge.h"
 
 namespace Zanybird {
+
+// The shell's report of a window, with its tabs, which the engine reports to extensions with the views of the tabs.
+struct ShellWindowReport {
+    bool is_focused { false };
+    bool is_closing { false };
+    WebView::WindowState state { WebView::WindowState::Normal };
+    Gfx::IntRect bounds;
+    Vector<ZbTabId> tabs;
+    Optional<u32> current_index;
+    Optional<ZbTabId> moved_tab;
+};
 
 enum class ClosedTabHistory {
     Keep,
@@ -91,6 +103,7 @@ public:
     void close_window(ZbWindowId);
     void set_focused_window(ZbWindowId);
     void set_window_display(ZbWindowId, Optional<u64> display_id, double refresh_rate);
+    void report_window(ZbWindowId, ShellWindowReport const&);
 
     // A tab that the engine discarded comes back where the user left it, and a closed tab that the shell reopens comes
     // back with its history. Then `text` is not used.

@@ -222,6 +222,37 @@ void Engine::apply_window_display(View& view, WindowState const& window)
     view.set_display_metadata(window.display_id, window.refresh_rate, {});
 }
 
+void Engine::report_window(ZbWindowId window_id, ShellWindowReport const& shell_report)
+{
+    WebView::WindowReport report {
+        .window_key = window_id,
+        .is_popup = false,
+        .state = shell_report.state,
+        .is_focused = shell_report.is_focused,
+        .is_closing = shell_report.is_closing,
+        .bounds = shell_report.bounds,
+        .view_ids = {},
+        .current_index = shell_report.current_index,
+        .moved_view_id = {},
+        .is_private = window_is_private(window_id) == WebView::IsPrivate::Yes,
+    };
+    auto count = min(shell_report.tabs.size(), WebView::WindowReport::max_view_count);
+    report.view_ids.ensure_capacity(count);
+    for (size_t index = 0; index < count; ++index) {
+        // A tab that the engine unloaded, or did not load yet, shows no page.
+        auto* view = find_tab(shell_report.tabs[index]);
+        report.view_ids.unchecked_append(view ? Optional<u64> { view->view_id() } : Optional<u64> {});
+    }
+    if (report.current_index.has_value() && *report.current_index >= count)
+        report.current_index.clear();
+    if (shell_report.moved_tab.has_value()) {
+        if (auto* view = find_tab(*shell_report.moved_tab))
+            report.moved_view_id = view->view_id();
+    }
+    if (!WebView::ExtensionTabs::window_did_report(report))
+        dbgln("Zanybird: Ladybird did not take the report of window {}", window_id);
+}
+
 void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
 {
     set_last_viewport(viewport_size, device_pixel_ratio);

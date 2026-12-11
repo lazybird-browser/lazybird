@@ -73,6 +73,28 @@ pub const ZB_CONTEXT_MENU_LINK: u32 = 1;
 pub const ZB_CONTEXT_MENU_IMAGE: u32 = 2;
 pub const ZB_CONTEXT_MENU_MEDIA: u32 = 3;
 
+pub const ZB_WINDOW_STATE_NORMAL: u32 = 0;
+pub const ZB_WINDOW_STATE_MINIMIZED: u32 = 1;
+pub const ZB_WINDOW_STATE_MAXIMIZED: u32 = 2;
+pub const ZB_WINDOW_STATE_FULLSCREEN: u32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbWindowReport {
+    pub is_focused: bool,
+    pub is_closing: bool,
+    pub state: u32,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub tabs: *const ZbTabId,
+    pub tab_count: usize,
+    pub has_current_tab: bool,
+    pub current_tab_index: u32,
+    pub moved_tab: ZbTabId,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ZbContextMenu {
@@ -781,6 +803,7 @@ unsafe extern "C" {
         device_pixel_ratio: f64,
         active: bool,
     );
+    pub fn zb_window_report(window: ZbWindowId, report: *const ZbWindowReport);
     pub safe fn zb_tab_move_to_window(tab: ZbTabId, window: ZbWindowId);
     pub safe fn zb_tab_close(tab: ZbTabId, keep_history: bool);
     pub safe fn zb_tab_restore_closed_history(closed_tab: ZbTabId, tab: ZbTabId);

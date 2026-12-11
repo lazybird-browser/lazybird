@@ -809,6 +809,39 @@ ZB_API void zb_window_set_focused(ZbWindowId window);
 // the window's screen, whose display link times the frames.
 ZB_API void zb_window_set_display(ZbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate);
 
+typedef enum {
+    ZB_WINDOW_STATE_NORMAL = 0,
+    ZB_WINDOW_STATE_MINIMIZED = 1,
+    ZB_WINDOW_STATE_MAXIMIZED = 2,
+    ZB_WINDOW_STATE_FULLSCREEN = 3,
+} ZbWindowState;
+
+// What extensions see of a window, all of it, which the shell reports at each change.
+typedef struct {
+    bool is_focused;
+    // The shell reports that the window closes before it closes the window's tabs, and then reports nothing more.
+    bool is_closing;
+    uint32_t state; // ZbWindowState
+    // The window's frame, in points of the screen.
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+    // The tabs in the order of the tab strip.
+    ZbTabId const* tabs;
+    size_t tab_count;
+    bool has_current_tab;
+    // The position in `tabs` of the tab that the window shows.
+    uint32_t current_tab_index;
+    // The tab that the user moved, when a move made this report, as the order alone cannot always tell which tab moved.
+    // 0 for none.
+    ZbTabId moved_tab;
+} ZbWindowReport;
+
+// Extensions see the window as the report says, from then on. A tab that has no page in the engine, as a tab that it
+// unloaded, is in no window for them.
+ZB_API void zb_window_report(ZbWindowId window, ZbWindowReport const* report);
+
 // These functions resize a pane of the page area together with the window, so that neither one shows before the other.
 // 1. Before the shell tells the pane's tab its new size, it calls zb_window_begin_synchronized_resize(). From then on,
 //    the engine holds the frames of the page.

@@ -14,7 +14,7 @@ use super::{
     page_popups::Entry, tabs::on_browser,
 };
 use crate::{
-    engine::{ClosedTabHistory, TabId, WindowId},
+    engine::{ClosedTabHistory, TabId, WindowId, WindowReport, WindowState},
     hub::{Closed, Hub},
     session::{SessionGroup, SessionTab, SessionWindow},
     tab_groups::{GroupColor, GroupId, TabGroup},
@@ -547,11 +547,66 @@ impl Browser {
         cx.notify();
     }
 
+    /// Sends extensions what they see of the window when it changed. Extensions see a window only once it opened what
+    /// it opens.
+    pub(super) fn report_window(&mut self, window: &Window, _: &mut App) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        if self.pending_contents.is_some()
+            || !matches!(self.engine_state, super::EngineState::Running)
+        {
+            return;
+        }
+        let bounds = window.bounds();
+        let report = WindowReport {
+            focused: window.is_window_active(),
+            closing: false,
+            state: if window.is_fullscreen() {
+                WindowState::Fullscreen
+            } else if window.is_maximized() {
+                WindowState::Maximized
+            } else {
+                WindowState::Normal
+            },
+            bounds: (
+                bounds.origin.x.as_f32().round() as i32,
+                bounds.origin.y.as_f32().round() as i32,
+                bounds.size.width.as_f32().round() as i32,
+                bounds.size.height.as_f32().round() as i32,
+            ),
+            tabs: self.tabs.iter().map(|tab| tab.id).collect(),
+            current_tab: self.active_tab.and_then(|tab| self.tab_index(tab)),
+            moved_tab: self.moved_tab.take(),
+        };
+        // Only the report that a move makes names the moved tab. So the last report is kept without it.
+        let kept = WindowReport {
+            moved_tab: None,
+            ..report.clone()
+        };
+        if self.window_report.as_ref() == Some(&kept) {
+            return;
+        }
+        engine.report_window(self.window_id, report);
+        self.window_report = Some(kept);
+    }
+
     pub(super) fn released(&mut self, cx: &mut App) {
         let contents = self.session_window();
         if !Hub::global(cx).is_quitting()
             && let Some(engine) = &self.engine
         {
+            // Extensions hear that the window closes before its tabs close.
+            if let Some(report) = self.window_report.take() {
+                engine.report_window(
+                    self.window_id,
+                    WindowReport {
+                        closing: true,
+                        moved_tab: None,
+                        ..report
+                    },
+                );
+            }
             // The hub tells the engine to forget the history again when it does not keep the window to reopen.
             let history = if self.privacy.is_private() {
                 ClosedTabHistory::Forget

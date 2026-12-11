@@ -193,6 +193,12 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
+    /// The user resizes the window, as the platform reports it.
+    pub fn resize(&mut self, size: gpui::Size<Pixels>) {
+        self.cx.simulate_resize(size);
+        self.cx.run_until_parked();
+    }
+
     pub fn drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
         self.cx.simulate_mouse_move(from, None, Modifiers::none());
         self.cx
