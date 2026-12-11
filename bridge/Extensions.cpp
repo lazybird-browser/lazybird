@@ -103,13 +103,23 @@ void Engine::extensions_did_change()
 
 void Engine::send_extension_actions()
 {
+    if (m_windows.is_empty()) {
+        send_extension_actions_of(0);
+        return;
+    }
+    for (auto window : m_windows.keys())
+        send_extension_actions_of(window);
+}
+
+void Engine::send_extension_actions_of(ZbWindowId window_id)
+{
     if (!m_toolbar_icons)
         m_toolbar_icons = make<WebView::ExtensionToolbarIcons>([this] { send_extension_actions(); });
 
     // Without an active tab, the buttons show the state that the extensions set for every tab.
     Optional<u64> tab_view_id;
-    if (auto active_tab = active_tab_of_focused_window(); active_tab.has_value()) {
-        if (auto* view = find_tab(*active_tab))
+    if (auto window = m_windows.get(window_id); window.has_value() && window->active_tab.has_value()) {
+        if (auto* view = find_tab(*window->active_tab))
             tab_view_id = view->view_id();
     }
 
@@ -196,7 +206,7 @@ void Engine::send_extension_actions()
             .icon_bgra = button.icon.is_empty() ? nullptr : button.icon.data(),
         });
     }
-    m_callbacks.extension_actions_changed(m_callbacks.context, actions.data(), actions.size(), has_extensions);
+    m_callbacks.extension_actions_changed(m_callbacks.context, window_id, actions.data(), actions.size(), has_extensions);
 }
 
 void Engine::click_extension_action(ZbTabId tab_id, StringView extension_id)

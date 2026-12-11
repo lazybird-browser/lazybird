@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, ExtensionAction};
+use crate::engine::{Command, EngineEvent, ExtensionAction, WindowId};
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
@@ -20,7 +20,12 @@ fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction
 
 impl BrowserTest {
     fn send_extensions(&mut self) {
+        self.send_extensions_for(None);
+    }
+
+    fn send_extensions_for(&mut self, window: Option<WindowId>) {
         self.send(EngineEvent::ExtensionActions {
+            window,
             actions: vec![
                 extension("readeck@readeck.com", "readeck", "Readeck", true),
                 extension("imagus@example", "Imagus", "", false),
@@ -92,4 +97,17 @@ fn the_panel_closes_on_escape_and_on_its_button(cx: &mut TestAppContext) {
     test.click("extensions-button");
     test.click("extensions-button");
     assert!(!test.shows("extensions-panel"));
+}
+
+#[gpui::test]
+fn each_window_shows_the_buttons_for_its_own_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let own = test.read(|browser, _| browser.window_id);
+    test.send_extensions_for(Some(own + 1));
+    assert!(
+        test.panel_names().is_empty(),
+        "the buttons are for another window's tab"
+    );
+    test.send_extensions_for(Some(own));
+    assert_eq!(test.panel_names().len(), 2);
 }

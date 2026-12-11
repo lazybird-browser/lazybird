@@ -198,8 +198,6 @@ void Engine::set_focused_window(ZbWindowId window)
     if (!m_windows.contains(window) || m_focused_window == window)
         return;
     m_focused_window = window;
-    // The toolbar buttons of extensions show their state for the active tab of the focused window.
-    send_extension_actions();
 }
 
 void Engine::set_window_display(ZbWindowId window_id, Optional<u64> display_id, double refresh_rate)
@@ -341,8 +339,7 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     if (window.split_tab == tab_id) {
         window.active_tab = tab_id;
         view->set_active(true);
-        if (*window_id == m_focused_window)
-            send_extension_actions();
+        send_extension_actions_of(*window_id);
         return;
     }
 
@@ -357,8 +354,7 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, ZB_PANE_MAIN)))
         page_host->show_view(view);
     // The toolbar buttons of extensions show their state for the active tab.
-    if (*window_id == m_focused_window)
-        send_extension_actions();
+    send_extension_actions_of(*window_id);
 }
 
 void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)

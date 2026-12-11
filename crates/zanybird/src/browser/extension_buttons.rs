@@ -91,6 +91,19 @@ fn display_name(name: &str, title: &str) -> SharedString {
 }
 
 impl Browser {
+    pub(super) fn automation_extensions(&self) -> serde_json::Value {
+        self.extension_buttons
+            .extensions
+            .iter()
+            .map(|extension| {
+                serde_json::json!({
+                    "id": extension.id.as_ref(),
+                    "badge": extension.badge_text.as_ref(),
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn extension_actions_changed(
         &mut self,
         actions: Vec<ExtensionAction>,

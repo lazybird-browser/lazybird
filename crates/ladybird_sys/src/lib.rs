@@ -389,6 +389,7 @@ pub struct ZbCallbacks {
     pub download_changed: unsafe extern "C" fn(context: *mut c_void, download: *const ZbDownload),
     pub extension_actions_changed: unsafe extern "C" fn(
         context: *mut c_void,
+        window: ZbWindowId,
         actions: *const ZbExtensionAction,
         action_count: usize,
         has_extensions: bool,

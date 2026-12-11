@@ -9,6 +9,7 @@
 
 mod bookmarks;
 mod downloads;
+mod extensions;
 mod input;
 mod menus;
 mod prompts;

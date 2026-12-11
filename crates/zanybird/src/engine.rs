@@ -104,7 +104,10 @@ pub enum EngineEvent {
     },
     /// The answer to [`Engine::request_preview`].
     TabPreview(TabId, Option<Frame>),
+    /// The toolbar buttons for the active tab of `window`. Without a window, the buttons show what the extensions set
+    /// for every tab.
     ExtensionActions {
+        window: Option<WindowId>,
         actions: Vec<ExtensionAction>,
         has_extensions: bool,
     },
@@ -2543,6 +2546,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
 
 unsafe extern "C" fn on_extension_actions_changed(
     context: *mut c_void,
+    window: WindowId,
     actions: *const sys::ZbExtensionAction,
     action_count: usize,
     has_extensions: bool,
@@ -2599,6 +2603,7 @@ unsafe extern "C" fn on_extension_actions_changed(
         })
         .collect();
     shared.send(EngineEvent::ExtensionActions {
+        window: (window != 0).then_some(window),
         actions,
         has_extensions,
     });

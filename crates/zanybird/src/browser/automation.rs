@@ -1,10 +1,12 @@
 //! The channel is off unless `ZANYBIRD_AUTOMATION_SOCKET` names a Unix socket. The browser then listens on that socket.
 //!
 //! Each request is a JSON object on its own line, with an `id`. The reply is on its own line and has the same `id`. A
-//! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in.
+//! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in, or to
+//! the window whose ID is in `window`.
 //!
 //! - `{"op": "state"}` returns the state of the window: the tabs with the cursor each page asked for, what shows over the
-//!   page, the position of the page in the window, and the refresh rate of the window's display.
+//!   page, the position of the page in the window, the refresh rate of the window's display, and the IDs of every
+//!   window in `windows`.
 //! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
 //!   an event.
 //! - `{"op": "action", "name": "zanybird::ViewSource"}` dispatches an action, as its key binding does.
@@ -22,7 +24,7 @@
 //!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in page points.
 //!
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
-//! the engine.
+//! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
@@ -250,9 +252,14 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             .unwrap_or_default();
         return Ok(json!({ "events": events }));
     }
-    let handle = Hub::global(cx)
-        .focused_window()
-        .ok_or("no browser window is open")?;
+    let handle = match request["window"].as_u64() {
+        Some(id) => Hub::global(cx)
+            .window(id)
+            .ok_or(format!("no window has the ID {id}"))?,
+        None => Hub::global(cx)
+            .focused_window()
+            .ok_or("no browser window is open")?,
+    };
     // The window updates the browser when it dispatches input. So dispatch input from `update_window`, not from an
     // update of the browser.
     if let Some(result) = cx
@@ -614,6 +621,7 @@ impl Browser {
         };
         json!({
             "window": self.window_id,
+            "windows": Hub::global(cx).window_ids(),
             "private": self.privacy.is_private(),
             "active_tab": self.active_tab,
             "tabs": tabs,
@@ -631,6 +639,7 @@ impl Browser {
             "location_bar": self.automation_location_bar(cx),
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
+            "extensions": self.automation_extensions(),
             "scale_factor": window.scale_factor(),
             "refresh_rate": self.display().map(|display| display.refresh_rate),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],

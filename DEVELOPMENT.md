@@ -232,8 +232,8 @@ Notes:
   by `browser/find_in_page.js`, a script in the page, which highlights the matches with the CSS
   Custom Highlight API. It finds matches across the elements of a block and in the page's frames of
   its own origin.
-- **Extensions.** `bridge/Extensions.cpp` sends the shell the toolbar buttons of the extensions for
-  the focused window's tab. A popup is a view of its own in its window's popup page host, which a
+- **Extensions.** `bridge/Extensions.cpp` sends each window the toolbar buttons of the extensions for
+  its active tab. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with
   content, at a settled size), and only then does the shell hear of it; another click on the button
   before then cancels it.
@@ -434,8 +434,6 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 ## Known gaps
 
 - `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
-- The extensions' buttons in a window that isn't focused show what the extensions set for the
-  focused window's tab, as the engine sends them for that tab only.
 - Find doesn't reach frames of other origins, which the script can't read.
 - Tabs of a restored session open at their last page, without their session history, which isn't
   saved.

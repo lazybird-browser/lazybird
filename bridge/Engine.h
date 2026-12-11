@@ -148,7 +148,9 @@ public:
     void open_devtools();
     void close_devtools();
 
+    // For each window.
     void send_extension_actions();
+    void send_extension_actions_of(ZbWindowId);
     void click_extension_action(ZbTabId, StringView extension_id);
     void open_extension_options(ZbTabId, StringView extension_id);
     void set_extension_pinned(StringView extension_id, bool pinned);

@@ -509,6 +509,15 @@ impl Hub {
         self.focused_handle()
     }
 
+    pub fn window(&self, id: WindowId) -> Option<WindowHandle<Browser>> {
+        self.handle_of(id)
+    }
+
+    /// In the order that the windows opened.
+    pub fn window_ids(&self) -> Vec<WindowId> {
+        self.windows.iter().map(|window| window.id).collect()
+    }
+
     fn focused_handle(&self) -> Option<WindowHandle<Browser>> {
         self.focused
             .and_then(|id| self.handle_of(id))
@@ -644,19 +653,22 @@ impl Hub {
                 Self::broadcast(|| EngineEvent::TabSettings(settings), cx);
             }
             EngineEvent::ExtensionActions {
+                window,
                 actions,
                 has_extensions,
             } => {
                 cx.update_global(|hub: &mut Self, _| {
                     hub.extension_actions = Some((actions.clone(), has_extensions))
                 });
-                Self::broadcast(
-                    || EngineEvent::ExtensionActions {
-                        actions: actions.clone(),
-                        has_extensions,
-                    },
-                    cx,
-                );
+                let event = || EngineEvent::ExtensionActions {
+                    window,
+                    actions: actions.clone(),
+                    has_extensions,
+                };
+                match window {
+                    Some(window) => Self::send_to_window(window, event(), cx),
+                    None => Self::broadcast(event, cx),
+                }
             }
             EngineEvent::TopSites(pages) => {
                 Self::broadcast(|| EngineEvent::TopSites(pages.clone()), cx)

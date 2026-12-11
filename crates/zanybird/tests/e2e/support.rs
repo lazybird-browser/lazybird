@@ -260,10 +260,29 @@ impl Browser {
     }
 
     pub fn wait_for(&mut self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
+        self.wait_for_state(json!({ "op": "state" }), what, done)
+    }
+
+    /// Waits for the state of the window with the ID, which need not be the window that the user works in.
+    pub fn wait_for_in(
+        &mut self,
+        window: &Value,
+        what: &str,
+        done: impl Fn(&Value) -> bool,
+    ) -> Value {
+        self.wait_for_state(json!({ "op": "state", "window": window }), what, done)
+    }
+
+    fn wait_for_state(
+        &mut self,
+        request: Value,
+        what: &str,
+        done: impl Fn(&Value) -> bool,
+    ) -> Value {
         let started = Instant::now();
         loop {
             // Just after the browser starts, it can have no window yet. So this error does not fail the test.
-            let state = match self.try_request(json!({ "op": "state" })) {
+            let state = match self.try_request(request.clone()) {
                 Ok(state) => state,
                 Err(error) if error == "no browser window is open" => Value::Null,
                 Err(error) => panic!("state failed: {error}\n{}", self.log_tail()),

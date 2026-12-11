@@ -731,6 +731,7 @@ impl Browser {
             EngineEvent::ExtensionActions {
                 actions,
                 has_extensions,
+                ..
             } => self.extension_actions_changed(actions, has_extensions, window, cx),
             EngineEvent::ExtensionPopup {
                 event,

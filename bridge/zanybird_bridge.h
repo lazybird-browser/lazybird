@@ -716,9 +716,10 @@ typedef struct {
     void (*tab_preview)(void* context, ZbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
     // A download started or changed. The engine also calls this when the progress of a running download changes.
     void (*download_changed)(void* context, ZbDownload const* download);
-    // The toolbar buttons of the extensions for the active tab, each time they change. `has_extensions` is true when an
+    // The toolbar buttons of the extensions for the active tab of `window`, each time they change. `window` is 0 when no
+    // window is open: then the buttons show what the extensions set for every tab. `has_extensions` is true when an
     // extension is loaded, also when it has no button.
-    void (*extension_actions_changed)(void* context, ZbExtensionAction const* actions, size_t action_count, bool has_extensions);
+    void (*extension_actions_changed)(void* context, ZbWindowId window, ZbExtensionAction const* actions, size_t action_count, bool has_extensions);
     // The popup of an extension opened for `owner_tab`, changed its size, or closed. `width` and `height` are in CSS
     // pixels. Send the input of the popup's page to `popup_tab`, as for a tab. The pane ZB_PANE_EXTENSION_POPUP shows
     // the popup.
