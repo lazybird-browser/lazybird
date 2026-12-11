@@ -198,7 +198,11 @@ Notes:
 - Where a page has no frame, as when it misses that frame while the window grows, the page area
   shows the page's canvas color, as Ladybird's macOS UI does. The engine reports it with every
   frame, and the bridge passes it on when it changes (`page_background_changed`). Until the first
-  report, the area is Ladybird's dark or light canvas color, as the theme is dark or light.
+  report, the area is Ladybird's dark or light canvas color, as the theme is dark or light. An
+  extension's popup shows its page's color in the same way. The bridge sends that color again when
+  the popup opens, because the shell drops what it hears of a popup before then. The engine takes a
+  popup's page away before it says that the popup closed, so a click outside the popup hides it at
+  once.
 - Each window tells the engine its display's refresh rate, and on macOS its `CGDirectDisplayID`,
   whose display link the Compositor times the frames by (`lb_window_set_display`); it tells it again
   when the window moves. Ladybird sends that to the Compositor only when the UI sets it, which a page

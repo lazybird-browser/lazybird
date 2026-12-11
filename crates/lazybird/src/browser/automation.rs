@@ -16,7 +16,7 @@
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
 //!   active tab.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
-//!   `state` shows a dialog of its popup under `popup_dialog`.
+//!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
 //! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
@@ -582,11 +582,7 @@ impl Browser {
                     "unloaded": tab.unloaded,
                     "can_go_back": tab.can_go_back,
                     "cursor": automation_cursor(&tab.cursor),
-                    "page_background": tab.page_background.map(|color| {
-                        let color = gpui::Rgba::from(color);
-                        let byte = |channel: f32| (channel * 255.).round() as u8;
-                        format!("#{:02x}{:02x}{:02x}", byte(color.r), byte(color.g), byte(color.b))
-                    }),
+                    "page_background": tab.page_background.map(hex_color),
                 })
             })
             .collect();
@@ -632,6 +628,7 @@ impl Browser {
             "tabs": tabs,
             "dialog": dialog,
             "popup_dialog": popup_dialog,
+            "popup_background": self.extension_buttons.popup_background.map(hex_color),
             "passkey": passkey,
             "permission": permission,
             "paste_prompt": self.paste_prompt.as_ref().map(|prompt| json!({ "enabled": prompt.enabled() })),
@@ -831,6 +828,17 @@ impl Browser {
         cx.notify();
         Ok(Value::Null)
     }
+}
+
+fn hex_color(color: gpui::Hsla) -> String {
+    let color = gpui::Rgba::from(color);
+    let byte = |channel: f32| (channel * 255.).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        byte(color.r),
+        byte(color.g),
+        byte(color.b)
+    )
 }
 
 fn menu_labels(entries: &[Entry], prefix: &str) -> Vec<String> {

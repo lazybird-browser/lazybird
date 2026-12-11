@@ -71,6 +71,8 @@ pub(super) struct ExtensionButtons {
     /// The position where the popup was last painted, in window coordinates. The menus and dialogs of the popup open
     /// from it.
     popup_origin: std::rc::Rc<std::cell::Cell<Option<Point<Pixels>>>>,
+    /// The color of the popup's page, as the engine reported it.
+    pub(super) popup_background: Option<gpui::Hsla>,
 
     pub(super) popup_dialog: Option<super::page_dialogs::PageDialog>,
     /// The bounds where the extensions button was last painted. The panel, and the popups that open from the panel,
@@ -201,6 +203,7 @@ impl Browser {
                     .borrow_mut()
                     .forget_reported_size();
                 self.extension_buttons.popup_cursor = PageCursor::default();
+                self.extension_buttons.popup_background = None;
                 if let Some(focus) = self.extension_popup_focus(cx) {
                     window.focus(&focus, cx);
                 }
@@ -224,28 +227,31 @@ impl Browser {
                 }
             }
             ExtensionPopupEvent::Close => {
-                if self
-                    .extension_buttons
-                    .popup
-                    .as_ref()
-                    .is_some_and(|popup| popup.popup_tab == popup_tab)
-                {
-                    self.extension_buttons.popup = None;
-                    self.extension_buttons.popup_dialog = None;
-                    self.extension_buttons.popup_origin.set(None);
-                    if self.page_popup_tab() == Some(popup_tab) {
-                        self.close_page_popup(cx);
-                    }
-                    if let Some(view) = &self.extension_buttons.popup_view {
-                        view.set_tab(None);
-                    }
-                    if let Some((frame, _)) = self.extension_buttons.popup_frame.take() {
-                        cx.drop_image(frame, Some(window));
-                    }
-                    self.focus_page(window, cx);
+                if self.extension_popup_tab() == Some(popup_tab) {
+                    self.hide_extension_popup(window, cx);
                 }
             }
         }
+        cx.notify();
+    }
+
+    fn hide_extension_popup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(popup) = self.extension_buttons.popup.take() else {
+            return;
+        };
+        self.extension_buttons.popup_dialog = None;
+        self.extension_buttons.popup_origin.set(None);
+        self.extension_buttons.popup_background = None;
+        if self.page_popup_tab() == Some(popup.popup_tab) {
+            self.close_page_popup(cx);
+        }
+        if let Some(view) = &self.extension_buttons.popup_view {
+            view.set_tab(None);
+        }
+        if let Some((frame, _)) = self.extension_buttons.popup_frame.take() {
+            cx.drop_image(frame, Some(window));
+        }
+        self.focus_page(window, cx);
         cx.notify();
     }
 
@@ -287,10 +293,13 @@ impl Browser {
         }
     }
 
-    fn close_extension_popup(&mut self) {
+    /// The popup hides at once. The engine takes the popup's page away before it says that the popup closed, and the
+    /// popup would show its empty view until then.
+    fn close_extension_popup(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let (Some(popup), Some(engine)) = (&self.extension_buttons.popup, &self.engine) {
             engine.close_extension_popup(popup.owner_tab);
         }
+        self.hide_extension_popup(window, cx);
     }
 
     pub(super) fn click_extension(
@@ -753,6 +762,12 @@ impl Browser {
     ) -> Option<AnyElement> {
         let popup = self.extension_buttons.popup.as_ref()?;
         let engine = self.engine.clone()?;
+        // Where the page has no frame, the popup shows the page's color. So the popup shows no other color while it
+        // opens, and while the engine takes its page away as it closes.
+        let background = self.page_background(popup.popup_tab);
+        if let Some(view) = &self.extension_buttons.popup_view {
+            view.set_background(background, cx);
+        }
         let content: AnyElement = match (
             &self.extension_buttons.popup_view,
             &self.extension_buttons.popup_focus,
@@ -774,7 +789,7 @@ impl Browser {
                     .occlude()
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|this, _, _, _| this.close_extension_popup()),
+                        cx.listener(|this, _, window, cx| this.close_extension_popup(window, cx)),
                     )
                     .child(
                         anchored()
@@ -784,6 +799,7 @@ impl Browser {
                             .child(
                                 div()
                                     .id("extension-popup")
+                                    .debug_selector(|| "extension-popup".into())
                                     .w(width)
                                     .h(height)
                                     .rounded_lg()
@@ -791,7 +807,7 @@ impl Browser {
                                     .border_1()
                                     .border_color(theme.border)
                                     .shadow_xl()
-                                    .bg(gpui::white())
+                                    .bg(background)
                                     .on_mouse_down(MouseButton::Left, |_, _, cx| {
                                         cx.stop_propagation()
                                     })
@@ -836,7 +852,7 @@ impl Browser {
                 popup.popup_tab,
                 PageContents {
                     frame,
-                    background: gpui::white(),
+                    background: self.page_background(popup.popup_tab),
                 },
                 self.extension_buttons.popup_cursor.style(),
                 self.extension_buttons.popup_state.clone(),

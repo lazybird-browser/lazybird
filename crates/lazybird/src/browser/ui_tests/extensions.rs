@@ -1,7 +1,10 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, ExtensionAction, WindowId, WindowReport};
+use crate::engine::{
+    Command, EngineEvent, ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, TabId,
+    WindowId, WindowReport,
+};
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
@@ -32,6 +35,20 @@ impl BrowserTest {
             ],
             has_extensions: true,
         });
+    }
+
+    /// The engine shows the popup of an extension for the tab. Returns the popup's own tab.
+    fn open_popup(&mut self, owner_tab: TabId) -> TabId {
+        let popup_tab = 99;
+        self.send(EngineEvent::ExtensionPopup(ExtensionPopupChange {
+            event: ExtensionPopupEvent::Open,
+            popup_tab,
+            owner_tab,
+            extension_id: "readeck@readeck.com".into(),
+            width: 300,
+            height: 200,
+        }));
+        popup_tab
     }
 
     fn panel_names(&mut self) -> Vec<String> {
@@ -214,4 +231,36 @@ fn extensions_hear_the_new_size_of_the_window(cx: &mut TestAppContext) {
         .pop()
         .expect("the window reports its new size");
     assert_eq!((report.bounds.2, report.bounds.3), (900, 700));
+}
+
+#[gpui::test]
+fn a_click_outside_the_popup_hides_it_before_the_engine_closes_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.open_popup(tab);
+    assert!(test.shows("extension-popup"));
+    test.commands();
+
+    test.click_across("page-area", 0.1);
+    assert!(test.commands().contains(&Command::CloseExtensionPopup(tab)));
+    assert!(!test.shows("extension-popup"));
+}
+
+#[gpui::test]
+fn the_popup_takes_the_color_of_its_page(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let tab_color = test.read(|browser, _| browser.page_background(tab));
+    let popup_tab = test.open_popup(tab);
+    let dark: gpui::Hsla = gpui::rgb(0x202020).into();
+    test.send(EngineEvent::PageBackgroundChanged(popup_tab, dark));
+
+    assert_eq!(
+        test.read(|browser, _| browser.page_background(popup_tab)),
+        dark
+    );
+    assert_eq!(
+        test.read(|browser, _| browser.page_background(tab)),
+        tab_color
+    );
 }

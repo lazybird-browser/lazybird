@@ -747,7 +747,9 @@ impl Browser {
                 }
             }
             EngineEvent::PageBackgroundChanged(tab, color) => {
-                if let Some(tab) = self.tab_mut(tab) {
+                if self.extension_popup_tab() == Some(tab) {
+                    self.extension_buttons.popup_background = Some(color);
+                } else if let Some(tab) = self.tab_mut(tab) {
                     tab.page_background = Some(color);
                 }
             }
@@ -1030,11 +1032,14 @@ impl Browser {
     /// The color that the page area shows where the tab's page has no frame, as while the page grows with the window.
     /// Until the engine reports the page's color, the canvas color of Ladybird's light or dark pages.
     pub(super) fn page_background(&self, tab: TabId) -> gpui::Hsla {
-        let reported = self
-            .tabs
-            .iter()
-            .find(|candidate| candidate.id == tab)
-            .and_then(|tab| tab.page_background);
+        let reported = if self.extension_popup_tab() == Some(tab) {
+            self.extension_buttons.popup_background
+        } else {
+            self.tabs
+                .iter()
+                .find(|candidate| candidate.id == tab)
+                .and_then(|tab| tab.page_background)
+        };
         reported.unwrap_or_else(|| {
             if self.theme.is_dark {
                 gpui::rgb(0x1c1c1e).into()

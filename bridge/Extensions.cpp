@@ -59,6 +59,8 @@ void ExtensionPopupInShell::did_become_ready_to_show()
 {
     m_is_ready_to_show = true;
     send(LB_EXTENSION_POPUP_OPEN);
+    // The shell drops what it hears of a popup before it knows the popup, as the color of its page.
+    m_view->report_page_background();
     // The shell drops the frames of a popup that it does not know yet.
     m_view->send_frame();
     m_view->release_held_dialog();

@@ -265,3 +265,36 @@ fn extensions_see_no_page_in_an_unloaded_tab() {
         badge(state) == "1:1"
     });
 }
+
+const DARK_POPUP_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Dark Popup",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "dark-popup@lazybird.org" } },
+  "browser_action": { "default_title": "Dark Popup", "default_popup": "popup.html" }
+}"#,
+    ),
+    (
+        "popup.html",
+        r#"<!doctype html><html style="background: rgb(32, 32, 32)"><body style="width: 200px; height: 100px">Dark</body></html>"#,
+    ),
+];
+
+/// The popup shows the color of its page where the page has no frame, so it shows no white as it opens and closes.
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_engine_reports_the_color_of_a_popups_page() {
+    let extension = extension_directory(DARK_POPUP_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "dark-popup@lazybird.org"
+    });
+    browser.request(json!({ "op": "extension_button", "extension": "dark-popup@lazybird.org" }));
+    browser.wait_for("the popup's color", |state| {
+        state["popup_background"] == "#202020"
+    });
+}
