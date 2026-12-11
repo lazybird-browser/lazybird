@@ -20,6 +20,7 @@
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CaptureAuthorizer.h>
+#include <LibWebView/ExtensionMenus.h>
 #include <LibWebView/ExtensionPopup.h>
 #include <LibWebView/PageBackingStores.h>
 #include <LibWebView/SearchEngine.h>
@@ -1255,6 +1256,30 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
     if (request.media.has_value())
         media = *request.media;
 
+    Vector<ZbExtensionMenuItem> extension_items;
+    for (auto const& extension_menu : request.extension_menus) {
+        for (auto const& item : extension_menu.items) {
+            auto type = ZB_EXTENSION_MENU_ITEM_NORMAL;
+            if (item.type == "checkbox"sv)
+                type = ZB_EXTENSION_MENU_ITEM_CHECKBOX;
+            else if (item.type == "radio"sv)
+                type = ZB_EXTENSION_MENU_ITEM_RADIO;
+            else if (item.type == "separator"sv)
+                type = ZB_EXTENSION_MENU_ITEM_SEPARATOR;
+            extension_items.append({
+                .extension_id = zb_string(extension_menu.extension_id.bytes_as_string_view()),
+                .extension_name = zb_string(extension_menu.extension_name.bytes_as_string_view()),
+                .id = item.id,
+                .has_parent = item.parent_id.has_value(),
+                .parent_id = item.parent_id.value_or(0),
+                .type = static_cast<uint32_t>(type),
+                .title = zb_string(item.title.bytes_as_string_view()),
+                .enabled = item.enabled,
+                .checked = item.checked,
+            });
+        }
+    }
+
     ZbContextMenu menu {
         .kind = static_cast<uint32_t>(kind),
         .x = static_cast<float>(request.widget_position.x()),
@@ -1279,8 +1304,13 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         .media_can_enter_picture_in_picture = media.can_enter_picture_in_picture,
         .media_is_picture_in_picture = media.is_picture_in_picture,
         .can_inspect_element = request.can_inspect_element,
+        .makes_link_to_highlight = request.makes_link_to_highlight,
+        .media_playback_rate = media.playback_rate.value_or(0),
+        .extension_items = extension_items.data(),
+        .extension_item_count = extension_items.size(),
     };
 
+    m_copies_link_to_highlight_when_made = false;
     m_context_menu = move(request);
     auto const& callbacks = m_engine.callbacks();
     callbacks.context_menu(callbacks.context, m_tab_id, &menu);
@@ -1392,7 +1422,33 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
         if (request.can_inspect_element)
             inspect_context_menu_element();
         break;
+    case ZB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT:
+        if (!request.makes_link_to_highlight)
+            break;
+        if (m_link_to_highlight.has_value())
+            copy_url(*m_link_to_highlight);
+        else
+            m_copies_link_to_highlight_when_made = true;
+        break;
+    case ZB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE:
+        if (request.media.has_value() && request.media->playback_rate.has_value() && argument > 0)
+            set_context_menu_media_playback_rate(argument / 100.0);
+        break;
     }
+}
+
+void View::did_make_link_to_highlight(Optional<URL::URL> url)
+{
+    m_link_to_highlight = move(url);
+    if (m_link_to_highlight.has_value() && exchange(m_copies_link_to_highlight_when_made, false)) {
+        auto text = WebView::url_text_to_copy(*m_link_to_highlight);
+        WebView::Application::the().set_clipboard_text(MUST(String::from_byte_string(text)), WebView::Application::ClipboardType::Text);
+    }
+}
+
+void View::click_extension_menu_item(u64 item_id, u32 modifiers)
+{
+    WebView::ExtensionMenus::click(*this, item_id, modifiers & static_cast<u32>(KeyModifier::Mod_Mask));
 }
 
 void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const& items)

@@ -99,6 +99,29 @@ pub struct ZbContextMenu {
     pub media_can_enter_picture_in_picture: bool,
     pub media_is_picture_in_picture: bool,
     pub can_inspect_element: bool,
+    pub makes_link_to_highlight: bool,
+    pub media_playback_rate: f64,
+    pub extension_items: *const ZbExtensionMenuItem,
+    pub extension_item_count: usize,
+}
+
+pub const ZB_EXTENSION_MENU_ITEM_NORMAL: u32 = 0;
+pub const ZB_EXTENSION_MENU_ITEM_CHECKBOX: u32 = 1;
+pub const ZB_EXTENSION_MENU_ITEM_RADIO: u32 = 2;
+pub const ZB_EXTENSION_MENU_ITEM_SEPARATOR: u32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbExtensionMenuItem {
+    pub extension_id: ZbString,
+    pub extension_name: ZbString,
+    pub id: u64,
+    pub has_parent: bool,
+    pub parent_id: u64,
+    pub kind: u32,
+    pub title: ZbString,
+    pub enabled: bool,
+    pub checked: bool,
 }
 
 pub const ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB: u32 = 0;
@@ -122,6 +145,8 @@ pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP: u32 = 17;
 pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE: u32 = 18;
 pub const ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN: u32 = 19;
 pub const ZB_CONTEXT_MENU_INSPECT_ELEMENT: u32 = 20;
+pub const ZB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT: u32 = 21;
+pub const ZB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE: u32 = 22;
 
 pub const ZB_SELECT_ITEM_OPTION: u32 = 0;
 pub const ZB_SELECT_ITEM_GROUP: u32 = 1;
@@ -828,6 +853,7 @@ unsafe extern "C" {
     );
     pub fn zb_tab_key_event(tab: ZbTabId, event: *const ZbKeyEvent);
     pub safe fn zb_tab_context_menu_action(tab: ZbTabId, action: u32, argument: u32);
+    pub safe fn zb_tab_click_extension_menu_item(tab: ZbTabId, item_id: u64, modifiers: u32);
     pub safe fn zb_tab_select_dropdown_closed(
         tab: ZbTabId,
         request_id: u64,

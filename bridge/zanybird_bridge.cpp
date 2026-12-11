@@ -585,10 +585,17 @@ void zb_tab_key_event(ZbTabId tab_id, ZbKeyEvent const* event)
 
 void zb_tab_context_menu_action(ZbTabId tab_id, uint32_t action, uint32_t argument)
 {
-    if (action > ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN)
+    if (action > ZB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE)
         return;
     run_on_tab(tab_id, [action, argument](Zanybird::View& view) {
         view.do_context_menu_action(static_cast<ZbContextMenuAction>(action), argument);
+    });
+}
+
+void zb_tab_click_extension_menu_item(ZbTabId tab_id, uint64_t item_id, uint32_t modifiers)
+{
+    run_on_tab(tab_id, [item_id, modifiers](Zanybird::View& view) {
+        view.click_extension_menu_item(item_id, modifiers);
     });
 }
 

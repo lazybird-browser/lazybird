@@ -754,6 +754,30 @@ pub struct ContextMenu {
     pub media: Option<MediaState>,
     /// The developer tools can show the element only while a client is connected to them.
     pub can_inspect_element: bool,
+    /// The menu can copy a link that scrolls to the selected text and highlights it.
+    pub makes_link_to_highlight: bool,
+    /// The items of each extension follow each other, and each item follows its parent.
+    pub extension_items: Vec<ExtensionMenuItem>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ExtensionMenuItem {
+    pub extension_id: String,
+    pub extension_name: String,
+    pub id: u64,
+    pub parent: Option<u64>,
+    pub kind: ExtensionMenuItemKind,
+    pub title: String,
+    pub enabled: bool,
+    pub checked: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtensionMenuItemKind {
+    Normal,
+    Checkbox,
+    Radio,
+    Separator,
 }
 
 #[derive(Clone, Debug)]
@@ -772,6 +796,8 @@ pub struct MediaState {
     pub is_fullscreen: bool,
     pub can_enter_picture_in_picture: bool,
     pub is_picture_in_picture: bool,
+    /// 1 is the normal speed. `None` when the element ignores changes to its speed.
+    pub playback_rate: Option<f64>,
 }
 
 /// The action applies to the element that the menu opened on.
@@ -794,7 +820,10 @@ pub enum ContextMenuAction {
     IgnoreSpelling,
     LearnSpelling,
     Media(MediaToggle),
+    /// The speed of the media in hundredths of its normal speed.
+    SetPlaybackRate(u32),
     InspectElement,
+    CopyLinkToHighlight,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1037,6 +1066,11 @@ pub enum Command {
     ContextMenuAction {
         tab: TabId,
         action: ContextMenuAction,
+    },
+    ClickExtensionMenuItem {
+        tab: TabId,
+        item: u64,
+        modifiers: u32,
     },
     SelectDropdownClosed {
         tab: TabId,
@@ -1618,6 +1652,16 @@ impl Engine {
         self.send(Command::ContextMenuAction { tab, action });
     }
 
+    /// `item` is an item of an extension in the tab's last context menu. `modifiers` are the `ZbModifiers` that the
+    /// user held.
+    pub fn click_extension_menu_item(&self, tab: TabId, item: u64, modifiers: u32) {
+        self.send(Command::ClickExtensionMenuItem {
+            tab,
+            item,
+            modifiers,
+        });
+    }
+
     /// `item` is the ID of the option that the user picked. `None` when the user picked nothing.
     pub fn select_dropdown_closed(&self, tab: TabId, request: u64, item: Option<u32>) {
         self.send(Command::SelectDropdownClosed { tab, request, item });
@@ -2063,10 +2107,21 @@ fn run(shared: &Shared, command: Command) {
                     },
                     0,
                 ),
+                ContextMenuAction::SetPlaybackRate(hundredths) => {
+                    (sys::ZB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE, hundredths)
+                }
                 ContextMenuAction::InspectElement => (sys::ZB_CONTEXT_MENU_INSPECT_ELEMENT, 0),
+                ContextMenuAction::CopyLinkToHighlight => {
+                    (sys::ZB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT, 0)
+                }
             };
             sys::zb_tab_context_menu_action(tab, action, argument);
         }
+        Command::ClickExtensionMenuItem {
+            tab,
+            item,
+            modifiers,
+        } => sys::zb_tab_click_extension_menu_item(tab, item, modifiers),
         Command::SelectDropdownClosed { tab, request, item } => sys::zb_tab_select_dropdown_closed(
             tab,
             request,
@@ -3619,6 +3674,12 @@ unsafe extern "C" fn on_context_menu(
         // SAFETY: The engine passes `spelling_guess_count` guesses.
         unsafe { slice::from_raw_parts(menu.spelling_guesses, menu.spelling_guess_count) }
     };
+    let extension_items = if menu.extension_items.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The engine passes `extension_item_count` items.
+        unsafe { slice::from_raw_parts(menu.extension_items, menu.extension_item_count) }
+    };
     // SAFETY: Every string of the menu is valid for the call.
     let menu = unsafe {
         ContextMenu {
@@ -3652,8 +3713,28 @@ unsafe extern "C" fn on_context_menu(
                 is_fullscreen: menu.media_is_fullscreen,
                 can_enter_picture_in_picture: menu.media_can_enter_picture_in_picture,
                 is_picture_in_picture: menu.media_is_picture_in_picture,
+                playback_rate: (menu.media_playback_rate > 0.).then_some(menu.media_playback_rate),
             }),
             can_inspect_element: menu.can_inspect_element,
+            makes_link_to_highlight: menu.makes_link_to_highlight,
+            extension_items: extension_items
+                .iter()
+                .map(|item| ExtensionMenuItem {
+                    extension_id: zb_string(item.extension_id).unwrap_or_default(),
+                    extension_name: zb_string(item.extension_name).unwrap_or_default(),
+                    id: item.id,
+                    parent: item.has_parent.then_some(item.parent_id),
+                    kind: match item.kind {
+                        sys::ZB_EXTENSION_MENU_ITEM_CHECKBOX => ExtensionMenuItemKind::Checkbox,
+                        sys::ZB_EXTENSION_MENU_ITEM_RADIO => ExtensionMenuItemKind::Radio,
+                        sys::ZB_EXTENSION_MENU_ITEM_SEPARATOR => ExtensionMenuItemKind::Separator,
+                        _ => ExtensionMenuItemKind::Normal,
+                    },
+                    title: zb_string(item.title).unwrap_or_default(),
+                    enabled: item.enabled,
+                    checked: item.checked,
+                })
+                .collect(),
         }
     };
     shared.send(EngineEvent::ContextMenu(tab, menu));

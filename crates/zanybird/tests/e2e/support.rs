@@ -3,7 +3,7 @@ use std::{
     io::{BufRead as _, BufReader, Read as _, Write as _},
     net::TcpListener,
     os::unix::net::UnixStream,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::Arc,
     time::{Duration, Instant},
@@ -120,6 +120,15 @@ impl Screenshot {
     }
 }
 
+/// An unpacked extension with these files, for [`Browser::start_with_extension`].
+pub fn extension_directory(files: &[(&str, &str)]) -> tempfile::TempDir {
+    let directory = tempfile::tempdir().expect("a directory for the extension");
+    for (name, contents) in files {
+        std::fs::write(directory.path().join(name), contents).expect("the extension's file");
+    }
+    directory
+}
+
 /// Each browser has its own profile. Dropping it stops the browser.
 pub struct Browser {
     child: Child,
@@ -137,6 +146,21 @@ impl Browser {
 
     /// Returns when every tab has loaded its page.
     pub fn start_with(urls: &[String], frames: Frames) -> Self {
+        Self::start_with_ladybird_arguments(urls, frames, &[])
+    }
+
+    /// The engine loads the unpacked extension in the directory, whose path has no spaces.
+    pub fn start_with_extension(urls: &[String], extension: &Path) -> Self {
+        let extension = extension.to_str().expect("the extension's path as UTF-8");
+        assert!(!extension.contains(' '), "the path {extension} has a space");
+        Self::start_with_ladybird_arguments(urls, Frames::Copied, &["--load-extension", extension])
+    }
+
+    fn start_with_ladybird_arguments(
+        urls: &[String],
+        frames: Frames,
+        ladybird_arguments: &[&str],
+    ) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the test");
         // On macOS, the path of a Unix socket has at most 104 bytes. The path of the temporary directory can be too
         // long. So the socket goes in `/tmp`.
@@ -158,6 +182,7 @@ impl Browser {
             .env("ZANYBIRD_PROFILE_DIR", directory.path().join("profile"))
             .env("HOME", &home)
             .env("ZANYBIRD_COPY_FRAMES", copy_frames)
+            .env("ZANYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
             .env("RUST_LOG", "info")
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&log).expect("the log"))

@@ -261,6 +261,11 @@ Notes:
   Ladybird looks for Firefox only in `/Applications/Firefox.app` and on the `PATH`, so `main()` adds
   Firefox Developer Edition and Nightly to the end of the `PATH` when there is no Firefox.app. A
   context menu offers Inspect Element while a client is connected (`can_inspect_element`).
+- **Context menus.** `View::did_request_context_menu()` sends the shell what the menu is for, with
+  the items that extensions add (`extension_items`), which `zb_tab_click_extension_menu_item()`
+  clicks. For selected text, Ladybird makes the link to the highlight only after the menu opens
+  (`did_make_link_to_highlight`); if the user picks Copy Link to Highlight before it arrives, the
+  view copies it when it does.
 - **Passkeys.** Ladybird runs WebAuthn ceremonies itself, with a macOS backend that keeps passkeys
   in the keychain, and asks its UI to show each step. `View` turns its passkey hooks into one
   `passkey_prompt` callback per step (a choice, a security key with an optional QR code, a PIN, or
@@ -428,7 +433,7 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 
 ## Known gaps
 
-- Context menus lack Ladybird's "Copy Link to Highlight", playback speed and extension items. `data:` URLs can't be saved, as in Ladybird's own UI.
+- `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
 - The extensions' buttons in a window that isn't focused show what the extensions set for the
   focused window's tab, as the engine sends them for that tab only.
 - Find doesn't reach frames of other origins, which the script can't read.

@@ -43,6 +43,7 @@ public:
     void handle_key_event(ZbKeyEvent const&);
     void handle_edit_command(ZbEditCommand);
     void do_context_menu_action(ZbContextMenuAction, u32 argument);
+    void click_extension_menu_item(u64 item_id, u32 modifiers);
 
     // Does nothing when the frames go through the remote layer.
     void send_frame();
@@ -96,6 +97,7 @@ private:
     virtual void did_present_frame_in_remote_layer(Gfx::IntSize, double device_pixel_ratio) override;
     virtual WebView::ViewImplementation* create_view_for_new_tab_or_window(WebView::IsPrivate) override;
     virtual void did_request_context_menu(WebView::ContextMenuRequest) override;
+    virtual void did_make_link_to_highlight(Optional<URL::URL>) override;
     virtual void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition) override;
     virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
     virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
@@ -132,6 +134,8 @@ private:
     bool m_activates_new_tab { true };
     Optional<WebView::ContextMenuRequest> m_context_menu;
     Optional<URL::URL> m_context_menu_search_url;
+    Optional<URL::URL> m_link_to_highlight;
+    bool m_copies_link_to_highlight_when_made { false };
     Optional<ZbDialogKind> m_pending_dialog;
     Function<void(bool)> m_before_unload_callback;
     // The results come back in the order of the scripts. So the oldest ID gets the next result.

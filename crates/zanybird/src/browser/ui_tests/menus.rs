@@ -1,7 +1,10 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, ContextMenu, ContextMenuAction, EngineEvent};
+use crate::engine::{
+    Command, ContextMenu, ContextMenuAction, ContextMenuKind, EngineEvent, ExtensionMenuItem,
+    ExtensionMenuItemKind, MediaState,
+};
 
 fn has(commands: &[Command], command: &Command) -> bool {
     commands.contains(command)
@@ -71,4 +74,107 @@ fn the_browser_menu_stops_the_developer_tools_only_while_they_run(cx: &mut TestA
     assert!(test.menu_items().contains(&(stop.clone(), true)));
     test.choose_menu_item(&stop);
     assert!(has(&test.commands(), &Command::CloseDevTools));
+}
+
+#[gpui::test]
+fn selected_text_can_be_copied_as_a_link_to_its_highlight(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(
+        tab,
+        ContextMenu {
+            selected_text: Some("words".into()),
+            makes_link_to_highlight: true,
+            ..Default::default()
+        },
+    ));
+    test.choose_menu_item("Copy Link to Highlight");
+    assert!(has(
+        &test.commands(),
+        &Command::ContextMenuAction {
+            tab,
+            action: ContextMenuAction::CopyLinkToHighlight
+        }
+    ));
+}
+
+#[gpui::test]
+fn the_media_menu_sets_the_speed(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let media = |playback_rate| ContextMenu {
+        kind: ContextMenuKind::Media,
+        media: Some(MediaState {
+            is_video: true,
+            playback_rate,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+
+    // A page can keep the element at one speed.
+    test.send(EngineEvent::ContextMenu(tab, media(None)));
+    let labels = test.menu_labels();
+    assert!(
+        !labels.iter().any(|label| label.starts_with("Speed")),
+        "{labels:?}"
+    );
+    test.update(|browser, _, cx| browser.close_page_popup(cx));
+
+    test.send(EngineEvent::ContextMenu(tab, media(Some(1.))));
+    test.choose_menu_item("Speed > 1.5×");
+    assert!(has(
+        &test.commands(),
+        &Command::ContextMenuAction {
+            tab,
+            action: ContextMenuAction::SetPlaybackRate(150)
+        }
+    ));
+}
+
+fn extension_item(extension: &str, id: u64, parent: Option<u64>, title: &str) -> ExtensionMenuItem {
+    ExtensionMenuItem {
+        extension_id: extension.into(),
+        extension_name: format!("{extension} name"),
+        id,
+        parent,
+        kind: ExtensionMenuItemKind::Normal,
+        title: title.into(),
+        enabled: true,
+        checked: false,
+    }
+}
+
+#[gpui::test]
+fn the_items_of_extensions_show_in_the_menu(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(
+        tab,
+        ContextMenu {
+            extension_items: vec![
+                extension_item("one", 1, None, "Only Item"),
+                extension_item("two", 2, None, "First"),
+                extension_item("two", 3, None, "More"),
+                extension_item("two", 4, Some(3), "Nested"),
+            ],
+            ..Default::default()
+        },
+    ));
+    let labels = test.menu_labels();
+    for expected in ["Only Item", "two name > First", "two name > More > Nested"] {
+        assert!(
+            labels.contains(&expected.to_owned()),
+            "{expected} in {labels:?}"
+        );
+    }
+    test.choose_menu_item("two name > More > Nested");
+    assert!(has(
+        &test.commands(),
+        &Command::ClickExtensionMenuItem {
+            tab,
+            item: 4,
+            modifiers: 0
+        }
+    ));
 }

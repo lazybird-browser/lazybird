@@ -155,6 +155,27 @@ typedef enum {
     ZB_CONTEXT_MENU_MEDIA = 3,
 } ZbContextMenuKind;
 
+typedef enum {
+    ZB_EXTENSION_MENU_ITEM_NORMAL = 0,
+    ZB_EXTENSION_MENU_ITEM_CHECKBOX = 1,
+    ZB_EXTENSION_MENU_ITEM_RADIO = 2,
+    ZB_EXTENSION_MENU_ITEM_SEPARATOR = 3,
+} ZbExtensionMenuItemType;
+
+// An item that an extension adds to a context menu. zb_tab_click_extension_menu_item() clicks it by its ID.
+typedef struct {
+    // The items of an extension follow each other, and each item follows its parent.
+    ZbString extension_id;
+    ZbString extension_name;
+    uint64_t id;
+    bool has_parent;
+    uint64_t parent_id;
+    uint32_t type; // ZbExtensionMenuItemType
+    ZbString title;
+    bool enabled;
+    bool checked;
+} ZbExtensionMenuItem;
+
 // The shell shows the menu and passes the item that the user picks to zb_tab_context_menu_action(). The engine then
 // acts on the element that the menu opened on.
 typedef struct {
@@ -189,6 +210,12 @@ typedef struct {
     bool media_is_picture_in_picture;
     // The developer tools can show the element of the menu. They can do this only after a client connects to them.
     bool can_inspect_element;
+    // The menu can copy a link that scrolls to the selected text and highlights it.
+    bool makes_link_to_highlight;
+    // 1 is the normal speed of the media. It is 0 when the element ignores changes to its speed.
+    double media_playback_rate;
+    ZbExtensionMenuItem const* extension_items;
+    size_t extension_item_count;
 } ZbContextMenu;
 
 typedef enum {
@@ -214,6 +241,10 @@ typedef enum {
     ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE,
     ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
     ZB_CONTEXT_MENU_INSPECT_ELEMENT,
+    // The link arrives after the menu opens. The engine copies it when it arrives, if it did not before the action.
+    ZB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT,
+    // `argument` is the speed in hundredths of the normal speed.
+    ZB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE,
 } ZbContextMenuAction;
 
 typedef enum {
@@ -867,6 +898,8 @@ ZB_API void zb_tab_evaluate(ZbTabId tab, uint64_t request_id, char const* script
 ZB_API void zb_tab_key_event(ZbTabId tab, ZbKeyEvent const* event);
 // Does the action that the user picked from the last context menu of the tab.
 ZB_API void zb_tab_context_menu_action(ZbTabId tab, uint32_t action, uint32_t argument);
+// The user clicked an item of an extension in the tab's last context menu, with the ZbModifiers that were held.
+ZB_API void zb_tab_click_extension_menu_item(ZbTabId tab, uint64_t item_id, uint32_t modifiers);
 // The user picked the item with this ID from the options, or none when `has_item` is false.
 ZB_API void zb_tab_select_dropdown_closed(ZbTabId tab, uint64_t request_id, bool has_item, uint32_t item_id);
 

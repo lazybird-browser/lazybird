@@ -13,13 +13,15 @@ use gpui_component::menu::{PopupMenu, PopupMenuItem};
 use super::Browser;
 use crate::{
     engine::{
-        ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, Engine, MediaToggle,
-        SelectDropdown, SelectItem, TabId,
+        ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, Engine, ExtensionMenuItem,
+        ExtensionMenuItemKind, MediaToggle, SelectDropdown, SelectItem, TabId,
     },
     theme::Theme,
 };
 
 const NOTICE_DURATION: Duration = Duration::from_secs(6);
+/// The speeds of media that the context menu offers, in hundredths of the normal speed, as in Firefox.
+const PLAYBACK_RATES: [u32; 5] = [50, 100, 125, 150, 200];
 /// After this pause, the typed text in a `<select>` starts again, as in a native picker.
 const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 
@@ -727,6 +729,14 @@ fn context_menu_entries(
             entries.push(Entry::item("Select All", edit(EditCommand::SelectAll)));
         }
     };
+    let highlight_entry = |entries: &mut Vec<Entry>| {
+        if menu.makes_link_to_highlight {
+            entries.push(Entry::item(
+                "Copy Link to Highlight",
+                act(ContextMenuAction::CopyLinkToHighlight),
+            ));
+        }
+    };
     let search_entry = |entries: &mut Vec<Entry>| {
         if let Some(label) = &menu.search_label {
             entries.push(Entry::item(
@@ -734,6 +744,7 @@ fn context_menu_entries(
                 act(ContextMenuAction::SearchSelection),
             ));
         }
+        highlight_entry(entries);
     };
 
     match menu.kind {
@@ -787,7 +798,10 @@ fn context_menu_entries(
             entries.push(Entry::Separator);
             search_entry(&mut entries);
         }
-        ContextMenuKind::Link => link_entries(&mut entries),
+        ContextMenuKind::Link => {
+            link_entries(&mut entries);
+            highlight_entry(&mut entries);
+        }
         ContextMenuKind::Image => {
             if menu.link.is_some() {
                 link_entries(&mut entries);
@@ -837,6 +851,21 @@ fn context_menu_entries(
             entries.push(
                 Entry::item("Loop", media_toggle(MediaToggle::Loop)).checked(media.is_looping),
             );
+            if let Some(rate) = media.playback_rate {
+                let speeds = PLAYBACK_RATES
+                    .iter()
+                    .map(|&hundredths| {
+                        let label = if hundredths == 100 {
+                            "Normal".to_string()
+                        } else {
+                            format!("{}×", f64::from(hundredths) / 100.)
+                        };
+                        Entry::item(label, act(ContextMenuAction::SetPlaybackRate(hundredths)))
+                            .checked((rate * 100.).round() as u32 == hundredths)
+                    })
+                    .collect();
+                entries.push(Entry::Submenu("Speed".into(), speeds));
+            }
             entries.push(Entry::Separator);
             if media.is_picture_in_picture {
                 entries.push(Entry::item(
@@ -888,5 +917,75 @@ fn context_menu_entries(
             act(ContextMenuAction::InspectElement),
         ));
     }
+    extension_entries(&mut entries, &menu.extension_items, engine, tab);
     entries
+}
+
+/// An extension with one top-level item shows it in the menu itself, and one with more shows them in a submenu of its
+/// name, as in Ladybird.
+fn extension_entries(
+    entries: &mut Vec<Entry>,
+    items: &[ExtensionMenuItem],
+    engine: &Engine,
+    tab: TabId,
+) {
+    let mut start = 0;
+    while start < items.len() {
+        let extension = &items[start].extension_id;
+        let end = items[start..]
+            .iter()
+            .position(|item| &item.extension_id != extension)
+            .map_or(items.len(), |offset| start + offset);
+        let extension_items = &items[start..end];
+        let children = extension_item_entries(extension_items, None, engine, tab);
+        entries.push(Entry::Separator);
+        if extension_items
+            .iter()
+            .filter(|item| item.parent.is_none())
+            .count()
+            > 1
+        {
+            entries.push(Entry::Submenu(
+                items[start].extension_name.clone().into(),
+                children,
+            ));
+        } else {
+            entries.extend(children);
+        }
+        start = end;
+    }
+}
+
+fn extension_item_entries(
+    items: &[ExtensionMenuItem],
+    parent: Option<u64>,
+    engine: &Engine,
+    tab: TabId,
+) -> Vec<Entry> {
+    items
+        .iter()
+        .filter(|item| item.parent == parent)
+        .map(|item| {
+            if item.kind == ExtensionMenuItemKind::Separator {
+                return Entry::Separator;
+            }
+            if items.iter().any(|other| other.parent == Some(item.id)) {
+                return Entry::Submenu(
+                    item.title.clone().into(),
+                    extension_item_entries(items, Some(item.id), engine, tab),
+                );
+            }
+            let engine = engine.clone();
+            let id = item.id;
+            Entry::item(
+                item.title.clone(),
+                Rc::new(move |window, _| {
+                    let modifiers = crate::page::modifier_bits(&window.modifiers());
+                    engine.click_extension_menu_item(tab, id, modifiers);
+                }),
+            )
+            .enabled(item.enabled)
+            .checked(item.checked)
+        })
+        .collect()
 }

@@ -10,6 +10,7 @@
 mod bookmarks;
 mod downloads;
 mod input;
+mod menus;
 mod prompts;
 mod screenshot;
 mod site_settings;

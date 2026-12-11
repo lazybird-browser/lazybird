@@ -186,8 +186,9 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 
 - **Context menus.** Right-click or Control-click. Links: open in a new tab, copy, download, or save
   as. Images: open, copy the image or its address, or save as. Video and audio: play, mute, show
-  controls, loop, picture in picture, or full screen. Text: copy and search, and in fields cut,
-  paste, select all and spelling suggestions. Elsewhere: back, forward and reload.
+  controls, loop, speed, picture in picture, or full screen. Text: copy, search, and copy a link
+  that scrolls to the text and highlights it, and in fields cut, paste, select all and spelling
+  suggestions. Elsewhere: back, forward and reload. Extensions can add their own items.
 - **Dropdowns and suggestions.** A `<select>` opens its options under it and takes the keyboard:
   typing picks the option that starts with what you typed. A field's suggestions leave the keyboard
   to the field.
@@ -247,7 +248,7 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
 
 ## What's missing
 
-- Context menus don't yet have "Copy Link to Highlight", playback speed, or extensions' items. `data:` addresses can't be saved, as in Ladybird.
+- `data:` addresses can't be saved from a context menu, as in Ladybird.
 - In split view, the pages don't resize in step with the window, as a single page does.
 - In a window that isn't the front one, the extensions' buttons show what they show for the front
   window's tab.
