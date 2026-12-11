@@ -181,7 +181,8 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
   on the clipboard, and **Download** saves it as a PNG in your Downloads folder. Esc, or the button
   again, gives it up. Ladybird takes a whole page up to 16,384 pixels tall.
 - **Swipe** two fingers left or right on the touchpad to go back or forward, where the page can't
-  scroll that way.
+  scroll that way. With **Swipe with three fingers** chosen for **Swipe between pages** in the
+  Trackpad settings, swipe three fingers instead.
 - **Pinch** on the touchpad to zoom into the page where your fingers are, and pinch out to go back.
   This magnifies the page as on a phone, and is separate from the zoom that ⌘= and ⌘- set. Pages
   that handle pinches themselves, such as maps, get them instead.

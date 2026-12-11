@@ -446,6 +446,7 @@ fn page_view_class() -> &'static AnyClass {
             builder.add_method(sel!(mouseExited:), mouse_exited as extern "C" fn(_, _, _));
             builder.add_method(sel!(scrollWheel:), scroll_wheel as extern "C" fn(_, _, _));
             builder.add_method(sel!(magnifyWithEvent:), magnify as extern "C" fn(_, _, _));
+            builder.add_method(sel!(swipeWithEvent:), swipe as extern "C" fn(_, _, _));
             builder.add_method(sel!(keyUp:), key_up as extern "C" fn(_, _, _));
         }
         builder.register()
@@ -831,6 +832,25 @@ extern "C" fn magnify(this: &AnyObject, _: Sel, event: &AnyObject) {
         input.modifiers,
         continues_gesture,
     );
+}
+
+/// Where the trackpad settings swipe between pages with three fingers, AppKit sends one swipe event when the fingers
+/// lift instead of the scroll events of a two-finger swipe, as Safari and Chromium get it.
+extern "C" fn swipe(this: &AnyObject, _: Sel, event: &AnyObject) {
+    let Some(state) = state_of(this) else {
+        return;
+    };
+    let Some(tab) = state.tab.get() else {
+        return;
+    };
+    // SAFETY: AppKit sends a page view its gesture events.
+    let delta_x: f64 = unsafe { msg_send![event, deltaX] };
+    // AppKit's deltaX is positive for a swipe to the left, which goes back, as in Chromium.
+    if delta_x > 0. {
+        state.engine.go_back(tab);
+    } else if delta_x < 0. {
+        state.engine.go_forward(tab);
+    }
 }
 
 extern "C" fn key_up(this: &AnyObject, _: Sel, event: &AnyObject) {

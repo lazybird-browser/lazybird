@@ -350,7 +350,9 @@ Notes:
   can cancel, and otherwise zooms the visual viewport in the Compositor. The first step of each
   pinch starts a new gesture.
 - **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
-  (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
+  (`browser/swipe.rs`), as in Ladybird's own macOS frontend. Where the trackpad settings swipe
+  between pages with three fingers, AppKit sends the page view one `swipeWithEvent:` instead,
+  which goes back or forward at once, as in Chromium.
 - **Site settings.** `View` sends the settings of the page's site (`site_settings`) while the shell
   watches them (`lb_tab_watch_site_settings`): once when the panel opens, and again when Ladybird's
   settings, the page's site, or what content blocking blocked on it change. It reads them as
