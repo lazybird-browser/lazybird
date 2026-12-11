@@ -163,7 +163,11 @@ impl Browser {
                 _focus: subscription,
             });
         }
-        // The tab keeps its place in the tab list and its group.
+        // As in Firefox, the two tabs sit side by side in the tab list, in the group of the active tab. A pinned tab
+        // keeps its place among the pinned tabs.
+        if !self.tab_is_pinned(left) && !self.tab_is_pinned(right) {
+            self.drop_tab_beside(right, left, true, cx);
+        }
         self.load_tab(right, false, window);
         engine.set_split_tab(self.window_id, Some(right));
         if let Some(pane) = &self.split_pane {

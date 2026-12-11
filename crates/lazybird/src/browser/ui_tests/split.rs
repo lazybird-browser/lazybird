@@ -44,3 +44,44 @@ fn a_click_in_the_second_pane_goes_to_its_tab(cx: &mut TestAppContext) {
     assert!(test.shows("split"));
     assert_eq!(test.active_tab(), first);
 }
+
+#[gpui::test]
+fn the_tabs_of_a_split_share_a_row_in_the_tab_list(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    assert!(!test.shows("split-tabs"));
+
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    assert_eq!(
+        test.tabs(),
+        [b, c, a],
+        "the tab moves beside the active tab"
+    );
+    let row = test
+        .find("split-tabs")
+        .expect("the split's tabs share a row");
+    let left = test
+        .find(&format!("tab-{c}"))
+        .expect("the active tab shows");
+    let right = test.find(&format!("tab-{a}")).expect("the other tab shows");
+    assert!(row.contains(&left.center()) && row.contains(&right.center()));
+    assert_eq!(left.top(), right.top());
+    assert!(
+        left.right() <= right.left(),
+        "the left pane's tab comes first"
+    );
+
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Close Split View");
+    assert!(!test.shows("split-tabs"));
+}

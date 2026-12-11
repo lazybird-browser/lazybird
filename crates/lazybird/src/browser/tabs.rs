@@ -78,9 +78,7 @@ impl Browser {
         let has_below = self.tabs[index + 1..].iter().any(|other| !other.pinned);
         let in_group = self.tabs[index].group.is_some();
         let in_split = self.is_split(tab);
-        let can_split = !in_split
-            && self.active_tab.is_some_and(|active| active != tab)
-            && self.page_view.is_some();
+        let can_split = !in_split && self.active_tab.is_some_and(|active| active != tab);
         // Ladybird keeps a pinned tab, a tab that shows and the tabs of a private window loaded. The active tab can
         // unload after another tab shows in its place.
         let unload_check = if !unloaded

@@ -84,6 +84,13 @@ impl Render for DraggedTab {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TabRow {
+    Alone,
+    /// The tab shares its row with the other tab of the split.
+    InSplit,
+}
+
 /// The tabs of a group are always next to each other in the list.
 pub(super) enum Segment<'a> {
     Tab(&'a Tab),
@@ -648,14 +655,18 @@ impl Browser {
             );
         }
 
+        let mut ungrouped: Vec<&Tab> = Vec::new();
         for segment in self.segments() {
             match segment {
-                Segment::Tab(tab) => list = list.child(self.render_tab(tab, theme, cx)),
+                Segment::Tab(tab) => ungrouped.push(tab),
                 Segment::Group(group, tabs) => {
-                    list = list.child(self.render_group(group, &tabs, theme, cx));
+                    list = list
+                        .children(self.render_tab_rows(&std::mem::take(&mut ungrouped), theme, cx))
+                        .child(self.render_group(group, &tabs, theme, cx));
                 }
             }
         }
+        list = list.children(self.render_tab_rows(&ungrouped, theme, cx));
 
         let ends_drag = move |style: gpui::StyleRefinement,
                               _: &DraggedTab,
@@ -818,7 +829,7 @@ impl Browser {
                         .flex()
                         .flex_col()
                         .gap_0p5()
-                        .children(shown_tabs.iter().map(|tab| self.render_tab(tab, theme, cx))),
+                        .children(self.render_tab_rows(&shown_tabs, theme, cx)),
                 )
             })
             .into_any_element()
@@ -917,9 +928,53 @@ impl Browser {
         .into_any_element()
     }
 
-    fn render_tab(&self, tab: &Tab, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+    /// The two tabs of a split share a row, the left pane's first, while they are next to each other in the list.
+    fn render_tab_rows(
+        &self,
+        tabs: &[&Tab],
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let pair = self.split.as_ref().map(|split| (split.left, split.right));
+        let mut rows = Vec::new();
+        let mut index = 0;
+        while let Some(&tab) = tabs.get(index) {
+            match (pair, tabs.get(index + 1)) {
+                (Some((left, right)), Some(&next)) if tab.id == left && next.id == right => {
+                    rows.push(
+                        div()
+                            .debug_selector(|| "split-tabs".into())
+                            .flex_none()
+                            .flex()
+                            .gap_0p5()
+                            .p_0p5()
+                            .rounded_lg()
+                            .bg(theme.hover)
+                            .child(self.render_tab(tab, TabRow::InSplit, theme, cx))
+                            .child(self.render_tab(next, TabRow::InSplit, theme, cx))
+                            .into_any_element(),
+                    );
+                    index += 2;
+                }
+                _ => {
+                    rows.push(self.render_tab(tab, TabRow::Alone, theme, cx));
+                    index += 1;
+                }
+            }
+        }
+        rows
+    }
+
+    fn render_tab(
+        &self,
+        tab: &Tab,
+        row: TabRow,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
+        let in_split = row == TabRow::InSplit;
         let title = if tab.title.is_empty() {
             tab.url.clone()
         } else {
@@ -946,16 +1001,35 @@ impl Browser {
             .debug_selector(move || format!("tab-{id}"))
             .group("tab")
             .relative()
-            .flex_none()
+            .when(!in_split, |this| this.flex_none().px_2())
+            .when(in_split, |this| {
+                this.flex_1()
+                    .min_w_0()
+                    .px_1p5()
+                    .border_1()
+                    .border_color(if is_active {
+                        theme.accent
+                    } else {
+                        gpui::transparent_black()
+                    })
+                    .when(!is_active, |this| this.text_color(theme.muted_text))
+            })
             .h(px(TAB_HEIGHT))
-            .px_2()
             .flex()
             .items_center()
             .gap_2()
             .rounded_md()
             .cursor_pointer()
             .when(is_active, |this| this.bg(theme.selected).shadow_sm())
-            .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
+            .when(!is_active, |this| {
+                this.hover(|this| {
+                    this.bg(if in_split {
+                        theme.selected
+                    } else {
+                        theme.hover
+                    })
+                })
+            })
             .on_drag(dragged, |dragged, _, _, cx| {
                 cx.new(|_| DraggedTab {
                     tab: dragged.tab,
@@ -1033,7 +1107,7 @@ impl Browser {
                     .child(title),
             )
             .children(self.render_tab_indicators(tab, theme, cx))
-            .when(self.is_split(id), |this| {
+            .when(!in_split && self.is_split(id), |this| {
                 this.child(
                     gpui_component::Icon::new(gpui_kit_assets::IconName::Columns2)
                         .size(px(13.))
