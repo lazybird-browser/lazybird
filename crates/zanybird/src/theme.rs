@@ -2,17 +2,16 @@
 //!
 //! - Ladybird's own theme, as Ladybird's other frontends draw it. The color theme from about:settings tints it. The
 //!   accent is the color of the color theme, or the system accent color.
-//! - A Zed theme. Zanybird reads the same theme files as Zed: the files in `~/.config/zed/themes`, and the files of
-//!   installed Zed extensions. Each theme in a family is light or dark. The user picks one theme for each appearance,
-//!   as in Zed's `theme` setting.
+//! - A Zed theme. Zanybird reads Zed's theme files from its own themes directory, apart from Zed's: the user's own
+//!   files, and those of the Zed extensions that the theme browser installed. Each theme in a family is light or dark.
+//!   The user picks one theme for each appearance, as in Zed's `theme` setting.
 
-use std::{
-    collections::HashMap,
-    path::{Path, PathBuf},
-};
+use std::collections::{HashMap, HashSet};
 
 use gpui::{App, Hsla, SharedString, WindowAppearance, hsla, rgb, rgba};
 use serde::Deserialize;
+
+use crate::zed_themes::ThemeStore;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
@@ -256,23 +255,35 @@ pub struct ThemeRegistry {
 }
 
 impl ThemeRegistry {
-    pub fn load() -> Self {
-        let mut entries = vec![
-            ThemeEntry {
-                name: LADYBIRD_LIGHT.into(),
-                family: "Ladybird".into(),
-                is_dark: false,
-                colors: None,
-            },
-            ThemeEntry {
-                name: LADYBIRD_DARK.into(),
-                family: "Ladybird".into(),
-                is_dark: true,
-                colors: None,
-            },
-        ];
-        let mut seen: HashMap<SharedString, ()> = HashMap::new();
-        for path in zed_theme_files() {
+    /// Ladybird's own themes only.
+    pub fn builtin() -> Self {
+        Self {
+            entries: vec![
+                ThemeEntry {
+                    name: LADYBIRD_LIGHT.into(),
+                    family: "Ladybird".into(),
+                    is_dark: false,
+                    colors: None,
+                },
+                ThemeEntry {
+                    name: LADYBIRD_DARK.into(),
+                    family: "Ladybird".into(),
+                    is_dark: true,
+                    colors: None,
+                },
+            ],
+        }
+    }
+
+    /// Ladybird's own themes, and those in Zanybird's themes directory.
+    pub fn load(store: Option<&ThemeStore>) -> Self {
+        let mut registry = Self::builtin();
+        let mut seen: HashSet<SharedString> = registry
+            .entries
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        for path in store.map(ThemeStore::theme_files).unwrap_or_default() {
             let family = match std::fs::read_to_string(&path)
                 .map_err(anyhow::Error::from)
                 .and_then(|contents| parse_zed_theme_family(&contents))
@@ -284,65 +295,19 @@ impl ThemeRegistry {
                 }
             };
             for entry in family {
-                // `zed_theme_files` lists the user's files first. So a theme in the user's directory wins over an
-                // extension's theme with the same name.
-                if seen.insert(entry.name.clone(), ()).is_none() {
-                    entries.push(entry);
+                // The first theme of a name wins. The user's own files come first.
+                if seen.insert(entry.name.clone()) {
+                    registry.entries.push(entry);
                 }
             }
         }
-        log::info!("Found {} themes", entries.len());
-        Self { entries }
+        log::info!("Found {} themes", registry.entries.len());
+        registry
     }
 
     pub fn find(&self, name: &str) -> Option<&ThemeEntry> {
         self.entries.iter().find(|entry| entry.name == name)
     }
-}
-
-/// The user's own theme files come first, then the theme files of installed extensions.
-fn zed_theme_files() -> Vec<PathBuf> {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
-        return Vec::new();
-    };
-    let mut directories = vec![home.join(".config/zed/themes")];
-    let zed_data = crate::engine::application_data_directory().map(|data| {
-        data.join(std::cfg_select! {
-            target_os = "macos" => "Zed",
-            _ => "zed",
-        })
-    });
-    if let Ok(extensions) =
-        zed_data.and_then(|zed| Ok(std::fs::read_dir(zed.join("extensions/installed"))?))
-    {
-        let mut extensions: Vec<PathBuf> = extensions
-            .filter_map(|entry| entry.ok())
-            .map(|entry| entry.path().join("themes"))
-            .collect();
-        extensions.sort();
-        directories.extend(extensions);
-    }
-    let mut files = Vec::new();
-    for directory in directories {
-        files.extend(json_files(&directory));
-    }
-    files
-}
-
-fn json_files(directory: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    let mut files: Vec<PathBuf> = entries
-        .filter_map(|entry| entry.ok())
-        .map(|entry| entry.path())
-        .filter(|path| {
-            path.extension()
-                .is_some_and(|extension| extension == "json")
-        })
-        .collect();
-    files.sort();
-    files
 }
 
 #[derive(Deserialize)]
@@ -488,6 +453,26 @@ mod tests {
         let colors = entry.colors.unwrap();
         assert_eq!(colors.chrome, parse_hex_color("#101010").unwrap());
         assert_eq!(colors.accent, parse_hex_color("#ff0000").unwrap());
+    }
+
+    #[test]
+    fn reads_the_themes_in_zanybirds_directory() {
+        let directory = tempfile::tempdir().unwrap();
+        let family = |name: &str| {
+            format!(
+                r#"{{"name": "{name}", "themes": [{{"name": "{name}", "appearance": "light", "style": {{}}}}]}}"#
+            )
+        };
+        std::fs::write(directory.path().join("mine.json"), family("Mine")).unwrap();
+        std::fs::write(directory.path().join("broken.json"), "{").unwrap();
+        let registry = ThemeRegistry::load(Some(&ThemeStore::new(directory.path().into())));
+        let names: Vec<&str> = registry
+            .entries
+            .iter()
+            .map(|entry| entry.name.as_ref())
+            .collect();
+        assert_eq!(names, [LADYBIRD_LIGHT, LADYBIRD_DARK, "Mine"]);
+        assert_eq!(ThemeRegistry::load(None).entries.len(), 2);
     }
 
     #[test]

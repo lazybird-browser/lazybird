@@ -156,6 +156,8 @@ Notes:
 | `session.rs`      | The session, which restores the windows and tabs                      |
 | `ui_state.rs`     | What the interface remembers of itself, such as the chosen themes     |
 | `theme.rs`        | The chrome's colors: Ladybird's color themes and Zed's themes         |
+| `zed_themes.rs`   | Zed's theme extensions: the extension API, and the installed themes   |
+| `theme_browser.rs`| The floating window that finds, tries and installs Zed's themes       |
 
 ## How the parts work
 
@@ -269,6 +271,13 @@ Notes:
   native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with
   content, at a settled size), and only then does the shell hear of it; another click on the button
   before then cancels it.
+- **Themes.** The hub keeps one `ThemeRegistry` for every window, read from `zanybird-themes` in the
+  profile, never from Zed's own directories. The theme browser (`theme_browser.rs`) asks Zed's
+  extension API (`api.zed.dev/extensions?provides=themes`) through `ureq` on a background thread,
+  downloads an extension's `.tar.gz` to read its `themes/*.json`, and installs an extension by
+  writing those files to `zanybird-themes/<id>/`. A tried theme is `Hub::previewed_theme`, which
+  every window shows in place of its chosen theme until the theme browser closes. Tests give the hub
+  a `ThemeSource` of their own and a temporary themes directory.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
 - **Links to other applications.** Ladybird leaves finding the application that opens a URL to its
   UI. `bridge/ExternalURLHandlerMacOS.mm` asks `NSWorkspace`, as Ladybird's macOS UI does, and
@@ -378,6 +387,7 @@ beside them:
 | `zanybird-bookmarks.json`        | The bookmarks, migrated from an older `zanybird-bookmarks.tsv` |
 | `zanybird-ui.json`               | The interface's own state, such as the chosen themes           |
 | `data/zanybird-tab-histories.db` | The back and forward history of each tab of the session        |
+| `zanybird-themes/`               | The user's Zed theme files, and an `<id>/` for each installed extension |
 
 The engine owns its profile, as Ladybird does: a second Zanybird started with the same profile hands
 its URLs to the first and quits. Zanybird was called Zadybird, and before that Zedbird:

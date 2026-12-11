@@ -127,16 +127,7 @@ impl Browser {
         if let Some(name) = chosen
             && name != picker.original
         {
-            let name = name.to_string();
-            if is_dark_appearance(self, window) {
-                self.ui_state.borrow_mut().dark_theme = Some(name);
-            } else {
-                self.ui_state.borrow_mut().light_theme = Some(name);
-            }
-            self.save_ui_state(cx);
-            // The other windows take the theme too. This window is in an update, so defer the update of the other
-            // windows.
-            cx.defer(crate::hub::Hub::update_themes);
+            self.keep_theme(&name, window, cx);
         }
         self.update_theme(window, cx);
         window.focus(&self.page_focus, cx);
@@ -273,16 +264,25 @@ impl Browser {
                         )
                         .child(
                             div()
+                                .id("browse-zed-themes")
+                                .debug_selector(|| "browse-zed-themes".into())
                                 .px_3()
                                 .py_2()
+                                .flex()
+                                .items_center()
+                                .gap_2()
                                 .border_t_1()
                                 .border_color(theme.border)
-                                .text_size(px(11.))
-                                .text_color(theme.muted_text)
-                                .child(
-                                    "Zanybird reads Zed's themes: those in ~/.config/zed/themes, and those of \
-                                     Zed's installed extensions.",
-                                ),
+                                .text_size(px(12.))
+                                .text_color(theme.accent)
+                                .cursor_pointer()
+                                .hover(|this| this.bg(theme.hover))
+                                .child(Icon::new(IconName::Search).size(px(12.)))
+                                .child("Browse Zed themes…")
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.close_theme_picker(false, window, cx);
+                                    cx.defer(crate::hub::Hub::open_theme_browser);
+                                })),
                         ),
                 ),
             )
@@ -290,11 +290,4 @@ impl Browser {
             .into_any_element(),
         )
     }
-}
-
-fn is_dark_appearance(browser: &Browser, window: &Window) -> bool {
-    crate::theme::appearance_is_dark(
-        browser.appearance_settings.interface_theme,
-        window.appearance(),
-    )
 }

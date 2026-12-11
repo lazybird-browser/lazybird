@@ -9,7 +9,9 @@ mod platform_text;
 mod session;
 mod tab_groups;
 mod theme;
+mod theme_browser;
 mod ui_state;
+mod zed_themes;
 
 // The native page view, its synchronized resizes and the open panel use AppKit. Elsewhere, pages show copies of their
 // frames, and modules with the same interface stand in.
@@ -33,13 +35,13 @@ use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
 
 use crate::{
     browser::{
-        AlwaysShowBookmarksBar, Browser, CloseDevTools, CloseTab, Copy, Cut, FindInPage, FindNext,
-        FindPrevious, FocusLocation, GoBack, GoForward, Minimize, NeverShowBookmarksBar,
-        NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools, OpenLadybirdWebsite,
-        OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab, ResetZoom, SelectAll,
-        SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowDownloads,
-        ShowExtensions, ShowHistory, Stop, TakeScreenshot, ToggleBookmark, ToggleBookmarksBar,
-        ToggleSidebar, ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
+        AlwaysShowBookmarksBar, BrowseThemes, Browser, CloseDevTools, CloseTab, Copy, Cut,
+        FindInPage, FindNext, FindPrevious, FocusLocation, GoBack, GoForward, Minimize,
+        NeverShowBookmarksBar, NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools,
+        OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab,
+        ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage,
+        ShowDownloads, ShowExtensions, ShowHistory, Stop, TakeScreenshot, ToggleBookmark,
+        ToggleBookmarksBar, ToggleSidebar, ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -150,6 +152,7 @@ fn init_app(cx: &mut App) {
     // GPUI gives precedence to the key bindings that come last. So Zanybird binds its keys after the components do.
     gpui_component::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &BrowseThemes, cx| hub::Hub::open_theme_browser(cx));
     cx.on_action(|_: &About, _| {
         log::info!("Zanybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
     });
@@ -248,6 +251,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
             MenuItem::separator(),
             MenuItem::action("Settings…", OpenSettings),
             MenuItem::action("Theme…", SelectTheme),
+            MenuItem::action("Browse Zed Themes…", BrowseThemes),
             MenuItem::action("Extensions", ShowExtensions),
             MenuItem::separator(),
             MenuItem::os_submenu("Services", SystemMenuType::Services),

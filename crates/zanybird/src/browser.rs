@@ -93,6 +93,7 @@ actions!(
         ShowBookmarksBarOnHover,
         NeverShowBookmarksBar,
         SelectTheme,
+        BrowseThemes,
         OpenSettings,
         ShowHistory,
         ShowExtensions,
@@ -370,6 +371,7 @@ impl Browser {
         let downloads = hub.downloads();
         let bookmarks = hub.bookmarks();
         let ui_state = hub.ui_state();
+        let themes = hub.themes();
         let engine_is_running = hub.is_running();
         if let Some(engine) = &engine {
             engine.open_window(window_id, privacy.is_private());
@@ -479,7 +481,7 @@ impl Browser {
             bookmarks_bar_bounds: Rc::default(),
             location_bar,
             theme,
-            themes: Rc::new(ThemeRegistry::load()),
+            themes,
             theme_picker: None,
             bookmark_editor: None,
             new_tab_page: Default::default(),
@@ -1003,9 +1005,36 @@ impl Browser {
     }
 
     pub fn update_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let name = self.chosen_theme_name(window);
-        let theme = self.theme_named(&name, window);
+        let theme = match Hub::global(cx).previewed_theme() {
+            Some(previewed) => previewed,
+            None => {
+                let name = self.chosen_theme_name(window);
+                self.theme_named(&name, window)
+            }
+        };
         self.set_theme(theme, cx);
+    }
+
+    /// The colors that the window shows, also while a theme is tried.
+    pub fn theme(&self) -> Theme {
+        self.theme
+    }
+
+    pub fn set_themes(&mut self, themes: Rc<ThemeRegistry>) {
+        self.themes = themes;
+    }
+
+    /// The theme becomes the one for the appearance that the chrome is in, in every window.
+    pub fn keep_theme(&mut self, name: &str, window: &Window, cx: &mut Context<Self>) {
+        let name = Some(name.to_owned());
+        if self.chrome_is_dark(window) {
+            self.ui_state.borrow_mut().dark_theme = name;
+        } else {
+            self.ui_state.borrow_mut().light_theme = name;
+        }
+        self.save_ui_state(cx);
+        // The other windows take the theme too. This window is in an update, so defer the update of the other windows.
+        cx.defer(Hub::update_themes);
     }
 
     /// The theme picker calls this while the user moves through the themes.

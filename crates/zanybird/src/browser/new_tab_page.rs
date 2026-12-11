@@ -401,6 +401,12 @@ impl Browser {
                 }),
             )
             .shortcut(super::SelectTheme),
+            Entry::item(
+                "Browse Zed Themes\u{2026}",
+                on_browser(&browser, |_, _, cx| {
+                    cx.defer(crate::hub::Hub::open_theme_browser)
+                }),
+            ),
         ];
         self.show_chrome_menu(entries, window, cx);
     }

@@ -4,7 +4,7 @@
 
 A web browser for macOS and Linux built on the [Ladybird](https://ladybird.org) engine, with an interface
 made in [GPUI](https://github.com/zed-industries/gpui), the UI framework of the Zed editor. Tabs go
-in a sidebar or along the top, and Zanybird can use your Zed themes.
+in a sidebar or along the top, and Zanybird can use themes made for Zed.
 
 Zanybird is a proof of concept, and there are no ready-made builds yet. It's made on macOS. On
 Linux, it runs on X11 and Wayland, with a few gaps that [What's missing](#whats-missing) lists.
@@ -151,9 +151,13 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 - The browser's look follows the Appearance section of `about:settings`: the interface theme
   (System, Light or Dark), the color theme, which tints the browser as Ladybird's own interface
   does, and the color scheme that websites get.
-- Zanybird can use Zed's themes too: those in `~/.config/zed/themes`, and those that Zed's
-  extensions installed. Zanybird > Theme… (⌘K ⌘T, as in Zed) picks one for the current appearance,
-  and shows each one as you move through the list.
+- Zanybird can use themes made for Zed. Zanybird > Browse Zed Themes… opens a floating window that
+  searches Zed's theme extensions, as Zed's extensions page does. Open an extension to see its
+  themes, click one to try it in every window, and Use keeps it, installing the extension. Install
+  and Remove manage extensions without trying them. Zanybird keeps its themes in its own profile, in
+  `zanybird-themes`, apart from Zed's; drop a Zed theme file there to use your own. Zanybird > Theme…
+  (⌘K ⌘T, as in Zed) picks one of these for the current appearance, and shows each one as you move
+  through the list.
 - The new tab page shows the time, the date and the sites you visit most, over a gradient in the
   theme's color. It's frosted glass: what's behind the window shows through, blurred. Its
   settings button has a Background Opacity slider, from clear glass to solid, and can hide the

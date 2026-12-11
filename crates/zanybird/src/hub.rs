@@ -1,10 +1,10 @@
-use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui::{
     App, AppContext as _, BorrowAppContext as _, Bounds, ClipboardItem, Entity, Global, Image,
-    ImageFormat, SharedString, Task, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions,
-    point, px, size,
+    ImageFormat, SharedString, Task, TitlebarOptions, WindowBounds, WindowHandle, WindowKind,
+    WindowOptions, point, px, size,
 };
 
 use crate::{
@@ -16,7 +16,10 @@ use crate::{
         TabSettings, WindowChange, WindowId, profile_directory,
     },
     session::{Session, SessionTab, SessionWindow},
+    theme::{Theme, ThemeRegistry},
+    theme_browser::ThemeBrowser,
     ui_state::UiState,
+    zed_themes::{ThemeSource, ThemeStore, ZedExtensionApi},
 };
 
 const MAX_CLOSED: usize = 25;
@@ -64,6 +67,14 @@ pub struct Hub {
     persist: bool,
     /// The downloads folder, as Ladybird finds it. A test has no folder unless it sets one.
     screenshots_directory: Option<PathBuf>,
+    /// Every window shares the themes.
+    themes: Rc<ThemeRegistry>,
+    /// Where the user's themes are. A test has none.
+    theme_store: Option<ThemeStore>,
+    theme_source: Arc<dyn ThemeSource>,
+    /// The theme that every window shows while the user tries it in the theme browser.
+    previewed_theme: Option<Theme>,
+    theme_browser: Option<WindowHandle<ThemeBrowser>>,
     _tasks: Vec<Task<()>>,
 }
 
@@ -91,6 +102,9 @@ impl Hub {
         }));
 
         let bookmarks = Bookmarks::load(profile_directory().ok().as_deref());
+        let theme_store = profile_directory()
+            .ok()
+            .map(|profile| ThemeStore::new(profile.join("zanybird-themes")));
         Self::set_global(
             engine,
             engine_failure,
@@ -101,6 +115,11 @@ impl Hub {
             tasks,
             cx,
         );
+        cx.update_global(|hub: &mut Self, _| {
+            hub.themes = Rc::new(ThemeRegistry::load(theme_store.as_ref()));
+            hub.theme_store = theme_store;
+            hub.theme_source = Arc::new(ZedExtensionApi::new());
+        });
         Self::open_window(WindowContents::Startup, cx);
     }
 
@@ -153,6 +172,11 @@ impl Hub {
             startup_urls,
             persist,
             screenshots_directory: persist.then(downloads_directory).flatten(),
+            themes: Rc::new(ThemeRegistry::builtin()),
+            theme_store: None,
+            theme_source: Arc::new(NoThemeSource),
+            previewed_theme: None,
+            theme_browser: None,
             _tasks: tasks,
         });
     }
@@ -419,11 +443,119 @@ impl Hub {
             .ok();
     }
 
+    pub fn themes(&self) -> Rc<ThemeRegistry> {
+        self.themes.clone()
+    }
+
+    pub fn theme_store(&self) -> Option<ThemeStore> {
+        self.theme_store.clone()
+    }
+
+    pub fn theme_source(&self) -> Arc<dyn ThemeSource> {
+        self.theme_source.clone()
+    }
+
+    /// The test's themes are in `store`, and the theme browser finds more in `source`.
+    #[cfg(test)]
+    pub fn set_themes_for_test(store: ThemeStore, source: Arc<dyn ThemeSource>, cx: &mut App) {
+        cx.update_global(|hub: &mut Self, _| {
+            hub.theme_store = Some(store);
+            hub.theme_source = source;
+        });
+        Self::reload_themes(cx);
+    }
+
+    pub fn previewed_theme(&self) -> Option<Theme> {
+        self.previewed_theme
+    }
+
+    /// Every window shows the theme until the preview ends with `None`.
+    pub fn preview_theme(theme: Option<Theme>, cx: &mut App) {
+        cx.update_global(|hub: &mut Self, _| hub.previewed_theme = theme);
+        Self::update_themes(cx);
+    }
+
+    /// The theme becomes the one for the appearance that the focused window's chrome is in, and the preview ends.
+    pub fn keep_theme(name: SharedString, cx: &mut App) {
+        cx.update_global(|hub: &mut Self, _| hub.previewed_theme = None);
+        match Self::global(cx).focused_handle() {
+            Some(handle) => {
+                handle
+                    .update(cx, |browser, window, cx| {
+                        browser.keep_theme(&name, window, cx)
+                    })
+                    .ok();
+            }
+            None => Self::update_themes(cx),
+        }
+    }
+
+    /// Reads the themes directory again, after the theme browser changed it.
+    pub fn reload_themes(cx: &mut App) {
+        let themes = Rc::new(ThemeRegistry::load(Self::global(cx).theme_store.as_ref()));
+        cx.update_global(|hub: &mut Self, _| hub.themes = themes.clone());
+        for handle in Self::global(cx).handles() {
+            handle
+                .update(cx, |browser, _, _| browser.set_themes(themes.clone()))
+                .ok();
+        }
+        Self::update_themes(cx);
+    }
+
+    #[cfg(test)]
+    pub fn theme_browser(&self) -> Option<WindowHandle<ThemeBrowser>> {
+        self.theme_browser
+    }
+
+    /// The theme browser floats above the browser windows. There is one at most.
+    pub fn open_theme_browser(cx: &mut App) {
+        if let Some(handle) = Self::global(cx).theme_browser
+            && handle
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok()
+        {
+            return;
+        }
+        let bounds = Bounds::centered(None, size(px(560.), px(680.)), cx);
+        let opened = cx.open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                kind: WindowKind::Floating,
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Zed Themes".into()),
+                    ..Default::default()
+                }),
+                window_min_size: Some(size(px(420.), px(360.))),
+                ..Default::default()
+            },
+            |window, cx| cx.new(|cx| ThemeBrowser::new(window, cx)),
+        );
+        cx.spawn(async move |cx| match opened.await {
+            Ok(handle) => cx.update(|cx| {
+                cx.update_global(|hub: &mut Self, _| hub.theme_browser = Some(handle))
+            }),
+            Err(error) => log::error!("Unable to open the theme browser: {error:#}"),
+        })
+        .detach();
+    }
+
+    /// The theme browser calls this as it closes.
+    pub fn theme_browser_closed(cx: &mut App) {
+        cx.update_global(|hub: &mut Self, _| hub.theme_browser = None);
+        if Self::global(cx).previewed_theme.is_some() {
+            Self::preview_theme(None, cx);
+        }
+    }
+
     pub fn update_themes(cx: &mut App) {
         for handle in Self::global(cx).handles() {
             handle
                 .update(cx, |browser, window, cx| browser.update_theme(window, cx))
                 .ok();
+        }
+        // The theme browser takes the colors of the browser windows.
+        if let Some(handle) = Self::global(cx).theme_browser {
+            handle.update(cx, |_, _, cx| cx.notify()).ok();
         }
     }
 
@@ -839,6 +971,19 @@ fn privacy_and_focus(privacy: Privacy, focus: bool) -> NewWindow {
         privacy,
         focus,
         request: None,
+    }
+}
+
+/// Where themes come from before the hub has the real source, and in tests that give none.
+struct NoThemeSource;
+
+impl ThemeSource for NoThemeSource {
+    fn search(&self, _: &str) -> anyhow::Result<Vec<crate::zed_themes::ThemeExtension>> {
+        anyhow::bail!("Zanybird cannot reach Zed's extensions")
+    }
+
+    fn download(&self, _: &str) -> anyhow::Result<Vec<crate::zed_themes::ThemeFile>> {
+        anyhow::bail!("Zanybird cannot reach Zed's extensions")
     }
 }
 

@@ -14,6 +14,7 @@ mod screenshot;
 mod site_settings;
 mod split;
 mod tabs;
+mod theme_browser;
 mod unloading;
 
 use std::{sync::Arc, time::Duration};
