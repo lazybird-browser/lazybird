@@ -757,7 +757,13 @@ pub struct LbSuggestion {
     pub title: LbString,
     pub subtitle: LbString,
     pub can_be_inline_completed: bool,
+    pub favicon_png: *const u8,
+    pub favicon_png_length: usize,
 }
+
+pub const LB_LOCATION_BAR_DESTINATION_URL: u32 = 0;
+pub const LB_LOCATION_BAR_DESTINATION_SEARCH: u32 = 1;
+pub const LB_LOCATION_BAR_DESTINATION_TYPED_TEXT: u32 = 2;
 
 pub const LB_DIALOG_ALERT: u32 = 0;
 pub const LB_DIALOG_CONFIRM: u32 = 1;
@@ -968,6 +974,14 @@ unsafe extern "C" {
     pub safe fn lb_tab_color_picker_update(tab: LbTabId, has_color: bool, color: u32, closed: bool);
     pub fn lb_engine_query_suggestions(query_id: u64, text: *const c_char, text_length: usize);
     pub safe fn lb_engine_cancel_suggestions();
+    pub fn lb_engine_record_location_bar_use(
+        input: *const c_char,
+        input_length: usize,
+        destination: *const c_char,
+        destination_length: usize,
+        destination_kind: u32,
+        was_explicit: bool,
+    );
     pub safe fn lb_engine_query_top_sites(request_id: u64, limit: usize);
     pub fn lb_engine_install_extension(path: *const c_char, path_length: usize);
     pub safe fn lb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);

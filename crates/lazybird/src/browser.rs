@@ -1093,7 +1093,13 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         match event {
-            LocationBarEvent::Submit(text) => {
+            LocationBarEvent::Submit { text, used } => {
+                // A private window leaves nothing behind, so the engine does not learn from it.
+                if let (Some(engine), Some(used), false) =
+                    (&self.engine, used, self.privacy.is_private())
+                {
+                    engine.record_location_bar_use(used.clone());
+                }
                 match (&self.engine, self.active_tab) {
                     (Some(engine), Some(tab)) => engine.load_from_location_bar(tab, text),
                     _ => self.open_tab(text, window, cx),

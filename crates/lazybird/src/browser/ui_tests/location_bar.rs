@@ -1,7 +1,14 @@
+use std::sync::Arc;
+
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, Suggestion, SuggestionKind};
+use crate::{
+    browser::Privacy,
+    engine::{
+        Command, EngineEvent, LocationBarDestination, LocationBarUse, Suggestion, SuggestionKind,
+    },
+};
 
 fn reddit(can_be_inline_completed: bool) -> Suggestion {
     Suggestion {
@@ -11,6 +18,7 @@ fn reddit(can_be_inline_completed: bool) -> Suggestion {
         title: Some("Reddit".into()),
         subtitle: None,
         can_be_inline_completed,
+        favicon: None,
     }
 }
 
@@ -22,6 +30,7 @@ fn search(text: &str) -> Suggestion {
         title: None,
         subtitle: None,
         can_be_inline_completed: false,
+        favicon: None,
     }
 }
 
@@ -46,6 +55,17 @@ impl BrowserTest {
             .expect("the location bar asked for suggestions");
         self.send(EngineEvent::Suggestions { query, suggestions });
         query
+    }
+
+    /// What the engine learned from the location bar since the last call.
+    fn uses(&self) -> Vec<LocationBarUse> {
+        self.commands()
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::RecordLocationBarUse(used) => Some(used),
+                _ => None,
+            })
+            .collect()
     }
 
     fn loads(&self) -> Vec<(String, bool)> {
@@ -142,4 +162,113 @@ fn escape_takes_the_completion_back(cx: &mut TestAppContext) {
 
     test.keys("escape");
     assert_eq!(test.location_text(), ("redd".into(), "".into()));
+}
+
+fn used(
+    input: &str,
+    destination: &str,
+    kind: LocationBarDestination,
+    explicit: bool,
+) -> LocationBarUse {
+    LocationBarUse {
+        input: input.into(),
+        destination: destination.into(),
+        destination_kind: kind,
+        was_explicit: explicit,
+    }
+}
+
+#[gpui::test]
+fn taking_the_completion_teaches_the_engine(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("redd");
+    test.answer_suggestions(vec![reddit(true), search("redd")]);
+    test.keys("enter");
+    assert_eq!(
+        test.uses(),
+        [used(
+            "redd",
+            "https://www.reddit.com/",
+            LocationBarDestination::Url,
+            false
+        )]
+    );
+}
+
+#[gpui::test]
+fn a_suggestion_the_user_chooses_teaches_the_engine(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("redd");
+    test.answer_suggestions(vec![reddit(false), search("redd")]);
+    test.keys("down down enter");
+    assert_eq!(
+        test.uses(),
+        [used("redd", "redd", LocationBarDestination::Search, true)]
+    );
+}
+
+#[gpui::test]
+fn typed_text_teaches_the_engine(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    // GPUI reports a change of focus only in the active window.
+    test.update(|_, window, _| window.activate_window());
+    test.keys("secondary-l");
+    test.type_text("reddit.com");
+    test.keys("enter");
+    assert_eq!(
+        test.uses(),
+        [used(
+            "reddit.com",
+            "reddit.com",
+            LocationBarDestination::TypedText,
+            false
+        )]
+    );
+
+    // Enter on the URL that the field shows is not something the user typed.
+    let tab = test.active_tab();
+    test.load(tab, "https://www.reddit.com/", "Reddit");
+    test.keys("secondary-l");
+    // A simulated Enter types over the selection. So the caret moves off it first.
+    test.keys("right enter");
+    let commands = test.commands();
+    assert!(
+        commands
+            .iter()
+            .any(|command| matches!(command, Command::Load { .. })),
+        "{commands:?}"
+    );
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::RecordLocationBarUse(_)))
+    );
+}
+
+#[gpui::test]
+fn a_private_window_teaches_the_engine_nothing(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    test.keys("secondary-l");
+    test.type_text("reddit.com");
+    test.keys("enter");
+    assert_eq!(test.uses(), []);
+}
+
+#[gpui::test]
+fn a_suggestion_shows_its_page_s_favicon(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("redd");
+    let favicon = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, Vec::new()));
+    test.answer_suggestions(vec![
+        Suggestion {
+            favicon: Some(favicon),
+            ..reddit(true)
+        },
+        search("redd"),
+    ]);
+    assert!(test.shows("suggestion-favicon-0"));
+    assert!(!test.shows("suggestion-favicon-1"));
 }

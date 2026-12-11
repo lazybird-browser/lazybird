@@ -181,6 +181,11 @@ void Places::cancel_suggestions()
     m_autocomplete->cancel_pending_query();
 }
 
+void Places::record_location_bar_use(WebView::OmniboxEngagement engagement)
+{
+    m_autocomplete->record_engagement(move(engagement));
+}
+
 static LbString lb_string(StringView string)
 {
     return { string.characters_without_null_termination(), string.length() };
@@ -225,6 +230,8 @@ void Places::send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggesti
             .title = keep(suggestion.title.value_or(String {})),
             .subtitle = keep(suggestion.subtitle.value_or(String {})),
             .can_be_inline_completed = suggestion.can_be_inline_completed,
+            .favicon_png = suggestion.favicon_png.has_value() ? suggestion.favicon_png->data() : nullptr,
+            .favicon_png_length = suggestion.favicon_png.has_value() ? suggestion.favicon_png->size() : 0,
         });
     }
     m_callbacks.suggestions(m_callbacks.context, query_id, shell_suggestions.data(), shell_suggestions.size(), kind == WebView::AutocompleteResultKind::Final);

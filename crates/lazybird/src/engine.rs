@@ -592,6 +592,26 @@ pub struct Suggestion {
     pub subtitle: Option<String>,
     /// Ladybird lets the location bar complete the typed text to this suggestion, as to a site the user visits often.
     pub can_be_inline_completed: bool,
+    pub favicon: Option<Arc<gpui::Image>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocationBarDestination {
+    Url,
+    Search,
+    /// The text as the user typed it. The engine decides whether it is a URL or a search.
+    TypedText,
+}
+
+/// The user typed `input` in the location bar and went to `destination`. The engine learns from this what to complete
+/// that input to next time.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LocationBarUse {
+    pub input: String,
+    pub destination: String,
+    pub destination_kind: LocationBarDestination,
+    /// The user chose the suggestion themselves, not by taking the completion or the first suggestion.
+    pub was_explicit: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1221,6 +1241,7 @@ pub enum Command {
         text: String,
     },
     CancelSuggestions,
+    RecordLocationBarUse(LocationBarUse),
     InstallExtension(PathBuf),
     AnswerExtensionPrompt {
         kind: ExtensionPromptKind,
@@ -1898,6 +1919,10 @@ impl Engine {
     }
 
     /// [`EngineEvent::Suggestions`] answers with the same ID.
+    pub fn record_location_bar_use(&self, used: LocationBarUse) {
+        self.send(Command::RecordLocationBarUse(used));
+    }
+
     pub fn query_suggestions(&self, query: u64, text: &str) {
         self.send(Command::QuerySuggestions {
             query,
@@ -2408,6 +2433,24 @@ fn run(shared: &Shared, command: Command) {
             unsafe { sys::lb_engine_query_suggestions(query, text.as_ptr().cast(), text.len()) };
         }
         Command::CancelSuggestions => sys::lb_engine_cancel_suggestions(),
+        Command::RecordLocationBarUse(used) => {
+            let kind = match used.destination_kind {
+                LocationBarDestination::Url => sys::LB_LOCATION_BAR_DESTINATION_URL,
+                LocationBarDestination::Search => sys::LB_LOCATION_BAR_DESTINATION_SEARCH,
+                LocationBarDestination::TypedText => sys::LB_LOCATION_BAR_DESTINATION_TYPED_TEXT,
+            };
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_engine_record_location_bar_use(
+                    used.input.as_ptr().cast(),
+                    used.input.len(),
+                    used.destination.as_ptr().cast(),
+                    used.destination.len(),
+                    kind,
+                    used.was_explicit,
+                )
+            };
+        }
         Command::InstallExtension(path) => {
             let path = path.as_os_str().as_encoded_bytes();
             // SAFETY: The path is valid for the call. The call copies it.
@@ -3220,6 +3263,20 @@ unsafe extern "C" fn on_suggestions(
                 title: string(suggestion.title),
                 subtitle: string(suggestion.subtitle),
                 can_be_inline_completed: suggestion.can_be_inline_completed,
+                favicon: (!suggestion.favicon_png.is_null() && suggestion.favicon_png_length > 0)
+                    .then(|| {
+                        // SAFETY: The favicon is `favicon_png_length` bytes, valid for the call.
+                        let png = unsafe {
+                            slice::from_raw_parts(
+                                suggestion.favicon_png,
+                                suggestion.favicon_png_length,
+                            )
+                        };
+                        Arc::new(gpui::Image::from_bytes(
+                            gpui::ImageFormat::PNG,
+                            png.to_vec(),
+                        ))
+                    }),
             }
         })
         .collect();

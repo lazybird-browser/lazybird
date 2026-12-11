@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc};
 
 use gpui::{
     AnyElement, App, Bounds, Context, Entity, EventEmitter, FocusHandle, Focusable, MouseButton,
-    Pixels, SharedString, Subscription, Window, canvas, deferred, div, prelude::*, px,
+    Pixels, SharedString, Subscription, Window, canvas, deferred, div, img, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -11,14 +11,21 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use crate::{
-    engine::{EditCommand, Engine, Suggestion, SuggestionKind},
+    engine::{
+        EditCommand, Engine, LocationBarDestination, LocationBarUse, Suggestion, SuggestionKind,
+    },
     theme::Theme,
 };
 
 const MAX_SUGGESTIONS: usize = 8;
 
 pub enum LocationBarEvent {
-    Submit(String),
+    /// `used` is `None` when the user did not type the text, for example when they pressed Enter on the URL that the
+    /// field showed.
+    Submit {
+        text: String,
+        used: Option<LocationBarUse>,
+    },
     Cancel,
     ToggleBookmark,
     ShowSiteSettings,
@@ -193,13 +200,25 @@ impl LocationBar {
         cx.notify();
     }
 
-    fn pick_suggestion(&mut self, index: usize, cx: &mut Context<Self>) {
+    /// `was_explicit` is true when the user chose the suggestion with a click or the arrow keys.
+    fn pick_suggestion(&mut self, index: usize, was_explicit: bool, cx: &mut Context<Self>) {
         let Some(suggestion) = self.suggestions.get(index) else {
             return;
         };
         let text = suggestion.text.clone();
+        // Choosing a search engine is not where the typed text leads. So Ladybird does not learn from it.
+        let used =
+            (suggestion.kind != SuggestionKind::ChooseSearchEngine).then(|| LocationBarUse {
+                input: self.typed.clone(),
+                destination: text.clone(),
+                destination_kind: match suggestion.kind {
+                    SuggestionKind::Search => LocationBarDestination::Search,
+                    _ => LocationBarDestination::Url,
+                },
+                was_explicit,
+            });
         self.close_suggestions(cx);
-        cx.emit(LocationBarEvent::Submit(text));
+        cx.emit(LocationBarEvent::Submit { text, used });
     }
 
     fn handle_input_event(
@@ -219,6 +238,7 @@ impl LocationBar {
                     self.url.clone()
                 };
                 self.set_value(url, window, cx);
+                self.typed.clear();
                 input.update(cx, |input, cx| input.select_all(window, cx));
                 cx.notify();
             }
@@ -229,13 +249,22 @@ impl LocationBar {
             }
             InputEvent::PressEnter { .. } => {
                 if let Some(selected) = self.selected {
-                    self.pick_suggestion(selected, cx);
+                    // A completion selects its suggestion without the user choosing it.
+                    let was_explicit = !self.is_completed;
+                    self.pick_suggestion(selected, was_explicit, cx);
                     return;
                 }
                 let text = input.read(cx).value().trim().to_owned();
+                // The user typed the text if it is not the URL that the field shows when it gets the focus.
+                let used = (!self.typed.trim().is_empty()).then(|| LocationBarUse {
+                    input: self.typed.clone(),
+                    destination: text.clone(),
+                    destination_kind: LocationBarDestination::TypedText,
+                    was_explicit: false,
+                });
                 self.close_suggestions(cx);
                 if !text.is_empty() {
-                    cx.emit(LocationBarEvent::Submit(text));
+                    cx.emit(LocationBarEvent::Submit { text, used });
                 }
             }
             // gpui-component sends `Change` only for edits by the user, not for `set_value`. So `typed` stays the text
@@ -563,8 +592,21 @@ impl LocationBar {
                     .child(
                         div()
                             .flex_none()
+                            .size(px(14.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .text_color(theme.muted_text)
-                            .child(Icon::new(icon).size(px(14.))),
+                            .map(|this| match suggestion.favicon.clone() {
+                                Some(favicon) => this.child(
+                                    img(favicon)
+                                        .debug_selector(move || {
+                                            format!("suggestion-favicon-{index}")
+                                        })
+                                        .size(px(14.)),
+                                ),
+                                None => this.child(Icon::new(icon).size(px(14.))),
+                            }),
                     )
                     .child(
                         div()
@@ -593,7 +635,9 @@ impl LocationBar {
                         window.prevent_default();
                         cx.stop_propagation();
                     })
-                    .on_click(cx.listener(move |this, _, _, cx| this.pick_suggestion(index, cx)))
+                    .on_click(
+                        cx.listener(move |this, _, _, cx| this.pick_suggestion(index, true, cx)),
+                    )
             });
         Some(
             deferred(

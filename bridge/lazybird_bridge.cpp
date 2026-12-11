@@ -746,6 +746,33 @@ void lb_engine_cancel_suggestions(void)
     });
 }
 
+void lb_engine_record_location_bar_use(char const* input, size_t input_length, char const* destination,
+    size_t destination_length, uint32_t destination_kind, bool was_explicit)
+{
+    run_on_engine([input = copy_string(input, input_length), destination = copy_string(destination, destination_length), destination_kind, was_explicit](Lazybird::Engine& engine) {
+        auto destination_text = String::from_utf8_with_replacement_character(destination);
+        auto kind = WebView::OmniboxDestinationKind::URL;
+        switch (destination_kind) {
+        case LB_LOCATION_BAR_DESTINATION_SEARCH:
+            kind = WebView::OmniboxDestinationKind::Search;
+            break;
+        case LB_LOCATION_BAR_DESTINATION_TYPED_TEXT:
+            // This follows Ladybird's omnibox, which commits typed text in the same way.
+            if (WebView::classify_user_input(destination_text).classification == WebView::UserInputClassification::Search)
+                kind = WebView::OmniboxDestinationKind::Search;
+            break;
+        default:
+            break;
+        }
+        engine.places().record_location_bar_use({
+            .input = String::from_utf8_with_replacement_character(input),
+            .destination_kind = kind,
+            .destination = move(destination_text),
+            .was_explicit = was_explicit,
+        });
+    });
+}
+
 void lb_engine_query_top_sites(uint64_t request_id, size_t limit)
 {
     run_on_engine([request_id, limit](Lazybird::Engine& engine) {

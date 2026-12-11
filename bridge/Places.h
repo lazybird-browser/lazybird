@@ -37,6 +37,7 @@ public:
 
     void query_suggestions(u64 query_id, String text);
     void cancel_suggestions();
+    void record_location_bar_use(WebView::OmniboxEngagement);
     void send_top_sites(u64 request_id, size_t limit);
 
 private:

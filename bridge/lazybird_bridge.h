@@ -299,7 +299,17 @@ typedef struct {
     LbString subtitle;
     // The location bar can complete the typed text to this suggestion while the user types.
     bool can_be_inline_completed;
+    // The favicon of the page as PNG data, or none.
+    uint8_t const* favicon_png;
+    size_t favicon_png_length;
 } LbSuggestion;
+
+typedef enum {
+    LB_LOCATION_BAR_DESTINATION_URL = 0,
+    LB_LOCATION_BAR_DESTINATION_SEARCH = 1,
+    // The text as the user typed it. The engine decides whether it is a URL or a search.
+    LB_LOCATION_BAR_DESTINATION_TYPED_TEXT = 2,
+} LbLocationBarDestination;
 
 // A page from the history.
 typedef struct {
@@ -1044,6 +1054,12 @@ LB_API void lb_engine_clipboard_read(uint64_t request_id, char const* text, size
 // query replaces the last one.
 LB_API void lb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length);
 LB_API void lb_engine_cancel_suggestions(void);
+// The user typed `input` in the location bar and went to `destination`. The engine learns from this what to suggest
+// and complete for that input next time, as Ladybird's location bar does. `was_explicit` is true when the user chose
+// the suggestion themselves, not by taking the completion or the first suggestion. Call this only for windows that
+// are not private.
+LB_API void lb_engine_record_location_bar_use(char const* input, size_t input_length, char const* destination,
+    size_t destination_length, uint32_t destination_kind, bool was_explicit);
 // Asks for the sites that the user visits most, with one page for each site. The answer comes through `top_sites` with
 // the same ID.
 LB_API void lb_engine_query_top_sites(uint64_t request_id, size_t limit);

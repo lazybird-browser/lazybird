@@ -233,12 +233,16 @@ Notes:
   `ApplicationWebUI` and sends those of a downloads page to a `DownloadsPage`
   (`bridge/DownloadsPage.cpp`). Opening a downloaded file goes to the shell
   (`open_downloaded_file`), as AppKit opens files on the main thread.
-- **Completing in the location bar.** Ladybird marks a suggestion `can_be_inline_completed` only
-  for an address the user went to directly, which the history counts from the visits that
-  `lb_tab_load` makes with `from_location_bar`. `location_bar.rs` completes the typed text to the
-  first such suggestion, as Ladybird's `Omnibox` does, in a simpler form: it completes only at the
-  end of the text, keeps the completion while the user types into it, and completes nothing after a
-  key that deletes until the user types again.
+- **Completing in the location bar.** Ladybird marks a suggestion `can_be_inline_completed` for an
+  address the user went to directly, which the history counts from the visits that `lb_tab_load`
+  makes with `from_location_bar`, and for what the user went to before from the same typed text. The
+  shell reports each use of the location bar with `lb_engine_record_location_bar_use()`, as
+  Ladybird's `Omnibox` records its engagements, except in private windows. That is what completes a
+  site after one visit, also when the site redirects to an address with a query. `location_bar.rs`
+  completes the typed text to the first such suggestion, as Ladybird's `Omnibox` does, in a simpler
+  form: it completes only at the end of the text, keeps the completion while the user types into it,
+  and completes nothing after a key that deletes until the user types again. Suggestions carry their
+  page's favicon.
 - **Discarding tabs.** Ladybird's `TabDiscarder` asks a view's UI to discard a tab that stayed
   hidden for long, or for memory, and `unload_by_user()` asks for the tabs of one process.
   `View::did_request_discard()` asks Ladybird to keep the tab's state (its sessionStorage and mute
