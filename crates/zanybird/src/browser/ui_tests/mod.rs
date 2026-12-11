@@ -2,6 +2,7 @@
 
 mod bookmarks_bar;
 mod bubbles;
+mod downloads;
 mod extensions;
 mod location_bar;
 mod menus;

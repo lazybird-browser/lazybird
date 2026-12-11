@@ -159,8 +159,9 @@ about the build.
 - **Find in page** (⌘F) has toggles for matching case, whole words and regular expressions, and
   marks beside the scrollbar where the matches are. It finds text across links and other elements in
   a sentence, and in the frames of a page that come from the same site.
-- **Downloads** are listed in a window of their own (⇧⌘J, or the toolbar's downloads button, which
-  shows their progress). There you can pause, resume, cancel and retry them, and show their files.
+- **Downloads** show in a panel under the toolbar's downloads button, which shows their progress,
+  or with ⇧⌘J. There you can pause, resume, cancel and retry them, and show their files. **Show All
+  Downloads** opens Ladybird's `about:downloads` page.
 - **Screenshots** (⇧⌘S, or the camera button next to the browser's menu) cover the page with a
   still of it. Drag out the part to keep, then move it or resize it by its handles, or pick **Save
   visible** for all of what shows or **Save full page** for the whole page. **Copy** puts the picture

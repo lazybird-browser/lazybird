@@ -524,9 +524,11 @@ impl Browser {
             .when(self.privacy == Privacy::Normal, |this| {
                 this.children(self.render_extension_toolbar_buttons(theme, cx))
             })
-            .when(self.downloads.read(cx).has_unseen(), |this| {
-                this.child(self.render_downloads_button(theme, cx))
-            })
+            // The open panel hangs from the button.
+            .when(
+                self.downloads.read(cx).has_unseen() || self.downloads_panel.is_some(),
+                |this| this.child(self.render_downloads_button(theme, cx)),
+            )
     }
 
     fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {

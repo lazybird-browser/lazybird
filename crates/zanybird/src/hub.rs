@@ -9,7 +9,7 @@ use gpui::{
 use crate::{
     bookmarks::Bookmarks,
     browser::{Browser, Privacy, WindowContents},
-    downloads::{Downloads, DownloadsWindow},
+    downloads::Downloads,
     engine::{
         AppearanceSettings, Engine, EngineEvent, ExtensionAction, TabId, TabSettings, WindowId,
         profile_directory,
@@ -46,7 +46,7 @@ pub struct Hub {
     focused: Option<WindowId>,
     next_window_id: WindowId,
     downloads: Entity<Downloads>,
-    downloads_window: Option<WindowHandle<DownloadsWindow>>,
+
     bookmarks: Rc<RefCell<Bookmarks>>,
     ui_state: Rc<RefCell<UiState>>,
     /// The latest settings and toolbar buttons. A window that opens later starts with them.
@@ -140,7 +140,7 @@ impl Hub {
             focused: None,
             next_window_id: 1,
             downloads,
-            downloads_window: None,
+
             bookmarks: Rc::new(RefCell::new(bookmarks)),
             ui_state: Rc::new(RefCell::new(ui_state)),
             appearance_settings: None,
@@ -401,25 +401,6 @@ impl Hub {
             }
             (first, rest)
         })
-    }
-
-    pub fn show_downloads(cx: &mut App) {
-        let (existing, downloads) = {
-            let hub = Self::global(cx);
-            (hub.downloads_window, hub.downloads.clone())
-        };
-        downloads.update(cx, |downloads, cx| downloads.mark_seen(cx));
-        if crate::downloads::activate(existing, cx) {
-            return;
-        }
-        let opened = crate::downloads::open(&downloads, cx);
-        cx.spawn(async move |cx| match opened.await {
-            Ok(window) => cx.update(|cx| {
-                cx.update_global(|hub: &mut Self, _| hub.downloads_window = Some(window))
-            }),
-            Err(error) => log::error!("Unable to open the downloads window: {error:#}"),
-        })
-        .detach();
     }
 
     /// Call this before the windows close. So the saved session keeps every window.

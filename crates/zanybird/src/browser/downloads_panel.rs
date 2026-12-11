@@ -1,0 +1,375 @@
+use gpui::{
+    Anchor, AnyElement, App, ClickEvent, Context, FocusHandle, KeyDownEvent, MouseButton,
+    SharedString, Window, anchored, deferred, div, point, prelude::*, px, relative,
+};
+use gpui_component::Icon;
+use gpui_kit_assets::IconName;
+
+use super::Browser;
+use crate::{
+    downloads::{file_icon, status_line},
+    engine::{Download, DownloadAction, DownloadStatus},
+    theme::Theme,
+};
+
+const PANEL_WIDTH: f32 = 380.;
+const ROW_HEIGHT: f32 = 52.;
+/// As in Ladybird, the list grows to three downloads. Past that, it scrolls with half of the next one in view.
+const FULLY_VISIBLE_ROWS: f32 = 3.;
+
+pub(super) struct DownloadsPanel {
+    /// The panel takes the keyboard. So Escape closes it.
+    focus: FocusHandle,
+}
+
+impl Browser {
+    pub(super) fn toggle_downloads_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.downloads_panel.is_some() {
+            self.close_downloads_panel(cx);
+            self.focus_page(window, cx);
+            return;
+        }
+        self.downloads
+            .update(cx, |downloads, cx| downloads.mark_seen(cx));
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        self.downloads_panel = Some(DownloadsPanel { focus });
+        cx.notify();
+    }
+
+    fn close_downloads_panel(&mut self, cx: &mut Context<Self>) {
+        if self.downloads_panel.take().is_some() {
+            // The panel showed the downloads that came while it was open.
+            self.downloads
+                .update(cx, |downloads, cx| downloads.mark_seen(cx));
+            cx.notify();
+        }
+    }
+
+    fn show_all_downloads(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_downloads_panel(cx);
+        self.show_browser_page("about:downloads", window, cx);
+    }
+
+    pub(super) fn render_downloads_panel(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let panel = self.downloads_panel.as_ref()?;
+        let items = self.downloads.read(cx).items().to_vec();
+        let has_finished = items.iter().any(|item| !item.status.is_active());
+        let rows: Vec<AnyElement> = items
+            .iter()
+            .map(|item| self.render_download_row(item, theme))
+            .collect();
+
+        let header = div()
+            .px_3()
+            .pb_1()
+            .flex()
+            .items_center()
+            .child(
+                div()
+                    .flex_1()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child("Downloads"),
+            )
+            .child(
+                div()
+                    .id("clear-downloads")
+                    .debug_selector(|| "clear-downloads".into())
+                    .px_2()
+                    .py_0p5()
+                    .rounded_md()
+                    .text_size(px(12.))
+                    .text_color(theme.muted_text)
+                    .when(has_finished, |this| {
+                        this.cursor_pointer()
+                            .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.downloads.read(cx).clear_finished()
+                            }))
+                    })
+                    .when(!has_finished, |this| this.opacity(0.5))
+                    .child("Clear Finished"),
+            );
+
+        let list = if rows.is_empty() {
+            div()
+                .h(px(80.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(theme.muted_text)
+                .child("No downloads")
+                .into_any_element()
+        } else {
+            div()
+                .id("downloads-list")
+                .max_h(px(ROW_HEIGHT * (FULLY_VISIBLE_ROWS + 0.5)))
+                .overflow_y_scroll()
+                .px_1()
+                .flex()
+                .flex_col()
+                .children(rows)
+                .into_any_element()
+        };
+
+        let show_all = div()
+            .id("show-all-downloads")
+            .debug_selector(|| "show-all-downloads".into())
+            .mx_1()
+            .px_2()
+            .h(px(30.))
+            .flex()
+            .items_center()
+            .rounded_md()
+            .cursor_pointer()
+            .hover(|this| this.bg(theme.hover))
+            .child("Show All Downloads")
+            .on_click(cx.listener(|this, _, window, cx| this.show_all_downloads(window, cx)));
+
+        let card = div()
+            .id("downloads-panel")
+            .debug_selector(|| "downloads-panel".into())
+            .track_focus(&panel.focus)
+            .key_context("DownloadsPanel")
+            .occlude()
+            .w(px(PANEL_WIDTH))
+            .py_2()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .rounded_lg()
+            .bg(theme.surface)
+            .border_1()
+            .border_color(theme.border)
+            .shadow_xl()
+            .text_color(theme.text)
+            .font_family(".SystemUIFont")
+            .text_size(px(13.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // The button toggles the panel itself. So a press on it must not close the panel first.
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                if !this.downloads_button.get().contains(&event.position) {
+                    this.close_downloads_panel(cx);
+                }
+            }))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" {
+                    this.close_downloads_panel(cx);
+                    this.focus_page(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+            .child(header)
+            .child(list)
+            .child(div().mx_3().h(px(1.)).bg(theme.border))
+            .child(show_all);
+
+        // The panel hangs under the button in the toolbar, and stands above it in the sidebar's footer.
+        let button = self.downloads_button.get();
+        let (position, corner) = if self.toolbar_in_sidebar() {
+            (
+                point(button.left(), button.top() - px(6.)),
+                Anchor::BottomLeft,
+            )
+        } else {
+            (
+                point(button.right(), button.bottom() + px(6.)),
+                Anchor::TopRight,
+            )
+        };
+        Some(
+            deferred(
+                anchored()
+                    .position(position)
+                    .anchor(corner)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(card),
+            )
+            .with_priority(1)
+            .into_any_element(),
+        )
+    }
+
+    fn render_download_row(&self, item: &Download, theme: Theme) -> AnyElement {
+        let id = item.id;
+        let name: SharedString = item
+            .path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| item.url.clone())
+            .into();
+        let progress = match (item.status, item.total_size) {
+            (DownloadStatus::InProgress | DownloadStatus::Paused, Some(total)) if total > 0 => {
+                Some((item.downloaded_size as f32 / total as f32).min(1.))
+            }
+            _ => None,
+        };
+        let is_done = item.status == DownloadStatus::Completed;
+        let path = item.path.clone();
+
+        let button = |id: (&'static str, u64), icon: IconName, tooltip: &'static str| {
+            div()
+                .id(id)
+                .flex_none()
+                .size(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .cursor_pointer()
+                .text_color(theme.muted_text)
+                .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                .child(Icon::new(icon).size(px(15.)))
+                .tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(tooltip).build(window, cx)
+                })
+        };
+        let downloads = self.downloads.clone();
+        let act = move |action: DownloadAction| {
+            let downloads = downloads.clone();
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| downloads.read(cx).act(id, action)
+        };
+
+        div()
+            .id(("download", id))
+            .debug_selector(move || format!("download-{id}"))
+            .h(px(ROW_HEIGHT))
+            .flex_none()
+            .px_2()
+            .flex()
+            .items_center()
+            .gap_3()
+            .rounded_md()
+            .hover(|this| this.bg(theme.hover.opacity(0.6)))
+            .when(is_done, |this| {
+                let path = path.clone();
+                this.cursor_pointer().on_click(move |event, _, cx| {
+                    if event.click_count() == 2 {
+                        cx.open_with_system(&path)
+                    }
+                })
+            })
+            .child(
+                div()
+                    .flex_none()
+                    .size(px(36.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_lg()
+                    .bg(theme.chrome)
+                    .border_1()
+                    .border_color(theme.border)
+                    .text_color(match item.status {
+                        DownloadStatus::Failed => theme.warning,
+                        DownloadStatus::Completed => theme.accent,
+                        _ => theme.muted_text,
+                    })
+                    .child(Icon::new(file_icon(&name)).size(px(18.))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .when(item.status == DownloadStatus::Canceled, |this| {
+                                this.line_through().text_color(theme.muted_text)
+                            })
+                            .child(name),
+                    )
+                    .when_some(progress, |this, progress| {
+                        this.child(
+                            div()
+                                .h(px(4.))
+                                .w_full()
+                                .rounded_full()
+                                .bg(theme.border)
+                                .child(div().h_full().w(relative(progress)).rounded_full().bg(
+                                    if item.status == DownloadStatus::Paused {
+                                        theme.muted_text
+                                    } else {
+                                        theme.accent
+                                    },
+                                )),
+                        )
+                    })
+                    .child(
+                        div()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .text_ellipsis()
+                            .text_size(px(11.))
+                            .text_color(if item.status == DownloadStatus::Failed {
+                                theme.warning
+                            } else {
+                                theme.muted_text
+                            })
+                            .child(status_line(item)),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap_0p5()
+                    .when(
+                        item.status == DownloadStatus::InProgress && item.can_resume,
+                        |this| {
+                            this.child(
+                                button(("pause", id), IconName::Pause, "Pause")
+                                    .on_click(act(DownloadAction::Pause)),
+                            )
+                        },
+                    )
+                    .when(item.status == DownloadStatus::Paused, |this| {
+                        this.child(
+                            button(("resume", id), IconName::Play, "Resume")
+                                .on_click(act(DownloadAction::Resume)),
+                        )
+                    })
+                    .when(item.status.is_active(), |this| {
+                        this.child(
+                            button(("cancel", id), IconName::X, "Cancel")
+                                .on_click(act(DownloadAction::Cancel)),
+                        )
+                    })
+                    .when(
+                        matches!(
+                            item.status,
+                            DownloadStatus::Failed | DownloadStatus::Canceled
+                        ) && item.can_retry,
+                        |this| {
+                            this.child(
+                                button(("retry", id), IconName::RotateCw, "Try Again")
+                                    .on_click(act(DownloadAction::Retry)),
+                            )
+                        },
+                    )
+                    .when(is_done, |this| {
+                        this.child(
+                            button(("reveal", id), IconName::FolderOpen, "Show in Finder")
+                                .on_click(move |_, _, cx| cx.reveal_path(&path)),
+                        )
+                    })
+                    .when(!item.status.is_active(), |this| {
+                        this.child(
+                            button(("remove", id), IconName::Trash, "Remove from List")
+                                .on_click(act(DownloadAction::Remove)),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+}

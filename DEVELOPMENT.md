@@ -126,7 +126,7 @@ Notes:
 | `page.rs`         | The page area that paints copies of the frames                        |
 | `resize_sync.rs`  | Resizing the page together with its window                            |
 | `location_bar.rs` | The location bar and its suggestions                                  |
-| `downloads.rs`    | The downloads, and their window                                       |
+| `downloads.rs`    | The downloads, which each window's downloads panel shows              |
 | `bookmarks.rs`    | The bookmarks                                                         |
 | `session.rs`      | The session, which restores the windows and tabs                      |
 | `ui_state.rs`     | What the interface remembers of itself, such as the chosen themes     |

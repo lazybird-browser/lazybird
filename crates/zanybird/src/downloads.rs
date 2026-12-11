@@ -3,27 +3,15 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use gpui::{
-    App, AppContext as _, Bounds, Context, Entity, MouseButton, SharedString, Subscription,
-    TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, div, point, prelude::*, px,
-    relative, size,
-};
-use gpui_component::Icon;
+use gpui::Context;
 use gpui_kit_assets::IconName;
 
-use crate::{
-    engine::{Download, DownloadAction, DownloadStatus, Engine},
-    theme::Theme,
-};
-
-const TITLE_BAR_HEIGHT: f32 = 44.;
-const TRAFFIC_LIGHTS_WIDTH: f32 = 86.;
+use crate::engine::{Download, DownloadAction, DownloadStatus, Engine};
 
 /// The downloads stay in order, newest first.
 pub struct Downloads {
     items: Vec<Download>,
     engine: Option<Engine>,
-    theme: Theme,
     /// The time when the browser started, in seconds since the Unix epoch. The user saw the older downloads in an
     /// earlier run.
     started_at: i64,
@@ -35,7 +23,6 @@ impl Downloads {
         Self {
             items: Vec::new(),
             engine,
-            theme: Theme::default(),
             started_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs() as i64),
@@ -43,7 +30,7 @@ impl Downloads {
         }
     }
 
-    /// Call this when the user opens the downloads window. The window shows every download.
+    /// Call this when the user opens the downloads panel. The panel shows every download.
     pub fn mark_seen(&mut self, cx: &mut Context<Self>) {
         self.seen = self.items.iter().map(|item| item.id).collect();
         cx.notify();
@@ -55,9 +42,8 @@ impl Downloads {
             .any(|item| item.created_time >= self.started_at && !self.seen.contains(&item.id))
     }
 
-    pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        self.theme = theme;
-        cx.notify();
+    pub fn items(&self) -> &[Download] {
+        &self.items
     }
 
     pub fn update(&mut self, download: Download, cx: &mut Context<Self>) {
@@ -103,332 +89,20 @@ impl Downloads {
         )
     }
 
-    fn act(&self, id: u64, action: DownloadAction) {
+    pub fn act(&self, id: u64, action: DownloadAction) {
         if let Some(engine) = &self.engine {
             engine.download_action(id, action);
         }
     }
 
-    fn clear_finished(&self) {
+    pub fn clear_finished(&self) {
         for item in self.items.iter().filter(|item| !item.status.is_active()) {
             self.act(item.id, DownloadAction::Remove);
         }
     }
 }
 
-pub struct DownloadsWindow {
-    downloads: Entity<Downloads>,
-    _observation: Subscription,
-}
-
-/// Returns false when the user closed the window.
-pub fn activate(existing: Option<WindowHandle<DownloadsWindow>>, cx: &mut App) -> bool {
-    existing.is_some_and(|window| {
-        window
-            .update(cx, |_, window, _| window.activate_window())
-            .is_ok()
-    })
-}
-
-pub fn open(
-    downloads: &Entity<Downloads>,
-    cx: &mut App,
-) -> gpui::Task<anyhow::Result<WindowHandle<DownloadsWindow>>> {
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(
-            None,
-            size(px(560.), px(520.)),
-            cx,
-        ))),
-        titlebar: Some(TitlebarOptions {
-            title: Some("Downloads".into()),
-            appears_transparent: true,
-            traffic_light_position: Some(point(px(14.), px(14.))),
-        }),
-        app_owns_titlebar_drag: true,
-        window_min_size: Some(size(px(380.), px(240.))),
-        ..Default::default()
-    };
-    let downloads = downloads.clone();
-    cx.open_window(options, move |_, cx| {
-        cx.new(|cx| DownloadsWindow {
-            _observation: cx.observe(&downloads, |_, _, cx| cx.notify()),
-            downloads,
-        })
-    })
-}
-
-impl Render for DownloadsWindow {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let downloads = self.downloads.read(cx);
-        let theme = downloads.theme;
-        let has_finished = downloads.items.iter().any(|item| !item.status.is_active());
-        let items = downloads.items.clone();
-        window.set_window_title("Downloads");
-
-        let list: Vec<_> = items
-            .iter()
-            .map(|item| self.render_item(item, theme).into_any_element())
-            .collect();
-
-        div()
-            .size_full()
-            .flex()
-            .flex_col()
-            .bg(theme.sidebar)
-            .text_color(theme.text)
-            .font_family(".SystemUIFont")
-            .text_size(px(13.))
-            .child(
-                div()
-                    .h(px(TITLE_BAR_HEIGHT))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .pl(px(TRAFFIC_LIGHTS_WIDTH))
-                    .pr_3()
-                    .bg(theme.chrome)
-                    .border_b_1()
-                    .border_color(theme.border)
-                    .on_mouse_down(MouseButton::Left, |event, window, _| {
-                        if event.click_count == 2 {
-                            window.titlebar_double_click();
-                        } else {
-                            window.start_window_move();
-                        }
-                    })
-                    .child(
-                        div()
-                            .flex_1()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child("Downloads"),
-                    )
-                    .when(has_finished, |this| {
-                        this.child(
-                            div()
-                                .id("clear-downloads")
-                                .px_2()
-                                .py_1()
-                                .rounded_md()
-                                .cursor_pointer()
-                                .text_color(theme.muted_text)
-                                .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                                .child("Clear")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.downloads.read(cx).clear_finished()
-                                })),
-                        )
-                    }),
-            )
-            .child(if list.is_empty() {
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .text_color(theme.muted_text)
-                    .child(Icon::new(IconName::Download).size(px(28.)))
-                    .child("Nothing downloaded yet")
-                    .into_any_element()
-            } else {
-                div()
-                    .id("downloads")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p_2()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .children(list)
-                    .into_any_element()
-            })
-    }
-}
-
-impl DownloadsWindow {
-    fn render_item(&self, item: &Download, theme: Theme) -> impl IntoElement {
-        let id = item.id;
-        let name: SharedString = item
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_else(|| item.url.clone())
-            .into();
-        let progress = match (item.status, item.total_size) {
-            (DownloadStatus::InProgress | DownloadStatus::Paused, Some(total)) if total > 0 => {
-                Some((item.downloaded_size as f32 / total as f32).min(1.))
-            }
-            _ => None,
-        };
-        let is_done = item.status == DownloadStatus::Completed;
-        let path = item.path.clone();
-
-        let button = |id: (&'static str, u64), icon: IconName, tooltip: &'static str| {
-            div()
-                .id(id)
-                .flex_none()
-                .size(px(26.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .cursor_pointer()
-                .text_color(theme.muted_text)
-                .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                .child(Icon::new(icon).size(px(15.)))
-                .tooltip(move |window, cx| {
-                    gpui_component::tooltip::Tooltip::new(tooltip).build(window, cx)
-                })
-        };
-        let downloads = self.downloads.clone();
-        let act = move |action: DownloadAction| {
-            let downloads = downloads.clone();
-            move |_: &gpui::ClickEvent, _: &mut Window, cx: &mut App| {
-                downloads.read(cx).act(id, action)
-            }
-        };
-
-        div()
-            .id(("download", id))
-            .p_2()
-            .flex()
-            .items_center()
-            .gap_3()
-            .rounded_lg()
-            .hover(|this| this.bg(theme.hover.opacity(0.6)))
-            .when(is_done, |this| {
-                let path = path.clone();
-                this.cursor_pointer().on_click(move |event, _, cx| {
-                    if event.click_count() == 2 {
-                        cx.open_with_system(&path)
-                    }
-                })
-            })
-            .child(
-                div()
-                    .flex_none()
-                    .size(px(36.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded_lg()
-                    .bg(theme.surface)
-                    .border_1()
-                    .border_color(theme.border)
-                    .text_color(match item.status {
-                        DownloadStatus::Failed => theme.warning,
-                        DownloadStatus::Completed => theme.accent,
-                        _ => theme.muted_text,
-                    })
-                    .child(Icon::new(file_icon(&name)).size(px(18.))),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .child(
-                        div()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .when(item.status == DownloadStatus::Canceled, |this| {
-                                this.line_through().text_color(theme.muted_text)
-                            })
-                            .child(name),
-                    )
-                    .when_some(progress, |this, progress| {
-                        this.child(
-                            div()
-                                .h(px(4.))
-                                .w_full()
-                                .rounded_full()
-                                .bg(theme.border)
-                                .child(div().h_full().w(relative(progress)).rounded_full().bg(
-                                    if item.status == DownloadStatus::Paused {
-                                        theme.muted_text
-                                    } else {
-                                        theme.accent
-                                    },
-                                )),
-                        )
-                    })
-                    .child(
-                        div()
-                            .overflow_hidden()
-                            .whitespace_nowrap()
-                            .text_ellipsis()
-                            .text_size(px(11.))
-                            .text_color(if item.status == DownloadStatus::Failed {
-                                theme.warning
-                            } else {
-                                theme.muted_text
-                            })
-                            .child(status_line(item)),
-                    ),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap_0p5()
-                    .when(
-                        item.status == DownloadStatus::InProgress && item.can_resume,
-                        |this| {
-                            this.child(
-                                button(("pause", id), IconName::Pause, "Pause")
-                                    .on_click(act(DownloadAction::Pause)),
-                            )
-                        },
-                    )
-                    .when(item.status == DownloadStatus::Paused, |this| {
-                        this.child(
-                            button(("resume", id), IconName::Play, "Resume")
-                                .on_click(act(DownloadAction::Resume)),
-                        )
-                    })
-                    .when(item.status.is_active(), |this| {
-                        this.child(
-                            button(("cancel", id), IconName::X, "Cancel")
-                                .on_click(act(DownloadAction::Cancel)),
-                        )
-                    })
-                    .when(
-                        matches!(
-                            item.status,
-                            DownloadStatus::Failed | DownloadStatus::Canceled
-                        ) && item.can_retry,
-                        |this| {
-                            this.child(
-                                button(("retry", id), IconName::RotateCw, "Try Again")
-                                    .on_click(act(DownloadAction::Retry)),
-                            )
-                        },
-                    )
-                    .when(is_done, |this| {
-                        this.child(
-                            button(("reveal", id), IconName::FolderOpen, "Show in Finder")
-                                .on_click(move |_, _, cx| cx.reveal_path(&path)),
-                        )
-                    })
-                    .when(!item.status.is_active(), |this| {
-                        this.child(
-                            button(("remove", id), IconName::Trash, "Remove from List")
-                                .on_click(act(DownloadAction::Remove)),
-                        )
-                    }),
-            )
-    }
-}
-
-fn status_line(item: &Download) -> String {
+pub fn status_line(item: &Download) -> String {
     match item.status {
         DownloadStatus::InProgress if item.is_waiting_to_retry => {
             "Waiting to try again\u{2026}".into()
@@ -476,7 +150,7 @@ fn host_of(url: &str) -> &str {
         .unwrap_or(url)
 }
 
-fn file_icon(name: &str) -> IconName {
+pub fn file_icon(name: &str) -> IconName {
     let extension = name
         .rsplit_once('.')
         .map(|(_, extension)| extension.to_ascii_lowercase());

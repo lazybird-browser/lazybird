@@ -1,6 +1,7 @@
 mod app_menu;
 mod automation;
 mod bookmarks_bar;
+mod downloads_panel;
 mod extension_buttons;
 mod extensions;
 mod find_bar;
@@ -25,12 +26,18 @@ mod windows;
 pub use automation::Automation;
 pub use windows::{Privacy, WindowContents};
 
-use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    num::NonZeroU32,
+    rc::Rc,
+    sync::Arc,
+    time::Duration,
+};
 
 use gpui::{
-    AnyElement, Context, CursorStyle, Entity, FocusHandle, Focusable as _, ImageFrame,
-    KeyDownEvent, KeyUpEvent, MouseButton, RenderImage, SharedString, Subscription, Task, Window,
-    WindowBackgroundAppearance, actions, div, prelude::*, px,
+    AnyElement, Bounds, Context, CursorStyle, Entity, FocusHandle, Focusable as _, ImageFrame,
+    KeyDownEvent, KeyUpEvent, MouseButton, Pixels, RenderImage, SharedString, Subscription, Task,
+    Window, WindowBackgroundAppearance, actions, canvas, div, prelude::*, px,
 };
 use gpui_component::{Icon, input::InputState};
 use gpui_kit_assets::IconName;
@@ -284,6 +291,9 @@ pub struct Browser {
     /// The latest is last. A split shows the latest beside the active tab.
     previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
+    downloads_panel: Option<downloads_panel::DownloadsPanel>,
+    /// The bounds of the downloads button at the last paint. The downloads panel hangs from these bounds.
+    downloads_button: Rc<Cell<Bounds<Pixels>>>,
     /// The find bar starts with this query when it opens again.
     last_find_query: Option<String>,
     marked_text: Option<(TabId, String)>,
@@ -461,6 +471,8 @@ impl Browser {
             app_menu: Default::default(),
             previous_active_tabs: Vec::new(),
             downloads,
+            downloads_panel: None,
+            downloads_button: Rc::default(),
             last_find_query: None,
             marked_text: None,
             next_script_request: 0,
@@ -918,14 +930,9 @@ impl Browser {
 
     /// The theme picker calls this while the user moves through the themes.
     pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        // A private window is always violet, as Ladybird's private windows are. A private window does not change the
-        // theme of the downloads window.
+        // A private window is always violet, as Ladybird's private windows are.
         let theme = match self.privacy {
-            Privacy::Normal => {
-                self.downloads
-                    .update(cx, |downloads, cx| downloads.set_theme(theme, cx));
-                theme
-            }
+            Privacy::Normal => theme,
             Privacy::Private => theme.private(),
         };
         self.theme = theme;
@@ -1487,7 +1494,8 @@ impl Browser {
             Privacy::Normal => self.render_extension_toolbar_buttons(theme, cx),
             Privacy::Private => Vec::new(),
         };
-        if !self.downloads.read(cx).is_empty() {
+        // The open panel hangs from the button, also when there is nothing in it.
+        if !self.downloads.read(cx).is_empty() || self.downloads_panel.is_some() {
             buttons.push(self.render_downloads_button(theme, cx));
         }
         buttons.push(self.render_screenshot_button(theme, cx));
@@ -1497,8 +1505,15 @@ impl Browser {
 
     fn render_downloads_button(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let progress = self.downloads.read(cx).active_progress();
+        let bounds = self.downloads_button.clone();
         toolbar_button("downloads", IconName::Download, true, theme)
             .relative()
+            .when(self.downloads_panel.is_some(), |this| this.bg(theme.hover))
+            .child(
+                canvas(move |area, _, _| bounds.set(area), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
             .when(progress.is_some(), |this| this.text_color(theme.accent))
             .when_some(progress.flatten(), |this, progress| {
                 this.child(
@@ -1525,8 +1540,8 @@ impl Browser {
             .into_any_element()
     }
 
-    fn show_downloads(&mut self, _: &ShowDownloads, _: &mut Window, cx: &mut Context<Self>) {
-        cx.defer(Hub::show_downloads);
+    fn show_downloads(&mut self, _: &ShowDownloads, window: &mut Window, cx: &mut Context<Self>) {
+        self.toggle_downloads_panel(window, cx);
     }
 
     /// The bookmarks bar spans the page column, not the window, as in Ladybird's own UI.
@@ -2076,6 +2091,7 @@ impl Render for Browser {
             .children(self.render_passkey_prompt(theme, cx))
             .children(self.render_page_bubbles(theme, cx))
             .children(self.render_site_settings(theme, cx))
+            .children(self.render_downloads_panel(theme, cx))
             .children(self.render_extensions_panel(theme, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
