@@ -435,7 +435,8 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 ## Known gaps
 
 - `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
-- Find doesn't reach frames of other origins, which the script can't read.
+- Find doesn't reach frames of other sites: Ladybird's find searches only the page's own process,
+  and the script can't read them.
 - Tabs of a restored session open at their last page, without their session history, which isn't
   saved.
 - On Linux, pages are copies of their frames, which cost a copy and an upload each frame, and the

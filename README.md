@@ -249,7 +249,6 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
 ## What's missing
 
 - `data:` addresses can't be saved from a context menu, as in Ladybird.
-- In split view, the pages don't resize in step with the window, as a single page does.
 - Find doesn't search frames that come from other sites.
 - Tabs restored when Zanybird starts open at their last page, without their back and forward history.
 - On Linux, pages scroll and resize less smoothly than on macOS, the file picker doesn't limit the
