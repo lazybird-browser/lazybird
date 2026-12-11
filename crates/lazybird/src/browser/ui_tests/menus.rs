@@ -132,6 +132,34 @@ fn the_media_menu_sets_the_speed(cx: &mut TestAppContext) {
     ));
 }
 
+#[gpui::test]
+fn the_page_scrolls_under_its_menu(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.frame(tab, 800, 600);
+    test.send(EngineEvent::ContextMenu(
+        tab,
+        ContextMenu {
+            position: (10., 10.),
+            ..Default::default()
+        },
+    ));
+    assert!(test.shows("page-popup"));
+    test.commands();
+
+    let page = test.find("page-area").expect("the page shows");
+    let below_the_menu = page.bottom_right() - gpui::point(gpui::px(40.), gpui::px(40.));
+    test.scroll(below_the_menu, -100.);
+    assert!(
+        test.commands().iter().any(|command| matches!(
+            command,
+            Command::MouseEvent { tab: scrolled, event }
+                if *scrolled == tab && event.r#type == ladybird_sys::LB_MOUSE_WHEEL
+        )),
+        "the page scrolls"
+    );
+}
+
 fn extension_item(extension: &str, id: u64, parent: Option<u64>, title: &str) -> ExtensionMenuItem {
     ExtensionMenuItem {
         extension_id: extension.into(),

@@ -233,6 +233,18 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
+    /// The user scrolls a touchpad over the point, in pixels. A positive `delta_y` moves the content down.
+    pub fn scroll(&mut self, position: gpui::Point<Pixels>, delta_y: f32) {
+        self.cx
+            .simulate_mouse_move(position, None, Modifiers::none());
+        self.cx.simulate_event(gpui::ScrollEvent {
+            position,
+            delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(delta_y))),
+            ..Default::default()
+        });
+        self.cx.run_until_parked();
+    }
+
     /// `keystrokes` uses the keystroke format of GPUI, for example `secondary-alt-u escape`.
     pub fn keys(&mut self, keystrokes: &str) {
         self.cx.simulate_keystrokes(keystrokes);
