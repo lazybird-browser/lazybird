@@ -18,7 +18,7 @@ use gpui::{
     AnyElement, Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, FocusHandle, Hsla,
     Image, ImageFormat, ImageFrame, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, Pixels, Point, RenderImage, Window, canvas, div, hsla, img, point, prelude::*,
-    px,
+    px, size,
 };
 use gpui_component::{
     Icon,
@@ -108,12 +108,38 @@ enum Drag {
     },
 }
 
+impl Drag {
+    /// The cursor while the drag goes on: a closed hand that holds the selection, or the arrows of the edges it moves.
+    fn cursor(self) -> CursorStyle {
+        match self {
+            Self::Select { .. } => CursorStyle::Crosshair,
+            Self::Move { .. } => CursorStyle::ClosedHand,
+            Self::Resize { edges, .. } => edges.cursor(),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Edges {
     left: bool,
     right: bool,
     top: bool,
     bottom: bool,
+}
+
+impl Edges {
+    /// The arrows that say which way the edges move.
+    fn cursor(self) -> CursorStyle {
+        let horizontal = self.left || self.right;
+        let vertical = self.top || self.bottom;
+        match (horizontal, vertical) {
+            (true, true) if self.left == self.top => CursorStyle::ResizeUpLeftDownRight,
+            (true, true) => CursorStyle::ResizeUpRightDownLeft,
+            (true, false) => CursorStyle::ResizeLeftRight,
+            (false, true) => CursorStyle::ResizeUpDown,
+            (false, false) => CursorStyle::Crosshair,
+        }
+    }
 }
 
 /// A screenshot, in device pixels, and the image of it that shows.
@@ -257,6 +283,73 @@ fn grab(selection: Bounds<Pixels>, at: Point<Pixels>) -> Option<Drag> {
     selection.contains(&at).then(|| Drag::Move {
         grab: at - selection.origin,
     })
+}
+
+/// The parts of the selection that a press takes hold of, as [`grab`] finds them, each with the cursor that says so:
+/// its corners and edges, which resize it, and its inside, which moves it.
+fn cursor_regions(selection: Bounds<Pixels>) -> Vec<(Bounds<Pixels>, CursorStyle)> {
+    let reach = px(EDGE_REACH);
+    let (left, top, right, bottom) = (
+        selection.left(),
+        selection.top(),
+        selection.right(),
+        selection.bottom(),
+    );
+    let inner_width = (selection.size.width - reach * 2.).max(px(0.));
+    let inner_height = (selection.size.height - reach * 2.).max(px(0.));
+    let corner = |x: Pixels, y: Pixels| {
+        Bounds::new(point(x - reach, y - reach), size(reach * 2., reach * 2.))
+    };
+    let edges = |left: bool, right: bool, top: bool, bottom: bool| {
+        Edges {
+            left,
+            right,
+            top,
+            bottom,
+        }
+        .cursor()
+    };
+    vec![
+        (
+            Bounds::new(
+                point(left + reach, top + reach),
+                size(inner_width, inner_height),
+            ),
+            CursorStyle::OpenHand,
+        ),
+        (
+            Bounds::new(
+                point(left + reach, top - reach),
+                size(inner_width, reach * 2.),
+            ),
+            edges(false, false, true, false),
+        ),
+        (
+            Bounds::new(
+                point(left + reach, bottom - reach),
+                size(inner_width, reach * 2.),
+            ),
+            edges(false, false, false, true),
+        ),
+        (
+            Bounds::new(
+                point(left - reach, top + reach),
+                size(reach * 2., inner_height),
+            ),
+            edges(true, false, false, false),
+        ),
+        (
+            Bounds::new(
+                point(right - reach, top + reach),
+                size(reach * 2., inner_height),
+            ),
+            edges(false, true, false, false),
+        ),
+        (corner(left, top), edges(true, false, true, false)),
+        (corner(right, top), edges(false, true, true, false)),
+        (corner(left, bottom), edges(true, false, false, true)),
+        (corner(right, bottom), edges(false, true, false, true)),
+    ]
 }
 
 /// The name a screenshot is saved with, as Firefox names it: when it was taken, and the page's title.
@@ -747,6 +840,12 @@ impl Browser {
         let bounds = screenshot.bounds.clone();
         let area = bounds.get().size;
         let selecting = matches!(screenshot.stage, Stage::Selecting { .. });
+        let drag_cursor = match &screenshot.stage {
+            Stage::Selecting {
+                drag: Some(drag), ..
+            } => Some(drag.cursor()),
+            _ => None,
+        };
         let browser = cx.entity().downgrade();
 
         let overlay = div()
@@ -771,6 +870,10 @@ impl Browser {
                     move |_, _, window, _| {
                         if !selecting {
                             return;
+                        }
+                        // The cursor of a drag stays wherever the pointer goes, over the page or not.
+                        if let Some(cursor) = drag_cursor {
+                            window.set_window_cursor_style(cursor);
                         }
                         // A drag follows the pointer wherever it goes, and ends wherever the button is let go.
                         let moved = browser.clone();
@@ -817,6 +920,11 @@ impl Browser {
                 .child(still_image(still))
                 .children(shade_around(*selection))
                 .children(selection.map(|selection| render_selection(selection, theme)))
+                .children(
+                    selection
+                        .filter(|_| drag.is_none())
+                        .map(render_cursor_regions),
+                )
                 .when(selection.is_none() && drag.is_none(), |this| {
                     this.child(hint(
                         "Drag on the page to select an area. Press Esc to cancel.",
@@ -1048,7 +1156,7 @@ fn shade_around(selection: Option<Bounds<Pixels>>) -> Vec<AnyElement> {
 /// The selection's dashed outline, with the handles that resize it and its size.
 fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {
     let Bounds { origin, size: area } = selection;
-    let handle = |id: &'static str, x: Pixels, y: Pixels, cursor: CursorStyle| {
+    let handle = |id: &'static str, x: Pixels, y: Pixels| {
         div()
             .id(id)
             .debug_selector(move || id.into())
@@ -1060,7 +1168,6 @@ fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {
             .bg(gpui::white())
             .border_1()
             .border_color(hsla(0., 0., 0., 0.4))
-            .cursor(cursor)
     };
     let (middle_x, middle_y) = (area.width / 2., area.height / 2.);
     let shows_size = area.width >= px(72.) && area.height >= px(28.);
@@ -1072,7 +1179,6 @@ fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {
         .top(origin.y)
         .w(area.width)
         .h(area.height)
-        .cursor(CursorStyle::OpenHand)
         .child(
             div()
                 .absolute()
@@ -1119,54 +1225,42 @@ fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {
                     ),
             )
         })
-        .child(handle(
-            "screenshot-handle-top-left",
-            px(0.),
-            px(0.),
-            CursorStyle::ResizeUpLeftDownRight,
-        ))
-        .child(handle(
-            "screenshot-handle-top",
-            middle_x,
-            px(0.),
-            CursorStyle::ResizeUpDown,
-        ))
-        .child(handle(
-            "screenshot-handle-top-right",
-            area.width,
-            px(0.),
-            CursorStyle::ResizeUpRightDownLeft,
-        ))
-        .child(handle(
-            "screenshot-handle-right",
-            area.width,
-            middle_y,
-            CursorStyle::ResizeLeftRight,
-        ))
+        .child(handle("screenshot-handle-top-left", px(0.), px(0.)))
+        .child(handle("screenshot-handle-top", middle_x, px(0.)))
+        .child(handle("screenshot-handle-top-right", area.width, px(0.)))
+        .child(handle("screenshot-handle-right", area.width, middle_y))
         .child(handle(
             "screenshot-handle-bottom-right",
             area.width,
             area.height,
-            CursorStyle::ResizeUpLeftDownRight,
         ))
-        .child(handle(
-            "screenshot-handle-bottom",
-            middle_x,
-            area.height,
-            CursorStyle::ResizeUpDown,
-        ))
-        .child(handle(
-            "screenshot-handle-bottom-left",
-            px(0.),
-            area.height,
-            CursorStyle::ResizeUpRightDownLeft,
-        ))
-        .child(handle(
-            "screenshot-handle-left",
-            px(0.),
-            middle_y,
-            CursorStyle::ResizeLeftRight,
-        ))
+        .child(handle("screenshot-handle-bottom", middle_x, area.height))
+        .child(handle("screenshot-handle-bottom-left", px(0.), area.height))
+        .child(handle("screenshot-handle-left", px(0.), middle_y))
+        .into_any_element()
+}
+
+/// What sets the cursor over the selection, as the parts of it that a press takes hold of. They let the press through to
+/// the screenshot, which finds what it takes hold of itself.
+fn render_cursor_regions(selection: Bounds<Pixels>) -> AnyElement {
+    div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .children(
+            cursor_regions(selection)
+                .into_iter()
+                .map(|(region, cursor)| {
+                    div()
+                        .absolute()
+                        .left(region.origin.x)
+                        .top(region.origin.y)
+                        .w(region.size.width)
+                        .h(region.size.height)
+                        .cursor(cursor)
+                }),
+        )
         .into_any_element()
 }
 
@@ -1208,6 +1302,57 @@ mod tests {
             "Screenshot 2026-12-17 at 09-05-03 Reddit the front page of the internet"
         );
         assert_eq!(file_name("", &now), "Screenshot 2026-12-17 at 09-05-03");
+    }
+
+    #[test]
+    fn the_cursor_says_what_a_press_takes_hold_of() {
+        let selection = Bounds::new(point(px(100.), px(100.)), size(px(200.), px(100.)));
+        let mut checked = 0;
+        for x in (80..=320).step_by(3) {
+            for y in (80..=220).step_by(3) {
+                // NB: Off the whole points, where the parts meet and either answer is right.
+                let at = point(px(x as f32 + 0.5), px(y as f32 + 0.5));
+                let expected = match grab(selection, at) {
+                    Some(drag @ Drag::Resize { .. }) => Some(drag.cursor()),
+                    Some(Drag::Move { .. }) => Some(CursorStyle::OpenHand),
+                    Some(Drag::Select { .. }) | None => None,
+                };
+                let regions: Vec<CursorStyle> = cursor_regions(selection)
+                    .into_iter()
+                    .filter(|(region, _)| region.contains(&at))
+                    .map(|(_, cursor)| cursor)
+                    .collect();
+                match expected {
+                    Some(cursor) if !regions.is_empty() => {
+                        assert!(
+                            regions.contains(&cursor),
+                            "at {at:?}: {regions:?}, not {cursor:?}"
+                        );
+                        checked += 1;
+                    }
+                    Some(cursor) => panic!("nothing shows {cursor:?} at {at:?}"),
+                    None => assert!(
+                        regions.is_empty(),
+                        "at {at:?}, outside the selection: {regions:?}"
+                    ),
+                }
+            }
+        }
+        assert!(checked > 100);
+        let corner = |x: f32, y: f32| grab(selection, point(px(x), px(y))).map(Drag::cursor);
+        assert_eq!(corner(100., 100.), Some(CursorStyle::ResizeUpLeftDownRight));
+        assert_eq!(corner(300., 200.), Some(CursorStyle::ResizeUpLeftDownRight));
+        assert_eq!(corner(300., 100.), Some(CursorStyle::ResizeUpRightDownLeft));
+        assert_eq!(corner(100., 200.), Some(CursorStyle::ResizeUpRightDownLeft));
+        assert_eq!(corner(200., 100.), Some(CursorStyle::ResizeUpDown));
+        assert_eq!(corner(100., 150.), Some(CursorStyle::ResizeLeftRight));
+        assert_eq!(
+            Drag::Move {
+                grab: point(px(0.), px(0.))
+            }
+            .cursor(),
+            CursorStyle::ClosedHand
+        );
     }
 
     #[test]

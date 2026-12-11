@@ -70,6 +70,9 @@ struct State {
     /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
     control_click: Cell<bool>,
     hovered: Cell<bool>,
+    /// Whether something GPUI draws over the view, such as a screenshot's still, keeps the pointer from the page while
+    /// it is over the view. AppKit hands the view the moves its tracking area sees whatever is in front of it.
+    covered: Cell<bool>,
     /// The touchpad gestures are numbered, so that the engine's answer about one does not take over the next one.
     gesture: Cell<u64>,
     /// The last scroll event of the current gesture while the fingers are on the touchpad, which is the one AppKit can
@@ -142,6 +145,7 @@ impl PageView {
             pressed_buttons: Cell::new(0),
             control_click: Cell::new(false),
             hovered: Cell::new(false),
+            covered: Cell::new(false),
             gesture: Cell::new(0),
             pinching: Cell::new(false),
             latest_finger_event: RefCell::default(),
@@ -285,7 +289,7 @@ impl PageView {
 
     pub fn set_cursor(&self, cursor: CursorStyle) {
         self.state.cursor.set(cursor);
-        if self.state.hovered.get() {
+        if self.state.hovered.get() && !self.state.covered.get() {
             set_cursor(cursor);
         }
     }
@@ -525,11 +529,64 @@ extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
     );
 }
 
+/// Whether a mouse event at this place reaches the view, rather than something that GPUI draws in front of it.
+///
+/// # Safety
+///
+/// `this` must be a view and `event` a live NSEvent.
+unsafe fn reaches_view(this: &AnyObject, event: &AnyObject) -> bool {
+    // SAFETY: The caller guarantees that `this` is a view and `event` an event. GPUI's view answers a hit test with
+    // the native view under GPUI's content where nothing GPUI draws takes the mouse, as for a press.
+    unsafe {
+        let window: *mut AnyObject = msg_send![this, window];
+        if window.is_null() {
+            return false;
+        }
+        let content_view: *mut AnyObject = msg_send![window, contentView];
+        if content_view.is_null() {
+            return false;
+        }
+        // The view around the content view has no superview, so it is asked in the window's coordinates.
+        let frame_view: *mut AnyObject = msg_send![content_view, superview];
+        let root_view = if frame_view.is_null() {
+            content_view
+        } else {
+            frame_view
+        };
+        let position: CGPoint = msg_send![event, locationInWindow];
+        let hit: *mut AnyObject = msg_send![root_view, hitTest: position];
+        if hit.is_null() {
+            return false;
+        }
+        let reaches: Bool = msg_send![hit, isDescendantOf: this];
+        reaches.as_bool()
+    }
+}
+
 extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
     // SAFETY: AppKit sends a page view its mouse events.
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
+    // A drag that started on the page follows the pointer wherever it goes. Otherwise the page hears of the pointer only
+    // where nothing covers it, and leaves the cursor to what does.
+    // SAFETY: As above.
+    let covered = input.state.pressed_buttons.get() == 0 && !unsafe { reaches_view(this, event) };
+    if input.state.covered.replace(covered) != covered && covered {
+        input.state.engine.mouse_event(
+            input.tab,
+            &sys::ZbMouseEvent {
+                r#type: sys::ZB_MOUSE_LEAVE,
+                x: input.x,
+                y: input.y,
+                modifiers: input.modifiers,
+                ..Default::default()
+            },
+        );
+    }
+    if covered {
+        return;
+    }
     input.state.engine.mouse_event(
         input.tab,
         &sys::ZbMouseEvent {
@@ -546,10 +603,15 @@ extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
     }
 }
 
-extern "C" fn mouse_entered(this: &AnyObject, _: Sel, _: &AnyObject) {
+extern "C" fn mouse_entered(this: &AnyObject, _: Sel, event: &AnyObject) {
     if let Some(state) = state_of(this) {
         state.hovered.set(true);
-        set_cursor(state.cursor.get());
+        // SAFETY: AppKit sends a page view its mouse events.
+        let covered = !unsafe { reaches_view(this, event) };
+        state.covered.set(covered);
+        if !covered {
+            set_cursor(state.cursor.get());
+        }
     }
 }
 
