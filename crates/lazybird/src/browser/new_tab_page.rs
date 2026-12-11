@@ -403,8 +403,8 @@ impl Browser {
             .shortcut(super::SelectTheme),
             Entry::item(
                 "Browse Zed Themes\u{2026}",
-                on_browser(&browser, |_, _, cx| {
-                    cx.defer(crate::hub::Hub::open_theme_browser)
+                on_browser(&browser, |this, window, cx| {
+                    this.browse_zed_themes(&super::BrowseThemes, window, cx)
                 }),
             ),
         ];

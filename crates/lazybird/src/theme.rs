@@ -3,7 +3,7 @@
 //! - Ladybird's own theme, as Ladybird's other frontends draw it. The color theme from about:settings tints it. The
 //!   accent is the color of the color theme, or the system accent color.
 //! - A Zed theme. Lazybird reads Zed's theme files from its own themes directory, apart from Zed's: the user's own
-//!   files, and those of the Zed extensions that the theme browser installed. Each theme in a family is light or dark.
+//!   files, and those of the Zed extensions that the theme picker installed. Each theme in a family is light or dark.
 //!   The user picks one theme for each appearance, as in Zed's `theme` setting.
 
 use std::collections::{HashMap, HashSet};

@@ -9,7 +9,6 @@ mod platform_text;
 mod session;
 mod tab_groups;
 mod theme;
-mod theme_browser;
 mod ui_state;
 mod zed_themes;
 
@@ -152,7 +151,6 @@ fn init_app(cx: &mut App) {
     // GPUI gives precedence to the key bindings that come last. So Lazybird binds its keys after the components do.
     gpui_component::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.on_action(|_: &BrowseThemes, cx| hub::Hub::open_theme_browser(cx));
     cx.on_action(|_: &About, _| {
         log::info!("Lazybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
     });

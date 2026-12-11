@@ -151,13 +151,14 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 - The browser's look follows the Appearance section of `about:settings`: the interface theme
   (System, Light or Dark), the color theme, which tints the browser as Ladybird's own interface
   does, and the color scheme that websites get.
-- Lazybird can use themes made for Zed. Lazybird > Browse Zed Themes… opens a floating window that
-  searches Zed's theme extensions, as Zed's extensions page does. Open an extension to see its
-  themes, click one to try it in every window, and Use keeps it, installing the extension. Install
-  and Remove manage extensions without trying them. Lazybird keeps its themes in its own profile, in
-  `lazybird-themes`, apart from Zed's; drop a Zed theme file there to use your own. Lazybird > Theme…
-  (⌘K ⌘T, as in Zed) picks one of these for the current appearance, and shows each one as you move
-  through the list.
+- Lazybird > Theme… (⌘K ⌘T, as in Zed) picks a theme for the current appearance, and shows each
+  one as you move through the list.
+- Lazybird can use themes made for Zed. "Browse Zed themes…" at the bottom of the theme picker (or
+  Lazybird > Browse Zed Themes…) turns the picker to Zed's theme extensions, as Zed's extensions
+  page finds them. Open an extension to see its themes, click one to try it, and Use keeps it,
+  installing the extension. Install and Remove manage extensions without trying them. The arrow
+  goes back to your themes. Lazybird keeps its themes in its own profile, in `lazybird-themes`,
+  apart from Zed's; drop a Zed theme file there to use your own.
 - The new tab page shows the time, the date and the sites you visit most, over a gradient in the
   theme's color. It's frosted glass: what's behind the window shows through, blurred. Its
   settings button has a Background Opacity slider, from clear glass to solid, and can hide the

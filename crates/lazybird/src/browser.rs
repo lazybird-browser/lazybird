@@ -21,6 +21,7 @@ mod tab_previews;
 mod tab_strip;
 mod tabs;
 mod text_input;
+mod theme_browser;
 mod theme_picker;
 mod windows;
 
@@ -1005,7 +1006,7 @@ impl Browser {
     }
 
     pub fn update_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let theme = match Hub::global(cx).previewed_theme() {
+        let theme = match self.previewed_theme() {
             Some(previewed) => previewed,
             None => {
                 let name = self.chosen_theme_name(window);
@@ -1013,11 +1014,6 @@ impl Browser {
             }
         };
         self.set_theme(theme, cx);
-    }
-
-    /// The colors that the window shows, also while a theme is tried.
-    pub fn theme(&self) -> Theme {
-        self.theme
     }
 
     pub fn set_themes(&mut self, themes: Rc<ThemeRegistry>) {
@@ -1037,8 +1033,7 @@ impl Browser {
         cx.defer(Hub::update_themes);
     }
 
-    /// The theme picker calls this while the user moves through the themes.
-    pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+    fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
         // A private window is always violet, as Ladybird's private windows are.
         let theme = match self.privacy {
             Privacy::Normal => theme,
@@ -1046,6 +1041,7 @@ impl Browser {
         };
         self.theme = theme;
         theme.apply_to_components(cx);
+        self.sync_theme_picker_colors(theme, cx);
         self.location_bar
             .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
         cx.notify();
@@ -2076,6 +2072,7 @@ impl Render for Browser {
             .on_action(cx.listener(Self::show_history))
             .on_action(cx.listener(Self::show_extensions))
             .on_action(cx.listener(Self::toggle_theme_picker))
+            .on_action(cx.listener(Self::browse_zed_themes))
             .on_action(
                 cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
             )

@@ -1,9 +1,10 @@
-use std::sync::Arc;
+use std::{sync::Arc, time::Duration};
 
-use gpui::{Hsla, Modifiers, TestAppContext, VisualTestContext};
+use gpui::{Hsla, TestAppContext};
 
 use super::BrowserTest;
 use crate::{
+    browser::BrowseThemes,
     hub::Hub,
     theme::Theme,
     zed_themes::{ThemeExtension, ThemeFile, ThemeSource, ThemeStore},
@@ -55,97 +56,91 @@ fn color(hex: u32) -> Hsla {
 
 struct ThemeBrowserTest {
     browser: BrowserTest,
-    window: VisualTestContext,
     store: ThemeStore,
     _profile: tempfile::TempDir,
 }
 
 impl ThemeBrowserTest {
-    fn open(cx: &mut TestAppContext) -> Self {
+    fn new(cx: &mut TestAppContext) -> Self {
         let browser = BrowserTest::new(cx, &["https://example.com"]);
         let profile = tempfile::tempdir().expect("a directory");
         let store = ThemeStore::new(profile.path().join("lazybird-themes"));
-        browser.cx.cx.update(|cx| {
-            Hub::set_themes_for_test(store.clone(), Arc::new(FakeExtensions), cx);
-            Hub::open_theme_browser(cx);
-        });
-        browser.cx.run_until_parked();
-        let handle = browser
+        browser
             .cx
             .cx
-            .read(|cx| Hub::global(cx).theme_browser())
-            .expect("the theme browser opened");
-        let window = VisualTestContext::from_window(handle.into(), &browser.cx.cx);
+            .update(|cx| Hub::set_themes_for_test(store.clone(), Arc::new(FakeExtensions), cx));
         Self {
             browser,
-            window,
             store,
             _profile: profile,
         }
     }
 
-    fn shows(&mut self, selector: &str) -> bool {
-        let selector: &'static str = Box::leak(selector.to_owned().into_boxed_str());
-        self.window.update(|window, _| window.refresh());
-        self.window.run_until_parked();
-        self.window.debug_bounds(selector).is_some()
+    /// Opens the theme picker and turns to its page of Zed's themes.
+    fn open(cx: &mut TestAppContext) -> Self {
+        let mut test = Self::new(cx);
+        test.browser.keys("secondary-k secondary-t");
+        assert!(test.browser.shows("theme-list"));
+        test.browser.click("browse-zed-themes");
+        test
     }
 
-    fn click(&mut self, selector: &str) {
-        let selector: &'static str = Box::leak(selector.to_owned().into_boxed_str());
-        self.window.update(|window, _| window.refresh());
-        self.window.run_until_parked();
-        let position = self
-            .window
-            .debug_bounds(selector)
-            .unwrap_or_else(|| panic!("nothing shows with the debug selector {selector:?}"))
-            .center();
-        self.window
-            .simulate_mouse_move(position, None, Modifiers::none());
-        self.window.simulate_click(position, Modifiers::none());
-        self.window.run_until_parked();
-    }
-
-    fn browser_theme(&mut self) -> Theme {
-        self.browser.read(|browser, _| browser.theme())
+    fn theme(&mut self) -> Theme {
+        self.browser.read(|browser, _| browser.theme)
     }
 }
 
 #[gpui::test]
-fn the_theme_browser_searches_zeds_theme_extensions(cx: &mut TestAppContext) {
+fn the_theme_picker_turns_to_zeds_themes_and_back(cx: &mut TestAppContext) {
     let mut test = ThemeBrowserTest::open(cx);
-    assert!(test.shows("extension-night"));
-    assert!(test.shows("extension-paper"));
+    assert!(!test.browser.shows("theme-list"));
+    assert!(test.browser.shows("extension-night"));
+    assert!(test.browser.shows("extension-paper"));
 
-    test.window.simulate_input("pap");
-    test.browser.wait(std::time::Duration::from_secs(1));
-    assert!(!test.shows("extension-night"));
-    assert!(test.shows("extension-paper"));
+    test.browser.type_text("pap");
+    test.browser.wait(Duration::from_secs(1));
+    assert!(!test.browser.shows("extension-night"));
+    assert!(test.browser.shows("extension-paper"));
+
+    test.browser.click("theme-browser-back");
+    assert!(test.browser.shows("theme-list"));
+    assert!(!test.browser.shows("theme-browser"));
+
+    // The page keeps its search while the picker is open.
+    test.browser.click("browse-zed-themes");
+    assert!(!test.browser.shows("extension-night"));
+    assert!(test.browser.shows("extension-paper"));
 }
 
 #[gpui::test]
-fn every_window_tries_a_theme_until_the_theme_browser_closes(cx: &mut TestAppContext) {
+fn the_window_tries_a_zed_theme_until_the_user_leaves_it(cx: &mut TestAppContext) {
     let mut test = ThemeBrowserTest::open(cx);
-    let before = test.browser_theme();
-    test.click("extension-night");
-    test.click("zed-theme-Night Owl Dark");
-    assert_eq!(test.browser_theme().chrome, color(0x102030));
+    let before = test.theme();
+    test.browser.click("extension-night");
+    test.browser.click("zed-theme-Night Owl Dark");
+    assert_eq!(test.theme().chrome, color(0x102030));
     assert!(
         test.store.installed().is_empty(),
         "trying a theme installs nothing"
     );
 
-    test.window.update(|window, _| window.remove_window());
-    test.browser.cx.run_until_parked();
-    assert_eq!(test.browser_theme(), before);
+    test.browser.click("theme-browser-back");
+    assert_eq!(test.theme(), before, "the list shows the window's theme");
+
+    test.browser.click("browse-zed-themes");
+    test.browser.click("zed-theme-Night Owl Dark");
+    assert_eq!(test.theme().chrome, color(0x102030));
+    test.browser.keys("escape");
+    assert!(!test.browser.shows("theme-picker"));
+    assert_eq!(test.theme(), before);
 }
 
 #[gpui::test]
-fn using_a_theme_installs_it_in_lazybirds_profile(cx: &mut TestAppContext) {
+fn using_a_zed_theme_installs_it_in_lazybirds_profile(cx: &mut TestAppContext) {
     let mut test = ThemeBrowserTest::open(cx);
-    test.click("extension-night");
-    test.click("zed-theme-Night Owl Dark");
-    test.click("use-theme");
+    test.browser.click("extension-night");
+    test.browser.click("zed-theme-Night Owl Dark");
+    test.browser.click("use-theme");
 
     let installed: Vec<String> = test
         .store
@@ -168,27 +163,43 @@ fn using_a_theme_installs_it_in_lazybirds_profile(cx: &mut TestAppContext) {
         "the picker lists the installed theme"
     );
 
-    // The theme stays when the theme browser closes.
-    test.window.update(|window, _| window.remove_window());
-    test.browser.cx.run_until_parked();
-    assert_eq!(test.browser_theme().chrome, color(0x102030));
+    // The theme stays when the picker closes.
+    test.browser.keys("escape");
+    assert!(!test.browser.shows("theme-picker"));
+    assert_eq!(test.theme().chrome, color(0x102030));
 }
 
 #[gpui::test]
 fn an_extension_installs_and_goes_away(cx: &mut TestAppContext) {
     let mut test = ThemeBrowserTest::open(cx);
-    test.click("install-paper");
+    test.browser.click("install-paper");
     assert_eq!(test.store.installed().len(), 1);
     assert!(
-        test.shows("uninstall-paper"),
+        test.browser.shows("uninstall-paper"),
         "an installed extension can be removed"
     );
 
-    test.click("uninstall-paper");
+    test.browser.click("uninstall-paper");
     assert!(test.store.installed().is_empty());
-    assert!(test.shows("install-paper"));
+    assert!(test.browser.shows("install-paper"));
     assert!(
         test.browser
             .read(|browser, _| browser.themes.find("Paper Dark").is_none())
     );
+}
+
+#[gpui::test]
+fn browse_zed_themes_opens_the_picker_at_zeds_themes(cx: &mut TestAppContext) {
+    let mut test = ThemeBrowserTest::new(cx);
+    test.browser
+        .cx
+        .update(|window, cx| window.dispatch_action(Box::new(BrowseThemes), cx));
+    test.browser.cx.run_until_parked();
+    assert!(test.browser.shows("extension-night"));
+
+    // The picker's own shortcut goes to its list from there.
+    test.browser.keys("secondary-k secondary-t");
+    assert!(test.browser.shows("theme-list"));
+    test.browser.keys("secondary-k secondary-t");
+    assert!(!test.browser.shows("theme-picker"));
 }

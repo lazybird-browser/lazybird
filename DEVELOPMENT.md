@@ -157,7 +157,6 @@ Notes:
 | `ui_state.rs`     | What the interface remembers of itself, such as the chosen themes     |
 | `theme.rs`        | The chrome's colors: Ladybird's color themes and Zed's themes         |
 | `zed_themes.rs`   | Zed's theme extensions: the extension API, and the installed themes   |
-| `theme_browser.rs`| The floating window that finds, tries and installs Zed's themes       |
 
 ## How the parts work
 
@@ -272,12 +271,15 @@ Notes:
   content, at a settled size), and only then does the shell hear of it; another click on the button
   before then cancels it.
 - **Themes.** The hub keeps one `ThemeRegistry` for every window, read from `lazybird-themes` in the
-  profile, never from Zed's own directories. The theme browser (`theme_browser.rs`) asks Zed's
-  extension API (`api.zed.dev/extensions?provides=themes`) through `ureq` on a background thread,
-  downloads an extension's `.tar.gz` to read its `themes/*.json`, and installs an extension by
-  writing those files to `lazybird-themes/<id>/`. A tried theme is `Hub::previewed_theme`, which
-  every window shows in place of its chosen theme until the theme browser closes. Tests give the hub
-  a `ThemeSource` of their own and a temporary themes directory.
+  profile, never from Zed's own directories. The theme picker (`browser/theme_picker.rs`) is a
+  popup in the window with two pages: the themes Lazybird has, and Zed's
+  (`browser/theme_browser.rs`). That page asks Zed's extension API
+  (`api.zed.dev/extensions?provides=themes`) through `ureq` on a background thread, downloads an
+  extension's `.tar.gz` to read its `themes/*.json`, and installs an extension by writing those
+  files to `lazybird-themes/<id>/`. It tells the window what to try or keep with
+  `ThemeBrowserEvent`s, and the window shows a tried theme until the picker closes. An install
+  reloads every window's themes itself, so it finishes even if the picker closed. Tests give the
+  hub a `ThemeSource` of their own and a temporary themes directory.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
 - **Links to other applications.** Ladybird leaves finding the application that opens a URL to its
   UI. `bridge/ExternalURLHandlerMacOS.mm` asks `NSWorkspace`, as Ladybird's macOS UI does, and
