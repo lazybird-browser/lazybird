@@ -701,8 +701,8 @@ impl Hub {
             | EngineEvent::ExtensionPrompt(_)
             | EngineEvent::OpenDownloadedFile { .. }
             | EngineEvent::Notice { .. } => Self::send_to_focused(event, cx),
-            EngineEvent::ExtensionPopup { owner_tab, .. } => {
-                Self::send_to_owner(owner_tab, event, cx)
+            EngineEvent::ExtensionPopup(ref change) => {
+                Self::send_to_owner(change.owner_tab, event, cx)
             }
             EngineEvent::TabClosed(tab)
             | EngineEvent::TabDiscarded(tab)

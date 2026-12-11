@@ -71,6 +71,7 @@ ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, ZbTabI
     auto size = (WebView::ExtensionPopup::minimum_size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
     auto view = adopt_own(*new View(engine, tab_id, owner_view.is_private(), size, device_pixel_ratio));
     view->m_is_extension_popup = true;
+    view->m_shown_in_shell = false;
     view->set_owner_view(owner_view);
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Visible));
     view->set_presents_from_cpu_memory(false);
@@ -391,8 +392,19 @@ void View::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem
 void View::send_dialog(ZbDialogKind kind, ByteString const& message, ByteString const& default_text)
 {
     m_pending_dialog = kind;
+    if (!m_shown_in_shell) {
+        m_held_dialog = HeldDialog { kind, message, default_text };
+        return;
+    }
     auto const& callbacks = m_engine.callbacks();
     callbacks.dialog(callbacks.context, m_tab_id, kind, { message.characters(), message.length() }, { default_text.characters(), default_text.length() });
+}
+
+void View::release_held_dialog()
+{
+    m_shown_in_shell = true;
+    if (auto held = exchange(m_held_dialog, {}); held.has_value())
+        send_dialog(held->kind, held->message, held->default_text);
 }
 
 static ZbPermission zb_permission_of(Web::Permissions::PermissionName name)

@@ -475,7 +475,7 @@ impl Browser {
                 .pt(px(48.))
                 .bg(gpui::black().opacity(if theme.is_dark { 0.4 } else { 0.15 }))
                 .occlude()
-                .child(self.render_dialog_card(tab.id, &tab.url, dialog, theme, cx))
+                .child(self.render_dialog_card(tab.id, &host_of(&tab.url), dialog, theme, cx))
                 .into_any_element(),
         )
     }
@@ -488,22 +488,24 @@ impl Browser {
         let tab = self.extension_popup_tab()?;
         let dialog = self.extension_buttons.popup_dialog.as_ref()?;
         let origin = self.extension_popup_origin()?;
+        let name = self.extension_popup_name().unwrap_or_default();
         Some(
             deferred(
                 anchored()
                     .position(origin + point(px(8.), px(8.)))
                     .snap_to_window_with_margin(px(8.))
-                    .child(self.render_dialog_card(tab, "", dialog, theme, cx)),
+                    .child(self.render_dialog_card(tab, &name, dialog, theme, cx)),
             )
             .with_priority(3)
             .into_any_element(),
         )
     }
 
+    /// `speaker` says the message: the page's host or the extension's name.
     fn render_dialog_card(
         &self,
         tab_id: TabId,
-        url: &str,
+        speaker: &str,
         dialog: &PageDialog,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -516,12 +518,7 @@ impl Browser {
                     input,
                     ..
                 } => {
-                    let host: SharedString = host_of(url).into();
-                    let title = match kind {
-                        DialogKind::BeforeUnload => "Leave this page?".into(),
-                        _ if host.is_empty() => "This page says".into(),
-                        _ => format!("{host} says").into(),
-                    };
+                    let title = message_title(*kind, speaker);
                     let body = div()
                         .flex()
                         .flex_col()
@@ -810,7 +807,16 @@ impl Browser {
     }
 }
 
-fn host_of(url: &str) -> String {
+/// `speaker` says the message: the page's host or the extension's name.
+pub(super) fn message_title(kind: DialogKind, speaker: &str) -> SharedString {
+    match kind {
+        DialogKind::BeforeUnload => "Leave this page?".into(),
+        _ if speaker.is_empty() => "This page says".into(),
+        _ => format!("{speaker} says").into(),
+    }
+}
+
+pub(super) fn host_of(url: &str) -> String {
     url.split_once("://")
         .map(|(_, rest)| {
             rest.split(['/', '?', '#'])

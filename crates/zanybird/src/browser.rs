@@ -733,20 +733,7 @@ impl Browser {
                 has_extensions,
                 ..
             } => self.extension_actions_changed(actions, has_extensions, window, cx),
-            EngineEvent::ExtensionPopup {
-                event,
-                popup_tab,
-                owner_tab,
-                width,
-                height,
-            } => self.extension_popup_changed(
-                event,
-                popup_tab,
-                owner_tab,
-                (width, height),
-                window,
-                cx,
-            ),
+            EngineEvent::ExtensionPopup(change) => self.extension_popup_changed(change, window, cx),
             EngineEvent::ExtensionPopupLayerChanged(_, layer) => {
                 self.extension_popup_layer_changed(layer)
             }

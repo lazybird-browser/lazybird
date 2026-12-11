@@ -233,7 +233,8 @@ Notes:
   Custom Highlight API. It finds matches across the elements of a block and in the page's frames of
   its own origin.
 - **Extensions.** `bridge/Extensions.cpp` sends each window the toolbar buttons of the extensions for
-  its active tab. A popup is a view of its own in its window's popup page host, which a
+  its active tab. The shell knows a popup only once it is ready to show, so the popup's `View`
+  holds a dialog until then. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with
   content, at a settled size), and only then does the shell hear of it; another click on the button
   before then cancels it.
@@ -437,7 +438,6 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - Find doesn't reach frames of other origins, which the script can't read.
 - Tabs of a restored session open at their last page, without their session history, which isn't
   saved.
-- A popup dialog of an extension says "This page says" rather than the extension's name.
 - On Linux, pages are copies of their frames, which cost a copy and an upload each frame, and the
   window's resizing isn't synchronized with the page. A Linux remote layer would need the Compositor
   to share its textures (dmabuf) and GPUI to show a texture of another process.

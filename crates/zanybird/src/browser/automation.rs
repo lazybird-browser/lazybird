@@ -15,6 +15,8 @@
 //!   sends the engine the same mouse events as a click on the page.
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
 //!   active tab.
+//! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
+//!   `state` shows a dialog of its popup under `popup_dialog`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
 //! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
@@ -302,6 +304,13 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 .and_then(|action| browser.automation_screenshot_action(action, window, cx))
                 .map(|()| Value::Null),
             "menu" => browser.automation_choose_menu_item(request, window, cx),
+            "extension_button" => {
+                let id = request["extension"]
+                    .as_str()
+                    .ok_or("the extension is missing")?;
+                browser.click_extension(id, window, cx);
+                Ok(Value::Null)
+            }
             "answer" => browser.automation_answer(request, window, cx),
             _ => Err(format!("no op {op:?}")),
         })
@@ -577,24 +586,15 @@ impl Browser {
             })
             .collect();
         let tab = self.active_tab();
-        let dialog = tab
-            .and_then(|tab| tab.dialog.as_ref())
-            .map(|dialog| match dialog {
-                PageDialog::Message { kind, message, .. } => {
-                    json!({ "kind": format!("{kind:?}"), "message": message.as_ref() })
-                }
-                PageDialog::Date { input_type, .. } => {
-                    json!({ "kind": "Date", "type": input_type })
-                }
-                PageDialog::Color { .. } => json!({ "kind": "Color" }),
-                PageDialog::ExternalUrl {
-                    url, application, ..
-                } => json!({
-                    "kind": "ExternalUrl",
-                    "url": url.as_ref(),
-                    "application": application.as_ref().map(|name| name.as_ref()),
-                }),
-            });
+        let dialog = tab.and_then(|tab| {
+            let speaker = super::page_dialogs::host_of(&tab.url);
+            tab.dialog
+                .as_ref()
+                .map(|dialog| automation_dialog(dialog, &speaker))
+        });
+        let popup_dialog = self.extension_buttons.popup_dialog.as_ref().map(|dialog| {
+            automation_dialog(dialog, &self.extension_popup_name().unwrap_or_default())
+        });
         let passkey = tab
             .and_then(|tab| tab.passkey.as_ref())
             .map(|state| format!("{:?}", state.prompt().step));
@@ -626,6 +626,7 @@ impl Browser {
             "active_tab": self.active_tab,
             "tabs": tabs,
             "dialog": dialog,
+            "popup_dialog": popup_dialog,
             "passkey": passkey,
             "permission": permission,
             "paste_prompt": self.paste_prompt.as_ref().map(|prompt| json!({ "enabled": prompt.enabled() })),
@@ -839,6 +840,27 @@ fn menu_labels(entries: &[Entry], prefix: &str) -> Vec<String> {
         }
     }
     labels
+}
+
+fn automation_dialog(dialog: &PageDialog, speaker: &str) -> Value {
+    match dialog {
+        PageDialog::Message { kind, message, .. } => json!({
+            "kind": format!("{kind:?}"),
+            "title": super::page_dialogs::message_title(*kind, speaker).as_ref(),
+            "message": message.as_ref(),
+        }),
+        PageDialog::Date { input_type, .. } => {
+            json!({ "kind": "Date", "type": input_type })
+        }
+        PageDialog::Color { .. } => json!({ "kind": "Color" }),
+        PageDialog::ExternalUrl {
+            url, application, ..
+        } => json!({
+            "kind": "ExternalUrl",
+            "url": url.as_ref(),
+            "application": application.as_ref().map(|name| name.as_ref()),
+        }),
+    }
 }
 
 fn find_item(entries: &[Entry], prefix: &str, path: &str) -> Option<Entry> {

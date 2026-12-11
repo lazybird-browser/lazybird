@@ -65,3 +65,53 @@ fn each_window_shows_the_buttons_for_its_own_tab() {
         state["extensions"]
     );
 }
+
+const ALERT_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Alert Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "alert-test@zanybird.org" } },
+  "browser_action": { "default_title": "Alert Test", "default_popup": "popup.html" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    // Ladybird opens a popup only for a tab that extensions see, which they do a moment after the tab opens.
+    (
+        "background.js",
+        r#"const ready = () => browser.tabs.query({}).then(tabs => tabs.length
+  ? browser.browserAction.setBadgeText({ text: "ready" })
+  : setTimeout(ready, 100));
+ready();"#,
+    ),
+    (
+        "popup.html",
+        r#"<!doctype html><body style="width: 200px; height: 100px">Popup<script src="popup.js"></script></body>"#,
+    ),
+    (
+        "popup.js",
+        "setTimeout(() => alert('Hello from the popup'), 100);",
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_dialog_of_an_extensions_popup_names_the_extension() {
+    let extension = extension_directory(ALERT_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension to see the tab", |state| {
+        badge(state) == "ready"
+    });
+    browser.request(json!({ "op": "extension_button", "extension": "alert-test@zanybird.org" }));
+    let state = browser.wait_for("the popup's alert", |state| {
+        state["popup_dialog"].is_object()
+    });
+    assert_eq!(
+        state["popup_dialog"]["title"], "Alert Test says",
+        "{:#}",
+        state["popup_dialog"]
+    );
+}

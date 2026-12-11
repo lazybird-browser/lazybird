@@ -63,6 +63,8 @@ public:
     void request_preview();
     void capture_screenshot(u64 request_id, bool full_page);
     bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
+    // The shell knows an extension's popup only once it is ready to show, so the popup holds its dialog until then.
+    void release_held_dialog();
 
     void set_muted(bool);
 
@@ -137,6 +139,13 @@ private:
     Optional<URL::URL> m_link_to_highlight;
     bool m_copies_link_to_highlight_when_made { false };
     Optional<ZbDialogKind> m_pending_dialog;
+    struct HeldDialog {
+        ZbDialogKind kind;
+        ByteString message;
+        ByteString default_text;
+    };
+    Optional<HeldDialog> m_held_dialog;
+    bool m_shown_in_shell { true };
     Function<void(bool)> m_before_unload_callback;
     // The results come back in the order of the scripts. So the oldest ID gets the next result.
     Vector<u64> m_pending_evaluations;

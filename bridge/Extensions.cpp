@@ -61,6 +61,7 @@ void ExtensionPopupInShell::did_become_ready_to_show()
     send(ZB_EXTENSION_POPUP_OPEN);
     // The shell drops the frames of a popup that it does not know yet.
     m_view->send_frame();
+    m_view->release_held_dialog();
 }
 
 void ExtensionPopupInShell::send(ZbExtensionPopupEvent event) const

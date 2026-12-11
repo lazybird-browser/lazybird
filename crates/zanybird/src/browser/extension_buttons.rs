@@ -21,7 +21,7 @@ use gpui_kit_assets::IconName;
 
 use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
 use crate::{
-    engine::{ExtensionAction, ExtensionPopupEvent, PageCursor, TabId},
+    engine::{ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, PageCursor, TabId},
     page::{PageFrame, PageSizing, PageState, page},
     page_view::PageView,
     theme::Theme,
@@ -43,6 +43,7 @@ pub(super) struct ToolbarExtension {
 pub(super) struct OpenPopup {
     popup_tab: TabId,
     owner_tab: TabId,
+    extension_id: SharedString,
     width: u32,
     height: u32,
     /// The position of `corner`, in window coordinates. In the toolbar, the top right corner is under the button that
@@ -91,6 +92,16 @@ fn display_name(name: &str, title: &str) -> SharedString {
 }
 
 impl Browser {
+    /// The name of the extension whose popup is open, as its button shows it.
+    pub(super) fn extension_popup_name(&self) -> Option<SharedString> {
+        let popup = self.extension_buttons.popup.as_ref()?;
+        self.extension_buttons
+            .extensions
+            .iter()
+            .find(|extension| extension.id == popup.extension_id)
+            .map(|extension| extension.name.clone())
+    }
+
     pub(super) fn automation_extensions(&self) -> serde_json::Value {
         self.extension_buttons
             .extensions
@@ -138,14 +149,18 @@ impl Browser {
 
     pub(super) fn extension_popup_changed(
         &mut self,
-        event: ExtensionPopupEvent,
-        popup_tab: TabId,
-        owner_tab: TabId,
-        size: (u32, u32),
+        change: ExtensionPopupChange,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (width, height) = size;
+        let ExtensionPopupChange {
+            event,
+            popup_tab,
+            owner_tab,
+            extension_id,
+            width,
+            height,
+        } = change;
         match event {
             ExtensionPopupEvent::Open => {
                 let Some(engine) = self.engine.clone() else {
@@ -192,6 +207,7 @@ impl Browser {
                 self.extension_buttons.popup = Some(OpenPopup {
                     popup_tab,
                     owner_tab,
+                    extension_id: extension_id.into(),
                     width,
                     height,
                     anchor,
@@ -277,7 +293,12 @@ impl Browser {
         }
     }
 
-    fn click_extension(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn click_extension(
+        &mut self,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(engine), Some(tab)) = (&self.engine, self.active_tab) else {
             return;
         };

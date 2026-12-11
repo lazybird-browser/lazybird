@@ -112,13 +112,7 @@ pub enum EngineEvent {
         has_extensions: bool,
     },
     /// `width` and `height` are in CSS pixels. Input to the popup's page goes to `popup_tab`.
-    ExtensionPopup {
-        event: ExtensionPopupEvent,
-        popup_tab: TabId,
-        owner_tab: TabId,
-        width: u32,
-        height: u32,
-    },
+    ExtensionPopup(ExtensionPopupChange),
     ExtensionPopupLayerChanged(WindowId, Option<NonZeroU32>),
     DownloadChanged(Download),
     DownloadRemoved(u64),
@@ -911,6 +905,17 @@ impl Shared {
 pub enum ClipboardContent {
     Text(String),
     Png(Vec<u8>),
+}
+
+/// `width` and `height` are in CSS pixels. Input to the popup's page goes to `popup_tab`.
+#[derive(Clone, Debug)]
+pub struct ExtensionPopupChange {
+    pub event: ExtensionPopupEvent,
+    pub popup_tab: TabId,
+    pub owner_tab: TabId,
+    pub extension_id: String,
+    pub width: u32,
+    pub height: u32,
 }
 
 /// What the engine does with the history of a tab that closes.
@@ -2614,13 +2619,13 @@ unsafe extern "C" fn on_extension_popup(
     event: u32,
     popup_tab: TabId,
     owner_tab: TabId,
-    _extension_id: sys::ZbString,
+    extension_id: sys::ZbString,
     width: u32,
     height: u32,
 ) {
-    // SAFETY: The engine calls back with its context.
-    let shared = unsafe { shared(context) };
-    shared.send(EngineEvent::ExtensionPopup {
+    // SAFETY: The engine calls back with its context and the ID, which is valid for the call.
+    let (shared, extension_id) = unsafe { (shared(context), zb_string(extension_id)) };
+    shared.send(EngineEvent::ExtensionPopup(ExtensionPopupChange {
         event: match event {
             sys::ZB_EXTENSION_POPUP_OPEN => ExtensionPopupEvent::Open,
             sys::ZB_EXTENSION_POPUP_RESIZE => ExtensionPopupEvent::Resize,
@@ -2628,9 +2633,10 @@ unsafe extern "C" fn on_extension_popup(
         },
         popup_tab,
         owner_tab,
+        extension_id: extension_id.unwrap_or_default(),
         width,
         height,
-    });
+    }));
 }
 
 unsafe extern "C" fn on_tab_preview(
