@@ -53,15 +53,10 @@ makes.
 
 ## Building
 
-You need Xcode 26 or newer, [mise](https://mise.jdx.dev), and the Ladybird build tools that mise
-has no builds of:
-
-```sh
-brew install autoconf autoconf-archive automake ccache libtool make nasm pkg-config
-```
-
-mise installs the rest (Rust, Python, CMake, Ninja) from `mise.toml`. Then build Ladybird and the
-bridge, and run Zanybird:
+You need Xcode 26 or newer and [mise](https://mise.jdx.dev). mise installs the other tools from
+`mise.toml`: Rust, Python, CMake, Ninja and ccache from its registry, and Ladybird's other build
+tools (autoconf, autoconf-archive, automake, libtool, make, NASM, pkg-config) from conda-forge with
+its `conda:` backend. Then build Ladybird and the bridge, and run Zanybird:
 
 ```sh
 git submodule update --init
@@ -87,8 +82,10 @@ script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks
 
 Notes:
 
-- `script/build-ladybird` stops with the `brew install` line if a build tool is missing, and installs
-  the Rust toolchain that Ladybird pins, which differs from Zanybird's.
+- `script/build-ladybird` stops if a build tool is missing, and installs the Rust toolchain that
+  Ladybird pins, which differs from Zanybird's. Run it through mise (`mise run ladybird`): the
+  `[env]` of `mise.toml` tells aclocal where the conda tools' macros are, and puts Apple's `libtool`
+  before conda's GNU libtool, which Skia's build cannot use.
 - mise sets `RUSTUP_TOOLCHAIN` to Zanybird's toolchain in this directory, over any Rust that a global
   mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`.

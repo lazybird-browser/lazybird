@@ -10,14 +10,8 @@ Zanybird is a proof of concept. It runs on macOS only, and there are no ready-ma
 
 ## Getting Zanybird
 
-You build Zanybird yourself. You need Xcode 26 or newer, [mise](https://mise.jdx.dev), and a few
-build tools from Homebrew:
-
-```sh
-brew install autoconf autoconf-archive automake ccache libtool make nasm pkg-config
-```
-
-Then, in a clone of this repository:
+You build Zanybird yourself. You need Xcode 26 or newer and [mise](https://mise.jdx.dev), which
+installs the other build tools. In a clone of this repository:
 
 ```sh
 git submodule update --init

@@ -1,6 +1,3 @@
-# mise has no builds of some of Ladybird's build tools. Homebrew provides those tools. script/build-ladybird names the
-# tools that are missing.
-
 min_version = "2026.4.0"
 
 [tools]
@@ -14,6 +11,26 @@ python = "3.13"
 # here rebuilds all of Ladybird's dependencies, and that takes a long time.
 cmake = "4.4.5"
 ninja = "1.13"
+ccache = "4.14"
+# mise's registry has no builds of Ladybird's other build tools. conda-forge has them.
+"conda:autoconf" = "2.72"
+"conda:autoconf-archive" = "2021.02.19"
+"conda:automake" = "1.19"
+"conda:libtool" = "2.5.4"
+"conda:make" = "4.4.1"
+"conda:nasm" = "2.16.03"
+"conda:pkg-config" = "0.29.2"
+
+[env]
+# conda:libtool puts GNU libtool on the PATH, before Apple's libtool. Skia's build runs `libtool -static`, which only
+# Apple's libtool understands. Homebrew calls GNU libtool `glibtool` for this reason.
+_.path = "{{ config_root }}/script/apple-tools"
+# Each conda tool is in a directory of its own, so aclocal does not find the macros of libtool, autoconf-archive and
+# pkg-config without this. The checks make the config load before `mise install`.
+ACLOCAL_PATH = { value = """{{
+    [tools[t].path ~ '/share/aclocal' for t in ['conda:libtool', 'conda:autoconf-archive', 'conda:pkg-config'] if t in tools]
+    | join(sep=':')
+}}""", tools = true }
 
 [tasks.ladybird]
 description = "Build Ladybird and the bridge (the first build takes an hour or more)"

@@ -31,27 +31,33 @@ def ensure_submodule():
     subprocess.check_call(["git", "submodule", "update", "--init", "third_party/ladybird"], cwd=ZANYBIRD_ROOT)
 
 
-# Ladybird's build runs these tools. Each value is the Homebrew formula of the tool. Ladybird's
-# BuildInstructionsLadybird.md lists them.
-REQUIRED_TOOLS = {
-    "autoconf": "autoconf",
-    "automake": "automake",
-    "cmake": "cmake",
-    "glibtoolize": "libtool",
-    "gmake": "make",
-    "nasm": "nasm",
-    "ninja": "ninja",
-    "pkg-config": "pkg-config",
-}
-# These formulas install no tool that the script can look for.
-REQUIRED_FORMULAS = ["autoconf-archive"]
+# Ladybird's build runs these commands. Ladybird's BuildInstructionsLadybird.md lists the tools, and mise.toml installs
+# them.
+REQUIRED_COMMANDS = ["aclocal", "autoreconf", "cmake", "libtoolize", "make", "nasm", "ninja", "pkg-config"]
+# vcpkg checks that aclocal finds this autoconf-archive macro.
+AUTOCONF_ARCHIVE_MACRO = "ax_check_compile_flag.m4"
+
+
+def autoconf_archive_installed():
+    directories = [d for d in os.environ.get("ACLOCAL_PATH", "").split(":") if d]
+    print_ac_dir = subprocess.run(["aclocal", "--print-ac-dir"], capture_output=True, text=True)
+    directories.append(print_ac_dir.stdout.strip())
+    return any((Path(d) / AUTOCONF_ARCHIVE_MACRO).exists() for d in directories)
 
 
 def check_tools():
-    missing = sorted({formula for tool, formula in REQUIRED_TOOLS.items() if shutil.which(tool) is None})
+    missing = [command for command in REQUIRED_COMMANDS if shutil.which(command) is None]
+    if not missing and not autoconf_archive_installed():
+        missing.append("autoconf-archive")
     if missing:
-        formulas = " ".join(missing + REQUIRED_FORMULAS)
-        print(f"Ladybird's build needs tools that are not installed. Install them with:\n\n    brew install {formulas}\n")
+        print(f"Ladybird's build needs tools that are not installed: {', '.join(missing)}.")
+        print("Install them with `mise install`, and run this script with `mise run ladybird`.")
+        sys.exit(1)
+    # Skia runs `libtool -static`, which only Apple's libtool understands. GNU libtool, which mise installs for
+    # libtoolize, must not come first on the PATH.
+    libtool_version = subprocess.run(["libtool", "-V"], capture_output=True, text=True)
+    if "Apple" not in libtool_version.stdout + libtool_version.stderr:
+        print(f"`libtool` is {shutil.which('libtool')}, not Apple's. Run this script with `mise run ladybird`.")
         sys.exit(1)
 
 
