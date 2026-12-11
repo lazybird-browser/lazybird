@@ -408,3 +408,6 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the defaults,
   swipes between pages don't exist, the automation channel can't take screenshots, and the pages'
   hidden and image cursors show as the arrow.
+- Pages render at most 60 frames a second, also on faster displays. Giving the views the display's
+  ID and refresh rate (`set_display_metadata`) did not change that, so the cap is elsewhere in
+  Ladybird.
