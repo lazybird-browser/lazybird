@@ -241,3 +241,8 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
   window's tab.
 - Find doesn't search frames that come from other sites.
 - A closed tab opens again at its last page, without its back and forward history.
+
+## License
+
+Zanybird is under the [MIT License](LICENSE.md). Some files in `bridge/` adapt code from Ladybird and
+keep its BSD 2-Clause License; [LICENSE.md](LICENSE.md) lists them.

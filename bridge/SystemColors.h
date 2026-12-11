@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026, the Zanybird developers.
  *
- * SPDX-License-Identifier: BSD-2-Clause
+ * SPDX-License-Identifier: MIT
  */
 
 #pragma once

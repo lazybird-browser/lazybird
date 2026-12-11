@@ -7,7 +7,7 @@ default-members = ["crates/zanybird"]
 version = "0.1.0"
 edition = "2024"
 publish = false
-license = "BSD-2-Clause"
+license = "MIT"
 
 [workspace.dependencies]
 anyhow = "1.0.86"

@@ -82,6 +82,13 @@ Zanybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
   its `screenshot` request captures the window, and its input requests click, type and scroll.
   Run the browser with `mise run dev:copy` for screenshots to show the page.
 
+## Licenses
+
+- Zanybird's own code is MIT. A new source file in `bridge/` starts with the header of
+  `zanybird_bridge.cpp` (`SPDX-License-Identifier: MIT`).
+- Code adapted from Ladybird stays under Ladybird's BSD 2-Clause License. Give such a file the header of
+  `View.cpp`, which names the Ladybird developers first.
+
 ## Writing
 
 - Write a comment only when deleting it could cause a wrong change (external behavior, non-obvious guard, rejected simpler design, or workaround); update or delete comments your edit invalidates. Name symbols for the domain job from the caller's view, not the underlying API or generic buckets like `data`, `payload`, or `input`.

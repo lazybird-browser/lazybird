@@ -1,4 +1,5 @@
 /*
+ * Copyright (c) 2018-present, the Ladybird developers.
  * Copyright (c) 2026, the Zanybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
