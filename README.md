@@ -94,6 +94,8 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 - **Split view** (⌘\\) shows two tabs side by side. Click into a pane to make its tab the active
   one, and drag the divider to resize the panes. Drop a dragged tab on the right half of the page
   to open it beside the active one. In the tab list, the two tabs also share a row, as in Firefox.
+  Showing another tab sets the split aside, and showing either of its tabs brings it back. Close
+  Split View in either tab's menu ends it.
 - **Windows.** ⌘N opens another window, with tabs of its own. Closing a window's last tab closes the
   window, unless it is the only one.
 - **Private windows** (⇧⌘P) are violet. They keep no history, and share no cookies or site data

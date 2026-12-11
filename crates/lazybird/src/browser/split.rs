@@ -1,7 +1,8 @@
 //! On macOS, each pane is a native view that shows its own remote layer. So both pages go from the Compositor to the
 //! screen without the shell. Elsewhere, each pane shows copies of its tab's frames. The main page host holds the left
 //! tab, and a second page host holds the right tab. Either tab can be the active tab. The keyboard and the toolbar follow
-//! the active tab. When the user chooses a tab outside the pair, the split ends.
+//! the active tab. When the user chooses a tab outside the pair, the split hides, and it shows again with either of its
+//! tabs.
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc};
 
@@ -54,8 +55,77 @@ impl Render for DraggedDivider {
 }
 
 impl Browser {
+    /// The tab shows in the split.
     pub(super) fn is_split(&self, tab: TabId) -> bool {
         self.split.as_ref().is_some_and(|split| split.contains(tab))
+    }
+
+    /// The split of the tab, which shows or waits for one of its tabs to show.
+    pub(super) fn split_of(&self, tab: TabId) -> Option<&Split> {
+        self.split
+            .iter()
+            .chain(&self.hidden_splits)
+            .find(|split| split.contains(tab))
+    }
+
+    /// The other tab of a split that does not show stops showing too. The split keeps its tabs and its divider.
+    pub(super) fn hide_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(split) = self.split.take() else {
+            return;
+        };
+        if let Some(engine) = self.engine.clone() {
+            engine.set_split_tab(self.window_id, None);
+            // `activate_tab` hides the active tab as it hides any tab that stops showing.
+            for tab in [split.left, split.right] {
+                if self.active_tab != Some(tab) {
+                    engine.set_tab_active(tab, false);
+                    let frame = self.tab_mut(tab).and_then(|tab| tab.frame.take());
+                    if let Some((image, _)) = frame {
+                        cx.drop_image(image, Some(window));
+                    }
+                }
+            }
+        }
+        if let Some(view) = self.split_pane.as_ref().and_then(|pane| pane.view.as_ref()) {
+            view.set_tab(None);
+        }
+        self.hidden_splits.push(split);
+    }
+
+    /// Returns false when the tab is in no hidden split.
+    pub(super) fn show_hidden_split(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(index) = self
+            .hidden_splits
+            .iter()
+            .position(|split| split.contains(tab))
+        else {
+            return false;
+        };
+        let split = self.hidden_splits.remove(index);
+        self.activate_tab(split.left, window, cx);
+        if self.active_tab == Some(split.left) {
+            self.open_split(split.right, window, cx);
+            if let Some(shown) = &mut self.split {
+                shown.ratio = split.ratio;
+            }
+            self.activate_tab(tab, window, cx);
+        }
+        true
+    }
+
+    /// The tab shows alone again, in a split or not.
+    pub(super) fn end_split_of(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_split(tab) {
+            self.close_split(window, cx);
+        } else {
+            self.hidden_splits.retain(|split| !split.contains(tab));
+            cx.notify();
+        }
     }
 
     pub(super) fn main_pane_tab(&self) -> Option<TabId> {
@@ -132,6 +202,9 @@ impl Browser {
             return;
         }
         self.close_split(window, cx);
+        // A tab is in one split at most.
+        self.hidden_splits
+            .retain(|split| !split.contains(left) && !split.contains(right));
         if self.split_pane.is_none() {
             let view = match self
                 .page_view

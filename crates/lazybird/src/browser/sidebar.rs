@@ -935,10 +935,10 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let pair = self.split.as_ref().map(|split| (split.left, split.right));
         let mut rows = Vec::new();
         let mut index = 0;
         while let Some(&tab) = tabs.get(index) {
+            let pair = self.split_of(tab.id).map(|split| (split.left, split.right));
             match (pair, tabs.get(index + 1)) {
                 (Some((left, right)), Some(&next)) if tab.id == left && next.id == right => {
                     rows.push(
@@ -1107,7 +1107,7 @@ impl Browser {
                     .child(title),
             )
             .children(self.render_tab_indicators(tab, theme, cx))
-            .when(!in_split && self.is_split(id), |this| {
+            .when(!in_split && self.split_of(id).is_some(), |this| {
                 this.child(
                     gpui_component::Icon::new(gpui_kit_assets::IconName::Columns2)
                         .size(px(13.))

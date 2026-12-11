@@ -113,3 +113,93 @@ fn the_active_tab_opens_a_split_with_the_tab_shown_before_it(cx: &mut TestAppCon
     );
     assert!(test.shows("split-tabs"));
 }
+
+fn split_tabs(commands: Vec<Command>) -> Vec<Option<crate::engine::TabId>> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::SetSplitTab { tab, .. } => Some(tab),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn a_split_waits_while_another_tab_shows_and_comes_back_with_either_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    assert_eq!(split_tabs(test.commands()), [Some(a)]);
+
+    test.click(&format!("tab-{b}"));
+    let commands = test.commands();
+    let mut active: Vec<_> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::SetTabActive { tab, active } => Some((*tab, *active)),
+            _ => None,
+        })
+        .collect();
+    active.sort();
+    assert_eq!(
+        active,
+        [(a, false), (b, true), (c, false)],
+        "only the other tab shows"
+    );
+    assert_eq!(split_tabs(commands), [None]);
+    assert!(!test.shows("split"), "the other tab shows alone");
+    assert!(
+        test.shows("split-tabs"),
+        "the split keeps its row in the tab list"
+    );
+
+    test.click(&format!("tab-{a}"));
+    assert_eq!(split_tabs(test.commands()), [Some(a)]);
+    assert!(test.shows("split"));
+    assert_eq!(
+        test.active_tab(),
+        a,
+        "the clicked tab of the split is the active one"
+    );
+
+    test.click(&format!("tab-{b}"));
+    test.click(&format!("tab-{c}"));
+    assert_eq!(split_tabs(test.commands()), [None, Some(a)]);
+    assert_eq!(test.active_tab(), c);
+}
+
+#[gpui::test]
+fn closing_a_split_that_waits_separates_its_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    test.click(&format!("tab-{b}"));
+    test.commands();
+
+    test.right_click(&format!("tab-{c}"));
+    test.choose_menu_item("Close Split View");
+    assert!(!test.shows("split-tabs"));
+    test.click(&format!("tab-{c}"));
+    assert_eq!(split_tabs(test.commands()), []);
+    assert!(!test.shows("split"));
+}

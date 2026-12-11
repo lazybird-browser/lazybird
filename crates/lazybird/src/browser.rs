@@ -315,6 +315,8 @@ pub struct Browser {
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
     split: Option<split::Split>,
+    /// The splits whose tabs don't show. Showing either tab of one shows the split again.
+    hidden_splits: Vec<split::Split>,
     split_pane: Option<split::SplitPane>,
     hovered_tab: Option<tab_previews::HoveredTab>,
     /// The tab under the pointer, and the place next to it where the dragged tab would go.
@@ -517,6 +519,7 @@ impl Browser {
             swipe: None,
             find_bar: None,
             split: None,
+            hidden_splits: Vec::new(),
             split_pane: None,
             hovered_tab: None,
             tab_drop_hint: None,
@@ -595,6 +598,7 @@ impl Browser {
                     self.engine_state = EngineState::Stopped;
                 }
                 self.tabs.clear();
+                self.hidden_splits.clear();
                 self.active_tab = None;
                 self.groups.clear();
                 self.group_editor = None;
@@ -1277,16 +1281,16 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // Activating a tab outside the split ends the split.
+        if self.show_hidden_split(tab, window, cx) {
+            return;
+        }
+        // A tab outside the split shows alone, and the split waits until one of its tabs shows again.
         if self
             .split
             .as_ref()
             .is_some_and(|split| !split.contains(tab))
         {
-            self.close_split(window, cx);
-            if self.active_tab == Some(tab) {
-                return;
-            }
+            self.hide_split(window, cx);
         }
 
         self.close_page_popup(cx);
@@ -1369,6 +1373,7 @@ impl Browser {
         let removed = self.tabs.remove(index);
         self.prune_groups();
         self.previous_active_tabs.retain(|other| *other != tab);
+        self.hidden_splits.retain(|split| !split.contains(tab));
         // Closing either tab of a split ends the split. The other tab stays shown if it was the active tab.
         if self.split.as_ref().is_some_and(|split| split.contains(tab)) {
             self.split = None;
