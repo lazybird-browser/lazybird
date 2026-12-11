@@ -105,7 +105,8 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
   − and + change the zoom, and clicking the percentage resets it.
 - **Sessions.** If "Restore previous session" is on in the settings, Zanybird opens your windows,
   tabs and groups again when it starts. Otherwise only the pinned tabs come back. Restored tabs load
-  when you first show them. ⇧⌘T reopens the tabs and windows you closed, the last first.
+  when you first show them. ⇧⌘T reopens the tabs and windows you closed, the last first, with
+  their back and forward history.
 - **Unloaded tabs.** To save memory, a tab that stays hidden for two hours unloads, as in Ladybird.
   The Memory section of the settings changes the time, or turns this off. Unload Tab in a tab's menu
   unloads a tab now, and with it the other tabs of the same site. An unloaded tab shows its icon
@@ -251,7 +252,7 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
 - In a window that isn't the front one, the extensions' buttons show what they show for the front
   window's tab.
 - Find doesn't search frames that come from other sites.
-- A closed tab opens again at its last page, without its back and forward history.
+- Tabs restored when Zanybird starts open at their last page, without their back and forward history.
 - On Linux, pages scroll and resize less smoothly than on macOS, the file picker doesn't limit the
   files to the types a page asks for, the accent and selection colors are the defaults, and there
   are no swipes between pages.

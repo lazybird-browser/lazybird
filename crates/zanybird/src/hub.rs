@@ -289,11 +289,13 @@ impl Hub {
                     engine.set_focused_window(focused);
                 }
             }
-            if !hub.quitting
-                && !hub.windows.is_empty()
-                && let Some(contents) = contents.filter(|contents| !contents.tabs.is_empty())
-            {
+            let Some(contents) = contents else {
+                return;
+            };
+            if !hub.quitting && !hub.windows.is_empty() && !contents.tabs.is_empty() {
                 hub.push_closed(Closed::Window(contents));
+            } else {
+                hub.forget_closed_tabs(&contents.tabs);
             }
         });
     }
@@ -305,7 +307,19 @@ impl Hub {
     fn push_closed(&mut self, closed: Closed) {
         self.closed.push(closed);
         if self.closed.len() > MAX_CLOSED {
-            self.closed.remove(0);
+            match self.closed.remove(0) {
+                Closed::Tab { tab, .. } => self.forget_closed_tabs(&[tab]),
+                Closed::Window(window) => self.forget_closed_tabs(&window.tabs),
+            }
+        }
+    }
+
+    fn forget_closed_tabs(&self, tabs: &[SessionTab]) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        for tab in tabs.iter().filter_map(|tab| tab.engine_tab) {
+            engine.forget_closed_tab_history(tab);
         }
     }
 

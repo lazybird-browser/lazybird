@@ -386,7 +386,7 @@ impl Browser {
         let Some(copy) = self.open_tab_with(
             &url,
             super::OpenTab {
-                after: Some(tab),
+                placement: super::TabPlacement::After(tab),
                 ..Default::default()
             },
             window,

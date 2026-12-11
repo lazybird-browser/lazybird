@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::engine::profile_directory;
+use crate::engine::{TabId, profile_directory};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -28,6 +28,10 @@ pub struct SessionTab {
     pub pinned: bool,
     /// The `id` of the tab's group in the window's `groups`.
     pub group: Option<u64>,
+    /// The tab's ID in the engine, which keeps the history of a closed tab under it. It is not saved: the engine
+    /// forgets the history when it quits.
+    #[serde(skip)]
+    pub engine_tab: Option<TabId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -104,6 +108,7 @@ mod tests {
             title: String::new(),
             pinned,
             group: Some(1),
+            ..Default::default()
         };
         let session = Session {
             windows: vec![
@@ -131,6 +136,7 @@ mod tests {
                     title: "Ladybird".into(),
                     pinned: false,
                     group: Some(3),
+                    ..Default::default()
                 }],
                 groups: vec![SessionGroup {
                     id: 3,

@@ -792,7 +792,12 @@ ZB_API void zb_window_commit_synchronized_resize(ZbWindowId window, uint32_t pan
 ZB_API void zb_tab_create(ZbTabId tab, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
 // Moves the tab to another window. The tab stays hidden until that window shows it.
 ZB_API void zb_tab_move_to_window(ZbTabId tab, ZbWindowId window);
-ZB_API void zb_tab_close(ZbTabId tab);
+// With `keep_history`, the engine keeps the history of a tab in a normal window, so that the user can reopen the tab.
+// The engine then keeps it until zb_tab_restore_closed_history() or zb_tab_forget_closed_history().
+ZB_API void zb_tab_close(ZbTabId tab, bool keep_history);
+// The tab that zb_tab_create() opens with the ID `tab` comes back with the history of the closed tab.
+ZB_API void zb_tab_restore_closed_history(ZbTabId closed_tab, ZbTabId tab);
+ZB_API void zb_tab_forget_closed_history(ZbTabId tab);
 ZB_API void zb_tab_set_active(ZbTabId tab, bool active);
 // Ladybird does not discard a pinned tab.
 ZB_API void zb_tab_set_pinned(ZbTabId tab, bool pinned);

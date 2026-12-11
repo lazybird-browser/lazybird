@@ -10,11 +10,11 @@ use std::collections::HashMap;
 use gpui::{App, Context, SharedString, Window};
 
 use super::{
-    Browser, NewPrivateWindow, NewWindow, OpenTab, ReopenClosedTab, Tab, page_popups::Entry,
-    tabs::on_browser,
+    Browser, NewPrivateWindow, NewWindow, OpenTab, ReopenClosedTab, Tab, TabPlacement,
+    page_popups::Entry, tabs::on_browser,
 };
 use crate::{
-    engine::{TabId, WindowId},
+    engine::{ClosedTabHistory, TabId, WindowId},
     hub::{Closed, Hub},
     session::{SessionGroup, SessionTab, SessionWindow},
     tab_groups::{GroupColor, GroupId, TabGroup},
@@ -207,6 +207,9 @@ impl Browser {
         let mut active_tab = None;
         for (index, saved) in session.tabs.into_iter().enumerate() {
             let id = engine.allocate_tab_id();
+            if let Some(closed_tab) = saved.engine_tab {
+                engine.restore_closed_tab_history(closed_tab, id);
+            }
             let mut tab = Tab::new(id);
             tab.title = match (saved.title.is_empty(), saved.url.is_empty()) {
                 (false, _) => saved.title.into(),
@@ -418,20 +421,22 @@ impl Browser {
         entries
     }
 
-    pub(super) fn remember_closed_tab(&self, tab: TabId, cx: &mut App) {
+    /// Returns what the engine does with the tab's history: it keeps the history of a tab that the user can reopen.
+    pub(super) fn remember_closed_tab(&self, tab: TabId, cx: &mut App) -> ClosedTabHistory {
         let Some(index) = self.tab_index(tab) else {
-            return;
+            return ClosedTabHistory::Forget;
         };
         // A private tab leaves nothing behind.
         if self.privacy.is_private() {
-            return;
+            return ClosedTabHistory::Forget;
         }
         let saved = session_tab(&self.tabs[index]);
         // A new tab page has nothing to open again.
         if saved.url.is_empty() || super::new_tab_page::is_new_tab_page(&saved.url) {
-            return;
+            return ClosedTabHistory::Forget;
         }
         Hub::tab_closed(self.window_id, index, saved, cx);
+        ClosedTabHistory::Keep
     }
 
     /// Opens the URLs that another application asked for, as tabs after the others, and shows the first.
@@ -485,8 +490,12 @@ impl Browser {
             Some(Closed::Tab {
                 window: owner, tab, ..
             }) if !Hub::global(cx).has_window(owner) => {
-                let url = tab.url;
-                cx.defer(move |cx| Hub::open_window(WindowContents::Urls(vec![url]), cx))
+                let session = SessionWindow {
+                    tabs: vec![SessionTab { group: None, ..tab }],
+                    groups: Vec::new(),
+                    active: Some(0),
+                };
+                cx.defer(move |cx| Hub::open_window(WindowContents::Session(session), cx))
             }
             Some(Closed::Tab {
                 window: owner,
@@ -522,9 +531,10 @@ impl Browser {
                 .any(|neighbor| neighbor.group == Some(*group))
         });
         let options = OpenTab {
-            after: before.map(|tab| tab.id),
+            placement: before.map_or(TabPlacement::Start, |tab| TabPlacement::After(tab.id)),
             pinned: saved.pinned,
             background: false,
+            closed_tab: saved.engine_tab,
         };
         if let Some(tab) = self.open_tab_with(&saved.url, options, window, cx)
             && let Some(tab) = self.tab_mut(tab)
@@ -542,8 +552,14 @@ impl Browser {
         if !Hub::global(cx).is_quitting()
             && let Some(engine) = &self.engine
         {
-            for tab in self.tabs.iter().filter(|tab| !tab.unloaded) {
-                engine.close_tab(tab.id);
+            // The hub tells the engine to forget the history again when it does not keep the window to reopen.
+            let history = if self.privacy.is_private() {
+                ClosedTabHistory::Forget
+            } else {
+                ClosedTabHistory::Keep
+            };
+            for tab in &self.tabs {
+                engine.close_tab(tab.id, history);
             }
             engine.close_window(self.window_id);
         }
@@ -557,5 +573,6 @@ fn session_tab(tab: &Tab) -> SessionTab {
         title: tab.title.to_string(),
         pinned: tab.pinned,
         group: tab.group.map(|group| group.0),
+        engine_tab: Some(tab.id),
     }
 }

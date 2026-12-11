@@ -253,10 +253,24 @@ void zb_tab_move_to_window(ZbTabId tab_id, ZbWindowId window)
     run_on_engine([tab_id, window](Zanybird::Engine& engine) { engine.move_tab_to_window(tab_id, window); });
 }
 
-void zb_tab_close(ZbTabId tab_id)
+void zb_tab_close(ZbTabId tab_id, bool keep_history)
+{
+    run_on_engine([tab_id, keep_history](Zanybird::Engine& engine) {
+        engine.close_tab(tab_id, keep_history ? Zanybird::ClosedTabHistory::Keep : Zanybird::ClosedTabHistory::Forget);
+    });
+}
+
+void zb_tab_restore_closed_history(ZbTabId closed_tab, ZbTabId tab_id)
+{
+    run_on_engine([closed_tab, tab_id](Zanybird::Engine& engine) {
+        engine.restore_closed_tab_history(closed_tab, tab_id);
+    });
+}
+
+void zb_tab_forget_closed_history(ZbTabId tab_id)
 {
     run_on_engine([tab_id](Zanybird::Engine& engine) {
-        engine.close_tab(tab_id);
+        engine.forget_closed_tab_history(tab_id);
     });
 }
 

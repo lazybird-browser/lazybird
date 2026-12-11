@@ -249,6 +249,12 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
             return;
         warnln("Zanybird: Unable to restore the history of a discarded tab: {}", restored.error());
     }
+    if (auto history = m_closed_tabs.take(tab_id); history.has_value()) {
+        auto restored = view.restore_session_history_from_snapshot(history.release_value());
+        if (!restored.is_error())
+            return;
+        warnln("Zanybird: Unable to restore the history of a closed tab: {}", restored.error());
+    }
 
     Optional<URL::URL> url;
     if (!text.is_empty())
@@ -256,12 +262,30 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
     view.load_from_browser_ui(url.value_or(URL::URL::about("newtab"sv)));
 }
 
-void Engine::close_tab(ZbTabId tab_id)
+void Engine::close_tab(ZbTabId tab_id, ClosedTabHistory history)
 {
+    if (history == ClosedTabHistory::Forget)
+        forget_closed_tab_history(tab_id);
     if (auto* view = find_tab(tab_id)) {
+        auto window = window_of(tab_id);
+        if (history == ClosedTabHistory::Keep && window.has_value() && window_is_private(*window) == WebView::IsPrivate::No)
+            m_closed_tabs.set(tab_id, view->session_history_snapshot());
         view->close();
-        return;
     }
+    // A discarded tab keeps its history and its state, as when the engine discarded it.
+}
+
+void Engine::restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab_id)
+{
+    if (auto history = m_closed_tabs.take(closed_tab); history.has_value())
+        m_closed_tabs.set(tab_id, history.release_value());
+    if (auto discarded = m_discarded_tabs.take(closed_tab); discarded.has_value())
+        m_discarded_tabs.set(tab_id, discarded.release_value());
+}
+
+void Engine::forget_closed_tab_history(ZbTabId tab_id)
+{
+    m_closed_tabs.remove(tab_id);
     if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value())
         WebView::ViewImplementation::forget_state_of_discarded_tab(discarded->state_id);
 }

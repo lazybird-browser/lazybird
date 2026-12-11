@@ -756,7 +756,9 @@ unsafe extern "C" {
         active: bool,
     );
     pub safe fn zb_tab_move_to_window(tab: ZbTabId, window: ZbWindowId);
-    pub safe fn zb_tab_close(tab: ZbTabId);
+    pub safe fn zb_tab_close(tab: ZbTabId, keep_history: bool);
+    pub safe fn zb_tab_restore_closed_history(closed_tab: ZbTabId, tab: ZbTabId);
+    pub safe fn zb_tab_forget_closed_history(tab: ZbTabId);
     pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);
     pub safe fn zb_tab_set_pinned(tab: ZbTabId, pinned: bool);
     pub safe fn zb_tab_unload(tab: ZbTabId);

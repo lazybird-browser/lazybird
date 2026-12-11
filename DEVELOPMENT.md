@@ -221,6 +221,13 @@ Notes:
   `Engine::create_tab` then restores the history and the state. Ladybird discards only tabs whose
   history the view reports (`set_reports_session_history`), which the bridge turns on for tabs of
   normal windows, and never a pinned tab, which the shell tells it of (`zb_tab_set_pinned`).
+- **Closed tabs.** When the user closes a tab that ⇧⌘T can reopen, the shell closes it with
+  `ClosedTabHistory::Keep`, and the `Engine` keeps the tab's session history under its ID. The
+  `SessionTab` in the hub's list of closed tabs and windows carries that ID (`engine_tab`, not
+  saved). A reopened tab gets a new ID: the old view may not have closed yet. So the shell first
+  sends `zb_tab_restore_closed_history(old, new)`, and `Engine::create_tab` restores the history as
+  for a discarded tab. The hub tells the engine to forget the history of a tab it drops from the
+  list, and of the tabs of a window that it does not keep, such as the last window.
 - **Find in page.** Plain text is found by the engine. Whole words and regular expressions are found
   by `browser/find_in_page.js`, a script in the page, which highlights the matches with the CSS
   Custom Highlight API. It finds matches across the elements of a block and in the page's frames of
@@ -424,7 +431,8 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - The extensions' buttons in a window that isn't focused show what the extensions set for the
   focused window's tab, as the engine sends them for that tab only.
 - Find doesn't reach frames of other origins, which the script can't read.
-- Closed tabs open again at their last page, without their session history.
+- Tabs of a restored session open at their last page, without their session history, which isn't
+  saved.
 - A popup dialog of an extension says "This page says" rather than the extension's name.
 - On Linux, pages are copies of their frames, which cost a copy and an upload each frame, and the
   window's resizing isn't synchronized with the page. A Linux remote layer would need the Compositor

@@ -207,7 +207,7 @@ impl Browser {
                 let Some(tab) = self.open_tab_with(
                     "",
                     super::OpenTab {
-                        after: Some(active),
+                        placement: super::TabPlacement::After(active),
                         background: true,
                         ..Default::default()
                     },

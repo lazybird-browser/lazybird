@@ -80,6 +80,42 @@ fn an_unloaded_tab_comes_back_with_its_history_and_session_storage() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_reopened_tab_comes_back_with_its_history() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let mut browser = Browser::start(&[pages.url("/first.html")]);
+    let second = pages.url("/second.html");
+    browser.eval(&format!("location.href = '{second}'; 'ok'"));
+    browser.wait_for("the second page", |state| {
+        state["tabs"][0]["title"] == "second" && state["tabs"][0]["can_go_back"] == true
+    });
+    // The window stays open with the new tab.
+    browser.action("zanybird::NewTab");
+    browser.action("zanybird::PreviousTab");
+    browser.wait_for("the first tab to show", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+            && state["active_tab"] == state["tabs"][0]["id"]
+    });
+
+    browser.action("zanybird::CloseTab");
+    browser.wait_for("the tab to close", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(1)
+    });
+    browser.action("zanybird::ReopenClosedTab");
+    browser.wait_for("the tab to come back with its history", |state| {
+        let tab = &state["tabs"][0];
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+            && tab["loading"] == false
+            && tab["url"] == json!(second)
+            && tab["can_go_back"] == true
+    });
+    browser.action("zanybird::GoBack");
+    browser.wait_for("the first page", |state| {
+        state["tabs"][0]["title"] == "page"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn view_source_opens_the_source_in_a_new_tab() {
     let pages = Pages::serve(&[("/page.html", PAGE)]);
     let mut browser = Browser::start(&[pages.url("/page.html")]);

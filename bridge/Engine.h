@@ -22,6 +22,11 @@
 
 namespace Zanybird {
 
+enum class ClosedTabHistory {
+    Keep,
+    Forget,
+};
+
 class Engine;
 class ExtensionPopupInShell;
 class View;
@@ -87,9 +92,12 @@ public:
     void set_focused_window(ZbWindowId);
     void set_window_display(ZbWindowId, Optional<u64> display_id, double refresh_rate);
 
-    // A tab that the engine discarded comes back where the user left it. Then `text` is not used.
+    // A tab that the engine discarded comes back where the user left it, and a closed tab that the shell reopens comes
+    // back with its history. Then `text` is not used.
     void create_tab(ZbTabId, ZbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
-    void close_tab(ZbTabId);
+    void close_tab(ZbTabId, ClosedTabHistory);
+    void restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab);
+    void forget_closed_tab_history(ZbTabId);
     void discard_tab(View&);
     void unload_tab(ZbTabId);
     void set_tab_pinned(ZbTabId, bool);
@@ -218,6 +226,8 @@ private:
     Core::AnonymousBuffer m_theme;
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
     HashMap<ZbTabId, DiscardedTab> m_discarded_tabs;
+    // The history of each tab that the user closed and may reopen, until the shell forgets it.
+    HashMap<ZbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
     HashMap<ZbWindowId, WindowState> m_windows;
     HashMap<ZbTabId, ZbWindowId> m_tab_windows;
     // 0 means that no window is open.

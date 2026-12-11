@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, TabId, TabIndicators};
+use crate::engine::{ClosedTabHistory, Command, EngineEvent, TabId, TabIndicators};
 
 fn playing(tab: TabId, muted: bool) -> EngineEvent {
     EngineEvent::TabIndicators {
@@ -134,4 +134,67 @@ fn urls_from_another_application_open_as_tabs_and_show_the_first(cx: &mut TestAp
     let tabs = test.tabs();
     assert_eq!(tabs.len(), before.len() + 2);
     assert_eq!(test.active_tab(), tabs[before.len()]);
+}
+
+fn history_commands(commands: Vec<Command>) -> Vec<Command> {
+    commands
+        .into_iter()
+        .filter(|command| {
+            matches!(
+                command,
+                Command::CloseTab { .. }
+                    | Command::RestoreClosedTabHistory { .. }
+                    | Command::CreateTab { .. }
+            )
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn a_reopened_tab_comes_back_with_the_history_that_the_engine_kept(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let closed = test.active_tab();
+    test.keys("secondary-w");
+    assert_eq!(
+        history_commands(test.commands()),
+        vec![Command::CloseTab {
+            tab: closed,
+            history: ClosedTabHistory::Keep
+        }]
+    );
+
+    test.keys("secondary-shift-t");
+    let reopened = test.active_tab();
+    assert_ne!(
+        reopened, closed,
+        "the engine may not have closed the old tab yet"
+    );
+    let commands = history_commands(test.commands());
+    assert_eq!(
+        commands[0],
+        Command::RestoreClosedTabHistory {
+            closed_tab: closed,
+            tab: reopened
+        }
+    );
+    assert!(
+        matches!(&commands[1..], [Command::CreateTab { tab, .. }] if *tab == reopened),
+        "the engine opens the tab after it moved the history: {commands:?}"
+    );
+}
+
+#[gpui::test]
+fn the_engine_forgets_the_history_of_a_new_tab_page_that_closes(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-t");
+    let new_tab = test.active_tab();
+    test.commands();
+    test.keys("secondary-w");
+    assert_eq!(
+        history_commands(test.commands()),
+        vec![Command::CloseTab {
+            tab: new_tab,
+            history: ClosedTabHistory::Forget
+        }]
+    );
 }

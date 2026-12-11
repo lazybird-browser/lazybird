@@ -881,6 +881,14 @@ pub enum ClipboardContent {
     Png(Vec<u8>),
 }
 
+/// What the engine does with the history of a tab that closes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosedTabHistory {
+    /// The user can reopen the tab, which then comes back with its history.
+    Keep,
+    Forget,
+}
+
 /// Each command of [`Engine`] is a variant. The engine's thread carries it out, or a test records it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -906,7 +914,15 @@ pub enum Command {
         scale_factor: f32,
         active: bool,
     },
-    CloseTab(TabId),
+    CloseTab {
+        tab: TabId,
+        history: ClosedTabHistory,
+    },
+    RestoreClosedTabHistory {
+        closed_tab: TabId,
+        tab: TabId,
+    },
+    ForgetClosedTabHistory(TabId),
     SetTabActive {
         tab: TabId,
         active: bool,
@@ -1367,8 +1383,17 @@ impl Engine {
         });
     }
 
-    pub fn close_tab(&self, tab: TabId) {
-        self.send(Command::CloseTab(tab));
+    pub fn close_tab(&self, tab: TabId, history: ClosedTabHistory) {
+        self.send(Command::CloseTab { tab, history });
+    }
+
+    /// The tab that `create_tab` opens later with the ID `tab` comes back with the history of the closed tab.
+    pub fn restore_closed_tab_history(&self, closed_tab: TabId, tab: TabId) {
+        self.send(Command::RestoreClosedTabHistory { closed_tab, tab });
+    }
+
+    pub fn forget_closed_tab_history(&self, tab: TabId) {
+        self.send(Command::ForgetClosedTabHistory(tab));
     }
 
     pub fn set_tab_pinned(&self, tab: TabId, pinned: bool) {
@@ -1837,10 +1862,14 @@ fn run(shared: &Shared, command: Command) {
                 )
             };
         }
-        Command::CloseTab(tab) => {
+        Command::CloseTab { tab, history } => {
             shared.frames.lock().remove(&tab);
-            sys::zb_tab_close(tab);
+            sys::zb_tab_close(tab, history == ClosedTabHistory::Keep);
         }
+        Command::RestoreClosedTabHistory { closed_tab, tab } => {
+            sys::zb_tab_restore_closed_history(closed_tab, tab)
+        }
+        Command::ForgetClosedTabHistory(tab) => sys::zb_tab_forget_closed_history(tab),
         Command::SetTabActive { tab, active } => sys::zb_tab_set_active(tab, active),
         Command::SetTabPinned { tab, pinned } => sys::zb_tab_set_pinned(tab, pinned),
         Command::UnloadTab(tab) => sys::zb_tab_unload(tab),

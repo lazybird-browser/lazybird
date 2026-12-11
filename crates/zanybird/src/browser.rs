@@ -167,12 +167,21 @@ struct Tab {
 }
 
 #[derive(Clone, Copy, Default)]
+enum TabPlacement {
+    #[default]
+    End,
+    Start,
+    After(TabId),
+}
+
+#[derive(Clone, Copy, Default)]
 struct OpenTab {
-    /// `None` puts the new tab at the end of the list.
-    after: Option<TabId>,
+    placement: TabPlacement,
     pinned: bool,
     /// The new tab opens behind the active tab and does not become active.
     background: bool,
+    /// The new tab reopens this closed tab, with its history.
+    closed_tab: Option<TabId>,
 }
 
 impl Tab {
@@ -1128,6 +1137,9 @@ impl Browser {
             .unwrap_or((DEFAULT_PAGE_SIZE, window.scale_factor()));
         let tab = engine.allocate_tab_id();
         let activate = !options.background || self.active_tab.is_none();
+        if let Some(closed_tab) = options.closed_tab {
+            engine.restore_closed_tab_history(closed_tab, tab);
+        }
         engine.create_tab(tab, self.window_id, text, size, scale_factor, activate);
         if options.pinned {
             engine.set_tab_pinned(tab, true);
@@ -1136,10 +1148,15 @@ impl Browser {
         let mut new_tab = Tab::new(tab);
         new_tab.pinned = options.pinned;
         let pinned_count = self.pinned_count();
-        let index = match options.after.and_then(|after| self.tab_index(after)) {
-            Some(index) => index + 1,
-            None if options.pinned => pinned_count,
-            None => self.tabs.len(),
+        let after = match options.placement {
+            TabPlacement::After(after) => self.tab_index(after),
+            TabPlacement::Start | TabPlacement::End => None,
+        };
+        let index = match (after, options.placement) {
+            (Some(index), _) => index + 1,
+            (None, TabPlacement::Start) => 0,
+            (None, _) if options.pinned => pinned_count,
+            (None, _) => self.tabs.len(),
         };
         // Pinned tabs must stay before the other tabs.
         let index = if options.pinned {
@@ -1242,9 +1259,9 @@ impl Browser {
     }
 
     fn close_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        self.remember_closed_tab(tab, cx);
+        let history = self.remember_closed_tab(tab, cx);
         if let Some(engine) = &self.engine {
-            engine.close_tab(tab);
+            engine.close_tab(tab, history);
         }
         // The engine answers with `TabClosed`. Then `remove_tab` does not find the tab and does nothing.
         self.remove_tab(tab, window, cx);
