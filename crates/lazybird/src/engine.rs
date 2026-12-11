@@ -1287,6 +1287,19 @@ pub enum Command {
     SetTabSettings(TabSettings),
 }
 
+/// The shell waits this long for the engine's answer while it opens a menu.
+const UNLOAD_CHECK_TIMEOUT_MS: u32 = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnloadCheck {
+    /// Unloading the tab also unloads the other tabs that its process shows, so that the process ends.
+    Unloads { other_tabs: usize },
+    /// The tab can't unload now, or unloading it would end no process.
+    Kept,
+    /// The engine did not answer in time.
+    Unknown,
+}
+
 #[derive(Clone)]
 enum Backend {
     Ladybird(Arc<Shared>),
@@ -1306,6 +1319,8 @@ pub struct Recorder {
     next_tab: std::sync::atomic::AtomicU64,
     /// The frames that a test made, for the window to take as it takes the real engine's.
     frames: Mutex<HashMap<TabId, Frame>>,
+    /// What `unload_check` answers for a tab. Other tabs unload alone.
+    unload_checks: Mutex<HashMap<TabId, UnloadCheck>>,
 }
 
 #[cfg(test)]
@@ -1317,6 +1332,10 @@ impl Recorder {
 
     pub fn take(&self) -> Vec<Command> {
         std::mem::take(&mut self.commands.lock())
+    }
+
+    pub fn set_unload_check(&self, tab: TabId, check: UnloadCheck) {
+        self.unload_checks.lock().insert(tab, check);
     }
 }
 
@@ -1483,6 +1502,7 @@ impl Engine {
             commands: Mutex::default(),
             next_tab: 1.into(),
             frames: Mutex::default(),
+            unload_checks: Mutex::default(),
         });
         (
             Self {
@@ -1597,6 +1617,26 @@ impl Engine {
     /// The tab must be hidden. The engine answers with `TabDiscarded`, or with a `Notice` that says why it cannot.
     pub fn unload_tab(&self, tab: TabId) {
         self.send(Command::UnloadTab(tab));
+    }
+
+    /// Waits briefly for the engine to say whether `unload_tab` would unload the tab now.
+    pub fn unload_check(&self, tab: TabId) -> UnloadCheck {
+        match &self.backend {
+            Backend::Ladybird(_) => match sys::lb_tab_unload_check(tab, UNLOAD_CHECK_TIMEOUT_MS) {
+                sys::LB_UNLOAD_CHECK_KEPT => UnloadCheck::Kept,
+                sys::LB_UNLOAD_CHECK_UNKNOWN => UnloadCheck::Unknown,
+                other_tabs => UnloadCheck::Unloads {
+                    other_tabs: usize::try_from(other_tabs).unwrap_or(0),
+                },
+            },
+            #[cfg(test)]
+            Backend::Recorder(recorder) => recorder
+                .unload_checks
+                .lock()
+                .get(&tab)
+                .copied()
+                .unwrap_or(UnloadCheck::Unloads { other_tabs: 0 }),
+        }
     }
 
     pub fn set_tab_active(&self, tab: TabId, active: bool) {

@@ -12,6 +12,8 @@ const PAGE: &str = "<!doctype html><title>page</title><p>Hello</p>";
 
 const SECOND: &str = "<!doctype html><title>second</title><p>Second</p>";
 
+const FORM: &str = "<!doctype html><title>form</title><input id=field>";
+
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_tab_playing_sound_can_be_muted_from_its_menu() {
@@ -33,6 +35,33 @@ fn a_tab_playing_sound_can_be_muted_from_its_menu() {
     browser.wait_for("the engine to unmute the tab", |state| {
         state["tabs"][0]["engine_muted"] == false
     });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_tab_that_holds_what_the_user_typed_cannot_be_unloaded_from_its_menu() {
+    let pages = Pages::serve(&[("/form.html", FORM)]);
+    let mut browser = Browser::start(&[pages.url("/form.html")]);
+    let field = browser.page_rect("#field").center();
+    browser.mouse("click", field, json!({}));
+    browser.wait_for_eval("document.activeElement.id", json!("field"));
+    browser.request(json!({ "op": "type", "text": "kept" }));
+    browser.wait_for_eval("document.querySelector('#field').value", json!("kept"));
+    browser.action("lazybird::NewTab");
+    browser.wait_for("the new tab", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+            && state["active_tab"] == state["tabs"][1]["id"]
+    });
+    browser.action("lazybird::PreviousTab");
+    browser.wait_for("the form to show", |state| {
+        state["active_tab"] == state["tabs"][0]["id"]
+    });
+
+    browser.request(json!({ "op": "tab_menu" }));
+    let error = browser
+        .try_request(json!({ "op": "menu", "item": "Unload Tab" }))
+        .expect_err("the engine keeps the tab");
+    assert!(error.contains("can't be picked"), "{error}");
 }
 
 #[test]

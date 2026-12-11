@@ -126,6 +126,10 @@ impl BrowserTest {
 
     /// Takes the commands that the window gave the engine since the last call. So each call returns only newer
     /// commands.
+    pub fn set_unload_check(&self, tab: TabId, check: crate::engine::UnloadCheck) {
+        self.recorder.set_unload_check(tab, check);
+    }
+
     pub fn commands(&self) -> Vec<Command> {
         self.recorder.take()
     }

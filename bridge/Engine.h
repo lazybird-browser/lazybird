@@ -120,6 +120,8 @@ public:
     void forget_closed_tab_history(LbTabId);
     void discard_tab(View&);
     void unload_tab(LbTabId);
+    // The number of other tabs that unload with the tab, or LB_UNLOAD_CHECK_KEPT.
+    int64_t tabs_unloaded_along(LbTabId);
     void set_tab_pinned(LbTabId, bool);
     void set_tab_active(LbTabId, bool);
     void move_tab_to_window(LbTabId, LbWindowId);

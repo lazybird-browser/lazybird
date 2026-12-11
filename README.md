@@ -107,12 +107,13 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
   tabs and groups again when it starts, each tab with its back and forward history. Otherwise only
   the pinned tabs come back. Restored tabs load when you first show them. ⇧⌘T reopens the tabs and
   windows you closed, the last first, with their back and forward history.
-- **Unloaded tabs.** To save memory, a tab that stays hidden for two hours unloads, as in Ladybird.
-  The Memory section of the settings changes the time, or turns this off. Unload Tab in a tab's menu
-  unloads a tab now, and with it the other tabs of the same site. An unloaded tab shows its icon
-  faded in a dashed ring, and loads again when you show it, with its back and forward history.
-  Tabs that play sound or use your camera, microphone or location do not unload by themselves.
-  Tabs with text you typed, pinned tabs and the tabs of private windows stay loaded.
+- **Unloaded tabs.** To save memory, a tab that stays hidden for two hours unloads, as in
+  Ladybird. The Memory section of the settings changes the time, or turns this off. Unload Tab in
+  a tab's menu unloads a tab now, and with it the other tabs of the same site, which the item
+  counts. The item is off for a tab that would stay loaded. An unloaded tab shows its icon faded
+  in a dashed ring, and loads again when you show it, with its back and forward history. Tabs that
+  play sound or use your camera, microphone or location do not unload by themselves. Tabs with
+  text you typed, pinned tabs and the tabs of private windows stay loaded.
 
 ## Bookmarks
 

@@ -400,6 +400,17 @@ void Engine::unload_tab(LbTabId tab_id)
     m_callbacks.notice(m_callbacks.context, lb_string_of_view("Lazybird can't unload this tab"sv), lb_string_of_view(*reason));
 }
 
+int64_t Engine::tabs_unloaded_along(LbTabId tab_id)
+{
+    auto* view = find_tab(tab_id);
+    if (!view)
+        return LB_UNLOAD_CHECK_KEPT;
+    auto other_tabs = view->other_tabs_to_unload_by_user(MonotonicTime::now());
+    if (!other_tabs.has_value())
+        return LB_UNLOAD_CHECK_KEPT;
+    return static_cast<int64_t>(other_tabs->size());
+}
+
 void Engine::set_tab_pinned(LbTabId tab_id, bool pinned)
 {
     if (auto* view = find_tab(tab_id))

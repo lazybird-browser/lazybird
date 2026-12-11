@@ -11,7 +11,10 @@ use super::{
     Browser, Reload, Tab,
     page_popups::{Entry, Handler},
 };
-use crate::{engine::TabId, theme::Theme};
+use crate::{
+    engine::{TabId, UnloadCheck},
+    theme::Theme,
+};
 
 /// The same red as the system's own recording indicators.
 const RECORDING_COLOR: u32 = 0xe5484d;
@@ -26,6 +29,21 @@ pub(super) fn on_browser(
         let f = f.clone();
         browser.update(cx, |this, cx| f(this, window, cx)).ok();
     })
+}
+
+/// The process of a tab ends only when none of its tabs is loaded. So the tabs of a site unload together, as in Ladybird.
+fn unload_label(check: UnloadCheck) -> String {
+    match check {
+        UnloadCheck::Unloads { other_tabs: 1 } => {
+            "Unload This and 1 Other Tab from the Same Site".into()
+        }
+        UnloadCheck::Unloads { other_tabs } if other_tabs > 1 => {
+            format!("Unload This and {other_tabs} Other Tabs from the Same Site")
+        }
+        UnloadCheck::Unloads { .. } | UnloadCheck::Kept | UnloadCheck::Unknown => {
+            "Unload Tab".into()
+        }
+    }
 }
 
 impl Browser {
@@ -63,7 +81,20 @@ impl Browser {
         let can_split = !in_split
             && self.active_tab.is_some_and(|active| active != tab)
             && self.page_view.is_some();
-        let can_unload_here = !self.privacy.is_private() && self.tabs.len() > 1;
+        // Ladybird keeps a pinned tab, a tab that shows and the tabs of a private window loaded. The active tab can
+        // unload after another tab shows in its place.
+        let unload_check = if !unloaded
+            && !pinned
+            && !in_split
+            && !self.privacy.is_private()
+            && self.tabs.len() > 1
+        {
+            self.engine
+                .as_ref()
+                .map_or(UnloadCheck::Unknown, |engine| engine.unload_check(tab))
+        } else {
+            UnloadCheck::Kept
+        };
         let browser = cx.entity().downgrade();
 
         let mut entries = vec![
@@ -96,14 +127,12 @@ impl Browser {
             // A tab that has not loaded has no page to mute yet.
             .enabled(!unloaded),
             Entry::item(
-                "Unload Tab",
+                unload_label(unload_check),
                 on_browser(&browser, move |this, window, cx| {
                     this.unload_tab(tab, window, cx)
                 }),
             )
-            // Ladybird keeps a pinned tab, a tab that shows and the tabs of a private window loaded. The active tab can
-            // unload after another tab shows in its place.
-            .enabled(!unloaded && !pinned && !in_split && can_unload_here),
+            .enabled(unload_check != UnloadCheck::Kept),
             if in_group {
                 Entry::item(
                     "Remove from Group",

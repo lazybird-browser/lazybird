@@ -255,7 +255,10 @@ Notes:
   `tab_discarded`, marks the tab unloaded, and creates it again with the same ID when it shows;
   `Engine::create_tab` then restores the history and the state. Ladybird discards only tabs whose
   history the view reports (`set_reports_session_history`), which the bridge turns on for tabs of
-  normal windows, and never a pinned tab, which the shell tells it of (`lb_tab_set_pinned`).
+  normal windows, and never a pinned tab, which the shell tells it of (`lb_tab_set_pinned`). When
+  the tab menu opens, `lb_tab_unload_check` waits up to 100 ms for the engine's
+  `other_tabs_to_unload_by_user()`, which turns Unload Tab off or names the other tabs of the
+  process, as Ladybird's Qt menu does.
 - **Tab histories.** Each tab of a normal window has a random `history_key`, which the session
   keeps. The shell gives it to the engine (`lb_tab_set_history_key`) before it opens the tab. A
   second after the tab's history changes (`did_change_session_history`), and when the engine quits,

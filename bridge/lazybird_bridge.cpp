@@ -23,6 +23,7 @@
 #include "lazybird_bridge.h"
 
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 #include <signal.h>
 
@@ -36,16 +37,18 @@ Mutex s_engine_lock;
 Lazybird::Engine* s_engine { nullptr };
 RefPtr<Core::WeakEventLoopReference> s_engine_event_loop;
 
+// Returns false when the engine does not run, and so drops the work.
 template<typename Callback>
-void run_on_engine(Callback&& callback)
+bool run_on_engine(Callback&& callback)
 {
     MutexLocker locker(s_engine_lock);
     if (!s_engine_event_loop)
-        return;
+        return false;
     s_engine_event_loop->deferred_invoke([callback = forward<Callback>(callback)]() mutable {
         if (s_engine)
             callback(*s_engine);
     });
+    return true;
 }
 
 template<typename Callback>
@@ -342,6 +345,29 @@ void lb_tab_unload(LbTabId tab_id)
     run_on_engine([tab_id](Lazybird::Engine& engine) {
         engine.unload_tab(tab_id);
     });
+}
+
+int64_t lb_tab_unload_check(LbTabId tab_id, uint32_t timeout_ms)
+{
+    // The engine may answer after the shell stopped waiting. So the answer lives as long as either of them uses it.
+    struct Answer {
+        std::mutex mutex;
+        std::condition_variable condition;
+        Optional<int64_t> tabs_unloaded_along;
+    };
+    auto answer = std::make_shared<Answer>();
+    auto queued = run_on_engine([tab_id, answer](Lazybird::Engine& engine) {
+        auto tabs_unloaded_along = engine.tabs_unloaded_along(tab_id);
+        std::lock_guard lock(answer->mutex);
+        answer->tabs_unloaded_along = tabs_unloaded_along;
+        answer->condition.notify_one();
+    });
+    if (!queued)
+        return LB_UNLOAD_CHECK_UNKNOWN;
+    std::unique_lock lock(answer->mutex);
+    if (!answer->condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return answer->tabs_unloaded_along.has_value(); }))
+        return LB_UNLOAD_CHECK_UNKNOWN;
+    return *answer->tabs_unloaded_along;
 }
 
 void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length)

@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, TabId};
+use crate::engine::{Command, EngineEvent, TabId, UnloadCheck};
 
 fn tab_commands(commands: Vec<Command>) -> Vec<Command> {
     commands
@@ -72,6 +72,32 @@ fn unloading_the_active_tab_shows_another_tab_first(cx: &mut TestAppContext) {
         ]
     );
     assert_eq!(test.active_tab(), other);
+}
+
+#[gpui::test]
+fn a_tab_that_the_engine_would_keep_cannot_be_unloaded(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.org", "https://b.org"]);
+    let [hidden, _] = test.tabs()[..] else {
+        panic!("two tabs are open");
+    };
+    test.set_unload_check(hidden, UnloadCheck::Kept);
+    test.right_click(&format!("tab-{hidden}"));
+    assert!(
+        test.menu_items()
+            .contains(&("Unload Tab".to_owned(), false))
+    );
+}
+
+#[gpui::test]
+fn the_menu_names_the_tabs_of_the_same_site_that_unload_too(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.org", "https://b.org"]);
+    let [hidden, _] = test.tabs()[..] else {
+        panic!("two tabs are open");
+    };
+    test.set_unload_check(hidden, UnloadCheck::Unloads { other_tabs: 2 });
+    test.right_click(&format!("tab-{hidden}"));
+    test.choose_menu_item("Unload This and 2 Other Tabs from the Same Site");
+    assert_eq!(tab_commands(test.commands()), [Command::UnloadTab(hidden)]);
 }
 
 #[gpui::test]

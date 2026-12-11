@@ -948,6 +948,16 @@ LB_API void lb_tab_set_pinned(LbTabId tab, bool pinned);
 // so that the process ends. Then `tab_discarded` comes for each tab. If the engine cannot unload the tab, `notice` says
 // why.
 LB_API void lb_tab_unload(LbTabId tab);
+// What lb_tab_unload_check() answers when no number of tabs applies.
+enum {
+    // The tab can't unload now. lb_tab_unload() would say why.
+    LB_UNLOAD_CHECK_KEPT = -1,
+    // The engine did not answer in time.
+    LB_UNLOAD_CHECK_UNKNOWN = -2,
+};
+// Asks the engine whether the user can unload the tab, and waits up to `timeout_ms` for the answer: the number of other
+// tabs that lb_tab_unload() would unload with it, or one of the values above.
+LB_API int64_t lb_tab_unload_check(LbTabId tab, uint32_t timeout_ms);
 LB_API void lb_tab_set_focused(LbTabId tab, bool focused);
 // Shows the tab in the second pane of the split, beside the active tab. A `tab` of 0 ends the split.
 LB_API void lb_engine_set_split_tab(LbWindowId window, LbTabId tab);

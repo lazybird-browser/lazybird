@@ -73,6 +73,9 @@ pub const LB_CONTEXT_MENU_LINK: u32 = 1;
 pub const LB_CONTEXT_MENU_IMAGE: u32 = 2;
 pub const LB_CONTEXT_MENU_MEDIA: u32 = 3;
 
+pub const LB_UNLOAD_CHECK_KEPT: i64 = -1;
+pub const LB_UNLOAD_CHECK_UNKNOWN: i64 = -2;
+
 pub const LB_WINDOW_STATE_NORMAL: u32 = 0;
 pub const LB_WINDOW_STATE_MINIMIZED: u32 = 1;
 pub const LB_WINDOW_STATE_MAXIMIZED: u32 = 2;
@@ -871,6 +874,7 @@ unsafe extern "C" {
     pub safe fn lb_tab_set_active(tab: LbTabId, active: bool);
     pub safe fn lb_tab_set_pinned(tab: LbTabId, pinned: bool);
     pub safe fn lb_tab_unload(tab: LbTabId);
+    pub safe fn lb_tab_unload_check(tab: LbTabId, timeout_ms: u32) -> i64;
     pub safe fn lb_tab_set_focused(tab: LbTabId, focused: bool);
     pub safe fn lb_engine_set_split_tab(window: LbWindowId, tab: LbTabId);
     pub safe fn lb_tab_request_preview(tab: LbTabId);
