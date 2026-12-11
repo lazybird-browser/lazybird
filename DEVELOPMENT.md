@@ -88,6 +88,7 @@ script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks
 | `dev`       | Runs Zanybird, with any URLs to open                                     |
 | `dev:debug` | Runs Zanybird, logging every event the engine reports                    |
 | `dev:copy`  | Runs Zanybird, painting copies of the frames instead of the remote layer |
+| `bundle`    | Makes `Zanybird.app`, with Ladybird inside, in `target/release` (macOS)  |
 | `fmt`       | Formats the Rust and the bridge's C++                                    |
 | `lint`      | Checks formatting and runs Clippy                                        |
 
@@ -278,16 +279,34 @@ Notes:
   crops the selection from it in device pixels; and encodes the PNG, for the clipboard or the
   downloads folder (`XDG_DOWNLOAD_DIR`, or `~/Downloads`, as Ladybird finds it), on a background
   thread.
+- **The app bundle.** `script/bundle-macos` (`mise run bundle`) builds Zanybird for release and puts
+  `Zanybird.app` together, with the bundle identifier `org.zanybird.Zanybird`:
+  - `Contents/MacOS` has `zanybird` and Ladybird's helper processes, all but `ladybird` (its Qt UI)
+    and `ladybird-hub` (whose place Zanybird's process takes). `engine.rs` finds the helpers next to
+    the executable when they are there, and in the Ladybird build otherwise.
+  - `Contents/lib` has the libraries that these link, found by following their `@rpath`s through the
+    Ladybird build and vcpkg's libraries, so Qt and Sparkle stay out. The script rewrites the rpaths
+    to point inside the bundle and strips the debug information.
+  - `Contents/Resources` has Ladybird's resources, and the asset catalog that `actool` compiles from
+    `icons/zanybird.icon`, with the dark and tinted icons.
+  - `Info.plist` claims `http`, `https` and HTML files, so macOS offers Zanybird as a default
+    browser. GPUI hands the app the URLs that macOS opens with it, and `Hub::open_urls` opens them.
+  - The script signs ad hoc by default, which runs on the Mac that built it. Each helper keeps the
+    entitlements of Ladybird's build without `get-task-allow`. With `--sign IDENTITY`, it uses
+    Ladybird's release entitlements and the hardened runtime, which notarization needs.
 - **The application's name.** Outside an app bundle, macOS names an application by its executable,
   as `zanybird`, unless the executable carries an Info.plist. `crates/zanybird/build.rs` links
   `crates/zanybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
-  say Zanybird. It has no bundle identifier, since GPUI takes one to mean an app bundle.
+  say Zanybird when it runs from the build. It has no bundle identifier, since GPUI takes one to mean
+  an app bundle; the bundle's own Info.plist has one.
 - **The application's icon.** `icons/zanybird.icon` is an Icon Composer document; edit it in Icon
   Composer, which comes with Xcode. Without an app bundle, macOS has no asset catalog to render it
   from, so `crates/zanybird/build.rs` renders it at each size of an `.icns` with Xcode's `ictool`.
   `ictool` fills the whole canvas, so the build shrinks it to Apple's grid (an 824-pixel square in
-  1024 pixels) and adds the shadow that macOS draws under a bundle's icon. `main.rs` gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup. The Dock shows
-  it while Zanybird runs, in the default appearance only: the dark and tinted icons need a bundle.
+  1024 pixels) and adds the shadow that macOS draws under a bundle's icon. Outside a bundle, `main.rs`
+  gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup, and the Dock shows it while
+  Zanybird runs, in the default appearance only. In the bundle, macOS shows the asset catalog's icon,
+  in each icon style.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
   while the active tab shows the new tab page at less than full opacity, the window draws the blur,

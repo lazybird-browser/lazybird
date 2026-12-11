@@ -58,39 +58,65 @@ fn main() {
     // Each argument is a URL or a search.
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
 
-    gpui_platform::application()
-        .with_assets(gpui_kit_assets::AllAssets)
-        .run(move |cx: &mut App| {
-            #[cfg(target_os = "macos")]
+    // macOS hands the app the URLs that it opens as the default browser, or with `open`, through its delegate: those
+    // that the app launched to open come before the app runs.
+    let (opened_urls, mut urls_to_open) = futures::channel::mpsc::unbounded::<Vec<String>>();
+    let application = gpui_platform::application().with_assets(gpui_kit_assets::AllAssets);
+    application.on_open_urls(move |urls| {
+        opened_urls.unbounded_send(urls).ok();
+    });
+    application.run(move |cx: &mut App| {
+        #[cfg(target_os = "macos")]
+        if !runs_in_app_bundle() {
             show_app_icon();
-            init_app(cx);
-            browser::Automation::start(cx);
-            hub::Hub::init(startup_urls, cx);
+        }
+        init_app(cx);
+        browser::Automation::start(cx);
+        hub::Hub::init(startup_urls, cx);
+        cx.spawn(async move |cx| {
+            use futures::StreamExt as _;
+            while let Some(urls) = urls_to_open.next().await {
+                cx.update(|cx| hub::Hub::open_urls(urls, cx));
+            }
+        })
+        .detach();
 
-            // The app quits when the last browser window closes, even when other windows are open.
-            cx.on_window_closed(|cx, _| {
-                if cx
-                    .windows()
-                    .iter()
-                    .all(|window| window.downcast::<Browser>().is_none())
-                {
-                    cx.quit();
-                }
-            })
-            .detach();
-            // When the engine stops, its helper processes also stop.
-            cx.on_app_quit(|cx| {
-                hub::Hub::quit(cx);
-                engine::quit();
-                async {}
-            })
-            .detach();
+        // The app quits when the last browser window closes, even when other windows are open.
+        cx.on_window_closed(|cx, _| {
+            if cx
+                .windows()
+                .iter()
+                .all(|window| window.downcast::<Browser>().is_none())
+            {
+                cx.quit();
+            }
+        })
+        .detach();
+        // When the engine stops, its helper processes also stop.
+        cx.on_app_quit(|cx| {
+            hub::Hub::quit(cx);
+            engine::quit();
+            async {}
+        })
+        .detach();
 
-            cx.activate(true);
-        });
+        cx.activate(true);
+    });
 }
 
-/// macOS shows the icon of an app bundle by itself. Zanybird runs without one, so it gives AppKit its icon at startup.
+/// An app bundle's icon comes from its asset catalog, in the dark and tinted styles too, which the icon given at startup
+/// would replace.
+#[cfg(target_os = "macos")]
+fn runs_in_app_bundle() -> bool {
+    std::env::current_exe().is_ok_and(|executable| {
+        executable.ancestors().nth(2).is_some_and(|contents| {
+            contents.ends_with("Contents") && contents.join("Info.plist").exists()
+        })
+    })
+}
+
+/// macOS shows the icon of an app bundle by itself. Run from the build, Zanybird has no bundle, so it gives AppKit its
+/// icon at startup.
 #[cfg(target_os = "macos")]
 fn show_app_icon() {
     use objc2::{

@@ -16,6 +16,9 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Before each commit, run `mise run fmt`, `mise run lint` and `mise run test`, and fix what they
   report. After a change to the bridge or to how the browser handles the engine's events, also run
   `mise run test:e2e`, which starts the real browser and shows its windows.
+- `mise run bundle` makes `target/release/Zanybird.app` on macOS (`script/bundle-macos`). Check a
+  change to how the app finds Ladybird, or to the bundle, by running a copy of the app from outside
+  the repository.
 - `mise run ladybird` rebuilds all of Ladybird, which takes an hour or more. Don't run it unless
   Ladybird itself must change; `cargo build` is enough for the bridge.
 - To update Ladybird, follow the `update-ladybird` skill in `.agents/skills/`.

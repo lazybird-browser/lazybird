@@ -42,6 +42,10 @@ run = "script/build-ladybird"
 description = "Build Zanybird, and the bridge if it changed"
 run = "cargo build"
 
+[tasks.bundle]
+description = "Put Zanybird.app together, with Ladybird inside, in target/release (macOS)"
+run = "script/bundle-macos"
+
 [tasks.dev]
 description = "Run Zanybird, with any URLs to open"
 alias = "r"

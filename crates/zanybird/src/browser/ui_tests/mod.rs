@@ -105,6 +105,13 @@ impl BrowserTest {
         self.send(EngineEvent::LoadingChanged(tab, false));
     }
 
+    /// Another application asks the browser to open the URLs, as macOS does for the default browser.
+    pub fn open_urls(&mut self, urls: &[&str]) {
+        let urls = urls.iter().map(|url| url.to_string()).collect();
+        self.cx.cx.update(|cx| Hub::open_urls(urls, cx));
+        self.cx.run_until_parked();
+    }
+
     pub fn send(&mut self, event: EngineEvent) {
         self.cx.cx.update(|cx| Hub::dispatch(event, cx));
         self.cx.run_until_parked();

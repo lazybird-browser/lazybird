@@ -68,6 +68,11 @@ impl Browser {
         self.privacy
     }
 
+    /// The window waits for the engine before it opens what it was opened with.
+    pub fn is_starting(&self) -> bool {
+        self.pending_contents.is_some()
+    }
+
     pub fn window_title(&self) -> SharedString {
         let title = self
             .active_tab()
@@ -427,6 +432,21 @@ impl Browser {
             return;
         }
         Hub::tab_closed(self.window_id, index, saved, cx);
+    }
+
+    /// Opens the URLs that another application asked for, as tabs after the others, and shows the first.
+    pub fn open_urls(&mut self, urls: &[String], window: &mut Window, cx: &mut Context<Self>) {
+        for (index, url) in urls.iter().enumerate() {
+            self.open_tab_with(
+                url,
+                OpenTab {
+                    background: index > 0,
+                    ..Default::default()
+                },
+                window,
+                cx,
+            );
+        }
     }
 
     pub(super) fn new_window(&mut self, _: &NewWindow, _: &mut Window, cx: &mut Context<Self>) {

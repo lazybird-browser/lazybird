@@ -26,6 +26,12 @@ mise run dev        # Or: mise run dev https://ladybird.org
 After that, `mise run dev` builds and starts Zanybird. [DEVELOPMENT.md](DEVELOPMENT.md) has more
 about the build.
 
+On macOS, `mise run bundle` makes `Zanybird.app` in `target/release`, with all of Ladybird inside it.
+Move it to Applications and use it as any other app: it can be your default browser (System
+Settings → Desktop & Dock → Default web browser), and its icon follows the dark and tinted icon
+styles. It is signed only for your Mac, so to give it to someone else, sign it with a Developer ID
+(`script/bundle-macos --sign "Developer ID Application: …"`) and have Apple notarize it.
+
 ## Keys
 
 On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and forward.

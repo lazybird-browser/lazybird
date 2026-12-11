@@ -7,7 +7,7 @@ use std::{
     collections::HashMap,
     ffi::{CString, c_char, c_void},
     num::NonZeroU32,
-    path::PathBuf,
+    path::{Path, PathBuf},
     slice,
     sync::Arc,
 };
@@ -1220,8 +1220,12 @@ impl Engine {
             frames: Mutex::new(HashMap::new()),
         });
 
-        let app_directory = CString::new(sys::LADYBIRD_APP_DIRECTORY)
-            .context("the Ladybird directory has a NUL")?;
+        let app_directory = CString::new(
+            ladybird_app_directory()
+                .into_os_string()
+                .into_encoded_bytes(),
+        )
+        .context("the Ladybird directory has a NUL")?;
         let profile_directory =
             CString::new(profile_directory.into_os_string().into_encoded_bytes())
                 .context("the profile directory has a NUL")?;
@@ -2246,6 +2250,16 @@ pub fn profile_directory() -> Result<PathBuf> {
 }
 
 /// The system's directory for the data of applications.
+/// In an app bundle, Ladybird's helper processes are next to the executable, and its resources are in the bundle's
+/// `Resources`. Otherwise they are in the Ladybird build that the bridge was built with.
+fn ladybird_app_directory() -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|executable| executable.parent().map(Path::to_path_buf))
+        .filter(|directory| directory.join("ladybird-render").exists())
+        .unwrap_or_else(|| PathBuf::from(sys::LADYBIRD_APP_DIRECTORY))
+}
+
 pub fn application_data_directory() -> Result<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
     Ok(std::cfg_select! {

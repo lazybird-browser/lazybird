@@ -109,3 +109,29 @@ fn the_tab_menu_mutes_and_unmutes_the_tab(cx: &mut TestAppContext) {
         vec![Command::SetMuted { tab, muted: false }]
     );
 }
+
+#[gpui::test]
+fn urls_from_another_application_open_as_tabs_and_show_the_first(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let before = test.tabs();
+    test.open_urls(&["https://ladybird.org", "https://zed.dev"]);
+
+    let created: Vec<(String, bool)> = test
+        .commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::CreateTab { text, active, .. } => Some((text, active)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        created,
+        [
+            ("https://ladybird.org".to_owned(), true),
+            ("https://zed.dev".to_owned(), false),
+        ]
+    );
+    let tabs = test.tabs();
+    assert_eq!(tabs.len(), before.len() + 2);
+    assert_eq!(test.active_tab(), tabs[before.len()]);
+}

@@ -404,6 +404,41 @@ impl Hub {
         })
     }
 
+    /// Another application asked for the URLs, as when the browser is the default one. Before the first window has
+    /// opened its tabs, they join the URLs that the browser started with. After, they open in the normal window that the
+    /// user worked in last, or in a new window when every window is private.
+    pub fn open_urls(urls: Vec<String>, cx: &mut App) {
+        if urls.is_empty() {
+            return;
+        }
+        let hub = Self::global(cx);
+        let started = hub.windows.iter().any(|window| {
+            window
+                .handle
+                .read(cx)
+                .is_ok_and(|browser| !browser.is_starting())
+        });
+        if !started {
+            cx.update_global(|hub: &mut Self, _| hub.startup_urls.extend(urls));
+            return;
+        }
+        let normal_window = hub
+            .focused
+            .into_iter()
+            .chain(hub.windows.iter().rev().map(|window| window.id))
+            .find(|id| {
+                hub.handle_of(*id)
+                    .and_then(|handle| handle.read(cx).ok())
+                    .is_some_and(|browser| browser.privacy() == Privacy::Normal)
+            });
+        match normal_window {
+            Some(id) => Self::with_browser(id, cx, |browser, window, cx| {
+                browser.open_urls(&urls, window, cx)
+            }),
+            None => Self::open_window(WindowContents::Urls(urls), cx),
+        }
+    }
+
     /// Call this before the windows close. So the saved session keeps every window.
     pub fn quit(cx: &mut App) {
         Self::save_session(true, cx);

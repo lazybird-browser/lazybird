@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+
+"""
+Puts Zanybird.app together: the release build of Zanybird, with Ladybird's helper processes, libraries and resources
+from the Ladybird build, so that the app runs on its own, wherever it is copied.
+
+Usage: script/bundle-macos [--sign IDENTITY] [--output DIR]
+
+Without --sign, the app is signed ad hoc, which runs on this Mac. To give the app to others, sign it with a Developer
+ID (--sign "Developer ID Application: …") and have Apple notarize it.
+"""
+
+import argparse
+import os
+import plistlib
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from pathlib import Path
+
+ZANYBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_BUILD = Path(os.environ.get("ZANYBIRD_LADYBIRD_BUILD_DIR", ZANYBIRD_ROOT / "third_party/ladybird/Build/release"))
+LADYBIRD_CONTENTS = LADYBIRD_BUILD / "bin/Ladybird.app/Contents"
+BUNDLE_IDENTIFIER = "org.zanybird.Zanybird"
+MINIMUM_SYSTEM_VERSION = "14.4"
+
+# Ladybird.app's own UI, which needs Qt, and its Hub, whose place the engine in Zanybird's process takes.
+LEFT_OUT_EXECUTABLES = {"ladybird", "ladybird-hub"}
+# Ladybird's icons and the parts of its bundle that only its own UI uses.
+LEFT_OUT_RESOURCES = {"Assets.car", "app_icon.icns"}
+
+
+def run(*command, **kwargs):
+    subprocess.check_call([str(part) for part in command], **kwargs)
+
+
+def output(*command):
+    return subprocess.check_output([str(part) for part in command], text=True)
+
+
+def linked_libraries(binary):
+    """The @rpath names of the libraries that the binary links, other than itself."""
+    lines = output("otool", "-L", binary).splitlines()[1:]
+    own_name = output("otool", "-D", binary).splitlines()[1:]
+    names = []
+    for line in lines:
+        name = line.strip().split(" (")[0]
+        if name.startswith("@rpath/") and name not in own_name:
+            names.append(name.removeprefix("@rpath/"))
+    return names
+
+
+def rpaths(binary):
+    return re.findall(r"cmd LC_RPATH\n\s+cmdsize \d+\n\s+path (.+?) \(offset", output("otool", "-l", binary))
+
+
+def find_library(name, directories):
+    for directory in directories:
+        candidate = directory / name
+        if candidate.exists():
+            return candidate
+    sys.exit(f"Unable to find {name}, which the app needs, in {', '.join(map(str, directories))}")
+
+
+def set_rpaths(binary, wanted):
+    for rpath in rpaths(binary):
+        if rpath not in wanted:
+            run("install_name_tool", "-delete_rpath", rpath, binary, stderr=subprocess.DEVNULL)
+    for rpath in wanted:
+        if rpath not in rpaths(binary):
+            run("install_name_tool", "-add_rpath", rpath, binary, stderr=subprocess.DEVNULL)
+
+
+def entitlements_for_ad_hoc_signing(path, directory):
+    """The build's entitlements without get-task-allow, which a released app must not have."""
+    with open(path, "rb") as file:
+        entitlements = plistlib.load(file)
+    entitlements.pop("com.apple.security.get-task-allow", None)
+    result = directory / path.name
+    with open(result, "wb") as file:
+        plistlib.dump(entitlements, file)
+    return result
+
+
+def find_entitlements(name, release):
+    suffix = ".release.entitlements" if release else ".entitlements"
+    matches = [path for path in LADYBIRD_BUILD.glob(f"*/*/{name}{suffix}")] + list(LADYBIRD_BUILD.glob(f"*/{name}{suffix}"))
+    return matches[0] if matches else None
+
+
+def info_plist(version):
+    return {
+        "CFBundleDevelopmentRegion": "en",
+        "CFBundleDisplayName": "Zanybird",
+        "CFBundleExecutable": "zanybird",
+        "CFBundleIconFile": "zanybird",
+        "CFBundleIconName": "zanybird",
+        "CFBundleIdentifier": BUNDLE_IDENTIFIER,
+        "CFBundleInfoDictionaryVersion": "6.0",
+        "CFBundleName": "Zanybird",
+        "CFBundlePackageType": "APPL",
+        "CFBundleShortVersionString": version,
+        "CFBundleVersion": version,
+        "LSApplicationCategoryType": "public.app-category.productivity",
+        "LSMinimumSystemVersion": MINIMUM_SYSTEM_VERSION,
+        "NSHighResolutionCapable": True,
+        "NSPrincipalClass": "NSApplication",
+        "NSSupportsAutomaticGraphicsSwitching": True,
+        "NSLocationUsageDescription": "Zanybird gives your location to websites that you allow to ask for it.",
+        "NSLocationWhenInUseUsageDescription": "Zanybird gives your location to websites that you allow to ask for it.",
+        "NSCameraUsageDescription": "Zanybird gives your camera to websites that you allow to use it.",
+        "NSCameraUseContinuityCameraDeviceType": True,
+        "NSMicrophoneUsageDescription": "Zanybird gives your microphone to websites that you allow to use it.",
+        "NSBluetoothAlwaysUsageDescription": "Zanybird uses Bluetooth to reach your phone when you use a passkey on it.",
+        # These make Zanybird one of the browsers that macOS offers as the default.
+        "CFBundleURLTypes": [
+            {"CFBundleURLName": "Web site URL", "CFBundleURLSchemes": ["http", "https"]},
+            {"CFBundleURLName": "Local file URL", "CFBundleURLSchemes": ["file"]},
+        ],
+        "CFBundleDocumentTypes": [
+            {
+                "CFBundleTypeName": "Web document",
+                "CFBundleTypeRole": "Viewer",
+                "LSHandlerRank": "Alternate",
+                "LSItemContentTypes": ["public.html", "public.xhtml", "public.svg-image"],
+            },
+        ],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--sign", default="-", help="the signing identity; - signs ad hoc")
+    parser.add_argument("--output", default=ZANYBIRD_ROOT / "target/release", type=Path)
+    args = parser.parse_args()
+    release_signing = args.sign != "-"
+
+    if not (LADYBIRD_CONTENTS / "MacOS/ladybird-render").exists():
+        sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
+
+    print("Building Zanybird...")
+    run("cargo", "build", "--release", "-p", "zanybird", cwd=ZANYBIRD_ROOT)
+    version = re.search(r'^version = "(.+)"', (ZANYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
+
+    app = args.output / "Zanybird.app"
+    contents = app / "Contents"
+    print(f"Putting {app} together...")
+    shutil.rmtree(app, ignore_errors=True)
+    (contents / "MacOS").mkdir(parents=True)
+    (contents / "lib").mkdir()
+
+    executables = [contents / "MacOS/zanybird"]
+    shutil.copy2(ZANYBIRD_ROOT / "target/release/zanybird", executables[0])
+    for helper in sorted((LADYBIRD_CONTENTS / "MacOS").iterdir()):
+        if helper.name not in LEFT_OUT_EXECUTABLES:
+            shutil.copy2(helper, contents / "MacOS" / helper.name)
+            executables.append(contents / "MacOS" / helper.name)
+
+    # The libraries that the executables need, and the libraries that those need, from the Ladybird build and the
+    # dependencies that vcpkg built. Ladybird.app's lib holds more, such as Qt, which nothing here links.
+    library_directories = [LADYBIRD_BUILD / "lib", LADYBIRD_BUILD / "vcpkg_installed/arm64-osx-dynamic/lib"]
+    libraries = {}
+    pending = [name for executable in executables for name in linked_libraries(executable)]
+    while pending:
+        name = pending.pop()
+        if name in libraries:
+            continue
+        source = find_library(name, library_directories)
+        target = contents / "lib" / name
+        shutil.copy2(source.resolve(), target)
+        target.chmod(0o755)
+        libraries[name] = target
+        pending.extend(linked_libraries(target))
+
+    # Ladybird loads FFmpeg with dlopen() by the name that it links, which the walk above already found.
+    for executable in executables:
+        set_rpaths(executable, ["@executable_path/../lib"])
+    for library in libraries.values():
+        set_rpaths(library, ["@loader_path"])
+    # Ladybird builds with debug information, which only a debugger reads. Exported symbols stay, which the libraries
+    # link each other by.
+    for binary in [*executables, *libraries.values()]:
+        run("strip", "-x", "-S", binary, stderr=subprocess.DEVNULL)
+
+    resources = contents / "Resources"
+    shutil.copytree(
+        LADYBIRD_CONTENTS / "Resources", resources, ignore=lambda _, names: [n for n in names if n in LEFT_OUT_RESOURCES]
+    )
+    # The asset catalog has the icon in the default, dark and tinted styles, and the .icns for earlier macOS.
+    with tempfile.TemporaryDirectory() as catalog:
+        run(
+            "xcrun", "actool", ZANYBIRD_ROOT / "icons/zanybird.icon", "--compile", catalog,
+            "--app-icon", "zanybird", "--platform", "macosx", "--target-device", "mac",
+            "--minimum-deployment-target", MINIMUM_SYSTEM_VERSION,
+            "--output-partial-info-plist", Path(catalog) / "partial.plist",
+            "--errors", "--output-format", "human-readable-text",
+            stdout=subprocess.DEVNULL,
+        )
+        shutil.copy2(Path(catalog) / "Assets.car", resources / "Assets.car")
+        shutil.copy2(Path(catalog) / "zanybird.icns", resources / "zanybird.icns")
+    shutil.copy2(ZANYBIRD_ROOT / "LICENSE.md", resources / "LICENSE.md")
+
+    with open(contents / "Info.plist", "wb") as file:
+        plistlib.dump(info_plist(version), file)
+    (contents / "PkgInfo").write_text("APPL????")
+
+    print("Signing...")
+    sign = ["codesign", "--force", "--sign", args.sign]
+    if release_signing:
+        sign += ["--timestamp"]
+    for library in libraries.values():
+        run(*sign, library)
+    with tempfile.TemporaryDirectory() as directory:
+        for executable in executables[1:]:
+            entitlements = find_entitlements(executable.name, release_signing)
+            if entitlements and not release_signing:
+                entitlements = entitlements_for_ad_hoc_signing(entitlements, Path(directory))
+            run(*sign, "-o", "runtime", *(["--entitlements", entitlements] if entitlements else []), executable)
+        # The app gets the entitlements of Ladybird's UI and Hub, which it runs in place of: the devices that pages ask
+        # for, and passkeys. Under the hardened runtime, which notarization needs, a process loads only libraries of its
+        # own team, and libraries signed ad hoc have none. So an app signed ad hoc goes without it, as Ladybird.app does.
+        entitlements = find_entitlements("ladybird", release_signing)
+        if entitlements and not release_signing:
+            entitlements = entitlements_for_ad_hoc_signing(entitlements, Path(directory))
+        runtime = ["-o", "runtime"] if release_signing else []
+        run(*sign, *runtime, *(["--entitlements", entitlements] if entitlements else []), app)
+    run("codesign", "--verify", "--deep", "--strict", app)
+
+    size = output("du", "-sh", app).split()[0]
+    print(f"Made {app} ({size}). Open it with: open {app}")
+
+
+if __name__ == "__main__":
+    main()
