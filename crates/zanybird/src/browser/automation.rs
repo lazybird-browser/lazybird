@@ -21,6 +21,9 @@
 //!   `"cancel"` do what the buttons of the selection or the picture do. `state` shows the screenshot under
 //!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in page points.
 //!
+//! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
+//! the engine.
+//!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
 //!
@@ -609,10 +612,30 @@ impl Browser {
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(),
+            "location_bar": self.automation_location_bar(cx),
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "scale_factor": window.scale_factor(),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
+        })
+    }
+
+    fn automation_location_bar(&self, cx: &App) -> Value {
+        let location_bar = self.location_bar.read(cx);
+        let suggestions: Vec<Value> = location_bar
+            .suggestions()
+            .iter()
+            .map(|suggestion| {
+                json!({
+                    "text": suggestion.text,
+                    "can_be_inline_completed": suggestion.can_be_inline_completed,
+                })
+            })
+            .collect();
+        json!({
+            "text": location_bar.text(cx),
+            "selected_text": location_bar.selected_text(cx),
+            "suggestions": suggestions,
         })
     }
 

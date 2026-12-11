@@ -755,7 +755,12 @@ unsafe extern "C" {
     pub safe fn zb_engine_close_extension_popup(owner_tab: ZbTabId);
     pub safe fn zb_engine_send_extension_actions();
     pub safe fn zb_tab_resize(tab: ZbTabId, width: u32, height: u32, device_pixel_ratio: f64);
-    pub fn zb_tab_load(tab: ZbTabId, text: *const c_char, text_length: usize);
+    pub fn zb_tab_load(
+        tab: ZbTabId,
+        text: *const c_char,
+        text_length: usize,
+        from_location_bar: bool,
+    );
     pub safe fn zb_tab_go_back(tab: ZbTabId);
     pub safe fn zb_tab_go_forward(tab: ZbTabId);
     pub safe fn zb_tab_reload(tab: ZbTabId);

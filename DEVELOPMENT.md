@@ -179,6 +179,12 @@ Notes:
 - **History.** Ladybird leaves keeping the history to its UI, so the bridge keeps it as Ladybird's Qt
   UI does, in the profile's `History.db` (`bridge/Places.cpp`), which also answers the location
   bar's suggestions.
+- **Completing in the location bar.** Ladybird marks a suggestion `can_be_inline_completed` only
+  for an address the user went to directly, which the history counts from the visits that
+  `zb_tab_load` makes with `from_location_bar`. `location_bar.rs` completes the typed text to the
+  first such suggestion, as Ladybird's `Omnibox` does, in a simpler form: it completes only at the
+  end of the text, keeps the completion while the user types into it, and completes nothing after a
+  key that deletes until the user types again.
 - **Find in page.** Plain text is found by the engine. Whole words and regular expressions are found
   by `browser/find_in_page.js`, a script in the page, which highlights the matches with the CSS
   Custom Highlight API. It finds matches across the elements of a block and in the page's frames of

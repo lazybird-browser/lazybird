@@ -328,14 +328,16 @@ void zb_tab_resize(ZbTabId tab_id, uint32_t width, uint32_t height, double devic
     });
 }
 
-void zb_tab_load(ZbTabId tab_id, char const* text, size_t text_length)
+void zb_tab_load(ZbTabId tab_id, char const* text, size_t text_length, bool from_location_bar)
 {
-    run_on_tab(tab_id, [text = copy_string(text, text_length)](Zanybird::View& view) {
+    run_on_tab(tab_id, [text = copy_string(text, text_length), from_location_bar](Zanybird::View& view) {
         auto url = WebView::sanitize_url(text, WebView::Application::settings().search_engine_settings().engine);
         if (!url.has_value()) {
             warnln("Zanybird: Not a URL: {}", text);
             return;
         }
+        if (from_location_bar)
+            view.set_next_history_visit_transition(WebView::HistoryVisitTransition::Omnibox);
         view.load_from_browser_ui(*url);
     });
 }

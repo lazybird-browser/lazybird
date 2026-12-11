@@ -123,6 +123,50 @@ fn an_address_typed_into_the_location_bar_opens() {
     });
 }
 
+/// Ladybird completes only a site that the user went to directly twice, as from the location bar.
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_site_typed_before_completes_from_its_start() {
+    let pages = Pages::serve(&[("/page.html", PAGE), ("/", RED)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let address = pages.url("/");
+    let typed = address.trim_start_matches("http://");
+    for visit in 0..2 {
+        browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+        browser.request(json!({ "op": "type", "text": typed }));
+        browser.request(json!({ "op": "key", "keys": "enter" }));
+        browser.wait_for("the typed address to open", |state| {
+            state["tabs"][0]["url"] == json!(address) && state["tabs"][0]["title"] == "red"
+        });
+        if visit == 0 {
+            browser.action("zanybird::GoBack");
+            browser.wait_for("the first page to show again", |state| {
+                state["tabs"][0]["title"] == "input"
+            });
+        }
+    }
+
+    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "type", "text": "localh" }));
+    let state = browser.wait_for("the engine to offer the address to complete", |state| {
+        state["location_bar"]["suggestions"]
+            .as_array()
+            .is_some_and(|suggestions| {
+                suggestions.iter().any(|suggestion| {
+                    suggestion["text"] == json!(address)
+                        && suggestion["can_be_inline_completed"] == true
+                })
+            })
+    });
+    // The location bar shows a site without its last slash.
+    let site = typed.trim_end_matches('/');
+    assert_eq!(state["location_bar"]["text"], json!(site));
+    assert_eq!(
+        state["location_bar"]["selected_text"],
+        json!(site.trim_start_matches("localh"))
+    );
+}
+
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn resizing_the_window_resizes_the_page() {

@@ -128,6 +128,9 @@ about the build.
 - As you type, it suggests pages from your history, the browser's own pages, and your search
   engine's suggestions when they are on in the settings (Search). ↑ and ↓ move through them, Enter
   opens one, and Escape closes the list.
+- It also completes what you type to a site you went to before by typing its address, as `redd`
+  to `reddit.com`. The completed part is selected, so typing on replaces it, Backspace removes it,
+  and Enter opens the site.
 - `about:history` lists your history, searches it, and removes pages from it.
 
 ## Appearance and themes

@@ -806,7 +806,7 @@ impl Browser {
             }
             EngineEvent::Suggestions { query, suggestions } => {
                 self.location_bar.update(cx, |location_bar, cx| {
-                    location_bar.set_suggestions(query, suggestions, cx)
+                    location_bar.set_suggestions(query, suggestions, window, cx)
                 })
             }
             EngineEvent::AppearanceSettings(settings) => {
@@ -933,7 +933,7 @@ impl Browser {
         match event {
             LocationBarEvent::Submit(text) => {
                 match (&self.engine, self.active_tab) {
-                    (Some(engine), Some(tab)) => engine.load(tab, text),
+                    (Some(engine), Some(tab)) => engine.load_from_location_bar(tab, text),
                     _ => self.open_tab(text, window, cx),
                 }
                 self.focus_page(window, cx);

@@ -45,6 +45,14 @@ pub struct LocationBar {
     /// The field shows a selected suggestion in place of the typed text. So the field shows this text again when the
     /// selection moves off the suggestions.
     typed: String,
+    /// The field shows the typed text completed to the selected suggestion, with the completion selected. So the next
+    /// key replaces it, and Enter loads the suggestion.
+    is_completed: bool,
+    /// The user deleted text. Completing the rest again would bring back what they deleted, so the field waits for the
+    /// next text they type.
+    completion_suppressed: bool,
+    /// The length of the text when the user pressed a key that deletes. The field changes its text after the key.
+    length_before_deleting: Option<usize>,
     /// The bounds of the site settings button at the last paint. The site settings hang from these bounds.
     site_settings_button: Rc<Cell<Bounds<Pixels>>>,
     _subscription: Subscription,
@@ -65,6 +73,9 @@ impl LocationBar {
             suggestions: Vec::new(),
             selected: None,
             typed: String::new(),
+            is_completed: false,
+            completion_suppressed: false,
+            length_before_deleting: None,
             site_settings_button: Rc::default(),
             _subscription: subscription,
         }
@@ -79,6 +90,7 @@ impl LocationBar {
         &mut self,
         query: u64,
         suggestions: Vec<Suggestion>,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         if query != self.query || self.typed.trim().is_empty() {
@@ -87,7 +99,66 @@ impl LocationBar {
         self.suggestions = suggestions;
         self.suggestions.truncate(MAX_SUGGESTIONS);
         self.selected = None;
+        if self.is_completed {
+            let shown = self.input.read(cx).value().to_string();
+            // A new suggestion that completes the text the same way keeps the completion. Then the text does not
+            // change under the user, who may have accepted it already.
+            let same = self.suggestions.iter().position(|suggestion| {
+                completion(&self.typed, suggestion)
+                    .is_some_and(|rest| shown.get(self.typed.len()..) == Some(rest))
+            });
+            if same.is_some() {
+                self.selected = same;
+                cx.notify();
+                return;
+            }
+            self.is_completed = false;
+            // The user accepted the completion, so it is their text now.
+            let untouched = self.input.read(cx).selected_range() == (self.typed.len()..shown.len());
+            if !untouched {
+                cx.notify();
+                return;
+            }
+            let typed = self.typed.clone();
+            self.set_value(typed, window, cx);
+        }
+        self.complete(window, cx);
         cx.notify();
+    }
+
+    /// Completes the typed text to the first suggestion, as Ladybird's location bar does.
+    fn complete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.completion_suppressed || self.selected.is_some() {
+            return;
+        }
+        // Text completes only at its end. The user may have moved the caret back to edit.
+        let at_end = self.input.read(cx).cursor() == self.typed.len();
+        if !at_end {
+            return;
+        }
+        // The row that offers a search engine stands first only while no engine is set. It is not where the user goes.
+        let Some((index, suggestion)) = self
+            .suggestions
+            .iter()
+            .enumerate()
+            .find(|(_, suggestion)| suggestion.kind != SuggestionKind::ChooseSearchEngine)
+        else {
+            return;
+        };
+        if !suggestion.can_be_inline_completed {
+            return;
+        }
+        let Some(rest) = completion(&self.typed, suggestion) else {
+            return;
+        };
+        let start = self.typed.len();
+        let text = format!("{}{rest}", self.typed);
+        let end = text.len();
+        self.set_value(text, window, cx);
+        self.input
+            .update(cx, |input, cx| input.set_selected_range(start..end, cx));
+        self.selected = Some(index);
+        self.is_completed = true;
     }
 
     fn close_suggestions(&mut self, cx: &mut Context<Self>) {
@@ -99,6 +170,7 @@ impl LocationBar {
         }
         self.suggestions.clear();
         self.selected = None;
+        self.is_completed = false;
         cx.notify();
     }
 
@@ -112,6 +184,7 @@ impl LocationBar {
         let current = self.selected.map_or(-1, |selected| selected as isize);
         let next = (current + 1 + offset).rem_euclid(count) - 1;
         self.selected = usize::try_from(next).ok();
+        self.is_completed = false;
         let text = match self.selected {
             Some(index) => self.suggestions[index].display_text.clone(),
             None => self.typed.clone(),
@@ -171,16 +244,41 @@ impl LocationBar {
                 let text = input.read(cx).value().to_string();
                 self.typed = text.clone();
                 self.selected = None;
+                self.is_completed = false;
+                self.completion_suppressed = self
+                    .length_before_deleting
+                    .take()
+                    .is_some_and(|length| text.len() < length);
                 if text.trim().is_empty() {
                     self.close_suggestions(cx);
                     return;
                 }
+                // While the user types into a completion, the suggestions for the shorter text still complete it. So
+                // the completion does not flicker away until the new suggestions come.
+                self.complete(window, cx);
                 self.query += 1;
                 if let Some(engine) = &self.engine {
                     engine.query_suggestions(self.query, &text);
                 }
             }
         }
+    }
+
+    pub fn text(&self, cx: &App) -> String {
+        self.input.read(cx).value().to_string()
+    }
+
+    pub fn selected_text(&self, cx: &App) -> String {
+        let input = self.input.read(cx);
+        input.value()[input.selected_range()].to_owned()
+    }
+
+    pub fn suggestions(&self) -> &[Suggestion] {
+        &self.suggestions
+    }
+
+    fn will_delete(&mut self, cx: &mut Context<Self>) {
+        self.length_before_deleting = Some(self.input.read(cx).value().len());
     }
 
     fn set_value(&mut self, value: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -368,6 +466,23 @@ impl Render for LocationBar {
                 this.show_url(window, cx);
                 cx.emit(LocationBarEvent::Cancel);
             }))
+            .capture_action(cx.listener(|this, _: &input::Backspace, _, cx| this.will_delete(cx)))
+            .capture_action(cx.listener(|this, _: &input::Delete, _, cx| this.will_delete(cx)))
+            .capture_action(
+                cx.listener(|this, _: &input::DeleteToPreviousWordStart, _, cx| {
+                    this.will_delete(cx)
+                }),
+            )
+            .capture_action(
+                cx.listener(|this, _: &input::DeleteToBeginningOfLine, _, cx| this.will_delete(cx)),
+            )
+            .capture_action(
+                cx.listener(|this, _: &input::DeleteToEndOfLine, _, cx| this.will_delete(cx)),
+            )
+            .capture_action(
+                cx.listener(|this, _: &input::DeleteToNextWordEnd, _, cx| this.will_delete(cx)),
+            )
+            .capture_action(cx.listener(|this, _: &input::Cut, _, cx| this.will_delete(cx)))
             .on_action(cx.listener(|this, _: &input::MoveUp, window, cx| {
                 this.move_selection(-1, window, cx)
             }))
@@ -563,6 +678,30 @@ fn security(url: &str) -> Security {
         return Security::Secure;
     }
     Security::Insecure
+}
+
+/// The rest of the suggestion after the typed text, in the first form of the suggestion that starts with the typed text:
+/// as the location bar shows it, or without its scheme or `www.`.
+fn completion<'a>(typed: &str, suggestion: &'a Suggestion) -> Option<&'a str> {
+    let without_scheme = suggestion
+        .text
+        .split_once("://")
+        .map_or(suggestion.text.as_str(), |(_, rest)| rest);
+    let without_www = without_scheme
+        .strip_prefix("www.")
+        .unwrap_or(without_scheme);
+    [
+        suggestion.display_text.as_str(),
+        without_www,
+        without_scheme,
+        suggestion.text.as_str(),
+    ]
+    .into_iter()
+    .find_map(|form| {
+        let start = form.get(..typed.len())?;
+        let rest = &form[typed.len()..];
+        (start.eq_ignore_ascii_case(typed) && !rest.is_empty()).then_some(rest)
+    })
 }
 
 /// The new tab page shows an empty field. So the field shows its placeholder, which offers to search.

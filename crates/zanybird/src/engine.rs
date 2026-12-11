@@ -508,6 +508,8 @@ pub struct Suggestion {
     pub display_text: String,
     pub title: Option<String>,
     pub subtitle: Option<String>,
+    /// Ladybird lets the location bar complete the typed text to this suggestion, as to a site the user visits often.
+    pub can_be_inline_completed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -898,6 +900,7 @@ pub enum Command {
     Load {
         tab: TabId,
         text: String,
+        from_location_bar: bool,
     },
     GoBack(TabId),
     GoForward(TabId),
@@ -1287,6 +1290,15 @@ impl Engine {
         self.send(Command::Load {
             tab,
             text: text.to_owned(),
+            from_location_bar: false,
+        });
+    }
+
+    pub fn load_from_location_bar(&self, tab: TabId, text: &str) {
+        self.send(Command::Load {
+            tab,
+            text: text.to_owned(),
+            from_location_bar: true,
         });
     }
 
@@ -1712,9 +1724,13 @@ fn run(shared: &Shared, command: Command) {
             size,
             scale_factor,
         } => sys::zb_tab_resize(tab, size.width, size.height, scale_factor as f64),
-        Command::Load { tab, text } => {
+        Command::Load {
+            tab,
+            text,
+            from_location_bar,
+        } => {
             // SAFETY: The text is valid for the call. The call copies it.
-            unsafe { sys::zb_tab_load(tab, text.as_ptr().cast(), text.len()) };
+            unsafe { sys::zb_tab_load(tab, text.as_ptr().cast(), text.len(), from_location_bar) };
         }
         Command::GoBack(tab) => sys::zb_tab_go_back(tab),
         Command::GoForward(tab) => sys::zb_tab_go_forward(tab),
@@ -2690,6 +2706,7 @@ unsafe extern "C" fn on_suggestions(
                 display_text: string(suggestion.display_text).unwrap_or_default(),
                 title: string(suggestion.title),
                 subtitle: string(suggestion.subtitle),
+                can_be_inline_completed: suggestion.can_be_inline_completed,
             }
         })
         .collect();

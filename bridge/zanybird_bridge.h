@@ -792,8 +792,9 @@ ZB_API void zb_tab_request_preview(ZbTabId tab);
 // the same ID.
 ZB_API void zb_tab_take_screenshot(ZbTabId tab, uint64_t request_id, bool full_page);
 ZB_API void zb_tab_resize(ZbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
-// Loads what the user typed: a URL, or a search for the text.
-ZB_API void zb_tab_load(ZbTabId tab, char const* text, size_t text_length);
+// Loads what the user typed: a URL, or a search for the text. The history counts a load `from_location_bar` as a
+// direct visit. Ladybird completes only the addresses that the user went to directly.
+ZB_API void zb_tab_load(ZbTabId tab, char const* text, size_t text_length, bool from_location_bar);
 ZB_API void zb_tab_go_back(ZbTabId tab);
 ZB_API void zb_tab_go_forward(ZbTabId tab);
 ZB_API void zb_tab_reload(ZbTabId tab);
