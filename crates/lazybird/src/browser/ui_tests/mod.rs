@@ -9,6 +9,7 @@ mod extensions;
 mod location_bar;
 mod menus;
 mod new_tab_page;
+mod page_background;
 mod prompts;
 mod screenshot;
 mod site_settings;

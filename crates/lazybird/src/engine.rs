@@ -62,6 +62,8 @@ pub enum EngineEvent {
     FrameReady(TabId),
     FaviconChanged(TabId, Option<Frame>),
     CursorChanged(TabId, PageCursor),
+    /// The color of the page's canvas. The page area shows it where the page has no frame yet.
+    PageBackgroundChanged(TabId, gpui::Hsla),
     LinkHovered(TabId, Option<String>),
     /// The CoreAnimation context that the engine commits the active tab's frames into. `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.
@@ -2714,7 +2716,17 @@ fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
         window_request: on_window_request,
+        page_background_changed: on_page_background_changed,
     }
+}
+
+unsafe extern "C" fn on_page_background_changed(context: *mut c_void, tab: TabId, color: u32) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::PageBackgroundChanged(
+        tab,
+        gpui::rgba(color).into(),
+    ));
 }
 
 unsafe extern "C" fn on_window_request(context: *mut c_void, request: *const sys::LbWindowRequest) {

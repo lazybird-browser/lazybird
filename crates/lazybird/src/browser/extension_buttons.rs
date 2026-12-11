@@ -22,7 +22,7 @@ use gpui_kit_assets::IconName;
 use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
 use crate::{
     engine::{ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, PageCursor, TabId},
-    page::{PageFrame, PageSizing, PageState, page},
+    page::{PageContents, PageFrame, PageSizing, PageState, page},
     page_view::PageView,
     theme::Theme,
 };
@@ -834,7 +834,10 @@ impl Browser {
             .child(page(
                 engine,
                 popup.popup_tab,
-                frame,
+                PageContents {
+                    frame,
+                    background: gpui::white(),
+                },
                 self.extension_buttons.popup_cursor.style(),
                 self.extension_buttons.popup_state.clone(),
                 focus,

@@ -54,7 +54,10 @@ use crate::{
     },
     hub::Hub,
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
-    page::{PageFrame, PageSizing, PageState, modifier_bits, page, synchronized_page_size_tracker},
+    page::{
+        PageContents, PageFrame, PageSizing, PageState, modifier_bits, page,
+        synchronized_page_size_tracker,
+    },
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
     theme::{LADYBIRD_DARK, LADYBIRD_LIGHT, Theme, ThemeRegistry, appearance_is_dark},
@@ -146,6 +149,8 @@ struct Tab {
     favicon: Option<Arc<RenderImage>>,
     preview: Option<Arc<RenderImage>>,
     cursor: PageCursor,
+    /// The page's canvas color, once the engine reports it.
+    page_background: Option<gpui::Hsla>,
     hovered_link: Option<SharedString>,
     group: Option<GroupId>,
     /// Pinned tabs come first in the list and are in no group. A pinned tab closes only after the user unpins it.
@@ -213,6 +218,7 @@ impl Tab {
             favicon: None,
             preview: None,
             cursor: PageCursor::default(),
+            page_background: None,
             hovered_link: None,
             group: None,
             pinned: false,
@@ -740,6 +746,11 @@ impl Browser {
                     tab.cursor = cursor;
                 }
             }
+            EngineEvent::PageBackgroundChanged(tab, color) => {
+                if let Some(tab) = self.tab_mut(tab) {
+                    tab.page_background = Some(color);
+                }
+            }
             EngineEvent::RemoteLayerChanged(_, context_id) => {
                 match &self.page_view {
                     Some(page_view) => {
@@ -1014,6 +1025,23 @@ impl Browser {
             }
         };
         self.set_theme(theme, cx);
+    }
+
+    /// The color that the page area shows where the tab's page has no frame, as while the page grows with the window.
+    /// Until the engine reports the page's color, the canvas color of Ladybird's light or dark pages.
+    pub(super) fn page_background(&self, tab: TabId) -> gpui::Hsla {
+        let reported = self
+            .tabs
+            .iter()
+            .find(|candidate| candidate.id == tab)
+            .and_then(|tab| tab.page_background);
+        reported.unwrap_or_else(|| {
+            if self.theme.is_dark {
+                gpui::rgb(0x1c1c1e).into()
+            } else {
+                gpui::white()
+            }
+        })
     }
 
     pub fn set_themes(&mut self, themes: Rc<ThemeRegistry>) {
@@ -1713,6 +1741,7 @@ impl Browser {
                 let page: AnyElement = match (&self.page_view, self.shows_remote_layer()) {
                     (Some(page_view), true) => {
                         shows_page_view = true;
+                        page_view.set_background(self.page_background(tab.id), cx);
                         div()
                             .size_full()
                             .relative()
@@ -1729,7 +1758,10 @@ impl Browser {
                     _ => page(
                         engine.clone(),
                         tab.id,
-                        tab.page_frame(),
+                        PageContents {
+                            frame: tab.page_frame(),
+                            background: self.page_background(tab.id),
+                        },
                         tab.cursor.style(),
                         self.page_state.clone(),
                         self.page_focus.clone(),

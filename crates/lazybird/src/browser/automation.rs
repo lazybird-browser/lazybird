@@ -582,6 +582,11 @@ impl Browser {
                     "unloaded": tab.unloaded,
                     "can_go_back": tab.can_go_back,
                     "cursor": automation_cursor(&tab.cursor),
+                    "page_background": tab.page_background.map(|color| {
+                        let color = gpui::Rgba::from(color);
+                        let byte = |channel: f32| (channel * 255.).round() as u8;
+                        format!("#{:02x}{:02x}{:02x}", byte(color.r), byte(color.g), byte(color.b))
+                    }),
                 })
             })
             .collect();

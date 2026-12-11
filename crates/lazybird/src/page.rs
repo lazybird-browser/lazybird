@@ -4,10 +4,9 @@
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
 use gpui::{
-    Bounds, Corners, CursorStyle, DispatchPhase, FocusHandle, HitboxBehavior, IntoElement,
+    Bounds, Corners, CursorStyle, DispatchPhase, FocusHandle, HitboxBehavior, Hsla, IntoElement,
     Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels,
     Point, RenderImage, ScrollDelta, ScrollEvent, Styled as _, TouchPhase, canvas, fill, px, size,
-    white,
 };
 use ladybird_sys as sys;
 
@@ -66,6 +65,14 @@ pub struct PageFrame {
     pub scale_factor: f32,
 }
 
+/// What the page area shows of the page.
+pub struct PageContents {
+    pub frame: Option<PageFrame>,
+    /// Where the frame does not cover the area: before the page's first frame, and while the page lays out for the size
+    /// that the area grew to.
+    pub background: Hsla,
+}
+
 /// Who decides the size of the page.
 #[derive(Clone, Copy, PartialEq)]
 pub enum PageSizing {
@@ -78,12 +85,13 @@ pub enum PageSizing {
 pub fn page(
     engine: Engine,
     tab: TabId,
-    frame: Option<PageFrame>,
+    contents: PageContents,
     cursor: CursorStyle,
     state: Rc<RefCell<PageState>>,
     focus_handle: FocusHandle,
     sizing: PageSizing,
 ) -> impl IntoElement {
+    let PageContents { frame, background } = contents;
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, _| {
@@ -98,8 +106,8 @@ pub fn page(
                 }
             }
 
-            // The page paints its own background. But the page has nothing to show until its first frame comes.
-            window.paint_quad(fill(bounds, white()));
+            // The page paints its own background, but has no frame at first, or none of the size that it grew to yet.
+            window.paint_quad(fill(bounds, background));
             if let Some(frame) = frame {
                 // A frame can have a size that is not the page area's size, until the page lays out again. Paint the
                 // frame at its own size.

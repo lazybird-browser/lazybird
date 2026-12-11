@@ -86,6 +86,11 @@ void View::apply_theme(Core::AnonymousBuffer const& theme, bool dark)
     update_interface_color_scheme();
 }
 
+static u32 color_of(Gfx::Color color)
+{
+    return (static_cast<u32>(color.red()) << 24) | (static_cast<u32>(color.green()) << 16) | (static_cast<u32>(color.blue()) << 8) | color.alpha();
+}
+
 View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)
     : HeadlessWebView(engine.theme(), initial_viewport_size, private_session)
     , m_engine(engine)
@@ -367,9 +372,21 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
     };
 
     on_request_color_picker = [this, &callbacks](Color current_color) {
-        u32 color = (static_cast<u32>(current_color.red()) << 24) | (static_cast<u32>(current_color.green()) << 16) | (static_cast<u32>(current_color.blue()) << 8) | current_color.alpha();
-        callbacks.color_picker(callbacks.context, m_tab_id, color);
+        callbacks.color_picker(callbacks.context, m_tab_id, color_of(current_color));
     };
+
+    on_page_background_color_change = [this](Gfx::Color background) {
+        if (m_reported_page_background != color_of(background))
+            report_page_background();
+    };
+}
+
+void View::report_page_background()
+{
+    auto color = color_of(page_background_color());
+    m_reported_page_background = color;
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.page_background_changed(callbacks.context, m_tab_id, color);
 }
 
 void View::did_visit_page(URL::URL const& url, Optional<String> const& title, WebView::HistoryVisitTransition transition)

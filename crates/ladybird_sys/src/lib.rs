@@ -538,6 +538,8 @@ pub struct LbCallbacks {
         hotspot_y: i32,
     ),
     pub window_request: unsafe extern "C" fn(context: *mut c_void, request: *const LbWindowRequest),
+    pub page_background_changed:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, color: u32),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;

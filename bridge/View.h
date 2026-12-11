@@ -28,6 +28,9 @@ public:
 
     LbTabId tab_id() const { return m_tab_id; }
 
+    // Tells the shell the page's background again, for a tab that the shell learns of only now.
+    void report_page_background();
+
     void resize(Web::DevicePixelSize, double device_pixel_ratio);
     void set_active(bool);
     void close();
@@ -132,6 +135,8 @@ private:
     Optional<bool> m_reported_can_go_back;
     Optional<bool> m_reported_can_go_forward;
     Optional<u32> m_reported_indicators;
+    // Ladybird reports the page's background with every frame. The shell hears only of a change.
+    Optional<u32> m_reported_page_background;
     bool m_reported_muted { false };
     bool m_watches_site_settings { false };
     bool m_activates_new_tab { true };

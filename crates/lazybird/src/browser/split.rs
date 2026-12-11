@@ -13,7 +13,7 @@ use gpui::{
 use super::{Browser, EngineState, ToggleSplitView, new_tab_page, sidebar::DraggedTab};
 use crate::{
     engine::{PageCursor, Pane, TabId},
-    page::{PageSizing, PageState, page, synchronized_page_size_tracker},
+    page::{PageContents, PageSizing, PageState, page, synchronized_page_size_tracker},
     page_view::PageView,
     theme::Theme,
 };
@@ -272,25 +272,31 @@ impl Browser {
                 self.render_new_tab_page(theme, cx)
             } else {
                 match view {
-                    Some(view) => div()
-                        .size_full()
-                        .relative()
-                        .child(view.native_view())
-                        .child(synchronized_page_size_tracker(
-                            engine.clone(),
-                            tab.id,
-                            state,
-                            self.resize_sync.clone(),
-                            pane,
-                        ))
-                        .into_any_element(),
+                    Some(view) => {
+                        view.set_background(self.page_background(tab.id), cx);
+                        div()
+                            .size_full()
+                            .relative()
+                            .child(view.native_view())
+                            .child(synchronized_page_size_tracker(
+                                engine.clone(),
+                                tab.id,
+                                state,
+                                self.resize_sync.clone(),
+                                pane,
+                            ))
+                            .into_any_element()
+                    }
                     None => div()
                         .size_full()
                         .track_focus(&focus)
                         .child(page(
                             engine.clone(),
                             tab.id,
-                            tab.page_frame(),
+                            PageContents {
+                                frame: tab.page_frame(),
+                                background: self.page_background(tab.id),
+                            },
                             tab.cursor.style(),
                             state,
                             focus,

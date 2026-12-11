@@ -613,6 +613,7 @@ View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<LbTabId> opener, bool
     // The shell looks for the opener in the tab's window. So send 0 (no opener) when the opener is in another window.
     auto opener_in_window = opener.has_value() && window_id.has_value() && window_of(*opener) == window_id ? *opener : 0;
     m_callbacks.tab_opened(m_callbacks.context, tab_id, opener_in_window, window_id.value_or(0), activate, adopted_view.is_private() == WebView::IsPrivate::Yes);
+    adopted_view.report_page_background();
     return adopted_view;
 }
 

@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use anyhow::{Result, bail};
-use gpui::{App, FocusHandle, NativeView, Window};
+use gpui::{App, FocusHandle, Hsla, NativeView, Window};
 
 use crate::engine::{Engine, PageCursor, TabId};
 
@@ -43,6 +43,10 @@ impl PageView {
     }
 
     pub fn set_cursor(&self, _: &PageCursor) {
+        match *self {}
+    }
+
+    pub fn set_background(&self, _: Hsla, _: &mut App) {
         match *self {}
     }
 }

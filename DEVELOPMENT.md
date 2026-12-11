@@ -194,6 +194,10 @@ Notes:
   the page host of each pane that resizes holds the Compositor's changes, and the window's
   CoreAnimation commit waits up to a frame for the panes' frames at the new size. Both panes of a
   split do this, so the divider moves with the pages.
+- Where a page has no frame, as when it misses that frame while the window grows, the page area
+  shows the page's canvas color, as Ladybird's macOS UI does. The engine reports it with every
+  frame, and the bridge passes it on when it changes (`page_background_changed`). Until the first
+  report, the area is Ladybird's dark or light canvas color, as the theme is dark or light.
 - Each window tells the engine its display's refresh rate, and on macOS its `CGDirectDisplayID`,
   whose display link the Compositor times the frames by (`lb_window_set_display`); it tells it again
   when the window moves. Ladybird sends that to the Compositor only when the UI sets it, which a page

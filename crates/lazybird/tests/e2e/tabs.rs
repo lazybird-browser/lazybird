@@ -173,3 +173,31 @@ fn a_restored_tab_comes_back_with_its_history() {
         state["tabs"][0]["title"] == "page"
     });
 }
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_engine_reports_the_color_of_each_tabs_page() {
+    const COLORED: &str = "<!doctype html><title>colored</title>\
+        <style>html { background: rgb(10, 20, 30) }</style>\
+        <a id=open href=/plain.html target=_blank>Open</a>";
+    // The page takes the canvas color of the system's appearance, which the engine reports before the page paints.
+    const PLAIN: &str =
+        "<!doctype html><title>plain</title><meta name=color-scheme content='light dark'>";
+    let pages = Pages::serve(&[("/colored.html", COLORED), ("/plain.html", PLAIN)]);
+    let mut browser = Browser::start(&[pages.url("/colored.html")]);
+    browser.wait_for("the page's color", |state| {
+        state["tabs"][0]["page_background"] == "#0a141e"
+    });
+
+    // The page opens its tab itself. Its first color comes before the shell knows of the tab, and a page without a
+    // background of its own never changes that color.
+    browser.click_page("#open");
+    browser.wait_for("the color of the page that the engine opened", |state| {
+        state["tabs"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|tab| tab["title"] == "plain" && tab["page_background"].is_string())
+    });
+    browser.quit();
+}

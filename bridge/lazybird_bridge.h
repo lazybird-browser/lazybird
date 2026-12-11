@@ -834,6 +834,9 @@ typedef struct {
     void (*image_cursor_changed)(void* context, LbTabId tab, uint32_t width, uint32_t height, uint8_t const* bgra, int32_t hotspot_x, int32_t hotspot_y);
     // An extension asks the shell to change its windows or tabs. The request and its strings are valid for the call.
     void (*window_request)(void* context, LbWindowRequest const* request);
+    // The color of the page's canvas changed, as 0xRRGGBBAA. Before the page paints, it is the canvas color of the
+    // theme. The shell fills the page area with it where the page has no frame, as while the window grows.
+    void (*page_background_changed)(void* context, LbTabId tab, uint32_t color);
 } LbCallbacks;
 
 typedef struct {

@@ -16,7 +16,7 @@ use std::{
 };
 
 use anyhow::Result;
-use gpui::{App, CursorStyle, FocusHandle, Focusable as _, NativeView, Window};
+use gpui::{App, CursorStyle, FocusHandle, Focusable as _, Hsla, NativeView, Window};
 use ladybird_sys as sys;
 use objc2::{
     class, msg_send,
@@ -107,14 +107,14 @@ pub struct PageView {
     view: Retained<AnyObject>,
     root_layer: Retained<CALayer>,
     layer_host: RefCell<Option<Retained<CALayer>>>,
+    background: Cell<Hsla>,
     state: Rc<State>,
 }
 
 impl PageView {
     pub fn new(engine: Engine, window: &mut Window, cx: &mut App) -> Result<Self> {
         let root_layer = CALayer::layer();
-        // The page paints its own background. But the page has nothing to show until its first frame comes.
-        root_layer.setBackgroundColor(Some(&CGColor::new_srgb(1., 1., 1., 1.)));
+        root_layer.setBackgroundColor(Some(&cg_color(gpui::white())));
         // While the window shrinks, a frame can be larger than the page area. Show only the part that fits.
         root_layer.setMasksToBounds(true);
 
@@ -161,15 +161,28 @@ impl PageView {
 
         // SAFETY: `view` is a live NSView that is in no view hierarchy. GPUI retains it from here on.
         let native_view = unsafe { NativeView::new(NonNull::from(&*view).cast(), window, cx)? };
-        native_view.set_background(gpui::white(), cx);
 
         Ok(Self {
             native_view,
             view,
             root_layer,
             layer_host: RefCell::default(),
+            background: Cell::new(gpui::white()),
             state,
         })
+    }
+
+    /// The color that shows where the page has no frame: before its first frame, and while it lays out for the size
+    /// that the window grew to.
+    pub fn set_background(&self, color: Hsla, cx: &mut App) {
+        if self.background.replace(color) == color {
+            return;
+        }
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        self.root_layer.setBackgroundColor(Some(&cg_color(color)));
+        CATransaction::commit();
+        self.native_view.set_background(color, cx);
     }
 
     pub fn native_view(&self) -> NativeView {
@@ -307,6 +320,16 @@ impl Drop for PageView {
         let key = Retained::as_ptr(&self.view).addr();
         STATES.with_borrow_mut(|states| states.remove(&key));
     }
+}
+
+fn cg_color(color: Hsla) -> objc2_core_foundation::CFRetained<CGColor> {
+    let color = color.to_rgb();
+    CGColor::new_srgb(
+        color.r.into(),
+        color.g.into(),
+        color.b.into(),
+        color.a.into(),
+    )
 }
 
 /// CALayerHost shows the layer tree that another process commits into a CoreAnimation context. It is not public API.
