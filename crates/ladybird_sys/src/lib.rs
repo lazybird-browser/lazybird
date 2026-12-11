@@ -806,6 +806,8 @@ unsafe extern "C" {
     pub fn zb_window_report(window: ZbWindowId, report: *const ZbWindowReport);
     pub safe fn zb_tab_move_to_window(tab: ZbTabId, window: ZbWindowId);
     pub safe fn zb_tab_close(tab: ZbTabId, keep_history: bool);
+    pub safe fn zb_tab_set_history_key(tab: ZbTabId, key: u64);
+    pub fn zb_engine_keep_tab_histories(keys: *const u64, key_count: usize);
     pub safe fn zb_tab_restore_closed_history(closed_tab: ZbTabId, tab: ZbTabId);
     pub safe fn zb_tab_forget_closed_history(tab: ZbTabId);
     pub safe fn zb_tab_set_active(tab: ZbTabId, active: bool);

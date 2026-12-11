@@ -164,6 +164,8 @@ struct Tab {
     /// The current step of the page's WebAuthn ceremony, for example a sign-in with a passkey. It shows only while the
     /// tab shows.
     passkey: Option<passkey_prompt::PasskeyState>,
+    /// The engine keeps the tab's history in the profile under this key. A tab of a private window has none.
+    history_key: Option<u64>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -182,6 +184,8 @@ struct OpenTab {
     background: bool,
     /// The new tab reopens this closed tab, with its history.
     closed_tab: Option<TabId>,
+    /// The key of the tab's kept history, for a tab that opens again.
+    history_key: Option<u64>,
 }
 
 impl Tab {
@@ -217,6 +221,7 @@ impl Tab {
             muted: false,
             engine_muted: false,
             passkey: None,
+            history_key: None,
         }
     }
 }
@@ -593,6 +598,7 @@ impl Browser {
                     .map_or(self.tabs.len(), |index| index + 1)
                     .max(self.pinned_count());
                 let mut new_tab = Tab::new(tab);
+                new_tab.history_key = self.give_history_key(tab, None);
                 new_tab.group = opener
                     .and_then(|opener| self.tabs.iter().find(|tab| tab.id == opener))
                     .and_then(|opener| opener.group);
@@ -1144,6 +1150,7 @@ impl Browser {
         if let Some(closed_tab) = options.closed_tab {
             engine.restore_closed_tab_history(closed_tab, tab);
         }
+        let history_key = self.give_history_key(tab, options.history_key);
         engine.create_tab(tab, self.window_id, text, size, scale_factor, activate);
         if options.pinned {
             engine.set_tab_pinned(tab, true);
@@ -1151,6 +1158,7 @@ impl Browser {
 
         let mut new_tab = Tab::new(tab);
         new_tab.pinned = options.pinned;
+        new_tab.history_key = history_key;
         let pinned_count = self.pinned_count();
         let after = match options.placement {
             TabPlacement::After(after) => self.tab_index(after),

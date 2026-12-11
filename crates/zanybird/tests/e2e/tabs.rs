@@ -1,6 +1,6 @@
 use serde_json::json;
 
-use crate::support::{Browser, Pages};
+use crate::support::{Browser, Pages, profile_that_restores_sessions};
 
 const AUDIO: &str = r#"<!doctype html><title>audio</title>
 <button id=play onclick="
@@ -145,4 +145,31 @@ fn zooming_reports_the_level_back() {
         state["tabs"][0]["zoom"] == json!(1.0)
     });
     assert_eq!(browser.active_tab()["url"], json!(pages.url("/page.html")));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_restored_tab_comes_back_with_its_history() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let profile = profile_that_restores_sessions();
+    let mut browser = Browser::start_in_profile(&[pages.url("/first.html")], profile.path());
+    let second = pages.url("/second.html");
+    browser.eval(&format!("location.href = '{second}'; 'ok'"));
+    browser.wait_for("the second page", |state| {
+        state["tabs"][0]["title"] == "second" && state["tabs"][0]["can_go_back"] == true
+    });
+    browser.quit();
+
+    let mut browser = Browser::start_in_profile(&[], profile.path());
+    browser.wait_for("the tab to come back with its history", |state| {
+        let tab = &state["tabs"][0];
+        state["tabs"].as_array().map(Vec::len) == Some(1)
+            && tab["url"] == json!(second)
+            && tab["loading"] == false
+            && tab["can_go_back"] == true
+    });
+    browser.action("zanybird::GoBack");
+    browser.wait_for("the first page", |state| {
+        state["tabs"][0]["title"] == "page"
+    });
 }

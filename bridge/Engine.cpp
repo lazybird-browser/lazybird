@@ -7,6 +7,7 @@
 
 #include <AK/LexicalPath.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/Timer.h>
 #include <LibGfx/Palette.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibWebCommon/WebView/Utilities.h>
@@ -102,6 +103,7 @@ void DownloadObserver::download_updated(WebView::FileDownloader::Download const&
 
 Engine::~Engine()
 {
+    save_tab_histories();
     close_all_tabs();
 }
 
@@ -284,6 +286,14 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
             return;
         warnln("Zanybird: Unable to restore the history of a closed tab: {}", restored.error());
     }
+    if (auto key = m_history_keys.get(tab_id); key.has_value() && m_tab_histories) {
+        if (auto history = m_tab_histories->load(*key); history.has_value()) {
+            auto restored = view.restore_session_history_from_snapshot(history.release_value());
+            if (!restored.is_error())
+                return;
+            warnln("Zanybird: Unable to restore the saved history of a tab: {}", restored.error());
+        }
+    }
 
     Optional<URL::URL> url;
     if (!text.is_empty())
@@ -302,6 +312,43 @@ void Engine::close_tab(ZbTabId tab_id, ClosedTabHistory history)
         view->close();
     }
     // A discarded tab keeps its history and its state, as when the engine discarded it.
+}
+
+void Engine::set_tab_history_key(ZbTabId tab_id, u64 key)
+{
+    m_history_keys.set(tab_id, key);
+    // A tab that the engine opened, such as one from window.open(), has its key only once the shell has the tab.
+    if (find_tab(tab_id))
+        tab_history_changed(tab_id);
+}
+
+void Engine::keep_tab_histories(ReadonlySpan<u64> keys)
+{
+    if (m_tab_histories)
+        m_tab_histories->keep_only(keys);
+}
+
+void Engine::tab_history_changed(ZbTabId tab_id)
+{
+    if (!m_tab_histories || !m_history_keys.contains(tab_id))
+        return;
+    m_unsaved_histories.set(tab_id);
+    if (!m_history_save_timer)
+        m_history_save_timer = Core::Timer::create_single_shot(AK::Duration::from_seconds(1), [this] { save_tab_histories(); });
+    if (!m_history_save_timer->is_active())
+        m_history_save_timer->start();
+}
+
+void Engine::save_tab_histories()
+{
+    if (m_history_save_timer)
+        m_history_save_timer->stop();
+    for (auto tab_id : exchange(m_unsaved_histories, {})) {
+        auto key = m_history_keys.get(tab_id);
+        auto* view = find_tab(tab_id);
+        if (key.has_value() && view && m_tab_histories)
+            m_tab_histories->store(*key, view->session_history_snapshot());
+    }
 }
 
 void Engine::restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab_id)
@@ -573,6 +620,11 @@ void Engine::tab_did_close(View& view)
         }
     }
     m_tab_windows.remove(tab_id);
+    // The profile keeps the history that the tab has as it closes. A discarded tab keeps its key for when it comes back.
+    if (m_unsaved_histories.contains(tab_id))
+        save_tab_histories();
+    if (!view.is_discarding())
+        m_history_keys.remove(tab_id);
     if (view.is_discarding()) {
         // The pages of the tab could write to its sessionStorage until they closed.
         view.update_state_of_discarded_tab();
@@ -850,6 +902,7 @@ void Engine::did_start()
     browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
 
     m_places = make<Places>(m_callbacks);
+    m_tab_histories = TabHistories::open();
     m_appearance_observer = make<AppearanceObserver>(*this);
     update_theme();
     send_appearance_settings();

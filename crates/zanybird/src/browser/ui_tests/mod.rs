@@ -21,7 +21,7 @@ use gpui::{
     App, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, WindowHandle,
 };
 
-use super::{Browser, WindowContents, page_popups::Entry};
+use super::{Browser, Privacy, WindowContents, page_popups::Entry};
 use crate::{
     engine::{Command, Engine, EngineEvent, Frame, Recorder, TabId},
     hub::Hub,
@@ -36,12 +36,16 @@ pub(super) struct BrowserTest {
 impl BrowserTest {
     /// The engine is ready, and each tab has loaded its page. The last tab is active.
     pub fn new(cx: &mut TestAppContext, urls: &[&str]) -> Self {
+        Self::new_with_privacy(cx, urls, Privacy::Normal)
+    }
+
+    pub fn new_with_privacy(cx: &mut TestAppContext, urls: &[&str], privacy: Privacy) -> Self {
         let (engine, recorder) = Engine::recording();
         let urls: Vec<String> = urls.iter().map(|url| url.to_string()).collect();
         cx.update(|cx| {
             crate::init_app(cx);
             Hub::init_for_test(engine, cx);
-            Hub::open_window(WindowContents::Urls(urls.clone()), cx);
+            Hub::open_window_with_privacy(WindowContents::Urls(urls.clone()), privacy, cx);
         });
         cx.run_until_parked();
         let window = cx

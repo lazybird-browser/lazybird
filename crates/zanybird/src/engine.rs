@@ -963,6 +963,11 @@ pub enum Command {
         closed_tab: TabId,
         tab: TabId,
     },
+    SetTabHistoryKey {
+        tab: TabId,
+        key: u64,
+    },
+    KeepTabHistories(Vec<u64>),
     ForgetClosedTabHistory(TabId),
     SetTabActive {
         tab: TabId,
@@ -1465,6 +1470,17 @@ impl Engine {
     /// The tab that `create_tab` opens later with the ID `tab` comes back with the history of the closed tab.
     pub fn restore_closed_tab_history(&self, closed_tab: TabId, tab: TabId) {
         self.send(Command::RestoreClosedTabHistory { closed_tab, tab });
+    }
+
+    /// The engine keeps the history of the tab, which must be in a normal window, in the profile under `key`, below
+    /// 2^63. A tab that `create_tab` opens with a key that has a kept history comes back with that history.
+    pub fn set_tab_history_key(&self, tab: TabId, key: u64) {
+        self.send(Command::SetTabHistoryKey { tab, key });
+    }
+
+    /// The profile keeps the histories of these keys only, the keys of the session.
+    pub fn keep_tab_histories(&self, keys: Vec<u64>) {
+        self.send(Command::KeepTabHistories(keys));
     }
 
     pub fn forget_closed_tab_history(&self, tab: TabId) {
@@ -1977,6 +1993,11 @@ fn run(shared: &Shared, command: Command) {
             sys::zb_tab_restore_closed_history(closed_tab, tab)
         }
         Command::ForgetClosedTabHistory(tab) => sys::zb_tab_forget_closed_history(tab),
+        Command::SetTabHistoryKey { tab, key } => sys::zb_tab_set_history_key(tab, key),
+        Command::KeepTabHistories(keys) => {
+            // SAFETY: The keys are valid for the call. The call copies them.
+            unsafe { sys::zb_engine_keep_tab_histories(keys.as_ptr(), keys.len()) }
+        }
         Command::SetTabActive { tab, active } => sys::zb_tab_set_active(tab, active),
         Command::SetTabPinned { tab, pinned } => sys::zb_tab_set_pinned(tab, pinned),
         Command::UnloadTab(tab) => sys::zb_tab_unload(tab),

@@ -62,7 +62,8 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - An `absolute()` element without `top_0()` or `left_0()` stays at its static position.
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
   move only to other private windows, and extensions' buttons are hidden in them.
-- Zanybird's files in the profile are named `zanybird-*.json` and found with `profile_directory()`.
+- Zanybird's files in the profile are named `zanybird-*`: the shell's JSON files, found with `profile_directory()`,
+  and the bridge's databases in Ladybird's `data` directory.
 - A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records
   it. Nothing outside `engine.rs` calls the bridge, except the page view and `resize_sync.rs`, which
   only run with a native page view.

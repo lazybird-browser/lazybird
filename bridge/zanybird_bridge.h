@@ -860,6 +860,12 @@ ZB_API void zb_tab_move_to_window(ZbTabId tab, ZbWindowId window);
 // With `keep_history`, the engine keeps the history of a tab in a normal window, so that the user can reopen the tab.
 // The engine then keeps it until zb_tab_restore_closed_history() or zb_tab_forget_closed_history().
 ZB_API void zb_tab_close(ZbTabId tab, bool keep_history);
+// The engine keeps the back and forward history of a tab of a normal window in the profile under `key`, which is below
+// 2^63, from now on. When zb_tab_create() opens a tab whose key has a kept history, the tab comes back with it. So the
+// shell keeps the key with the tab in its session, and gives it to the tab again before it opens the tab.
+ZB_API void zb_tab_set_history_key(ZbTabId tab, uint64_t key);
+// The profile keeps the histories of only these keys, the keys of the shell's session, and deletes the others.
+ZB_API void zb_engine_keep_tab_histories(uint64_t const* keys, size_t key_count);
 // The tab that zb_tab_create() opens with the ID `tab` comes back with the history of the closed tab.
 ZB_API void zb_tab_restore_closed_history(ZbTabId closed_tab, ZbTabId tab);
 ZB_API void zb_tab_forget_closed_history(ZbTabId tab);

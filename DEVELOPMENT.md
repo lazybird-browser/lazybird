@@ -233,6 +233,14 @@ Notes:
   `Engine::create_tab` then restores the history and the state. Ladybird discards only tabs whose
   history the view reports (`set_reports_session_history`), which the bridge turns on for tabs of
   normal windows, and never a pinned tab, which the shell tells it of (`zb_tab_set_pinned`).
+- **Tab histories.** Each tab of a normal window has a random `history_key`, which the session
+  keeps. The shell gives it to the engine (`zb_tab_set_history_key`) before it opens the tab. A
+  second after the tab's history changes (`did_change_session_history`), and when the engine quits,
+  `TabHistories` writes it to the profile's `zanybird-tab-histories` database, and `create_tab`
+  restores it for a key that has one. When the shell starts, it tells the engine the keys of its
+  session (`zb_engine_keep_tab_histories`), and the engine deletes the others. The tables, and the
+  code that reads and writes them (`bridge/SessionHistorySnapshotStorage.cpp`), come from Ladybird's
+  Qt UI, which keeps its sessions in the same way.
 - **Closed tabs.** When the user closes a tab that ⇧⌘T can reopen, the shell closes it with
   `ClosedTabHistory::Keep`, and the `Engine` keeps the tab's session history under its ID. The
   `SessionTab` in the hub's list of closed tabs and windows carries that ID (`engine_tab`, not
@@ -358,11 +366,12 @@ own.
 Ladybird keeps its settings, cookies, history and extensions there, and Zanybird keeps its own files
 beside them:
 
-| File                      | What it holds                                                  |
-| ------------------------- | -------------------------------------------------------------- |
-| `zanybird-session.json`   | The windows, tabs and groups, to restore                       |
-| `zanybird-bookmarks.json` | The bookmarks, migrated from an older `zanybird-bookmarks.tsv` |
-| `zanybird-ui.json`        | The interface's own state, such as the chosen themes           |
+| File                             | What it holds                                                  |
+| -------------------------------- | -------------------------------------------------------------- |
+| `zanybird-session.json`          | The windows, tabs and groups, to restore                       |
+| `zanybird-bookmarks.json`        | The bookmarks, migrated from an older `zanybird-bookmarks.tsv` |
+| `zanybird-ui.json`               | The interface's own state, such as the chosen themes           |
+| `data/zanybird-tab-histories.db` | The back and forward history of each tab of the session        |
 
 The engine owns its profile, as Ladybird does: a second Zanybird started with the same profile hands
 its URLs to the first and quits. Zanybird was called Zadybird, and before that Zedbird:
@@ -454,8 +463,6 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
 - Find doesn't reach frames of other sites: Ladybird's find searches only the page's own process,
   and the script can't read them.
-- Tabs of a restored session open at their last page, without their session history, which isn't
-  saved.
 - On Linux, pages are copies of their frames, which cost a copy and an upload each frame, and the
   window's resizing isn't synchronized with the page. A Linux remote layer would need the Compositor
   to share its textures (dmabuf) and GPUI to show a texture of another process.

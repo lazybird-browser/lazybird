@@ -51,6 +51,11 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
 - `bridge/View.cpp` subclasses `WebView::HeadlessWebView` and sets the `on_*` hooks of `ViewImplementation`, and
   `bridge/Engine.cpp` subclasses `WebView::Application`. Renamed hooks, changed signatures and new pure virtual
   functions there break the bridge first.
+- `bridge/SessionHistorySnapshotStorage.cpp` and `.h` are Ladybird's `UI/Qt/SessionHistorySnapshotStorage.cpp`
+  and `.h`, in the `Zanybird` namespace, and `bridge/TabHistories.cpp` creates the tables that they use as
+  `UI/Qt/SessionStore.cpp`'s migrations leave them. When `git diff OLD NEW -- UI/Qt/SessionHistorySnapshotStorage.*
+  UI/Qt/SessionStore.cpp` shows changes to them, bring the changes over, and add a migration to `TabHistories.cpp`
+  for each change to those tables. Existing profiles keep the old tables.
 - `script/build-ladybird` calls Ladybird's build tooling in `Meta/ladybird.py`: `find_main_ladybird_source_dir`,
   `configure_build_env`, `validate_cmake_version` and `build_main`, and the platform, vcpkg and dependency helpers.
   A change to their names or arguments breaks `mise run ladybird` before any compiling.

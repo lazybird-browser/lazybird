@@ -146,20 +146,32 @@ impl Browser {
 
     /// Returns when every tab has loaded its page.
     pub fn start_with(urls: &[String], frames: Frames) -> Self {
-        Self::start_with_ladybird_arguments(urls, frames, &[])
+        Self::start_with_ladybird_arguments(urls, frames, &[], None)
+    }
+
+    /// The browser uses the profile in the directory, which outlives it. So another browser can start with what this
+    /// one left in the profile.
+    pub fn start_in_profile(urls: &[String], profile: &Path) -> Self {
+        Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile))
     }
 
     /// The engine loads the unpacked extension in the directory, whose path has no spaces.
     pub fn start_with_extension(urls: &[String], extension: &Path) -> Self {
         let extension = extension.to_str().expect("the extension's path as UTF-8");
         assert!(!extension.contains(' '), "the path {extension} has a space");
-        Self::start_with_ladybird_arguments(urls, Frames::Copied, &["--load-extension", extension])
+        Self::start_with_ladybird_arguments(
+            urls,
+            Frames::Copied,
+            &["--load-extension", extension],
+            None,
+        )
     }
 
     fn start_with_ladybird_arguments(
         urls: &[String],
         frames: Frames,
         ladybird_arguments: &[&str],
+        profile: Option<&Path>,
     ) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the test");
         // On macOS, the path of a Unix socket has at most 104 bytes. The path of the temporary directory can be too
@@ -179,7 +191,10 @@ impl Browser {
         let child = Command::new(env!("CARGO_BIN_EXE_zanybird"))
             .args(urls)
             .env("ZANYBIRD_AUTOMATION_SOCKET", &socket)
-            .env("ZANYBIRD_PROFILE_DIR", directory.path().join("profile"))
+            .env(
+                "ZANYBIRD_PROFILE_DIR",
+                profile.map_or_else(|| directory.path().join("profile"), Path::to_path_buf),
+            )
             .env("HOME", &home)
             .env("ZANYBIRD_COPY_FRAMES", copy_frames)
             .env("ZANYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
@@ -447,6 +462,34 @@ fn with(mut request: Value, extra: Value) -> Value {
         request.extend(extra);
     }
     request
+}
+
+impl Browser {
+    /// Quits as the user does, and waits for the browser to end.
+    pub fn quit(mut self) {
+        self.action("zanybird::Quit");
+        let started = Instant::now();
+        while started.elapsed() < TIMEOUT {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        panic!("the browser didn't quit\n{}", self.log_tail());
+    }
+}
+
+/// A profile whose settings restore the windows and tabs of the last session.
+pub fn profile_that_restores_sessions() -> tempfile::TempDir {
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let config = profile.path().join("config");
+    std::fs::create_dir_all(&config).expect("the profile's config directory");
+    std::fs::write(
+        config.join("Settings.json"),
+        r#"{ "restorePreviousSession": true }"#,
+    )
+    .expect("the profile's settings");
+    profile
 }
 
 impl Drop for Browser {

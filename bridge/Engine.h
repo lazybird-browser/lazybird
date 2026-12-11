@@ -19,6 +19,7 @@
 
 #include "Places.h"
 #include "SystemColors.h"
+#include "TabHistories.h"
 #include "zanybird_bridge.h"
 
 namespace Zanybird {
@@ -109,6 +110,10 @@ public:
     // back with its history. Then `text` is not used.
     void create_tab(ZbTabId, ZbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
     void close_tab(ZbTabId, ClosedTabHistory);
+    void set_tab_history_key(ZbTabId, u64 key);
+    void keep_tab_histories(ReadonlySpan<u64> keys);
+    void tab_history_changed(ZbTabId);
+    void save_tab_histories();
     void restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab);
     void forget_closed_tab_history(ZbTabId);
     void discard_tab(View&);
@@ -243,6 +248,12 @@ private:
     HashMap<ZbTabId, DiscardedTab> m_discarded_tabs;
     // The history of each tab that the user closed and may reopen, until the shell forgets it.
     HashMap<ZbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
+    OwnPtr<TabHistories> m_tab_histories;
+    // The shell's key of each tab of a normal window, under which the profile keeps the tab's history.
+    HashMap<ZbTabId, u64> m_history_keys;
+    // The tabs whose history changed since the last save. The engine saves them together, a moment after a change.
+    HashTable<ZbTabId> m_unsaved_histories;
+    RefPtr<Core::Timer> m_history_save_timer;
     HashMap<ZbWindowId, WindowState> m_windows;
     HashMap<ZbTabId, ZbWindowId> m_tab_windows;
     // 0 means that no window is open.

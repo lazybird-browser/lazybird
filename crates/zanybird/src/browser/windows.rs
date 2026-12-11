@@ -142,6 +142,14 @@ impl Browser {
         match contents {
             WindowContents::Startup => {
                 let (first, others) = Hub::take_startup(cx);
+                // The profile keeps the histories of the tabs that open again, and only those.
+                if let Some(engine) = &self.engine {
+                    let keys = std::iter::once(&first)
+                        .chain(&others)
+                        .flat_map(SessionWindow::history_keys)
+                        .collect();
+                    engine.keep_tab_histories(keys);
+                }
                 self.restore_session_window(first, window, cx);
                 for other in others {
                     cx.defer(move |cx| {
@@ -172,7 +180,9 @@ impl Browser {
                 if let Some(engine) = &self.engine {
                     engine.move_tab_to_window(tab, self.window_id);
                 }
-                self.tabs.push(Tab::new(tab));
+                let mut new_tab = Tab::new(tab);
+                new_tab.history_key = self.give_history_key(tab, None);
+                self.tabs.push(new_tab);
                 if activate || self.active_tab.is_none() {
                     self.activate_tab(tab, window, cx);
                     self.focus_page(window, cx);
@@ -211,6 +221,7 @@ impl Browser {
                 engine.restore_closed_tab_history(closed_tab, id);
             }
             let mut tab = Tab::new(id);
+            tab.history_key = self.give_history_key(id, saved.history_key);
             tab.title = match (saved.title.is_empty(), saved.url.is_empty()) {
                 (false, _) => saved.title.into(),
                 (true, false) => saved.url.clone().into(),
@@ -327,6 +338,7 @@ impl Browser {
         moved.pinned = source.pinned;
         moved.unloaded = source.unloaded;
         moved.zoom = source.zoom;
+        moved.history_key = source.history_key;
         moved.favicon = favicon.clone();
         if had_dialog && let Some(engine) = &self.engine {
             engine.dialog_closed(tab, false, None);
@@ -535,6 +547,7 @@ impl Browser {
             pinned: saved.pinned,
             background: false,
             closed_tab: saved.engine_tab,
+            history_key: saved.history_key,
         };
         if let Some(tab) = self.open_tab_with(&saved.url, options, window, cx)
             && let Some(tab) = self.tab_mut(tab)
@@ -591,6 +604,19 @@ impl Browser {
         self.window_report = Some(kept);
     }
 
+    /// Gives the tab the key of its kept history: `key`, or a new key. A tab of a private window keeps nothing, so it has
+    /// no key.
+    pub(super) fn give_history_key(&self, tab: TabId, key: Option<u64>) -> Option<u64> {
+        if self.privacy.is_private() {
+            return None;
+        }
+        let key = key.unwrap_or_else(crate::session::new_history_key);
+        if let Some(engine) = &self.engine {
+            engine.set_tab_history_key(tab, key);
+        }
+        Some(key)
+    }
+
     pub(super) fn released(&mut self, cx: &mut App) {
         let contents = self.session_window();
         if !Hub::global(cx).is_quitting()
@@ -628,6 +654,7 @@ fn session_tab(tab: &Tab) -> SessionTab {
         title: tab.title.to_string(),
         pinned: tab.pinned,
         group: tab.group.map(|group| group.0),
+        history_key: tab.history_key,
         engine_tab: Some(tab.id),
     }
 }

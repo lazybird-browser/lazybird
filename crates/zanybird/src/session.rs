@@ -28,6 +28,8 @@ pub struct SessionTab {
     pub pinned: bool,
     /// The `id` of the tab's group in the window's `groups`.
     pub group: Option<u64>,
+    /// The engine keeps the tab's back and forward history in the profile under this key. A private tab has none.
+    pub history_key: Option<u64>,
     /// The tab's ID in the engine, which keeps the history of a closed tab under it. It is not saved: the engine
     /// forgets the history when it quits.
     #[serde(skip)]
@@ -48,6 +50,25 @@ fn path() -> Option<PathBuf> {
     profile_directory()
         .ok()
         .map(|directory| directory.join("zanybird-session.json"))
+}
+
+/// A key for the history of a new tab, below 2^63. Each `RandomState` has its own random keys.
+pub fn new_history_key() -> u64 {
+    use std::hash::{BuildHasher as _, Hasher as _};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write_u128(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+    );
+    hasher.finish() >> 1
+}
+
+impl SessionWindow {
+    pub fn history_keys(&self) -> impl Iterator<Item = u64> + '_ {
+        self.tabs.iter().filter_map(|tab| tab.history_key)
+    }
 }
 
 impl Session {

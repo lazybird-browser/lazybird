@@ -1,6 +1,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
+use crate::browser::Privacy;
 use crate::engine::{ClosedTabHistory, Command, EngineEvent, TabId, TabIndicators};
 
 fn playing(tab: TabId, muted: bool) -> EngineEvent {
@@ -197,4 +198,57 @@ fn the_engine_forgets_the_history_of_a_new_tab_page_that_closes(cx: &mut TestApp
             history: ClosedTabHistory::Forget
         }]
     );
+}
+
+fn history_keys(commands: &[Command]) -> Vec<(TabId, u64)> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::SetTabHistoryKey { tab, key } => Some((*tab, *key)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn a_tab_gets_the_key_of_its_kept_history_before_it_opens(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-t");
+    let tab = test.active_tab();
+    let commands = test.commands();
+    let keyed = commands.iter().position(
+        |command| matches!(command, Command::SetTabHistoryKey { tab: keyed, .. } if *keyed == tab),
+    );
+    let created = commands.iter().position(
+        |command| matches!(command, Command::CreateTab { tab: created, .. } if *created == tab),
+    );
+    assert!(
+        matches!((keyed, created), (Some(keyed), Some(created)) if keyed < created),
+        "{commands:#?}"
+    );
+}
+
+#[gpui::test]
+fn a_private_tab_keeps_no_history(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    test.keys("secondary-t");
+    assert_eq!(history_keys(&test.commands()), []);
+}
+
+#[gpui::test]
+fn a_reopened_tab_keeps_the_key_of_its_history(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let closed = test.active_tab();
+    let key = test.read(|browser, _| {
+        browser
+            .tabs
+            .iter()
+            .find(|tab| tab.id == closed)
+            .and_then(|tab| tab.history_key)
+    });
+    assert!(key.is_some(), "a tab of a normal window has a key");
+    test.keys("secondary-w");
+    test.keys("secondary-shift-t");
+    let reopened = test.active_tab();
+    assert_eq!(history_keys(&test.commands()), [(reopened, key.unwrap())]);
 }

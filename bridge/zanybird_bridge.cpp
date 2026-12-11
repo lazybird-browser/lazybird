@@ -186,7 +186,8 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
 
 void zb_engine_quit(void)
 {
-    run_on_engine([](Zanybird::Engine&) {
+    run_on_engine([](Zanybird::Engine& engine) {
+        engine.save_tab_histories();
         Core::EventLoop::current().quit(0);
     });
 }
@@ -278,6 +279,22 @@ void zb_tab_close(ZbTabId tab_id, bool keep_history)
 {
     run_on_engine([tab_id, keep_history](Zanybird::Engine& engine) {
         engine.close_tab(tab_id, keep_history ? Zanybird::ClosedTabHistory::Keep : Zanybird::ClosedTabHistory::Forget);
+    });
+}
+
+void zb_tab_set_history_key(ZbTabId tab_id, uint64_t key)
+{
+    run_on_engine([tab_id, key](Zanybird::Engine& engine) {
+        engine.set_tab_history_key(tab_id, key);
+    });
+}
+
+void zb_engine_keep_tab_histories(uint64_t const* keys, size_t key_count)
+{
+    Vector<u64> kept;
+    kept.append(keys, key_count);
+    run_on_engine([kept = move(kept)](Zanybird::Engine& engine) {
+        engine.keep_tab_histories(kept);
     });
 }
 

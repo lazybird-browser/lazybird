@@ -7,6 +7,8 @@ set(zanybird_bridge_sources
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
+    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/SessionHistorySnapshotStorage.cpp"
+    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/TabHistories.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/zanybird_bridge.cpp"
 )

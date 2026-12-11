@@ -1449,6 +1449,11 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
     }
 }
 
+void View::did_change_session_history(WebView::SessionHistorySnapshot const&, URL::URL const&)
+{
+    m_engine.tab_history_changed(m_tab_id);
+}
+
 void View::did_make_link_to_highlight(Optional<URL::URL> url)
 {
     m_link_to_highlight = move(url);
