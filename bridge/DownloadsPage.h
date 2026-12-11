@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -12,9 +12,9 @@
 #include <LibWebView/BrowsingSession.h>
 #include <LibWebView/FileDownloader.h>
 
-#include "zanybird_bridge.h"
+#include "lazybird_bridge.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 // about:downloads sends these messages. The downloads page of Ladybird's Qt UI answers the same ones. It lists the
 // downloads of its own browsing session only.
@@ -25,7 +25,7 @@ class DownloadsPage final : public WebView::FileDownloaderObserver {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    DownloadsPage(u64 web_ui_id, WebView::IsPrivate, ZbCallbacks const&);
+    DownloadsPage(u64 web_ui_id, WebView::IsPrivate, LbCallbacks const&);
     virtual ~DownloadsPage() override = default;
 
     void received_message(String const& name, JsonValue const& data);
@@ -43,7 +43,7 @@ private:
 
     u64 m_web_ui_id { 0 };
     WebView::IsPrivate m_is_private { WebView::IsPrivate::No };
-    ZbCallbacks const& m_callbacks;
+    LbCallbacks const& m_callbacks;
     ByteString m_downloads_directory;
     ByteString m_home_directory_prefix;
 };

@@ -1,0 +1,51 @@
+[package]
+name = "lazybird"
+description = "A web browser with a GPUI shell around the Ladybird engine"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "lazybird"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+env_logger.workspace = true
+flate2.workspace = true
+futures.workspace = true
+gpui.workspace = true
+gpui-component.workspace = true
+gpui-kit-assets.workspace = true
+gpui_platform.workspace = true
+jiff.workspace = true
+ladybird_sys.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+png.workspace = true
+raw-window-handle.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tar.workspace = true
+ureq.workspace = true
+
+[build-dependencies]
+png.workspace = true
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+
+[[test]]
+name = "e2e"
+path = "tests/e2e/main.rs"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
+objc2.workspace = true
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+
+objc2-quartz-core.workspace = true

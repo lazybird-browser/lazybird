@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -10,7 +10,7 @@
 
 #import <AppKit/AppKit.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 struct PasteboardType {
     StringView mime_type;
@@ -64,7 +64,7 @@ static ByteString png_of_tiff(NSData* tiff)
     return byte_string_of([image representationUsingType:NSBitmapImageFileTypePNG properties:@ {}]);
 }
 
-void read_item_from_system_clipboard(ZbCallbacks const&, Function<void(Web::Clipboard::SystemClipboardItem)> on_read)
+void read_item_from_system_clipboard(LbCallbacks const&, Function<void(Web::Clipboard::SystemClipboardItem)> on_read)
 {
     Web::Clipboard::SystemClipboardItem item;
     @autoreleasepool {
@@ -87,7 +87,7 @@ void read_item_from_system_clipboard(ZbCallbacks const&, Function<void(Web::Clip
     on_read(move(item));
 }
 
-void write_item_to_system_clipboard(ZbCallbacks const&, Web::Clipboard::SystemClipboardItem const& item)
+void write_item_to_system_clipboard(LbCallbacks const&, Web::Clipboard::SystemClipboardItem const& item)
 {
     @autoreleasepool {
         auto* pasteboard = [NSPasteboard generalPasteboard];

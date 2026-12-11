@@ -10,19 +10,19 @@ use std::{
 };
 
 fn main() {
-    println!("cargo:rerun-if-env-changed=ZANYBIRD_LADYBIRD_BUILD_DIR");
-    println!("cargo:rerun-if-env-changed=ZANYBIRD_SKIP_BRIDGE_BUILD");
+    println!("cargo:rerun-if-env-changed=LAZYBIRD_LADYBIRD_BUILD_DIR");
+    println!("cargo:rerun-if-env-changed=LAZYBIRD_SKIP_BRIDGE_BUILD");
 
     let manifest_dir =
         PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR"));
     let root = manifest_dir
         .join("../..")
         .canonicalize()
-        .expect("the crate is in the Zanybird checkout");
+        .expect("the crate is in the Lazybird checkout");
     let bridge_dir = root.join("bridge");
     rerun_if_changed_recursively(&bridge_dir);
 
-    let build_dir = env::var_os("ZANYBIRD_LADYBIRD_BUILD_DIR")
+    let build_dir = env::var_os("LAZYBIRD_LADYBIRD_BUILD_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("third_party/ladybird/Build/release"));
     // CMake installs libraries in lib64 on some Linux distributions, such as Fedora.
@@ -35,27 +35,27 @@ fn main() {
     let (app_dir, bridge_library) = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("macos") => (
             build_dir.join("bin/Ladybird.app/Contents/MacOS"),
-            "libzanybird_bridge.dylib",
+            "liblazybird_bridge.dylib",
         ),
-        Ok("linux") => (build_dir.join("bin"), "libzanybird_bridge.so"),
-        _ => panic!("Zanybird runs only on macOS and Linux so far"),
+        Ok("linux") => (build_dir.join("bin"), "liblazybird_bridge.so"),
+        _ => panic!("Lazybird runs only on macOS and Linux so far"),
     };
 
-    if build_dir.join("build.ninja").exists() && env::var_os("ZANYBIRD_SKIP_BRIDGE_BUILD").is_none()
+    if build_dir.join("build.ninja").exists() && env::var_os("LAZYBIRD_SKIP_BRIDGE_BUILD").is_none()
     {
         build_bridge(&build_dir);
     }
 
     if !library_dir.join(bridge_library).exists() {
         println!(
-            "cargo:warning=The Ladybird bridge is not built yet, so Zanybird will not link. Run script/build-ladybird first."
+            "cargo:warning=The Ladybird bridge is not built yet, so Lazybird will not link. Run script/build-ladybird first."
         );
     }
 
     println!("cargo:rustc-link-search=native={}", library_dir.display());
-    println!("cargo:rustc-link-lib=dylib=zanybird_bridge");
+    println!("cargo:rustc-link-lib=dylib=lazybird_bridge");
     println!(
-        "cargo:rustc-env=ZANYBIRD_LADYBIRD_APP_DIR={}",
+        "cargo:rustc-env=LAZYBIRD_LADYBIRD_APP_DIR={}",
         app_dir.display()
     );
     // Cargo does not give the link arguments of a library crate to the executables that use it. So the dependents add
@@ -65,10 +65,10 @@ fn main() {
 
 fn build_bridge(build_dir: &Path) {
     let mut command = Command::new("ninja");
-    command.arg("-C").arg(build_dir).arg("zanybird_bridge");
+    command.arg("-C").arg(build_dir).arg("lazybird_bridge");
 
     // Ladybird builds its own Rust crates with its own toolchain. Cargo gives this build script variables about the
-    // Zanybird toolchain and target. Remove them, so that they do not change the Rust builds of Ladybird.
+    // Lazybird toolchain and target. Remove them, so that they do not change the Rust builds of Ladybird.
     for (name, _) in env::vars_os() {
         let Some(name) = name.to_str() else { continue };
         let is_cargo_variable = name.starts_with("CARGO")

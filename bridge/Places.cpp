@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -24,12 +24,12 @@
 
 #include "Places.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 static constexpr size_t DEFAULT_HISTORY_PAGE_SIZE = 50;
 static constexpr size_t MAX_HISTORY_PAGE_SIZE = 100;
 
-Places::Places(ZbCallbacks const& callbacks)
+Places::Places(LbCallbacks const& callbacks)
     : m_callbacks(callbacks)
 {
     auto const& data_directory = WebView::Application::profile().paths().data;
@@ -58,9 +58,9 @@ Places::Places(ZbCallbacks const& callbacks)
         m_autocomplete_service = make<WebView::AutocompleteService>(Core::EventLoop::current(), data_directory);
     } else {
         if (created.is_error())
-            warnln("Zanybird: Unable to open the History database: {}", created.error());
+            warnln("Lazybird: Unable to open the History database: {}", created.error());
         else if (uses_sql_database)
-            warnln("Zanybird: The History database is from a newer Ladybird, so the history is not kept this time");
+            warnln("Lazybird: The History database is from a newer Ladybird, so the history is not kept this time");
         m_favicon_store = WebView::FaviconStore::create();
         m_history_store = WebView::HistoryStore::create(*m_favicon_store);
         m_autocomplete_service = make<WebView::AutocompleteService>(Core::EventLoop::current(), Optional<ByteString> {});
@@ -181,7 +181,7 @@ void Places::cancel_suggestions()
     m_autocomplete->cancel_pending_query();
 }
 
-static ZbString zb_string(StringView string)
+static LbString lb_string(StringView string)
 {
     return { string.characters_without_null_termination(), string.length() };
 }
@@ -191,18 +191,18 @@ static u32 suggestion_kind(WebView::AutocompleteSuggestionSource source)
     switch (source) {
     case WebView::AutocompleteSuggestionSource::LiteralURL:
     case WebView::AutocompleteSuggestionSource::RemoteURL:
-        return ZB_SUGGESTION_URL;
+        return LB_SUGGESTION_URL;
     case WebView::AutocompleteSuggestionSource::WebUI:
-        return ZB_SUGGESTION_BROWSER_PAGE;
+        return LB_SUGGESTION_BROWSER_PAGE;
     case WebView::AutocompleteSuggestionSource::History:
     case WebView::AutocompleteSuggestionSource::Adaptive:
-        return ZB_SUGGESTION_HISTORY;
+        return LB_SUGGESTION_HISTORY;
     case WebView::AutocompleteSuggestionSource::Bookmark:
-        return ZB_SUGGESTION_BOOKMARK;
+        return LB_SUGGESTION_BOOKMARK;
     case WebView::AutocompleteSuggestionSource::Search:
-        return ZB_SUGGESTION_SEARCH;
+        return LB_SUGGESTION_SEARCH;
     case WebView::AutocompleteSuggestionSource::ChooseSearchEngine:
-        return ZB_SUGGESTION_CHOOSE_SEARCH_ENGINE;
+        return LB_SUGGESTION_CHOOSE_SEARCH_ENGINE;
     }
     VERIFY_NOT_REACHED();
 }
@@ -214,9 +214,9 @@ void Places::send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggesti
     strings.ensure_capacity(suggestions.size() * 4);
     auto keep = [&](String const& string) {
         strings.unchecked_append(string.to_byte_string());
-        return zb_string(strings.last());
+        return lb_string(strings.last());
     };
-    Vector<ZbSuggestion> shell_suggestions;
+    Vector<LbSuggestion> shell_suggestions;
     for (auto const& suggestion : suggestions) {
         shell_suggestions.append({
             .kind = suggestion_kind(suggestion.source),
@@ -260,9 +260,9 @@ void Places::send_top_sites(u64 request_id, size_t limit)
     strings.ensure_capacity(top_sites.size() * 2);
     auto keep = [&](String const& string) {
         strings.unchecked_append(string.to_byte_string());
-        return zb_string(strings.last());
+        return lb_string(strings.last());
     };
-    Vector<ZbPage> pages;
+    Vector<LbPage> pages;
     for (auto const* entry : top_sites) {
         pages.append({
             .url = keep(entry->url),

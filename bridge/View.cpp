@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -32,7 +32,7 @@
 
 #include <math.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 using Web::UIEvents::KeyCode;
 using Web::UIEvents::KeyModifier;
@@ -47,7 +47,7 @@ struct ShellGestureData : Web::BrowserInputData {
     u64 gesture { 0 };
 };
 
-ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, WebView::IsPrivate is_private, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
+ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, LbTabId tab_id, WebView::IsPrivate is_private, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
 {
     auto view = adopt_own(*new View(engine, tab_id, is_private, viewport_size, device_pixel_ratio));
     // A tab stays hidden until the shell makes it the active tab.
@@ -64,7 +64,7 @@ ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, WebVie
     return view;
 }
 
-ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, ZbTabId tab_id, WebView::ViewImplementation& owner_view)
+ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, LbTabId tab_id, WebView::ViewImplementation& owner_view)
 {
     auto device_pixel_ratio = owner_view.device_pixel_ratio();
     // The page uses the minimum size of the popup until it asks for another size.
@@ -86,7 +86,7 @@ void View::apply_theme(Core::AnonymousBuffer const& theme, bool dark)
     update_interface_color_scheme();
 }
 
-View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)
+View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)
     : HeadlessWebView(engine.theme(), initial_viewport_size, private_session)
     , m_engine(engine)
     , m_tab_id(tab_id)
@@ -172,40 +172,40 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         if (auto const* image_cursor = cursor.get_pointer<Gfx::ImageCursor>(); image_cursor && send_image_cursor(*image_cursor))
             return;
         auto shell_cursor = cursor.visit(
-            [](Gfx::StandardCursor standard_cursor) -> ZbCursor {
+            [](Gfx::StandardCursor standard_cursor) -> LbCursor {
                 switch (standard_cursor) {
                 case Gfx::StandardCursor::Hidden:
-                    return ZB_CURSOR_HIDDEN;
+                    return LB_CURSOR_HIDDEN;
                 case Gfx::StandardCursor::Crosshair:
                 case Gfx::StandardCursor::Eyedropper:
-                    return ZB_CURSOR_CROSSHAIR;
+                    return LB_CURSOR_CROSSHAIR;
                 case Gfx::StandardCursor::IBeam:
-                    return ZB_CURSOR_IBEAM;
+                    return LB_CURSOR_IBEAM;
                 case Gfx::StandardCursor::ResizeHorizontal:
-                    return ZB_CURSOR_RESIZE_HORIZONTAL;
+                    return LB_CURSOR_RESIZE_HORIZONTAL;
                 case Gfx::StandardCursor::ResizeVertical:
-                    return ZB_CURSOR_RESIZE_VERTICAL;
+                    return LB_CURSOR_RESIZE_VERTICAL;
                 case Gfx::StandardCursor::ResizeDiagonalTLBR:
-                    return ZB_CURSOR_RESIZE_DIAGONAL_TLBR;
+                    return LB_CURSOR_RESIZE_DIAGONAL_TLBR;
                 case Gfx::StandardCursor::ResizeDiagonalBLTR:
-                    return ZB_CURSOR_RESIZE_DIAGONAL_BLTR;
+                    return LB_CURSOR_RESIZE_DIAGONAL_BLTR;
                 case Gfx::StandardCursor::ResizeColumn:
-                    return ZB_CURSOR_RESIZE_COLUMN;
+                    return LB_CURSOR_RESIZE_COLUMN;
                 case Gfx::StandardCursor::ResizeRow:
-                    return ZB_CURSOR_RESIZE_ROW;
+                    return LB_CURSOR_RESIZE_ROW;
                 case Gfx::StandardCursor::Hand:
-                    return ZB_CURSOR_HAND;
+                    return LB_CURSOR_HAND;
                 case Gfx::StandardCursor::DragLink:
-                    return ZB_CURSOR_DRAG_LINK;
+                    return LB_CURSOR_DRAG_LINK;
                 case Gfx::StandardCursor::OpenHand:
                 case Gfx::StandardCursor::Move:
-                    return ZB_CURSOR_OPEN_HAND;
+                    return LB_CURSOR_OPEN_HAND;
                 case Gfx::StandardCursor::Drag:
-                    return ZB_CURSOR_CLOSED_HAND;
+                    return LB_CURSOR_CLOSED_HAND;
                 case Gfx::StandardCursor::DragCopy:
-                    return ZB_CURSOR_DRAG_COPY;
+                    return LB_CURSOR_DRAG_COPY;
                 case Gfx::StandardCursor::Disallowed:
-                    return ZB_CURSOR_NOT_ALLOWED;
+                    return LB_CURSOR_NOT_ALLOWED;
                 case Gfx::StandardCursor::None:
                 case Gfx::StandardCursor::Arrow:
                 case Gfx::StandardCursor::Help:
@@ -213,12 +213,12 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
                 case Gfx::StandardCursor::Progress:
                 case Gfx::StandardCursor::ZoomIn:
                 case Gfx::StandardCursor::ZoomOut:
-                    return ZB_CURSOR_ARROW;
+                    return LB_CURSOR_ARROW;
                 }
                 VERIFY_NOT_REACHED();
             },
             // An image that could not be shown.
-            [](Gfx::ImageCursor const&) { return ZB_CURSOR_ARROW; });
+            [](Gfx::ImageCursor const&) { return LB_CURSOR_ARROW; });
         callbacks.cursor_changed(callbacks.context, m_tab_id, shell_cursor);
     };
 
@@ -236,9 +236,9 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
 
     // A window that a page opens becomes a tab.
     on_new_web_view = [this](Web::HTML::ActivateTab activate_tab, auto, WebView::CanonicalTraversable& traversable) -> String {
-        auto view = View::create(m_engine, zb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
+        auto view = View::create(m_engine, lb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
         if (view.is_error()) {
-            dbgln("Zanybird: Unable to open a tab for a new window: {}", view.error());
+            dbgln("Lazybird: Unable to open a tab for a new window: {}", view.error());
             return {};
         }
         return m_engine.adopt_tab(view.release_value(), m_tab_id, activate_tab == Web::HTML::ActivateTab::Yes).handle();
@@ -262,7 +262,7 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
 
     on_input_method_state_change = [this, &callbacks] {
         auto const& state = input_method_state();
-        ZbInputMethodState shell_state {
+        LbInputMethodState shell_state {
             .enabled = state.is_enabled,
             .sensitive = state.is_sensitive,
             .has_caret = state.caret_rect.has_value(),
@@ -307,7 +307,7 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
                 [&](Web::HTML::FileFilter::MimeType const& mime_type) { accept.append(mime_type.value.to_byte_string()); },
                 [&](Web::HTML::FileFilter::Extension const& extension) { accept.append(ByteString::formatted(".{}", extension.value)); });
         }
-        Vector<ZbString> accept_strings;
+        Vector<LbString> accept_strings;
         for (auto const& type : accept)
             accept_strings.append({ type.characters(), type.length() });
         callbacks.file_picker(callbacks.context, m_tab_id, allow_multiple_files == Web::HTML::AllowMultipleFiles::Yes, accept_strings.data(), accept_strings.size());
@@ -318,8 +318,8 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         auto current = value.to_byte_string();
         auto min = minimum.to_byte_string();
         auto max = maximum.to_byte_string();
-        auto zb = [](ByteString const& string) { return ZbString { string.characters(), string.length() }; };
-        callbacks.date_picker(callbacks.context, m_tab_id, zb(type), zb(current), zb(min), zb(max));
+        auto lb = [](ByteString const& string) { return LbString { string.characters(), string.length() }; };
+        callbacks.date_picker(callbacks.context, m_tab_id, lb(type), lb(current), lb(min), lb(max));
     };
 
     on_tab_indicator_change = [this](WebView::TabIndicator, bool) { send_tab_indicators(); };
@@ -335,8 +335,8 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         auto serialized_url = url.serialize().to_byte_string();
         auto initiator = initiator_origin.is_opaque() ? ByteString {} : initiator_origin.serialize().to_byte_string();
         auto application = handler.application_name().to_byte_string();
-        auto zb = [](ByteString const& string) { return ZbString { string.characters(), string.length() }; };
-        callbacks.external_url_confirmation(callbacks.context, m_tab_id, id, zb(serialized_url), zb(initiator), zb(application));
+        auto lb = [](ByteString const& string) { return LbString { string.characters(), string.length() }; };
+        callbacks.external_url_confirmation(callbacks.context, m_tab_id, id, lb(serialized_url), lb(initiator), lb(application));
     };
 
     on_request_paste_confirmation = [this, &callbacks](Function<void(bool)> on_answer) {
@@ -389,7 +389,7 @@ void View::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem
     WebView::Application::the().read_clipboard_item(move(on_read));
 }
 
-void View::send_dialog(ZbDialogKind kind, ByteString const& message, ByteString const& default_text)
+void View::send_dialog(LbDialogKind kind, ByteString const& message, ByteString const& default_text)
 {
     m_pending_dialog = kind;
     if (!m_shown_in_shell) {
@@ -407,17 +407,17 @@ void View::release_held_dialog()
         send_dialog(held->kind, held->message, held->default_text);
 }
 
-static ZbPermission zb_permission_of(Web::Permissions::PermissionName name)
+static LbPermission lb_permission_of(Web::Permissions::PermissionName name)
 {
     switch (name) {
     case Web::Permissions::PermissionName::Camera:
-        return ZB_PERMISSION_CAMERA;
+        return LB_PERMISSION_CAMERA;
     case Web::Permissions::PermissionName::Geolocation:
-        return ZB_PERMISSION_GEOLOCATION;
+        return LB_PERMISSION_GEOLOCATION;
     case Web::Permissions::PermissionName::Microphone:
-        return ZB_PERMISSION_MICROPHONE;
+        return LB_PERMISSION_MICROPHONE;
     case Web::Permissions::PermissionName::Notifications:
-        return ZB_PERMISSION_NOTIFICATIONS;
+        return LB_PERMISSION_NOTIFICATIONS;
     }
     VERIFY_NOT_REACHED();
 }
@@ -441,7 +441,7 @@ void View::send_permission_prompt(WebView::PermissionPromptRequest const& reques
     Vector<ByteString> labels;
     for (auto const& device : request.devices)
         labels.append(device.label.to_byte_string());
-    Vector<ZbPermissionDevice> devices;
+    Vector<LbPermissionDevice> devices;
     for (size_t index = 0; index < request.devices.size(); ++index) {
         auto const& device = request.devices[index];
         devices.append({
@@ -451,9 +451,9 @@ void View::send_permission_prompt(WebView::PermissionPromptRequest const& reques
         });
     }
 
-    ZbPermissionPrompt prompt {
+    LbPermissionPrompt prompt {
         .request_id = id,
-        .permission = zb_permission_of(request.name),
+        .permission = lb_permission_of(request.name),
         .requester = { requester.characters(), requester.length() },
         .system_denied_notice = request.kind == WebView::PermissionPromptKind::SystemDeniedNotice,
         .show_os_hint = request.show_os_hint,
@@ -480,16 +480,16 @@ void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString cons
 
     auto prompt_outcome = Web::Permissions::PromptOutcome::Dismissed;
     switch (outcome) {
-    case ZB_PERMISSION_ALLOW_ALWAYS:
+    case LB_PERMISSION_ALLOW_ALWAYS:
         prompt_outcome = Web::Permissions::PromptOutcome::AllowAlways;
         break;
-    case ZB_PERMISSION_ALLOW_ONCE:
+    case LB_PERMISSION_ALLOW_ONCE:
         prompt_outcome = Web::Permissions::PromptOutcome::AllowOnce;
         break;
-    case ZB_PERMISSION_BLOCK:
+    case LB_PERMISSION_BLOCK:
         prompt_outcome = Web::Permissions::PromptOutcome::Block;
         break;
-    case ZB_PERMISSION_IGNORED:
+    case LB_PERMISSION_IGNORED:
         prompt_outcome = Web::Permissions::PromptOutcome::Ignored;
         break;
     default:
@@ -509,13 +509,13 @@ void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString cons
 void View::install_dialog_hooks()
 {
     on_request_alert = [this](Utf16String const& message) {
-        send_dialog(ZB_DIALOG_ALERT, message.to_byte_string(), {});
+        send_dialog(LB_DIALOG_ALERT, message.to_byte_string(), {});
     };
     on_request_confirm = [this](Utf16String const& message) {
-        send_dialog(ZB_DIALOG_CONFIRM, message.to_byte_string(), {});
+        send_dialog(LB_DIALOG_CONFIRM, message.to_byte_string(), {});
     };
     on_request_prompt = [this](Utf16String const& message, Utf16String const& default_text) {
-        send_dialog(ZB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
+        send_dialog(LB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
     };
     on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
         // The user already asked to close the tab, so do not ask the page for permission again.
@@ -524,7 +524,7 @@ void View::install_dialog_hooks()
             return;
         }
         m_before_unload_callback = move(on_complete);
-        send_dialog(ZB_DIALOG_BEFORE_UNLOAD, {}, {});
+        send_dialog(LB_DIALOG_BEFORE_UNLOAD, {}, {});
     };
 }
 
@@ -534,19 +534,19 @@ void View::dialog_closed(bool accepted, Optional<ByteString> text)
         return;
     auto kind = m_pending_dialog.release_value();
     switch (kind) {
-    case ZB_DIALOG_ALERT:
+    case LB_DIALOG_ALERT:
         alert_closed();
         break;
-    case ZB_DIALOG_CONFIRM:
+    case LB_DIALOG_CONFIRM:
         confirm_closed(accepted);
         break;
-    case ZB_DIALOG_PROMPT:
+    case LB_DIALOG_PROMPT:
         if (accepted)
             prompt_closed(Utf16String::from_utf8_with_replacement_character(text.value_or({})));
         else
             prompt_closed({});
         break;
-    case ZB_DIALOG_BEFORE_UNLOAD:
+    case LB_DIALOG_BEFORE_UNLOAD:
         if (auto callback = move(m_before_unload_callback))
             callback(accepted);
         break;
@@ -642,7 +642,7 @@ void View::did_present_frame_in_remote_layer(Gfx::IntSize size, double device_pi
 {
     if (exchange(m_has_presented_in_remote_layer, true))
         return;
-    dbgln("Zanybird: Tab {} presents {}x{} frames at {}x in the remote layer", m_tab_id, size.width(), size.height(), device_pixel_ratio);
+    dbgln("Lazybird: Tab {} presents {}x{} frames at {}x in the remote layer", m_tab_id, size.width(), size.height(), device_pixel_ratio);
 }
 
 void View::send_frame()
@@ -668,7 +668,7 @@ void View::send_frame()
     case Gfx::BitmapFormat::RGBx8888:
     case Gfx::BitmapFormat::RGBA8888:
     case Gfx::BitmapFormat::Invalid:
-        dbgln("Zanybird: Frames in {} are not supported", Gfx::bitmap_format_name(bitmap->format()));
+        dbgln("Lazybird: Frames in {} are not supported", Gfx::bitmap_format_name(bitmap->format()));
         return;
     }
 
@@ -781,109 +781,109 @@ void View::install_passkey_hooks()
     auto const& callbacks = m_engine.callbacks();
 
     on_request_passkey_choice = [this](WebView::PasskeyChoiceKind kind, String const& rp_id, Vector<Utf16String> const& options, WebView::PasskeyChoiceCallback on_choice) {
-        auto id = begin_passkey_step(ZB_PASSKEY_STEP_CHOICE);
+        auto id = begin_passkey_step(LB_PASSKEY_STEP_CHOICE);
         m_passkey_step->on_choice = move(on_choice);
-        auto zb_kind = [&] {
+        auto lb_kind = [&] {
             switch (kind) {
             case WebView::PasskeyChoiceKind::Account:
-                return ZB_PASSKEY_CHOICE_ACCOUNT;
+                return LB_PASSKEY_CHOICE_ACCOUNT;
             case WebView::PasskeyChoiceKind::AccountOrSecurityKey:
-                return ZB_PASSKEY_CHOICE_ACCOUNT_OR_SECURITY_KEY;
+                return LB_PASSKEY_CHOICE_ACCOUNT_OR_SECURITY_KEY;
             case WebView::PasskeyChoiceKind::AccountForFormControl:
-                return ZB_PASSKEY_CHOICE_ACCOUNT_FOR_FORM_CONTROL;
+                return LB_PASSKEY_CHOICE_ACCOUNT_FOR_FORM_CONTROL;
             case WebView::PasskeyChoiceKind::Authenticator:
-                return ZB_PASSKEY_CHOICE_AUTHENTICATOR;
+                return LB_PASSKEY_CHOICE_AUTHENTICATOR;
             case WebView::PasskeyChoiceKind::OtherWaysToSignIn:
-                return ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_SIGN_IN;
+                return LB_PASSKEY_CHOICE_OTHER_WAYS_TO_SIGN_IN;
             case WebView::PasskeyChoiceKind::OtherWaysToCreate:
-                return ZB_PASSKEY_CHOICE_OTHER_WAYS_TO_CREATE;
+                return LB_PASSKEY_CHOICE_OTHER_WAYS_TO_CREATE;
             case WebView::PasskeyChoiceKind::PasskeysNotRead:
-                return ZB_PASSKEY_CHOICE_PASSKEYS_NOT_READ;
+                return LB_PASSKEY_CHOICE_PASSKEYS_NOT_READ;
             }
             VERIFY_NOT_REACHED();
         }();
         Vector<ByteString> option_strings;
         for (auto const& option : options)
             option_strings.append(option.to_byte_string());
-        send_passkey_prompt(id, ZB_PASSKEY_STEP_CHOICE, zb_kind, rp_id, option_strings);
+        send_passkey_prompt(id, LB_PASSKEY_STEP_CHOICE, lb_kind, rp_id, option_strings);
     };
 
     on_request_security_key_prompt = [this](WebView::SecurityKeyPromptKind kind, String const& rp_id, ReadonlyBytes qr_code, Function<void()> on_cancel) {
-        auto id = begin_passkey_step(ZB_PASSKEY_STEP_SECURITY_KEY);
+        auto id = begin_passkey_step(LB_PASSKEY_STEP_SECURITY_KEY);
         m_passkey_step->on_cancel = move(on_cancel);
-        auto zb_kind = kind == WebView::SecurityKeyPromptKind::SignIn ? ZB_SECURITY_KEY_SIGN_IN : ZB_SECURITY_KEY_CREATE_PASSKEY;
-        send_passkey_prompt(id, ZB_PASSKEY_STEP_SECURITY_KEY, zb_kind, rp_id, {}, qr_code);
+        auto lb_kind = kind == WebView::SecurityKeyPromptKind::SignIn ? LB_SECURITY_KEY_SIGN_IN : LB_SECURITY_KEY_CREATE_PASSKEY;
+        send_passkey_prompt(id, LB_PASSKEY_STEP_SECURITY_KEY, lb_kind, rp_id, {}, qr_code);
     };
 
     on_update_phone_prompt = [this, &callbacks](WebView::PhonePromptState state) {
-        auto zb_state = [&] {
+        auto lb_state = [&] {
             switch (state) {
             case WebView::PhonePromptState::ShowsQRCode:
-                return ZB_PHONE_SHOWS_QR_CODE;
+                return LB_PHONE_SHOWS_QR_CODE;
             case WebView::PhonePromptState::BluetoothIsOff:
-                return ZB_PHONE_BLUETOOTH_IS_OFF;
+                return LB_PHONE_BLUETOOTH_IS_OFF;
             case WebView::PhonePromptState::BluetoothIsNotAllowed:
-                return ZB_PHONE_BLUETOOTH_IS_NOT_ALLOWED;
+                return LB_PHONE_BLUETOOTH_IS_NOT_ALLOWED;
             case WebView::PhonePromptState::NoBluetooth:
-                return ZB_PHONE_NO_BLUETOOTH;
+                return LB_PHONE_NO_BLUETOOTH;
             case WebView::PhonePromptState::Connecting:
-                return ZB_PHONE_CONNECTING;
+                return LB_PHONE_CONNECTING;
             case WebView::PhonePromptState::WaitingForUser:
-                return ZB_PHONE_WAITING_FOR_USER;
+                return LB_PHONE_WAITING_FOR_USER;
             }
             VERIFY_NOT_REACHED();
         }();
-        callbacks.passkey_phone_state(callbacks.context, m_tab_id, zb_state);
+        callbacks.passkey_phone_state(callbacks.context, m_tab_id, lb_state);
     };
 
     on_request_pin = [this](WebView::PinPromptReason reason, String const& rp_id, Function<void(Optional<String>)> on_pin) {
-        auto id = begin_passkey_step(ZB_PASSKEY_STEP_PIN);
+        auto id = begin_passkey_step(LB_PASSKEY_STEP_PIN);
         m_passkey_step->on_pin = move(on_pin);
-        auto zb_reason = [&] {
+        auto lb_reason = [&] {
             switch (reason) {
             case WebView::PinPromptReason::SecurityKeyRequired:
-                return ZB_PIN_SECURITY_KEY_REQUIRED;
+                return LB_PIN_SECURITY_KEY_REQUIRED;
             case WebView::PinPromptReason::SecurityKeyWrong:
-                return ZB_PIN_SECURITY_KEY_WRONG;
+                return LB_PIN_SECURITY_KEY_WRONG;
             case WebView::PinPromptReason::NewBrowserPin:
-                return ZB_PIN_NEW_BROWSER_PIN;
+                return LB_PIN_NEW_BROWSER_PIN;
             case WebView::PinPromptReason::BrowserPinRequired:
-                return ZB_PIN_BROWSER_PIN_REQUIRED;
+                return LB_PIN_BROWSER_PIN_REQUIRED;
             case WebView::PinPromptReason::BrowserPinWrong:
-                return ZB_PIN_BROWSER_PIN_WRONG;
+                return LB_PIN_BROWSER_PIN_WRONG;
             }
             VERIFY_NOT_REACHED();
         }();
-        send_passkey_prompt(id, ZB_PASSKEY_STEP_PIN, zb_reason, rp_id);
+        send_passkey_prompt(id, LB_PASSKEY_STEP_PIN, lb_reason, rp_id);
     };
 
     on_show_passkey_message = [this](WebView::PasskeyMessage message, String const& rp_id) {
-        auto id = begin_passkey_step(ZB_PASSKEY_STEP_MESSAGE);
-        auto zb_message = [&] {
+        auto id = begin_passkey_step(LB_PASSKEY_STEP_MESSAGE);
+        auto lb_message = [&] {
             switch (message) {
             case WebView::PasskeyMessage::SecurityKeyHasNoPasskey:
-                return ZB_PASSKEY_MESSAGE_SECURITY_KEY_HAS_NO_PASSKEY;
+                return LB_PASSKEY_MESSAGE_SECURITY_KEY_HAS_NO_PASSKEY;
             case WebView::PasskeyMessage::SecurityKeyAlreadyHasPasskey:
-                return ZB_PASSKEY_MESSAGE_SECURITY_KEY_ALREADY_HAS_PASSKEY;
+                return LB_PASSKEY_MESSAGE_SECURITY_KEY_ALREADY_HAS_PASSKEY;
             case WebView::PasskeyMessage::SecurityKeyPinBlocked:
-                return ZB_PASSKEY_MESSAGE_SECURITY_KEY_PIN_BLOCKED;
+                return LB_PASSKEY_MESSAGE_SECURITY_KEY_PIN_BLOCKED;
             case WebView::PasskeyMessage::SecurityKeyNotSupported:
-                return ZB_PASSKEY_MESSAGE_SECURITY_KEY_NOT_SUPPORTED;
+                return LB_PASSKEY_MESSAGE_SECURITY_KEY_NOT_SUPPORTED;
             case WebView::PasskeyMessage::PhoneHasNoPasskey:
-                return ZB_PASSKEY_MESSAGE_PHONE_HAS_NO_PASSKEY;
+                return LB_PASSKEY_MESSAGE_PHONE_HAS_NO_PASSKEY;
             case WebView::PasskeyMessage::PhoneAlreadyHasPasskey:
-                return ZB_PASSKEY_MESSAGE_PHONE_ALREADY_HAS_PASSKEY;
+                return LB_PASSKEY_MESSAGE_PHONE_ALREADY_HAS_PASSKEY;
             case WebView::PasskeyMessage::PhoneNotSupported:
-                return ZB_PASSKEY_MESSAGE_PHONE_NOT_SUPPORTED;
+                return LB_PASSKEY_MESSAGE_PHONE_NOT_SUPPORTED;
             }
             VERIFY_NOT_REACHED();
         }();
-        send_passkey_prompt(id, ZB_PASSKEY_STEP_MESSAGE, zb_message, rp_id);
+        send_passkey_prompt(id, LB_PASSKEY_STEP_MESSAGE, lb_message, rp_id);
     };
 
     on_dismiss_passkey_prompt = [this, &callbacks] {
         // A message stays until the user closes it.
-        if (!m_passkey_step.has_value() || m_passkey_step->step == ZB_PASSKEY_STEP_MESSAGE)
+        if (!m_passkey_step.has_value() || m_passkey_step->step == LB_PASSKEY_STEP_MESSAGE)
             return;
         auto step = m_passkey_step.release_value();
         // Do not call on_cancel. The security key prompt calls it only when the user cancels the prompt, and the user
@@ -896,7 +896,7 @@ void View::install_passkey_hooks()
     };
 }
 
-u64 View::begin_passkey_step(ZbPasskeyStep step)
+u64 View::begin_passkey_step(LbPasskeyStep step)
 {
     if (m_passkey_step.has_value()) {
         auto previous = m_passkey_step.release_value();
@@ -912,13 +912,13 @@ u64 View::begin_passkey_step(ZbPasskeyStep step)
     return id;
 }
 
-void View::send_passkey_prompt(u64 request_id, ZbPasskeyStep step, u32 kind, String const& site, Vector<ByteString> const& options, ReadonlyBytes qr_code)
+void View::send_passkey_prompt(u64 request_id, LbPasskeyStep step, u32 kind, String const& site, Vector<ByteString> const& options, ReadonlyBytes qr_code)
 {
     auto site_string = site.to_byte_string();
-    Vector<ZbString> option_strings;
+    Vector<LbString> option_strings;
     for (auto const& option : options)
         option_strings.append({ option.characters(), option.length() });
-    ZbPasskeyPrompt prompt {
+    LbPasskeyPrompt prompt {
         .request_id = request_id,
         .step = static_cast<uint32_t>(step),
         .kind = kind,
@@ -939,19 +939,19 @@ void View::answer_passkey_prompt(u64 request_id, bool answered, u32 choice, Opti
     // An answer can start the next step at once. So remove this step before its callback runs.
     auto step = m_passkey_step.release_value();
     switch (step.step) {
-    case ZB_PASSKEY_STEP_CHOICE:
+    case LB_PASSKEY_STEP_CHOICE:
         if (step.on_choice)
             step.on_choice(answered ? Optional<u32> { choice } : Optional<u32> {});
         break;
-    case ZB_PASSKEY_STEP_SECURITY_KEY:
+    case LB_PASSKEY_STEP_SECURITY_KEY:
         if (!answered && step.on_cancel)
             step.on_cancel();
         break;
-    case ZB_PASSKEY_STEP_PIN:
+    case LB_PASSKEY_STEP_PIN:
         if (step.on_pin)
             step.on_pin(answered ? move(pin) : Optional<String> {});
         break;
-    case ZB_PASSKEY_STEP_MESSAGE:
+    case LB_PASSKEY_STEP_MESSAGE:
         break;
     }
 }
@@ -976,13 +976,13 @@ void View::send_tab_indicators()
 {
     u32 indicators = 0;
     if (tab_indicator_visible(WebView::TabIndicator::PlayingAudio))
-        indicators |= ZB_TAB_INDICATOR_PLAYING_AUDIO;
+        indicators |= LB_TAB_INDICATOR_PLAYING_AUDIO;
     if (tab_indicator_visible(WebView::TabIndicator::UsingLocation))
-        indicators |= ZB_TAB_INDICATOR_USING_LOCATION;
+        indicators |= LB_TAB_INDICATOR_USING_LOCATION;
     if (tab_indicator_visible(WebView::TabIndicator::UsingMicrophone))
-        indicators |= ZB_TAB_INDICATOR_USING_MICROPHONE;
+        indicators |= LB_TAB_INDICATOR_USING_MICROPHONE;
     if (tab_indicator_visible(WebView::TabIndicator::UsingCamera))
-        indicators |= ZB_TAB_INDICATOR_USING_CAMERA;
+        indicators |= LB_TAB_INDICATOR_USING_CAMERA;
     bool muted = page_mute_state() == Web::HTML::MuteState::Muted;
     if (m_reported_indicators == indicators && m_reported_muted == muted)
         return;
@@ -1014,17 +1014,17 @@ void View::autoplay_settings_changed()
         send_site_settings();
 }
 
-static ZbPermissionDecision zb_decision_of(Optional<WebView::PermissionDecision> decision)
+static LbPermissionDecision lb_decision_of(Optional<WebView::PermissionDecision> decision)
 {
     if (!decision.has_value())
-        return ZB_PERMISSION_DECISION_ASK;
+        return LB_PERMISSION_DECISION_ASK;
     switch (*decision) {
     case WebView::PermissionDecision::Allow:
-        return ZB_PERMISSION_DECISION_ALLOW;
+        return LB_PERMISSION_DECISION_ALLOW;
     case WebView::PermissionDecision::AllowOnce:
-        return ZB_PERMISSION_DECISION_ALLOW_ONCE;
+        return LB_PERMISSION_DECISION_ALLOW_ONCE;
     case WebView::PermissionDecision::Block:
-        return ZB_PERMISSION_DECISION_BLOCK;
+        return LB_PERMISSION_DECISION_BLOCK;
     }
     VERIFY_NOT_REACHED();
 }
@@ -1042,7 +1042,7 @@ void View::send_site_settings()
     auto const& callbacks = m_engine.callbacks();
     auto origin = permission_origin();
     if (origin.is_opaque()) {
-        ZbSiteSettings settings {};
+        LbSiteSettings settings {};
         callbacks.site_settings(callbacks.context, m_tab_id, &settings);
         return;
     }
@@ -1061,7 +1061,7 @@ void View::send_site_settings()
         blocked_strings.append(resource.host.to_byte_string());
         blocked_strings.append(resource.kind.to_byte_string());
     }
-    Vector<ZbBlockedResource> blocked;
+    Vector<LbBlockedResource> blocked;
     for (size_t i = 0; i < blocked_strings.size(); i += 2) {
         blocked.append({
             .host = { blocked_strings[i].characters(), blocked_strings[i].length() },
@@ -1070,15 +1070,15 @@ void View::send_site_settings()
     }
 
     // Ladybird's panel shows no row for a permission that the user did not decide and the page did not ask for.
-    Vector<ZbSitePermission> permissions;
+    Vector<LbSitePermission> permissions;
     bool has_decided_permissions = false;
     for (auto const& row : site_permission_rows()) {
         if (!row.decision.has_value() && !row.requested_by_page)
             continue;
         has_decided_permissions |= row.decision.has_value();
         permissions.append({
-            .permission = static_cast<uint32_t>(zb_permission_of(row.name)),
-            .decision = static_cast<uint32_t>(zb_decision_of(row.decision)),
+            .permission = static_cast<uint32_t>(lb_permission_of(row.name)),
+            .decision = static_cast<uint32_t>(lb_decision_of(row.decision)),
             .one_time_grant_is_live = row.one_time_grant_is_live,
         });
     }
@@ -1087,7 +1087,7 @@ void View::send_site_settings()
         ? app_settings.has_private_force_dark_for_host(host_for_settings)
         : app_settings.content_settings().force_dark_per_host.contains(host_for_settings);
 
-    ZbSiteSettings settings {
+    LbSiteSettings settings {
         .has_site = true,
         .host = { host.characters(), host.length() },
         // A loopback host is potentially trustworthy also over plain HTTP. The location bar does the same.
@@ -1131,7 +1131,7 @@ void View::set_site_content_blocking(bool enabled)
     if (!snapshot.site.has_value() || !snapshot.can_toggle())
         return;
     if (auto result = WebView::Application::settings().set_content_blocker_enabled_for_site(*snapshot.site, enabled); result.is_error()) {
-        warnln("Zanybird: Unable to change content blocking for {}: {}", *snapshot.site, result.error());
+        warnln("Lazybird: Unable to change content blocking for {}: {}", *snapshot.site, result.error());
         return;
     }
     reload();
@@ -1174,9 +1174,9 @@ void View::update_zoom()
 
 WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::IsPrivate is_private)
 {
-    auto view = View::create(m_engine, zb_allocate_tab_id(), is_private, viewport_size(), m_device_pixel_ratio);
+    auto view = View::create(m_engine, lb_allocate_tab_id(), is_private, viewport_size(), m_device_pixel_ratio);
     if (view.is_error()) {
-        dbgln("Zanybird: Unable to open a tab: {}", view.error());
+        dbgln("Lazybird: Unable to open a tab: {}", view.error());
         return nullptr;
     }
     return &m_engine.adopt_tab(view.release_value(), m_tab_id, m_activates_new_tab);
@@ -1189,16 +1189,16 @@ void View::open_in_background_tab(Callback&& callback)
     callback();
 }
 
-static ZbString zb_string(StringView string)
+static LbString lb_string(StringView string)
 {
     return { string.characters_without_null_termination(), string.length() };
 }
 
-static ZbString zb_string(Optional<ByteString> const& string)
+static LbString lb_string(Optional<ByteString> const& string)
 {
     if (!string.has_value())
         return { nullptr, 0 };
-    return zb_string(string->view());
+    return lb_string(string->view());
 }
 
 void View::did_request_context_menu(WebView::ContextMenuRequest request)
@@ -1209,7 +1209,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
     Optional<ByteString> search_label;
     Optional<ByteString> misspelled_word;
     Vector<ByteString> spelling_guesses;
-    Vector<ZbString> spelling_guess_strings;
+    Vector<LbString> spelling_guess_strings;
     Optional<ByteString> link_url;
     Optional<ByteString> source_url;
     StringView link_noun = "Link"sv;
@@ -1230,7 +1230,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         for (auto const& guess : request.spelling_guesses)
             spelling_guesses.append(guess.to_byte_string());
         for (auto const& guess : spelling_guesses)
-            spelling_guess_strings.append(zb_string(guess.view()));
+            spelling_guess_strings.append(lb_string(guess.view()));
     }
     if (request.link_navigation.has_value()) {
         link_url = request.link_navigation->url.serialize().to_byte_string();
@@ -1253,13 +1253,13 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
     auto kind = [&] {
         switch (request.kind) {
         case WebView::ContextMenuKind::Page:
-            return ZB_CONTEXT_MENU_PAGE;
+            return LB_CONTEXT_MENU_PAGE;
         case WebView::ContextMenuKind::Link:
-            return link_url.has_value() ? ZB_CONTEXT_MENU_LINK : ZB_CONTEXT_MENU_PAGE;
+            return link_url.has_value() ? LB_CONTEXT_MENU_LINK : LB_CONTEXT_MENU_PAGE;
         case WebView::ContextMenuKind::Image:
-            return source_url.has_value() ? ZB_CONTEXT_MENU_IMAGE : ZB_CONTEXT_MENU_PAGE;
+            return source_url.has_value() ? LB_CONTEXT_MENU_IMAGE : LB_CONTEXT_MENU_PAGE;
         case WebView::ContextMenuKind::Media:
-            return request.media.has_value() ? ZB_CONTEXT_MENU_MEDIA : ZB_CONTEXT_MENU_PAGE;
+            return request.media.has_value() ? LB_CONTEXT_MENU_MEDIA : LB_CONTEXT_MENU_PAGE;
         }
         VERIFY_NOT_REACHED();
     }();
@@ -1268,44 +1268,44 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
     if (request.media.has_value())
         media = *request.media;
 
-    Vector<ZbExtensionMenuItem> extension_items;
+    Vector<LbExtensionMenuItem> extension_items;
     for (auto const& extension_menu : request.extension_menus) {
         for (auto const& item : extension_menu.items) {
-            auto type = ZB_EXTENSION_MENU_ITEM_NORMAL;
+            auto type = LB_EXTENSION_MENU_ITEM_NORMAL;
             if (item.type == "checkbox"sv)
-                type = ZB_EXTENSION_MENU_ITEM_CHECKBOX;
+                type = LB_EXTENSION_MENU_ITEM_CHECKBOX;
             else if (item.type == "radio"sv)
-                type = ZB_EXTENSION_MENU_ITEM_RADIO;
+                type = LB_EXTENSION_MENU_ITEM_RADIO;
             else if (item.type == "separator"sv)
-                type = ZB_EXTENSION_MENU_ITEM_SEPARATOR;
+                type = LB_EXTENSION_MENU_ITEM_SEPARATOR;
             extension_items.append({
-                .extension_id = zb_string(extension_menu.extension_id.bytes_as_string_view()),
-                .extension_name = zb_string(extension_menu.extension_name.bytes_as_string_view()),
+                .extension_id = lb_string(extension_menu.extension_id.bytes_as_string_view()),
+                .extension_name = lb_string(extension_menu.extension_name.bytes_as_string_view()),
                 .id = item.id,
                 .has_parent = item.parent_id.has_value(),
                 .parent_id = item.parent_id.value_or(0),
                 .type = static_cast<uint32_t>(type),
-                .title = zb_string(item.title.bytes_as_string_view()),
+                .title = lb_string(item.title.bytes_as_string_view()),
                 .enabled = item.enabled,
                 .checked = item.checked,
             });
         }
     }
 
-    ZbContextMenu menu {
+    LbContextMenu menu {
         .kind = static_cast<uint32_t>(kind),
         .x = static_cast<float>(request.widget_position.x()),
         .y = static_cast<float>(request.widget_position.y()),
         .is_editable = request.is_editable,
-        .selected_text = zb_string(selected_text),
-        .selected_url = zb_string(selected_url),
-        .search_label = zb_string(search_label),
-        .misspelled_word = zb_string(misspelled_word),
+        .selected_text = lb_string(selected_text),
+        .selected_url = lb_string(selected_url),
+        .search_label = lb_string(search_label),
+        .misspelled_word = lb_string(misspelled_word),
         .spelling_guesses = spelling_guess_strings.data(),
         .spelling_guess_count = spelling_guess_strings.size(),
-        .link_url = zb_string(link_url),
-        .link_noun = zb_string(link_noun),
-        .source_url = zb_string(source_url),
+        .link_url = lb_string(link_url),
+        .link_noun = lb_string(link_noun),
+        .source_url = lb_string(source_url),
         .image_can_be_copied = request.image_can_be_copied,
         .media_is_video = media.is_video,
         .media_is_playing = media.is_playing,
@@ -1328,7 +1328,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
     callbacks.context_menu(callbacks.context, m_tab_id, &menu);
 }
 
-void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
+void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
 {
     if (!m_context_menu.has_value())
         return;
@@ -1353,88 +1353,88 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
     };
 
     switch (action) {
-    case ZB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB:
+    case LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB:
         if (link)
             open_in_background_tab([&] { open_navigation_in_new_tab(*link, Web::HTML::ActivateTab::No); });
         break;
-    case ZB_CONTEXT_MENU_COPY_LINK:
+    case LB_CONTEXT_MENU_COPY_LINK:
         if (link)
             copy_url(link->url);
         break;
-    case ZB_CONTEXT_MENU_DOWNLOAD_LINK:
+    case LB_CONTEXT_MENU_DOWNLOAD_LINK:
         if (link)
             download_url(link->url, PromptForPath::No);
         break;
-    case ZB_CONTEXT_MENU_SAVE_LINK_AS:
+    case LB_CONTEXT_MENU_SAVE_LINK_AS:
         if (link)
             download_url(link->url, PromptForPath::Yes);
         break;
-    case ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB:
+    case LB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB:
         // The page controls the URL of its image or media. So open the URL only as a navigation from the page.
         if (source)
             open_in_background_tab([&] { open_navigation_in_new_tab(*source, Web::HTML::ActivateTab::No); });
         break;
-    case ZB_CONTEXT_MENU_OPEN_SOURCE:
+    case LB_CONTEXT_MENU_OPEN_SOURCE:
         if (source)
             load(*source);
         break;
-    case ZB_CONTEXT_MENU_COPY_SOURCE_URL:
+    case LB_CONTEXT_MENU_COPY_SOURCE_URL:
         if (source_url.has_value())
             copy_url(*source_url);
         break;
-    case ZB_CONTEXT_MENU_SAVE_SOURCE_AS:
+    case LB_CONTEXT_MENU_SAVE_SOURCE_AS:
         if (source_url.has_value())
             download_url(*source_url, PromptForPath::Yes, request.kind == WebView::ContextMenuKind::Image ? request.image_mime_type : Optional<String> {});
         break;
-    case ZB_CONTEXT_MENU_COPY_IMAGE:
+    case LB_CONTEXT_MENU_COPY_IMAGE:
         if (request.image_can_be_copied)
             copy_context_menu_image();
         break;
-    case ZB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB:
+    case LB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB:
         if (request.selected_text.has_value()) {
             if (auto url = WebView::url_from_text(*request.selected_text); url.has_value())
                 open_in_background_tab([&] { open_url_in_new_tab(*url, Web::HTML::ActivateTab::No); });
         }
         break;
-    case ZB_CONTEXT_MENU_SEARCH_SELECTION:
+    case LB_CONTEXT_MENU_SEARCH_SELECTION:
         if (m_context_menu_search_url.has_value())
             open_url_in_new_tab(*m_context_menu_search_url, Web::HTML::ActivateTab::Yes);
         break;
-    case ZB_CONTEXT_MENU_REPLACE_MISSPELLING:
+    case LB_CONTEXT_MENU_REPLACE_MISSPELLING:
         if (argument < request.spelling_guesses.size())
             replace_context_menu_misspelling(request.spelling_guesses[argument]);
         break;
-    case ZB_CONTEXT_MENU_IGNORE_SPELLING:
+    case LB_CONTEXT_MENU_IGNORE_SPELLING:
         if (request.misspelled_word.has_value())
             ignore_misspelling(*request.misspelled_word);
         break;
-    case ZB_CONTEXT_MENU_LEARN_SPELLING:
+    case LB_CONTEXT_MENU_LEARN_SPELLING:
         if (request.misspelled_word.has_value())
             learn_misspelling(*request.misspelled_word);
         break;
-    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY:
+    case LB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY:
         media_action(WebView::ContextMenuMediaAction::TogglePlay);
         break;
-    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE:
+    case LB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE:
         media_action(WebView::ContextMenuMediaAction::ToggleMute);
         break;
-    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS:
+    case LB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS:
         media_action(WebView::ContextMenuMediaAction::ToggleControls);
         break;
-    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP:
+    case LB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP:
         media_action(WebView::ContextMenuMediaAction::ToggleLoop);
         break;
-    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE:
+    case LB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE:
         media_action(WebView::ContextMenuMediaAction::TogglePictureInPicture);
         break;
-    case ZB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN:
+    case LB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN:
         media_action(WebView::ContextMenuMediaAction::ToggleFullscreen);
         break;
-    case ZB_CONTEXT_MENU_INSPECT_ELEMENT:
+    case LB_CONTEXT_MENU_INSPECT_ELEMENT:
         if (request.can_inspect_element)
             inspect_context_menu_element();
         break;
-    case ZB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT:
+    case LB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT:
         if (!request.makes_link_to_highlight)
             break;
         if (m_link_to_highlight.has_value())
@@ -1442,7 +1442,7 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
         else
             m_copies_link_to_highlight_when_made = true;
         break;
-    case ZB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE:
+    case LB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE:
         if (request.media.has_value() && request.media->playback_rate.has_value() && argument > 0)
             set_context_menu_media_playback_rate(argument / 100.0);
         break;
@@ -1473,13 +1473,13 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
     // These variables keep the strings that the shell reads alive during the call. A ByteString keeps its characters in
     // place when the vector grows.
     Vector<ByteString> strings;
-    Vector<ZbSelectItem> shell_items;
+    Vector<LbSelectItem> shell_items;
 
     auto add_string = [&](Utf16String const& string) {
         strings.append(string.to_byte_string());
-        return zb_string(strings.last().view());
+        return lb_string(strings.last().view());
     };
-    auto add_item = [&](ZbSelectItemKind kind, u32 id, bool selected, bool disabled, bool in_group, ZbString label, ZbString value) {
+    auto add_item = [&](LbSelectItemKind kind, u32 id, bool selected, bool disabled, bool in_group, LbString label, LbString value) {
         shell_items.append({
             .kind = kind,
             .id = id,
@@ -1491,22 +1491,22 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
         });
     };
     auto add_option = [&](Web::HTML::SelectItemOption const& option, bool in_group) {
-        add_item(ZB_SELECT_ITEM_OPTION, option.id, option.selected, option.disabled, in_group, add_string(option.label), add_string(option.value));
+        add_item(LB_SELECT_ITEM_OPTION, option.id, option.selected, option.disabled, in_group, add_string(option.label), add_string(option.value));
     };
 
     for (auto const& item : items) {
         item.visit(
             [&](Web::HTML::SelectItemOption const& option) { add_option(option, false); },
             [&](Web::HTML::SelectItemOptionGroup const& group) {
-                add_item(ZB_SELECT_ITEM_GROUP, 0, false, false, false, add_string(group.label), {});
+                add_item(LB_SELECT_ITEM_GROUP, 0, false, false, false, add_string(group.label), {});
                 for (auto const& option : group.items)
                     add_option(option, true);
             },
             [&](Web::HTML::SelectItemSeparator const&) {
-                add_item(ZB_SELECT_ITEM_SEPARATOR, 0, false, false, false, {}, {});
+                add_item(LB_SELECT_ITEM_SEPARATOR, 0, false, false, false, {}, {});
             },
             [&](Web::HTML::DataListSuggestion const& suggestion) {
-                add_item(ZB_SELECT_ITEM_SUGGESTION, suggestion.id, suggestion.highlighted, false, false, add_string(suggestion.label), add_string(suggestion.value));
+                add_item(LB_SELECT_ITEM_SUGGESTION, suggestion.id, suggestion.highlighted, false, false, add_string(suggestion.label), add_string(suggestion.value));
             });
     }
 
@@ -1624,23 +1624,23 @@ void View::handle_pinch_event(float x, float y, double scale_delta, u32 modifier
     enqueue_input_event(move(event));
 }
 
-void View::handle_mouse_event(ZbMouseEvent const& shell_event)
+void View::handle_mouse_event(LbMouseEvent const& shell_event)
 {
     Web::MouseEvent event {};
     switch (shell_event.type) {
-    case ZB_MOUSE_DOWN:
+    case LB_MOUSE_DOWN:
         event.type = Web::MouseEvent::Type::MouseDown;
         break;
-    case ZB_MOUSE_UP:
+    case LB_MOUSE_UP:
         event.type = Web::MouseEvent::Type::MouseUp;
         break;
-    case ZB_MOUSE_MOVE:
+    case LB_MOUSE_MOVE:
         event.type = Web::MouseEvent::Type::MouseMove;
         break;
-    case ZB_MOUSE_LEAVE:
+    case LB_MOUSE_LEAVE:
         event.type = Web::MouseEvent::Type::MouseLeave;
         break;
-    case ZB_MOUSE_WHEEL:
+    case LB_MOUSE_WHEEL:
         event.type = Web::MouseEvent::Type::MouseWheel;
         break;
     default:
@@ -1663,7 +1663,7 @@ void View::handle_mouse_event(ZbMouseEvent const& shell_event)
         event.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(event.wheel_delta_x, precision);
         event.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(event.wheel_delta_y, precision);
         event.wheel_delta_precision = precision;
-        if (shell_event.wheel_phase <= ZB_WHEEL_PHASE_ENDED)
+        if (shell_event.wheel_phase <= LB_WHEEL_PHASE_ENDED)
             event.scroll_gesture_phase = static_cast<Web::ScrollGesturePhase>(shell_event.wheel_phase);
         if (shell_event.gesture != 0)
             event.browser_data = make<ShellGestureData>(shell_event.gesture);
@@ -1737,7 +1737,7 @@ static bool is_typed_character(u32 code_point)
     return code_point >= ' ' && code_point != 0x7f;
 }
 
-void View::handle_key_event(ZbKeyEvent const& shell_event)
+void View::handle_key_event(LbKeyEvent const& shell_event)
 {
     StringView key { shell_event.key, shell_event.key_length };
     StringView text { shell_event.text, shell_event.text_length };
@@ -1766,7 +1766,7 @@ void View::handle_key_event(ZbKeyEvent const& shell_event)
     auto types_text = text_length == 1 && is_typed_character(code_point) && !has_shortcut_modifier;
 
     Web::KeyEvent event {};
-    event.type = shell_event.type == ZB_KEY_UP ? Web::KeyEvent::Type::KeyUp : Web::KeyEvent::Type::KeyDown;
+    event.type = shell_event.type == LB_KEY_UP ? Web::KeyEvent::Type::KeyUp : Web::KeyEvent::Type::KeyDown;
     event.key = key_code;
     event.unmodified_key = key_code;
     event.modifiers = modifiers;
@@ -1776,29 +1776,29 @@ void View::handle_key_event(ZbKeyEvent const& shell_event)
     enqueue_input_event(move(event));
 
     // A key can type more than one character, for example after a dead key. Commit that text as an input method does.
-    if (shell_event.type == ZB_KEY_DOWN && text_length > 1 && !has_shortcut_modifier)
+    if (shell_event.type == LB_KEY_DOWN && text_length > 1 && !has_shortcut_modifier)
         commit_text_from_input_method(Utf16String::from_utf8(text));
 }
 
-void View::handle_edit_command(ZbEditCommand command)
+void View::handle_edit_command(LbEditCommand command)
 {
     switch (command) {
-    case ZB_EDIT_CUT:
+    case LB_EDIT_CUT:
         cut_selection();
         break;
-    case ZB_EDIT_COPY:
+    case LB_EDIT_COPY:
         copy_selection();
         break;
-    case ZB_EDIT_PASTE:
+    case LB_EDIT_PASTE:
         paste_from_clipboard(Web::Clipboard::PasteMode::AllMimeTypes);
         break;
-    case ZB_EDIT_SELECT_ALL:
+    case LB_EDIT_SELECT_ALL:
         select_all();
         break;
-    case ZB_EDIT_UNDO:
+    case LB_EDIT_UNDO:
         undo();
         break;
-    case ZB_EDIT_REDO:
+    case LB_EDIT_REDO:
         redo();
         break;
     }

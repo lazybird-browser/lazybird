@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -8,7 +8,7 @@
 
 #include <LibGfx/Color.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 struct SystemColors {
     // The system makes the selection color from the user's highlight color. The color is different in the light and the

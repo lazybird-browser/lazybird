@@ -16,7 +16,7 @@ pub use gpui_base::{HourCycle, TimeFieldEvent, TimeFieldState, TimePrecision, Ti
 /// Digits of equal width (OpenType `tnum`), so a value that changes while it
 /// is edited keeps its width instead of shifting with each digit.
 pub(crate) fn tabular_figures() -> FontFeatures {
-    // ZANYBIRD: GPUI's main branch has the same `FontFeatureTag` as gpui-fast.
+    // LAZYBIRD: GPUI's main branch has the same `FontFeatureTag` as gpui-fast.
     FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)])
 }
 

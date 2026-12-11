@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Puts Zanybird.app together: the release build of Zanybird, with Ladybird's helper processes, libraries and resources
+Puts Lazybird.app together: the release build of Lazybird, with Ladybird's helper processes, libraries and resources
 from the Ladybird build, so that the app runs on its own, wherever it is copied.
 
 Usage: script/bundle-macos [--sign IDENTITY] [--output DIR]
@@ -21,13 +21,13 @@ import tempfile
 
 from pathlib import Path
 
-ZANYBIRD_ROOT = Path(__file__).resolve().parent.parent
-LADYBIRD_BUILD = Path(os.environ.get("ZANYBIRD_LADYBIRD_BUILD_DIR", ZANYBIRD_ROOT / "third_party/ladybird/Build/release"))
+LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_BUILD = Path(os.environ.get("LAZYBIRD_LADYBIRD_BUILD_DIR", LAZYBIRD_ROOT / "third_party/ladybird/Build/release"))
 LADYBIRD_CONTENTS = LADYBIRD_BUILD / "bin/Ladybird.app/Contents"
-BUNDLE_IDENTIFIER = "org.zanybird.Zanybird"
+BUNDLE_IDENTIFIER = "org.lazybird.Lazybird"
 MINIMUM_SYSTEM_VERSION = "14.4"
 
-# Ladybird.app's own UI, which needs Qt, and its Hub, whose place the engine in Zanybird's process takes.
+# Ladybird.app's own UI, which needs Qt, and its Hub, whose place the engine in Lazybird's process takes.
 LEFT_OUT_EXECUTABLES = {"ladybird", "ladybird-hub"}
 # Ladybird's icons and the parts of its bundle that only its own UI uses.
 LEFT_OUT_RESOURCES = {"Assets.car", "app_icon.icns"}
@@ -94,13 +94,13 @@ def find_entitlements(name, release):
 def info_plist(version):
     return {
         "CFBundleDevelopmentRegion": "en",
-        "CFBundleDisplayName": "Zanybird",
-        "CFBundleExecutable": "zanybird",
-        "CFBundleIconFile": "zanybird",
-        "CFBundleIconName": "zanybird",
+        "CFBundleDisplayName": "Lazybird",
+        "CFBundleExecutable": "lazybird",
+        "CFBundleIconFile": "lazybird",
+        "CFBundleIconName": "lazybird",
         "CFBundleIdentifier": BUNDLE_IDENTIFIER,
         "CFBundleInfoDictionaryVersion": "6.0",
-        "CFBundleName": "Zanybird",
+        "CFBundleName": "Lazybird",
         "CFBundlePackageType": "APPL",
         "CFBundleShortVersionString": version,
         "CFBundleVersion": version,
@@ -109,13 +109,13 @@ def info_plist(version):
         "NSHighResolutionCapable": True,
         "NSPrincipalClass": "NSApplication",
         "NSSupportsAutomaticGraphicsSwitching": True,
-        "NSLocationUsageDescription": "Zanybird gives your location to websites that you allow to ask for it.",
-        "NSLocationWhenInUseUsageDescription": "Zanybird gives your location to websites that you allow to ask for it.",
-        "NSCameraUsageDescription": "Zanybird gives your camera to websites that you allow to use it.",
+        "NSLocationUsageDescription": "Lazybird gives your location to websites that you allow to ask for it.",
+        "NSLocationWhenInUseUsageDescription": "Lazybird gives your location to websites that you allow to ask for it.",
+        "NSCameraUsageDescription": "Lazybird gives your camera to websites that you allow to use it.",
         "NSCameraUseContinuityCameraDeviceType": True,
-        "NSMicrophoneUsageDescription": "Zanybird gives your microphone to websites that you allow to use it.",
-        "NSBluetoothAlwaysUsageDescription": "Zanybird uses Bluetooth to reach your phone when you use a passkey on it.",
-        # These make Zanybird one of the browsers that macOS offers as the default.
+        "NSMicrophoneUsageDescription": "Lazybird gives your microphone to websites that you allow to use it.",
+        "NSBluetoothAlwaysUsageDescription": "Lazybird uses Bluetooth to reach your phone when you use a passkey on it.",
+        # These make Lazybird one of the browsers that macOS offers as the default.
         "CFBundleURLTypes": [
             {"CFBundleURLName": "Web site URL", "CFBundleURLSchemes": ["http", "https"]},
             {"CFBundleURLName": "Local file URL", "CFBundleURLSchemes": ["file"]},
@@ -134,26 +134,26 @@ def info_plist(version):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--sign", default="-", help="the signing identity; - signs ad hoc")
-    parser.add_argument("--output", default=ZANYBIRD_ROOT / "target/release", type=Path)
+    parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
     args = parser.parse_args()
     release_signing = args.sign != "-"
 
     if not (LADYBIRD_CONTENTS / "MacOS/ladybird-render").exists():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
-    print("Building Zanybird...")
-    run("cargo", "build", "--release", "-p", "zanybird", cwd=ZANYBIRD_ROOT)
-    version = re.search(r'^version = "(.+)"', (ZANYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
+    print("Building Lazybird...")
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT)
+    version = re.search(r'^version = "(.+)"', (LAZYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
 
-    app = args.output / "Zanybird.app"
+    app = args.output / "Lazybird.app"
     contents = app / "Contents"
     print(f"Putting {app} together...")
     shutil.rmtree(app, ignore_errors=True)
     (contents / "MacOS").mkdir(parents=True)
     (contents / "lib").mkdir()
 
-    executables = [contents / "MacOS/zanybird"]
-    shutil.copy2(ZANYBIRD_ROOT / "target/release/zanybird", executables[0])
+    executables = [contents / "MacOS/lazybird"]
+    shutil.copy2(LAZYBIRD_ROOT / "target/release/lazybird", executables[0])
     for helper in sorted((LADYBIRD_CONTENTS / "MacOS").iterdir()):
         if helper.name not in LEFT_OUT_EXECUTABLES:
             shutil.copy2(helper, contents / "MacOS" / helper.name)
@@ -192,16 +192,16 @@ def main():
     # The asset catalog has the icon in the default, dark and tinted styles, and the .icns for earlier macOS.
     with tempfile.TemporaryDirectory() as catalog:
         run(
-            "xcrun", "actool", ZANYBIRD_ROOT / "icons/zanybird.icon", "--compile", catalog,
-            "--app-icon", "zanybird", "--platform", "macosx", "--target-device", "mac",
+            "xcrun", "actool", LAZYBIRD_ROOT / "icons/lazybird.icon", "--compile", catalog,
+            "--app-icon", "lazybird", "--platform", "macosx", "--target-device", "mac",
             "--minimum-deployment-target", MINIMUM_SYSTEM_VERSION,
             "--output-partial-info-plist", Path(catalog) / "partial.plist",
             "--errors", "--output-format", "human-readable-text",
             stdout=subprocess.DEVNULL,
         )
         shutil.copy2(Path(catalog) / "Assets.car", resources / "Assets.car")
-        shutil.copy2(Path(catalog) / "zanybird.icns", resources / "zanybird.icns")
-    shutil.copy2(ZANYBIRD_ROOT / "LICENSE.md", resources / "LICENSE.md")
+        shutil.copy2(Path(catalog) / "lazybird.icns", resources / "lazybird.icns")
+    shutil.copy2(LAZYBIRD_ROOT / "LICENSE.md", resources / "LICENSE.md")
 
     with open(contents / "Info.plist", "wb") as file:
         plistlib.dump(info_plist(version), file)

@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -23,7 +23,7 @@
 #include <LibWebCommon/UpgradeInsecureRequests/InsecureRequestsPolicy.h>
 #include <LibWebView/SessionHistory.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 // Column form of an Optional<URL::Origin>, richer than the lossy Origin::serialize() (which drops the
 // tuple domain and renders opaque origins as "null").

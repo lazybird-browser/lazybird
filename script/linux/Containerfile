@@ -1,4 +1,4 @@
-# Fedora 45, which Zanybird's Linux build is tested on, with what the build and the tests need. script/test-linux builds
+# Fedora 45, which Lazybird's Linux build is tested on, with what the build and the tests need. script/test-linux builds
 # the image from this file and runs the build and the tests in it.
 FROM registry.fedoraproject.org/fedora:45
 
@@ -21,4 +21,4 @@ RUN curl -fsSL https://mise.run | MISE_INSTALL_PATH=/usr/local/bin/mise sh
 ENV HOME=/work/home \
     MISE_YES=1 \
     DISPLAY=:99
-WORKDIR /work/zanybird
+WORKDIR /work/lazybird

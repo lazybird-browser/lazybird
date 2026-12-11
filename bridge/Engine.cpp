@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -23,9 +23,9 @@
 
 #include <stdlib.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
-Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
+Engine::Engine(ByteString ladybird_app_directory, LbCallbacks callbacks)
     : WebView::Application(move(ladybird_app_directory))
     , m_callbacks(callbacks)
 {
@@ -35,7 +35,7 @@ Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
     if (auto theme = Gfx::load_system_theme(theme_path.string()); !theme.is_error())
         m_theme = theme.release_value();
     else
-        warnln("Zanybird: Unable to load the theme at {}: {}", theme_path, theme.error());
+        warnln("Lazybird: Unable to load the theme at {}: {}", theme_path, theme.error());
 
     m_download_observer = make<DownloadObserver>(m_callbacks);
 }
@@ -48,7 +48,7 @@ void DownloadObserver::send(WebView::FileDownloader::Download const& download) c
     auto const& path = download.destination.string();
     auto error = download.error.has_value() ? download.error->to_byte_string() : ByteString {};
     auto url_bytes = url.bytes_as_string_view();
-    ZbDownload shell_download {
+    LbDownload shell_download {
         .id = download.id,
         .url = { url_bytes.characters_without_null_termination(), url_bytes.length() },
         .path = { path.characters(), path.length() },
@@ -117,7 +117,7 @@ void Engine::close_all_tabs()
     m_places = nullptr;
 }
 
-View* Engine::find_tab(ZbTabId tab_id)
+View* Engine::find_tab(LbTabId tab_id)
 {
     auto it = m_tabs.find(tab_id);
     if (it == m_tabs.end()) {
@@ -129,7 +129,7 @@ View* Engine::find_tab(ZbTabId tab_id)
     return it->value.ptr();
 }
 
-Optional<ZbTabId> Engine::tab_of_view(u64 view_id) const
+Optional<LbTabId> Engine::tab_of_view(u64 view_id) const
 {
     for (auto const& [tab_id, view] : m_tabs) {
         if (view->view_id() == view_id)
@@ -138,12 +138,12 @@ Optional<ZbTabId> Engine::tab_of_view(u64 view_id) const
     return {};
 }
 
-Optional<ZbWindowId> Engine::window_of(ZbTabId tab_id) const
+Optional<LbWindowId> Engine::window_of(LbTabId tab_id) const
 {
     return m_tab_windows.get(tab_id);
 }
 
-Optional<ZbTabId> Engine::active_tab_of_focused_window() const
+Optional<LbTabId> Engine::active_tab_of_focused_window() const
 {
     auto window = m_windows.get(m_focused_window);
     if (!window.has_value())
@@ -151,20 +151,20 @@ Optional<ZbTabId> Engine::active_tab_of_focused_window() const
     return window->active_tab;
 }
 
-void Engine::open_window(ZbWindowId window, WebView::IsPrivate is_private)
+void Engine::open_window(LbWindowId window, WebView::IsPrivate is_private)
 {
     m_windows.ensure(window).is_private = is_private;
     if (m_focused_window == 0)
         m_focused_window = window;
 }
 
-WebView::IsPrivate Engine::window_is_private(ZbWindowId window_id) const
+WebView::IsPrivate Engine::window_is_private(LbWindowId window_id) const
 {
     auto window = m_windows.get(window_id);
     return window.has_value() ? window->is_private : WebView::IsPrivate::No;
 }
 
-Optional<ZbWindowId> Engine::window_for_opened_tab(View const& view, Optional<ZbTabId> opener) const
+Optional<LbWindowId> Engine::window_for_opened_tab(View const& view, Optional<LbTabId> opener) const
 {
     auto is_private = view.is_private();
     if (opener.has_value()) {
@@ -180,10 +180,10 @@ Optional<ZbWindowId> Engine::window_for_opened_tab(View const& view, Optional<Zb
     return {};
 }
 
-void Engine::close_window(ZbWindowId window)
+void Engine::close_window(LbWindowId window)
 {
     // The shell closes the window's tabs before the window. A page host goes away when it holds no view.
-    for (auto pane : { ZB_PANE_MAIN, ZB_PANE_SPLIT, ZB_PANE_EXTENSION_POPUP }) {
+    for (auto pane : { LB_PANE_MAIN, LB_PANE_SPLIT, LB_PANE_EXTENSION_POPUP }) {
         if (auto* page_host = WebView::PageHost::find(page_host_id(window, pane)))
             page_host->show_view(nullptr);
     }
@@ -205,14 +205,14 @@ void Engine::close_window(ZbWindowId window)
     }
 }
 
-void Engine::set_focused_window(ZbWindowId window)
+void Engine::set_focused_window(LbWindowId window)
 {
     if (!m_windows.contains(window) || m_focused_window == window)
         return;
     m_focused_window = window;
 }
 
-void Engine::set_window_display(ZbWindowId window_id, Optional<u64> display_id, double refresh_rate)
+void Engine::set_window_display(LbWindowId window_id, Optional<u64> display_id, double refresh_rate)
 {
     auto& window = m_windows.ensure(window_id);
     if (window.display_id == display_id && window.refresh_rate == refresh_rate)
@@ -234,7 +234,7 @@ void Engine::apply_window_display(View& view, WindowState const& window)
     view.set_display_metadata(window.display_id, window.refresh_rate, {});
 }
 
-void Engine::report_window(ZbWindowId window_id, ShellWindowReport const& shell_report)
+void Engine::report_window(LbWindowId window_id, ShellWindowReport const& shell_report)
 {
     WebView::WindowReport report {
         .window_key = window_id,
@@ -262,16 +262,16 @@ void Engine::report_window(ZbWindowId window_id, ShellWindowReport const& shell_
             report.moved_view_id = view->view_id();
     }
     if (!WebView::ExtensionTabs::window_did_report(report))
-        dbgln("Zanybird: Ladybird did not take the report of window {}", window_id);
+        dbgln("Lazybird: Ladybird did not take the report of window {}", window_id);
 }
 
-void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
+void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
 {
     set_last_viewport(viewport_size, device_pixel_ratio);
 
     auto view_or_error = View::create(*this, tab_id, window_is_private(window), viewport_size, device_pixel_ratio);
     if (view_or_error.is_error()) {
-        warnln("Zanybird: Unable to open a tab: {}", view_or_error.error());
+        warnln("Lazybird: Unable to open a tab: {}", view_or_error.error());
         m_callbacks.tab_closed(m_callbacks.context, tab_id);
         return;
     }
@@ -288,20 +288,20 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
         auto restored = view.restore_session_history_from_snapshot(move(discarded->history));
         if (!restored.is_error())
             return;
-        warnln("Zanybird: Unable to restore the history of a discarded tab: {}", restored.error());
+        warnln("Lazybird: Unable to restore the history of a discarded tab: {}", restored.error());
     }
     if (auto history = m_closed_tabs.take(tab_id); history.has_value()) {
         auto restored = view.restore_session_history_from_snapshot(history.release_value());
         if (!restored.is_error())
             return;
-        warnln("Zanybird: Unable to restore the history of a closed tab: {}", restored.error());
+        warnln("Lazybird: Unable to restore the history of a closed tab: {}", restored.error());
     }
     if (auto key = m_history_keys.get(tab_id); key.has_value() && m_tab_histories) {
         if (auto history = m_tab_histories->load(*key); history.has_value()) {
             auto restored = view.restore_session_history_from_snapshot(history.release_value());
             if (!restored.is_error())
                 return;
-            warnln("Zanybird: Unable to restore the saved history of a tab: {}", restored.error());
+            warnln("Lazybird: Unable to restore the saved history of a tab: {}", restored.error());
         }
     }
 
@@ -311,7 +311,7 @@ void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web:
     view.load_from_browser_ui(url.value_or(URL::URL::about("newtab"sv)));
 }
 
-void Engine::close_tab(ZbTabId tab_id, ClosedTabHistory history)
+void Engine::close_tab(LbTabId tab_id, ClosedTabHistory history)
 {
     if (history == ClosedTabHistory::Forget)
         forget_closed_tab_history(tab_id);
@@ -324,7 +324,7 @@ void Engine::close_tab(ZbTabId tab_id, ClosedTabHistory history)
     // A discarded tab keeps its history and its state, as when the engine discarded it.
 }
 
-void Engine::set_tab_history_key(ZbTabId tab_id, u64 key)
+void Engine::set_tab_history_key(LbTabId tab_id, u64 key)
 {
     m_history_keys.set(tab_id, key);
     // A tab that the engine opened, such as one from window.open(), has its key only once the shell has the tab.
@@ -338,7 +338,7 @@ void Engine::keep_tab_histories(ReadonlySpan<u64> keys)
         m_tab_histories->keep_only(keys);
 }
 
-void Engine::tab_history_changed(ZbTabId tab_id)
+void Engine::tab_history_changed(LbTabId tab_id)
 {
     if (!m_tab_histories || !m_history_keys.contains(tab_id))
         return;
@@ -361,7 +361,7 @@ void Engine::save_tab_histories()
     }
 }
 
-void Engine::restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab_id)
+void Engine::restore_closed_tab_history(LbTabId closed_tab, LbTabId tab_id)
 {
     if (auto history = m_closed_tabs.take(closed_tab); history.has_value())
         m_closed_tabs.set(tab_id, history.release_value());
@@ -369,7 +369,7 @@ void Engine::restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab_id)
         m_discarded_tabs.set(tab_id, discarded.release_value());
 }
 
-void Engine::forget_closed_tab_history(ZbTabId tab_id)
+void Engine::forget_closed_tab_history(LbTabId tab_id)
 {
     m_closed_tabs.remove(tab_id);
     if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value())
@@ -386,7 +386,7 @@ void Engine::discard_tab(View& view)
     view.close_to_discard();
 }
 
-void Engine::unload_tab(ZbTabId tab_id)
+void Engine::unload_tab(LbTabId tab_id)
 {
     auto* view = find_tab(tab_id);
     if (!view)
@@ -394,19 +394,19 @@ void Engine::unload_tab(ZbTabId tab_id)
     auto reason = view->unload_by_user_or_explain();
     if (!reason.has_value())
         return;
-    auto zb_string_of_view = [](StringView string) -> ZbString {
+    auto lb_string_of_view = [](StringView string) -> LbString {
         return { string.characters_without_null_termination(), string.length() };
     };
-    m_callbacks.notice(m_callbacks.context, zb_string_of_view("Zanybird can't unload this tab"sv), zb_string_of_view(*reason));
+    m_callbacks.notice(m_callbacks.context, lb_string_of_view("Lazybird can't unload this tab"sv), lb_string_of_view(*reason));
 }
 
-void Engine::set_tab_pinned(ZbTabId tab_id, bool pinned)
+void Engine::set_tab_pinned(LbTabId tab_id, bool pinned)
 {
     if (auto* view = find_tab(tab_id))
         view->set_pinned(pinned);
 }
 
-void Engine::set_tab_active(ZbTabId tab_id, bool active)
+void Engine::set_tab_active(LbTabId tab_id, bool active)
 {
     auto* view = find_tab(tab_id);
     auto window_id = window_of(tab_id);
@@ -439,13 +439,13 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     view->set_active(true);
     // The page host shows the previous tab until this tab replaces it. So the page area does not go blank between the
     // two tabs.
-    if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, ZB_PANE_MAIN)))
+    if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, LB_PANE_MAIN)))
         page_host->show_view(view);
     // The toolbar buttons of extensions show their state for the active tab.
     send_extension_actions_of(*window_id);
 }
 
-void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)
+void Engine::move_tab_to_window(LbTabId tab_id, LbWindowId new_window)
 {
     auto* view = find_tab(tab_id);
     auto old_window = window_of(tab_id);
@@ -465,7 +465,7 @@ void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)
     auto& window = m_windows.ensure(*old_window);
     if (window.active_tab == tab_id)
         window.active_tab.clear();
-    if (auto* page_host = WebView::PageHost::find(page_host_id(*old_window, ZB_PANE_MAIN)))
+    if (auto* page_host = WebView::PageHost::find(page_host_id(*old_window, LB_PANE_MAIN)))
         page_host->remove_view(*view);
     view->set_active(false);
     m_tab_windows.set(tab_id, new_window);
@@ -473,13 +473,13 @@ void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)
     add_to_page_host(*view, new_window);
 }
 
-void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
+void Engine::set_split_tab(LbWindowId window_id, Optional<LbTabId> tab_id)
 {
     auto& window = m_windows.ensure(window_id);
     if (window.split_tab == tab_id)
         return;
-    auto main_host_id = page_host_id(window_id, ZB_PANE_MAIN);
-    auto split_host_id = page_host_id(window_id, ZB_PANE_SPLIT);
+    auto main_host_id = page_host_id(window_id, LB_PANE_MAIN);
+    auto split_host_id = page_host_id(window_id, LB_PANE_SPLIT);
 
     if (window.split_tab.has_value()) {
         if (auto* view = find_tab(*window.split_tab)) {
@@ -504,7 +504,7 @@ void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
     if (!WebView::PageHost::find(split_host_id)) {
         WebView::PageHost::create(split_host_id,
             {
-                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_SPLIT, context_id_of(host_handle)); },
+                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_SPLIT, context_id_of(host_handle)); },
                 .on_synchronized_resize_frame_held = [](u64 token) { synchronized_resize_frame_held(token); },
                 .on_synchronized_resize_committed = [](u64 token) { synchronized_resize_committed(token); },
             });
@@ -520,13 +520,13 @@ void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
     view->set_active(true);
 }
 
-void Engine::begin_synchronized_resize(ZbWindowId window_id, ZbPane pane, u64 token)
+void Engine::begin_synchronized_resize(LbWindowId window_id, LbPane pane, u64 token)
 {
     if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, pane)))
         page_host->begin_synchronized_resize(token);
 }
 
-void Engine::await_synchronized_resize_frame(ZbWindowId window_id, ZbPane pane, u64 token, Gfx::IntSize size)
+void Engine::await_synchronized_resize_frame(LbWindowId window_id, LbPane pane, u64 token, Gfx::IntSize size)
 {
     // A pane without a page host has no frames to hold. The shell waits for the token, so send it at once.
     auto* page_host = WebView::PageHost::find(page_host_id(window_id, pane));
@@ -537,7 +537,7 @@ void Engine::await_synchronized_resize_frame(ZbWindowId window_id, ZbPane pane, 
     page_host->await_synchronized_resize_frame(token, size);
 }
 
-void Engine::commit_synchronized_resize(ZbWindowId window_id, ZbPane pane, u64 token)
+void Engine::commit_synchronized_resize(LbWindowId window_id, LbPane pane, u64 token)
 {
     auto* page_host = WebView::PageHost::find(page_host_id(window_id, pane));
     if (!page_host) {
@@ -554,17 +554,17 @@ u32 Engine::context_id_of(Compositing::RemoteLayerHostHandle host_handle)
     return 0;
 }
 
-void Engine::add_to_page_host(View& view, ZbWindowId window_id)
+void Engine::add_to_page_host(View& view, LbWindowId window_id)
 {
     auto& window = m_windows.ensure(window_id);
     apply_window_display(view, window);
-    auto host_id = page_host_id(window_id, ZB_PANE_MAIN);
+    auto host_id = page_host_id(window_id, LB_PANE_MAIN);
     if (!window.main_host_created) {
         window.main_host_created = true;
-        // With ZANYBIRD_COPY_FRAMES=1, the shell paints copies of the frames, as it does without remote layers.
-        if (auto copy_frames = getenv("ZANYBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
-            dbgln("Zanybird: Copying the frames of pages to the shell");
-            m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, 0);
+        // With LAZYBIRD_COPY_FRAMES=1, the shell paints copies of the frames, as it does without remote layers.
+        if (auto copy_frames = getenv("LAZYBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
+            dbgln("Lazybird: Copying the frames of pages to the shell");
+            m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_MAIN, 0);
             return;
         }
         WebView::PageHost::create(host_id,
@@ -578,11 +578,11 @@ void Engine::add_to_page_host(View& view, ZbWindowId window_id)
         page_host->add_view(view);
 }
 
-void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayerHostHandle host_handle)
+void Engine::remote_layer_changed(LbWindowId window_id, Compositing::RemoteLayerHostHandle host_handle)
 {
     auto context_id = context_id_of(host_handle);
     if (context_id != 0)
-        dbgln("Zanybird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
+        dbgln("Lazybird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
 
     // The Compositor has remote layers for all windows or for none. So one context ID applies to all windows.
     m_remote_layer_context_id = context_id;
@@ -590,7 +590,7 @@ void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayer
     // layer, the pages present their frames from CPU memory.
     for (auto& [_, view] : m_tabs)
         view->set_presents_from_cpu_memory(!shows_remote_layer());
-    m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, context_id);
+    m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_MAIN, context_id);
 
     if (!shows_remote_layer()) {
         if (auto window = m_windows.get(window_id); window.has_value() && window->active_tab.has_value()) {
@@ -600,7 +600,7 @@ void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayer
     }
 }
 
-View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<ZbTabId> opener, bool activate)
+View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<LbTabId> opener, bool activate)
 {
     auto tab_id = view->tab_id();
     auto& adopted_view = *view;
@@ -625,7 +625,7 @@ void Engine::tab_did_close(View& view)
             window.active_tab.clear();
         if (window.split_tab == tab_id) {
             window.split_tab.clear();
-            if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, ZB_PANE_SPLIT)))
+            if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, LB_PANE_SPLIT)))
                 page_host->show_view(nullptr);
         }
     }
@@ -675,7 +675,7 @@ Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::Act
             is_private = active_view->is_private();
     }
 
-    Optional<ZbTabId> opener;
+    Optional<LbTabId> opener;
     if (related_view) {
         for (auto const& [tab_id, view] : m_tabs) {
             if (view.ptr() == related_view) {
@@ -685,9 +685,9 @@ Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::Act
         }
     }
 
-    auto view = View::create(engine, zb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
+    auto view = View::create(engine, lb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
     if (view.is_error()) {
-        warnln("Zanybird: Unable to open a tab: {}", view.error());
+        warnln("Lazybird: Unable to open a tab: {}", view.error());
         return {};
     }
     return engine.adopt_tab(view.release_value(), opener, activate_tab == Web::HTML::ActivateTab::Yes);
@@ -789,7 +789,7 @@ void Engine::did_clear_history_since(UnixDateTime since) const
 
 void Engine::resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandlerCallback callback) const
 {
-    Zanybird::resolve_external_url_handler(url, move(callback));
+    Lazybird::resolve_external_url_handler(url, move(callback));
 }
 
 void Engine::open_devtools()
@@ -833,68 +833,68 @@ void Engine::choose_extension_to_install()
     m_callbacks.choose_extension_file(m_callbacks.context);
 }
 
-static ZbString zb_string_of(String const& string)
+static LbString lb_string_of(String const& string)
 {
     auto bytes = string.bytes_as_string_view();
     return { bytes.characters_without_null_termination(), bytes.length() };
 }
 
-static void add_prompt_lines(Vector<ZbPromptLine>& lines, Vector<WebView::ExtensionPermissionGroup> const& groups)
+static void add_prompt_lines(Vector<LbPromptLine>& lines, Vector<WebView::ExtensionPermissionGroup> const& groups)
 {
     for (auto const& group : groups) {
-        lines.append({ .is_heading = true, .text = zb_string_of(group.heading) });
+        lines.append({ .is_heading = true, .text = lb_string_of(group.heading) });
         for (auto const& line : group.lines)
-            lines.append({ .is_heading = false, .text = zb_string_of(line) });
+            lines.append({ .is_heading = false, .text = lb_string_of(line) });
     }
 }
 
 void Engine::show_extension_install_prompt(WebView::ExtensionInstallPrompt const& prompt)
 {
-    Vector<ZbPromptLine> lines;
+    Vector<LbPromptLine> lines;
     add_prompt_lines(lines, prompt.groups);
     // The user accepted the kept permissions before. So the prompt shows them after the new permissions.
     if (prompt.kept_intro.has_value()) {
-        lines.append({ .is_heading = true, .text = zb_string_of(*prompt.kept_intro) });
+        lines.append({ .is_heading = true, .text = lb_string_of(*prompt.kept_intro) });
         add_prompt_lines(lines, prompt.kept_groups);
     }
     auto accept_label = prompt.is_reapproval ? "Keep"_string : prompt.is_update ? "Update"_string
                                                                                 : "Add"_string;
-    ZbExtensionPrompt shell_prompt {
-        .kind = ZB_EXTENSION_PROMPT_INSTALL,
+    LbExtensionPrompt shell_prompt {
+        .kind = LB_EXTENSION_PROMPT_INSTALL,
         .request_id = prompt.request_id,
-        .title = zb_string_of(prompt.title),
-        .subtitle = zb_string_of(prompt.version_line),
-        .intro = zb_string_of(prompt.intro),
+        .title = lb_string_of(prompt.title),
+        .subtitle = lb_string_of(prompt.version_line),
+        .intro = lb_string_of(prompt.intro),
         .lines = lines.data(),
         .line_count = lines.size(),
-        .notice = zb_string_of(prompt.notice),
-        .accept_label = zb_string_of(accept_label),
+        .notice = lb_string_of(prompt.notice),
+        .accept_label = lb_string_of(accept_label),
     };
     m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
 }
 
 void Engine::show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const& prompt)
 {
-    Vector<ZbPromptLine> lines;
+    Vector<LbPromptLine> lines;
     add_prompt_lines(lines, prompt.groups);
     auto accept_label = "Allow"_string;
-    ZbExtensionPrompt shell_prompt {
-        .kind = ZB_EXTENSION_PROMPT_PERMISSIONS,
+    LbExtensionPrompt shell_prompt {
+        .kind = LB_EXTENSION_PROMPT_PERMISSIONS,
         .request_id = prompt.request_id,
-        .title = zb_string_of(prompt.title),
+        .title = lb_string_of(prompt.title),
         .subtitle = {},
-        .intro = zb_string_of(prompt.intro),
+        .intro = lb_string_of(prompt.intro),
         .lines = lines.data(),
         .line_count = lines.size(),
         .notice = {},
-        .accept_label = zb_string_of(accept_label),
+        .accept_label = lb_string_of(accept_label),
     };
     m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
 }
 
 void Engine::show_extension_notice(String const& title, String const& text)
 {
-    m_callbacks.notice(m_callbacks.context, zb_string_of(title), zb_string_of(text));
+    m_callbacks.notice(m_callbacks.context, lb_string_of(title), lb_string_of(text));
 }
 
 void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
@@ -902,7 +902,7 @@ void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
     if (urls.is_empty())
         urls.append(URL::URL::about("newtab"sv));
     for (auto const& url : urls) {
-        auto view = View::create(*this, zb_allocate_tab_id(), WebView::IsPrivate::No, m_last_viewport_size, m_last_device_pixel_ratio);
+        auto view = View::create(*this, lb_allocate_tab_id(), WebView::IsPrivate::No, m_last_viewport_size, m_last_device_pixel_ratio);
         if (view.is_error())
             continue;
         adopt_tab(view.release_value(), {}, true).load_from_browser_ui(url);
@@ -984,7 +984,7 @@ void Engine::update_theme()
     auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, dark ? "Dark.ini"sv : "Default.ini"sv);
     auto theme = Gfx::load_system_theme(theme_path.string());
     if (theme.is_error()) {
-        warnln("Zanybird: Unable to load the theme at {}: {}", theme_path, theme.error());
+        warnln("Lazybird: Unable to load the theme at {}: {}", theme_path, theme.error());
         return;
     }
     m_theme_is_dark = dark;
@@ -1019,7 +1019,7 @@ void Engine::send_appearance_settings() const
 {
     auto const& appearance = settings().appearance();
     auto color_theme = color_theme_name(appearance.color_theme);
-    ZbAppearanceSettings shell_settings {
+    LbAppearanceSettings shell_settings {
         .interface_theme = static_cast<u32>(appearance.interface_theme),
         .website_color_scheme = static_cast<u32>(appearance.website_color_scheme),
         .color_theme = { color_theme.characters_without_null_termination(), color_theme.length() },
@@ -1038,7 +1038,7 @@ void Engine::send_downloads() const
 void Engine::send_tab_settings() const
 {
     auto const& tabs = settings().tab_settings();
-    ZbTabSettings shell_settings {
+    LbTabSettings shell_settings {
         .horizontal_tab_width = static_cast<u32>(tabs.horizontal_tab_min_width_preset),
         .vertical_tabs = tabs.vertical_tabs_enabled,
         .vertical_tabs_expanded = tabs.vertical_tabs_expanded,
@@ -1051,10 +1051,10 @@ void Engine::send_tab_settings() const
     m_callbacks.tab_settings_changed(m_callbacks.context, &shell_settings);
 }
 
-void Engine::set_tab_settings(ZbTabSettings const& shell_settings)
+void Engine::set_tab_settings(LbTabSettings const& shell_settings)
 {
     auto tabs = settings().tab_settings();
-    if (shell_settings.horizontal_tab_width <= ZB_HORIZONTAL_TAB_WIDTH_LARGE)
+    if (shell_settings.horizontal_tab_width <= LB_HORIZONTAL_TAB_WIDTH_LARGE)
         tabs.horizontal_tab_min_width_preset = static_cast<WebView::HorizontalTabMinWidthPreset>(shell_settings.horizontal_tab_width);
     tabs.vertical_tabs_enabled = shell_settings.vertical_tabs;
     tabs.vertical_tabs_expanded = shell_settings.vertical_tabs_expanded;

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -8,7 +8,7 @@
 
 #include "Clipboard.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 // Only the engine's thread uses these.
 static HashMap<u64, Function<void(Web::Clipboard::SystemClipboardItem)>>& pending_reads()
@@ -18,7 +18,7 @@ static HashMap<u64, Function<void(Web::Clipboard::SystemClipboardItem)>>& pendin
 }
 static u64 s_next_read_id = 1;
 
-void read_item_from_system_clipboard(ZbCallbacks const& callbacks, Function<void(Web::Clipboard::SystemClipboardItem)> on_read)
+void read_item_from_system_clipboard(LbCallbacks const& callbacks, Function<void(Web::Clipboard::SystemClipboardItem)> on_read)
 {
     auto request_id = s_next_read_id++;
     pending_reads().set(request_id, move(on_read));
@@ -36,7 +36,7 @@ void system_clipboard_was_read(u64 request_id, ByteString text)
     (*on_read)(move(item));
 }
 
-void write_item_to_system_clipboard(ZbCallbacks const& callbacks, Web::Clipboard::SystemClipboardItem const& item)
+void write_item_to_system_clipboard(LbCallbacks const& callbacks, Web::Clipboard::SystemClipboardItem const& item)
 {
     auto data_of = [&](StringView name) -> ByteString const* {
         for (auto const& representation : item.system_clipboard_representations) {

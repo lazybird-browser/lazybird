@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -16,7 +16,7 @@
 
 #include <gio/gio.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 // These open a URL with the desktop's choice of application. Naming one of them would tell the user nothing, and it
 // could be this browser.
@@ -68,7 +68,7 @@ public:
         GError* error = nullptr;
         bool launched = g_app_info_launch_uris(m_app_info, &uris, nullptr, &error);
         if (error) {
-            warnln("Zanybird: Unable to open the URL with {}: {}", application_name(), error->message);
+            warnln("Lazybird: Unable to open the URL with {}: {}", application_name(), error->message);
             g_error_free(error);
         }
         callback(launched);

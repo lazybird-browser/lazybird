@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -20,9 +20,9 @@
 #include "Places.h"
 #include "SystemColors.h"
 #include "TabHistories.h"
-#include "zanybird_bridge.h"
+#include "lazybird_bridge.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 // The shell's report of a window, with its tabs, which the engine reports to extensions with the views of the tabs.
 struct ShellWindowReport {
@@ -30,9 +30,9 @@ struct ShellWindowReport {
     bool is_closing { false };
     WebView::WindowState state { WebView::WindowState::Normal };
     Gfx::IntRect bounds;
-    Vector<ZbTabId> tabs;
+    Vector<LbTabId> tabs;
     Optional<u32> current_index;
-    Optional<ZbTabId> moved_tab;
+    Optional<LbTabId> moved_tab;
 };
 
 enum class ClosedTabHistory {
@@ -46,7 +46,7 @@ class View;
 
 // Each window has one page host for each pane: the main pane with the active tab, the second pane of a split, and the
 // popup of an extension's toolbar button.
-constexpr u64 page_host_id(ZbWindowId window, ZbPane pane)
+constexpr u64 page_host_id(LbWindowId window, LbPane pane)
 {
     return window * 4 + static_cast<u64>(pane) + 1;
 }
@@ -74,7 +74,7 @@ class DownloadObserver final : public WebView::FileDownloaderObserver {
     AK_ALLOC_WITH_KMALLOC;
 
 public:
-    explicit DownloadObserver(ZbCallbacks const& callbacks)
+    explicit DownloadObserver(LbCallbacks const& callbacks)
         : m_callbacks(callbacks)
     {
     }
@@ -86,7 +86,7 @@ private:
     virtual void download_updated(WebView::FileDownloader::Download const&) override;
     virtual void download_removed(u64 id, WebView::IsPrivate) override;
 
-    ZbCallbacks const& m_callbacks;
+    LbCallbacks const& m_callbacks;
 
     HashMap<u64, WebView::FileDownloader::DownloadStatus> m_download_statuses;
 };
@@ -98,44 +98,44 @@ class Engine final : public WebView::Application {
 public:
     virtual ~Engine() override;
 
-    ZbCallbacks const& callbacks() const { return m_callbacks; }
+    LbCallbacks const& callbacks() const { return m_callbacks; }
 
-    void open_window(ZbWindowId, WebView::IsPrivate);
-    void close_window(ZbWindowId);
-    void set_focused_window(ZbWindowId);
-    void set_window_display(ZbWindowId, Optional<u64> display_id, double refresh_rate);
-    void report_window(ZbWindowId, ShellWindowReport const&);
+    void open_window(LbWindowId, WebView::IsPrivate);
+    void close_window(LbWindowId);
+    void set_focused_window(LbWindowId);
+    void set_window_display(LbWindowId, Optional<u64> display_id, double refresh_rate);
+    void report_window(LbWindowId, ShellWindowReport const&);
     // The shell did an extension's request for its windows, or failed to with the error.
-    void window_request_done(u64 request_id, Optional<ByteString> error, Optional<ZbWindowId> new_window);
+    void window_request_done(u64 request_id, Optional<ByteString> error, Optional<LbWindowId> new_window);
 
     // A tab that the engine discarded comes back where the user left it, and a closed tab that the shell reopens comes
     // back with its history. Then `text` is not used.
-    void create_tab(ZbTabId, ZbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
-    void close_tab(ZbTabId, ClosedTabHistory);
-    void set_tab_history_key(ZbTabId, u64 key);
+    void create_tab(LbTabId, LbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
+    void close_tab(LbTabId, ClosedTabHistory);
+    void set_tab_history_key(LbTabId, u64 key);
     void keep_tab_histories(ReadonlySpan<u64> keys);
-    void tab_history_changed(ZbTabId);
+    void tab_history_changed(LbTabId);
     void save_tab_histories();
-    void restore_closed_tab_history(ZbTabId closed_tab, ZbTabId tab);
-    void forget_closed_tab_history(ZbTabId);
+    void restore_closed_tab_history(LbTabId closed_tab, LbTabId tab);
+    void forget_closed_tab_history(LbTabId);
     void discard_tab(View&);
-    void unload_tab(ZbTabId);
-    void set_tab_pinned(ZbTabId, bool);
-    void set_tab_active(ZbTabId, bool);
-    void move_tab_to_window(ZbTabId, ZbWindowId);
+    void unload_tab(LbTabId);
+    void set_tab_pinned(LbTabId, bool);
+    void set_tab_active(LbTabId, bool);
+    void move_tab_to_window(LbTabId, LbWindowId);
     // An empty tab ID ends the split.
-    void set_split_tab(ZbWindowId, Optional<ZbTabId>);
-    void begin_synchronized_resize(ZbWindowId, ZbPane, u64 token);
-    void await_synchronized_resize_frame(ZbWindowId, ZbPane, u64 token, Gfx::IntSize);
-    void commit_synchronized_resize(ZbWindowId, ZbPane, u64 token);
-    View* find_tab(ZbTabId);
-    Optional<ZbTabId> tab_of_view(u64 view_id) const;
-    Optional<ZbWindowId> window_of(ZbTabId) const;
-    Optional<ZbTabId> active_tab_of_focused_window() const;
+    void set_split_tab(LbWindowId, Optional<LbTabId>);
+    void begin_synchronized_resize(LbWindowId, LbPane, u64 token);
+    void await_synchronized_resize_frame(LbWindowId, LbPane, u64 token, Gfx::IntSize);
+    void commit_synchronized_resize(LbWindowId, LbPane, u64 token);
+    View* find_tab(LbTabId);
+    Optional<LbTabId> tab_of_view(u64 view_id) const;
+    Optional<LbWindowId> window_of(LbTabId) const;
+    Optional<LbTabId> active_tab_of_focused_window() const;
 
     // The engine calls this for a tab that it opened itself, such as a tab from window.open(). The shell opens tabs
     // with create_tab().
-    View& adopt_tab(NonnullOwnPtr<View>, Optional<ZbTabId> opener, bool activate);
+    View& adopt_tab(NonnullOwnPtr<View>, Optional<LbTabId> opener, bool activate);
     void tab_did_close(View&);
 
     Core::AnonymousBuffer const& theme() const { return m_theme; }
@@ -163,7 +163,7 @@ public:
     void set_system_appearance(bool dark, SystemColors);
     void appearance_settings_changed();
     void send_tab_settings() const;
-    void set_tab_settings(ZbTabSettings const&);
+    void set_tab_settings(LbTabSettings const&);
     void send_downloads() const;
 
     void open_devtools();
@@ -171,17 +171,17 @@ public:
 
     // For each window.
     void send_extension_actions();
-    void send_extension_actions_of(ZbWindowId);
-    void click_extension_action(ZbTabId, StringView extension_id);
-    void open_extension_options(ZbTabId, StringView extension_id);
+    void send_extension_actions_of(LbWindowId);
+    void click_extension_action(LbTabId, StringView extension_id);
+    void open_extension_options(LbTabId, StringView extension_id);
     void set_extension_pinned(StringView extension_id, bool pinned);
-    void show_extension_popup_view(ExtensionPopupInShell&, ZbWindowId);
-    void extension_popup_view_will_close(ExtensionPopupInShell&, ZbWindowId);
-    void extension_popup_shown(ZbTabId popup_tab);
-    void close_extension_popup_of(ZbTabId owner_tab);
+    void show_extension_popup_view(ExtensionPopupInShell&, LbWindowId);
+    void extension_popup_view_will_close(ExtensionPopupInShell&, LbWindowId);
+    void extension_popup_shown(LbTabId popup_tab);
+    void close_extension_popup_of(LbTabId owner_tab);
 
 private:
-    Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
+    Engine(ByteString ladybird_app_directory, LbCallbacks callbacks);
 
     // ^WebView::Application
     // The engine owns its profile, as Ladybird does. A second engine that starts with the same profile sends its URLs
@@ -220,20 +220,20 @@ private:
     void send_appearance_settings() const;
     void open_urls_from_another_browser(Vector<URL::URL>);
     void window_requested(WebView::WindowRequest const&);
-    bool window_has_tabs(ZbWindowId) const;
+    bool window_has_tabs(LbWindowId) const;
     void answer_window_removals();
 
-    void add_to_page_host(View&, ZbWindowId);
-    WebView::IsPrivate window_is_private(ZbWindowId) const;
+    void add_to_page_host(View&, LbWindowId);
+    WebView::IsPrivate window_is_private(LbWindowId) const;
     // The window must be as private as the tab. The function tries the opener's window, then the focused window, then
     // any other window. It returns an empty value when no window is as private as the tab.
-    Optional<ZbWindowId> window_for_opened_tab(View const&, Optional<ZbTabId> opener) const;
-    void remote_layer_changed(ZbWindowId, Compositing::RemoteLayerHostHandle);
+    Optional<LbWindowId> window_for_opened_tab(View const&, Optional<LbTabId> opener) const;
+    void remote_layer_changed(LbWindowId, Compositing::RemoteLayerHostHandle);
     static u32 context_id_of(Compositing::RemoteLayerHostHandle);
 
     struct WindowState {
-        Optional<ZbTabId> active_tab;
-        Optional<ZbTabId> split_tab;
+        Optional<LbTabId> active_tab;
+        Optional<LbTabId> split_tab;
         bool main_host_created { false };
         WebView::IsPrivate is_private { WebView::IsPrivate::No };
         Optional<u64> display_id;
@@ -248,29 +248,29 @@ private:
         u64 state_id { 0 };
     };
 
-    ZbCallbacks m_callbacks;
+    LbCallbacks m_callbacks;
     Core::AnonymousBuffer m_theme;
-    HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
-    HashMap<ZbTabId, DiscardedTab> m_discarded_tabs;
+    HashMap<LbTabId, NonnullOwnPtr<View>> m_tabs;
+    HashMap<LbTabId, DiscardedTab> m_discarded_tabs;
     // The history of each tab that the user closed and may reopen, until the shell forgets it.
-    HashMap<ZbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
+    HashMap<LbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
     OwnPtr<TabHistories> m_tab_histories;
     // The shell's key of each tab of a normal window, under which the profile keeps the tab's history.
-    HashMap<ZbTabId, u64> m_history_keys;
+    HashMap<LbTabId, u64> m_history_keys;
     // The tabs whose history changed since the last save. The engine saves them together, a moment after a change.
-    HashTable<ZbTabId> m_unsaved_histories;
+    HashTable<LbTabId> m_unsaved_histories;
     RefPtr<Core::Timer> m_history_save_timer;
-    HashMap<ZbWindowId, WindowState> m_windows;
-    HashMap<ZbTabId, ZbWindowId> m_tab_windows;
+    HashMap<LbWindowId, WindowState> m_windows;
+    HashMap<LbTabId, LbWindowId> m_tab_windows;
     // The tabs that closed and whose views go away a moment later, with their windows.
-    HashMap<ZbTabId, ZbWindowId> m_closing_tab_windows;
+    HashMap<LbTabId, LbWindowId> m_closing_tab_windows;
     // The extensions' requests to close a window, which the shell did not answer yet.
-    HashMap<u64, ZbWindowId> m_window_removals;
+    HashMap<u64, LbWindowId> m_window_removals;
     // The requests to close a window that the shell did. Extensions see a window until the views of its tabs are gone,
     // so the engine answers them only then.
-    HashMap<u64, ZbWindowId> m_closing_windows;
+    HashMap<u64, LbWindowId> m_closing_windows;
     // 0 means that no window is open.
-    ZbWindowId m_focused_window { 0 };
+    LbWindowId m_focused_window { 0 };
     // The shell sends input to the popup by its tab ID, as it does to a tab. The application owns the popup.
     ExtensionPopupInShell* m_popup { nullptr };
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;

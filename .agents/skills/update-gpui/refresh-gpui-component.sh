@@ -8,19 +8,19 @@ old=$(awk -F'"' '/^version = / { print $2; exit }' "$copy/Cargo.toml")
 work=$(mktemp -d)
 
 fetch() {
-    curl -sfL -A zanybird-update-gpui "https://static.crates.io/crates/gpui-component/gpui-component-$1.crate" |
+    curl -sfL -A lazybird-update-gpui "https://static.crates.io/crates/gpui-component/gpui-component-$1.crate" |
         tar xz -C "$work"
 }
 fetch "$old"
 fetch "$version"
 
-mkdir -p "$work/zanybird" && cp -R "$copy/src" "$work/zanybird/src"
+mkdir -p "$work/lazybird" && cp -R "$copy/src" "$work/lazybird/src"
 # diff exits with 1 when the trees differ. Here they always differ.
-(cd "$work" && diff -ruN "gpui-component-$old/src" zanybird/src > changes.patch) || true
-echo "Zanybird's changes to gpui-component $old: $(grep -c '^+++ ' "$work/changes.patch") files"
+(cd "$work" && diff -ruN "gpui-component-$old/src" lazybird/src > changes.patch) || true
+echo "Lazybird's changes to gpui-component $old: $(grep -c '^+++ ' "$work/changes.patch") files"
 cp "$work/changes.patch" "$copy.patch"
 
-grep -n -A3 "ZANYBIRD:" "$copy/Cargo.toml" > "$work/cargo-toml-changes.txt" || true
+grep -n -A3 "LAZYBIRD:" "$copy/Cargo.toml" > "$work/cargo-toml-changes.txt" || true
 
 rm -rf "$copy"
 cp -R "$work/gpui-component-$version" "$copy"

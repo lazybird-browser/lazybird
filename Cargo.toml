@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/ladybird_sys", "crates/zanybird"]
-default-members = ["crates/zanybird"]
+members = ["crates/ladybird_sys", "crates/lazybird"]
+default-members = ["crates/lazybird"]
 
 [workspace.package]
 version = "0.1.0"
@@ -26,7 +26,7 @@ gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad
     "wayland",
     "x11",
 ] }
-# Zanybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
+# Lazybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
 gpui-component = { version = "1.0.0", default-features = false, features = [
     "gpui-pre",
 ] }
@@ -65,11 +65,11 @@ tempfile = "3.27.0"
 ureq = "3.6.0"
 
 # gpui-component depends on the crates.io release of GPUI. This patch replaces that release with the pinned commit. So
-# the build has only one GPUI, and the components are elements of Zanybird's GPUI. The pinned commit has fixes to native
+# the build has only one GPUI, and the components are elements of Lazybird's GPUI. The pinned commit has fixes to native
 # views that the release does not have.
 [patch.crates-io]
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
-# gpui-component 1.0.0 with the changes that GPUI's main branch needs. A `ZANYBIRD:` comment marks each change.
+# gpui-component 1.0.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
 gpui-component = { path = "third_party/gpui-component" }
 gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
 

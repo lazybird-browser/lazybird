@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -16,16 +16,16 @@
 #include <LibWebView/HistoryStore.h>
 
 #include "DownloadsPage.h"
-#include "zanybird_bridge.h"
+#include "lazybird_bridge.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 // Ladybird leaves the history and the favicons to its UI. So the bridge keeps them here.
 class Places final : public WebView::AutocompleteHost {
     AK_ALLOC_WITH_KMALLOC;
 
 public:
-    explicit Places(ZbCallbacks const&);
+    explicit Places(LbCallbacks const&);
     virtual ~Places() override;
 
     WebView::HistoryStore& history() { return *m_history_store; }
@@ -49,7 +49,7 @@ private:
     void history_page_received_message(u64 web_ui_id, String const& name, JsonValue const& data);
     void send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const&, WebView::AutocompleteResultKind);
 
-    ZbCallbacks const& m_callbacks;
+    LbCallbacks const& m_callbacks;
     OwnPtr<WebView::FaviconStore> m_favicon_store;
     OwnPtr<WebView::HistoryStore> m_history_store;
     OwnPtr<WebView::AutocompleteService> m_autocomplete_service;

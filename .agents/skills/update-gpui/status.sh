@@ -17,7 +17,7 @@ done
 echo
 
 newest() {
-    curl -s -A zanybird-update-gpui "https://crates.io/api/v1/crates/$1" |
+    curl -s -A lazybird-update-gpui "https://crates.io/api/v1/crates/$1" |
         python3 -c "import json,sys; c=json.load(sys.stdin)['crate']; print(c['max_stable_version'], c['updated_at'][:10])"
 }
 locked() {
@@ -28,5 +28,5 @@ for crate in gpui-component gpui-base gpui-kit-assets gpui-component-macros; do
 done
 copy=$(awk -F'"' '/^version = / { print $2; exit }' third_party/gpui-component/Cargo.toml)
 echo
-echo "third_party/gpui-component is gpui-component $copy, with these changes of Zanybird's:"
-grep -rn "ZANYBIRD:" third_party/gpui-component --include=*.rs --include=*.toml | sed 's/^/  /'
+echo "third_party/gpui-component is gpui-component $copy, with these changes of Lazybird's:"
+grep -rn "LAZYBIRD:" third_party/gpui-component --include=*.rs --include=*.toml | sed 's/^/  /'

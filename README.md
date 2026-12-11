@@ -1,17 +1,17 @@
-# Zanybird
+# Lazybird
 
-<img src="icons/zanybird.svg" alt="The Zanybird logo: a red bird in a blue top hat" width="128">
+<img src="icons/lazybird.svg" alt="The Lazybird logo: a red bird in a blue top hat" width="128">
 
 A web browser for macOS and Linux built on the [Ladybird](https://ladybird.org) engine, with an interface
 made in [GPUI](https://github.com/zed-industries/gpui), the UI framework of the Zed editor. Tabs go
-in a sidebar or along the top, and Zanybird can use themes made for Zed.
+in a sidebar or along the top, and Lazybird can use themes made for Zed.
 
-Zanybird is a proof of concept, and there are no ready-made builds yet. It's made on macOS. On
+Lazybird is a proof of concept, and there are no ready-made builds yet. It's made on macOS. On
 Linux, it runs on X11 and Wayland, with a few gaps that [What's missing](#whats-missing) lists.
 
-## Getting Zanybird
+## Getting Lazybird
 
-You build Zanybird yourself. You need [mise](https://mise.jdx.dev), which installs most of the
+You build Lazybird yourself. You need [mise](https://mise.jdx.dev), which installs most of the
 build tools. On macOS, you also need Xcode 26 or newer. On Linux, you need the packages that
 [Ladybird's build instructions](third_party/ladybird/Documentation/BuildInstructionsLadybird.md)
 list for your distribution, including Qt 6.10 or newer. In a clone of this repository:
@@ -23,10 +23,10 @@ mise run ladybird   # The first build takes an hour or more, and needs about 50 
 mise run dev        # Or: mise run dev https://ladybird.org
 ```
 
-After that, `mise run dev` builds and starts Zanybird. [DEVELOPMENT.md](DEVELOPMENT.md) has more
+After that, `mise run dev` builds and starts Lazybird. [DEVELOPMENT.md](DEVELOPMENT.md) has more
 about the build.
 
-On macOS, `mise run bundle` makes `Zanybird.app` in `target/release`, with all of Ladybird inside it.
+On macOS, `mise run bundle` makes `Lazybird.app` in `target/release`, with all of Ladybird inside it.
 Move it to Applications and use it as any other app: it can be your default browser (System
 Settings → Desktop & Dock → Default web browser), and its icon follows the dark and tinted icon
 styles. It is signed only for your Mac, so to give it to someone else, sign it with a Developer ID
@@ -103,7 +103,7 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 - **The browser's menu** (the button at the end of the toolbar) opens a new window or a private
   one, the downloads, the extensions, find in page and the settings. Its zoom row zooms the page:
   − and + change the zoom, and clicking the percentage resets it.
-- **Sessions.** If "Restore previous session" is on in the settings, Zanybird opens your windows,
+- **Sessions.** If "Restore previous session" is on in the settings, Lazybird opens your windows,
   tabs and groups again when it starts, each tab with its back and forward history. Otherwise only
   the pinned tabs come back. Restored tabs load when you first show them. ⇧⌘T reopens the tabs and
   windows you closed, the last first, with their back and forward history.
@@ -151,11 +151,11 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 - The browser's look follows the Appearance section of `about:settings`: the interface theme
   (System, Light or Dark), the color theme, which tints the browser as Ladybird's own interface
   does, and the color scheme that websites get.
-- Zanybird can use themes made for Zed. Zanybird > Browse Zed Themes… opens a floating window that
+- Lazybird can use themes made for Zed. Lazybird > Browse Zed Themes… opens a floating window that
   searches Zed's theme extensions, as Zed's extensions page does. Open an extension to see its
   themes, click one to try it in every window, and Use keeps it, installing the extension. Install
-  and Remove manage extensions without trying them. Zanybird keeps its themes in its own profile, in
-  `zanybird-themes`, apart from Zed's; drop a Zed theme file there to use your own. Zanybird > Theme…
+  and Remove manage extensions without trying them. Lazybird keeps its themes in its own profile, in
+  `lazybird-themes`, apart from Zed's; drop a Zed theme file there to use your own. Lazybird > Theme…
   (⌘K ⌘T, as in Zed) picks one of these for the current appearance, and shows each one as you move
   through the list.
 - The new tab page shows the time, the date and the sites you visit most, over a gradient in the
@@ -208,7 +208,7 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
   shows, so that a click meant for the page can't press it.
 - **Passkeys.** Signing in with a passkey, or creating one, shows a card at the top of the page: pick
   an account or where to keep the passkey, touch your security key or scan the QR code with your
-  phone, and enter a PIN when one is needed. Passkeys that Zanybird keeps are in this Mac's
+  phone, and enter a PIN when one is needed. Passkeys that Lazybird keeps are in this Mac's
   keychain. Passkeys from iCloud Keychain or other browsers aren't available, as in Ladybird.
 - **Permissions.** A site that asks for the camera, the microphone, your location or notifications
   shows a card at the top of the page, with the devices to choose from where there are several.
@@ -222,7 +222,7 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 
 - **View Page Source** (⌥⌘U, the Develop menu, or a page's context menu) opens the page's source in
   a new tab.
-- **Developer Tools** (⌥⌘I) are Ladybird's, and they show in Firefox: Zanybird starts Ladybird's
+- **Developer Tools** (⌥⌘I) are Ladybird's, and they show in Firefox: Lazybird starts Ladybird's
   developer tools server and opens Firefox connected to it, in a profile of its own. It uses
   `/Applications/Firefox.app`, or Firefox Developer Edition or Nightly when that isn't there. While
   Firefox is connected, a page's context menu has Inspect Element. Without Firefox, open
@@ -231,7 +231,7 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 
 ## Extensions
 
-Ladybird runs WebExtensions. `about:extensions` (Zanybird > Extensions) installs, enables and removes
+Ladybird runs WebExtensions. `about:extensions` (Lazybird > Extensions) installs, enables and removes
 them. Installing asks for the extension's `.xpi` or `.zip` file. Unsigned extensions need "Allow
 unsigned extensions" in the Advanced settings.
 
@@ -245,13 +245,13 @@ resize and close windows.
 
 ## Your data
 
-Zanybird keeps your profile in `~/Library/Application Support/Zanybird/Profile` on macOS, and in
-`~/.local/share/Zanybird/Profile` on Linux, apart from Ladybird's own: your history, cookies, settings, extensions, bookmarks and session. Zanybird used to
+Lazybird keeps your profile in `~/Library/Application Support/Lazybird/Profile` on macOS, and in
+`~/.local/share/Lazybird/Profile` on Linux, apart from Ladybird's own: your history, cookies, settings, extensions, bookmarks and session. Lazybird used to
 be called Zadybird, and before that Zedbird. The first time it starts, it moves a profile it finds
 in `~/Library/Application Support/Zadybird` or `~/Library/Application Support/Zedbird` to the new
 place.
 
-Only one Zanybird runs with a profile at a time. Starting a second one opens its pages in the first.
+Only one Lazybird runs with a profile at a time. Starting a second one opens its pages in the first.
 
 ## What's missing
 
@@ -263,5 +263,5 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
 
 ## License
 
-Zanybird is under the [MIT License](LICENSE.md). Some files in `bridge/` adapt code from Ladybird and
+Lazybird is under the [MIT License](LICENSE.md). Some files in `bridge/` adapt code from Ladybird and
 keep its BSD 2-Clause License; [LICENSE.md](LICENSE.md) lists them.

@@ -1,6 +1,6 @@
-# Working on Zanybird
+# Working on Lazybird
 
-Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird engine. Read
+Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird engine. Read
 [DEVELOPMENT.md](DEVELOPMENT.md) for how it is put together. This file has the rules and the traps.
 
 - Code that only macOS can run sits behind `cfg(target_os = "macos")`, with a stand-in of the same
@@ -17,7 +17,7 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Before each commit, run `mise run fmt` and `mise run check` (`lint` and `test`), and fix what they
   report. After a change to the bridge or to how the browser handles the engine's events, also run
   `mise run test:e2e`, which starts the real browser and shows its windows.
-- `mise run bundle` makes `target/release/Zanybird.app` on macOS (`script/bundle-macos`). Check a
+- `mise run bundle` makes `target/release/Lazybird.app` on macOS (`script/bundle-macos`). Check a
   change to how the app finds Ladybird, or to the bundle, by running a copy of the app from outside
   the repository.
 - `mise run ladybird` rebuilds all of Ladybird, which takes an hour or more. Don't run it unless
@@ -29,18 +29,18 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 
 - Don't edit `third_party/ladybird`. Ladybird is an unchanged submodule; work around it in
   `bridge/`.
-- Changes to `third_party/gpui-component` are kept few, and each is marked with a `ZANYBIRD:`
+- Changes to `third_party/gpui-component` are kept few, and each is marked with a `LAZYBIRD:`
   comment saying why.
 - Don't change the CMake version in `mise.toml`: vcpkg then rebuilds every Ladybird dependency.
 - A new file in `bridge/` must be added to the source list in `bridge/bridge.cmake`.
 
 ## The bridge's C interface
 
-- `bridge/zanybird_bridge.h` is the C interface. `crates/ladybird_sys/src/lib.rs` declares it by
+- `bridge/lazybird_bridge.h` is the C interface. `crates/ladybird_sys/src/lib.rs` declares it by
   hand, and the two must match exactly: the order and types of every struct field and function
   parameter.
-- A new callback goes at the end of `ZbCallbacks`, in the header and in `lib.rs`, and is filled in by
-  `callbacks()` in `crates/zanybird/src/engine.rs`, which turns it into an `EngineEvent`.
+- A new callback goes at the end of `LbCallbacks`, in the header and in `lib.rs`, and is filled in by
+  `callbacks()` in `crates/lazybird/src/engine.rs`, which turns it into an `EngineEvent`.
 - The bridge compiles with Ladybird's flags, including `-Werror` and
   `-Wmissing-designated-field-initializers`: a designated initializer lists every field.
 - Commands to the engine go through `run_on_engine` or `run_on_tab`, which run them on the engine's
@@ -62,7 +62,7 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - An `absolute()` element without `top_0()` or `left_0()` stays at its static position.
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
   move only to other private windows, and extensions' buttons are hidden in them.
-- Zanybird's files in the profile are named `zanybird-*`: the shell's JSON files, found with `profile_directory()`,
+- Lazybird's files in the profile are named `lazybird-*`: the shell's JSON files, found with `profile_directory()`,
   and the bridge's databases in Ladybird's `data` directory.
 - A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records
   it. Nothing outside `engine.rs` calls the bridge, except the page view and `resize_sync.rs`, which
@@ -86,15 +86,15 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   never for a fixed time, and check what the engine reported, not what the browser shows before the
   engine answers. What the browser shows itself belongs in a UI test.
 - What the automation channel can do grows with the tests that need it. It is off unless
-  `ZANYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
+  `LAZYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
 - To see or drive a running browser by hand, use the automation channel, as DEVELOPMENT.md shows:
   its `screenshot` request captures the window, and its input requests click, type and scroll.
   Run the browser with `mise run dev:copy` for screenshots to show the page.
 
 ## Licenses
 
-- Zanybird's own code is MIT. A new source file in `bridge/` starts with the header of
-  `zanybird_bridge.cpp` (`SPDX-License-Identifier: MIT`).
+- Lazybird's own code is MIT. A new source file in `bridge/` starts with the header of
+  `lazybird_bridge.cpp` (`SPDX-License-Identifier: MIT`).
 - Code adapted from Ladybird stays under Ladybird's BSD 2-Clause License. Give such a file the header of
   `View.cpp`, which names the Ladybird developers first.
 

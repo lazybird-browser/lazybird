@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+    Linked into the executable, which macOS reads as the application's Info.plist when it runs outside an app bundle,
+    so that the menu bar and the Dock name the application Lazybird rather than by its executable's name. It has no
+    CFBundleIdentifier: GPUI takes one to mean an app bundle, and turns on system notifications, which need one.
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>Lazybird</string>
+    <key>CFBundleDisplayName</key>
+    <string>Lazybird</string>
+    <key>CFBundleExecutable</key>
+    <string>lazybird</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

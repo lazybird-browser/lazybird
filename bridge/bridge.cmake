@@ -2,40 +2,40 @@
 # CMakeLists.txt. So the bridge compiles with the same flags, definitions and include paths as Ladybird's libraries. It
 # also links to their targets, not to an installed copy of them.
 
-set(zanybird_bridge_sources
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/DownloadsPage.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/SessionHistorySnapshotStorage.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/TabHistories.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}/zanybird_bridge.cpp"
+set(lazybird_bridge_sources
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DownloadsPage.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SessionHistorySnapshotStorage.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/TabHistories.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/lazybird_bridge.cpp"
 )
 if (APPLE)
-    set(zanybird_bridge_platform_sources
-        "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
-        "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
-        "${ZANYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
+    set(lazybird_bridge_platform_sources
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     )
-    set_source_files_properties(${zanybird_bridge_platform_sources} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+    set_source_files_properties(${lazybird_bridge_platform_sources} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 else()
-    set(zanybird_bridge_platform_sources
-        "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
-        "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerGIO.cpp"
-        "${ZANYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
+    set(lazybird_bridge_platform_sources
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerGIO.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
     )
 endif()
-add_library(zanybird_bridge SHARED ${zanybird_bridge_sources} ${zanybird_bridge_platform_sources})
+add_library(lazybird_bridge SHARED ${lazybird_bridge_sources} ${lazybird_bridge_platform_sources})
 
-target_include_directories(zanybird_bridge PRIVATE
-    "${ZANYBIRD_BRIDGE_SOURCE_DIR}"
+target_include_directories(lazybird_bridge PRIVATE
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}"
     "${LADYBIRD_SOURCE_DIR}"
     "${LADYBIRD_SOURCE_DIR}/Services"
 )
 
 # Do not link LibMain. It defines main(), and main() belongs to the Rust binary that loads this library.
-target_link_libraries(zanybird_bridge PRIVATE
+target_link_libraries(lazybird_bridge PRIVATE
     AK
     LibCore
     LibDatabase
@@ -49,15 +49,15 @@ target_link_libraries(zanybird_bridge PRIVATE
     LibWebView
 )
 if (APPLE)
-    target_link_libraries(zanybird_bridge PRIVATE "-framework AppKit")
+    target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit")
 else()
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(ZANYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0)
-    target_link_libraries(zanybird_bridge PRIVATE PkgConfig::ZANYBIRD_GIO)
+    pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0)
+    target_link_libraries(lazybird_bridge PRIVATE PkgConfig::LAZYBIRD_GIO)
 endif()
 
-# Export only the functions of zanybird_bridge.h. The shell must not call anything else.
-set_target_properties(zanybird_bridge PROPERTIES
+# Export only the functions of lazybird_bridge.h. The shell must not call anything else.
+set_target_properties(lazybird_bridge PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     OBJCXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
@@ -65,4 +65,4 @@ set_target_properties(zanybird_bridge PROPERTIES
 
 # The shell runs the helper processes and reads the resources of the Ladybird bundle. So a build of the bridge also
 # builds the bundle.
-add_dependencies(zanybird_bridge ladybird)
+add_dependencies(lazybird_bridge ladybird)

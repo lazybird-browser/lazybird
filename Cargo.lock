@@ -3553,6 +3553,36 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
+name = "lazybird"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "block2 0.6.2",
+ "env_logger",
+ "flate2",
+ "futures",
+ "gpui",
+ "gpui-component",
+ "gpui-kit-assets",
+ "gpui_platform",
+ "jiff",
+ "ladybird_sys",
+ "log",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-quartz-core 0.3.2",
+ "parking_lot",
+ "png",
+ "raw-window-handle",
+ "serde",
+ "serde_json",
+ "tar",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8032,36 +8062,6 @@ dependencies = [
  "quote",
  "syn 3.0.10",
  "synstructure",
-]
-
-[[package]]
-name = "zanybird"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "block2 0.6.2",
- "env_logger",
- "flate2",
- "futures",
- "gpui",
- "gpui-component",
- "gpui-kit-assets",
- "gpui_platform",
- "jiff",
- "ladybird_sys",
- "log",
- "objc2 0.6.5",
- "objc2-core-foundation",
- "objc2-core-graphics",
- "objc2-quartz-core 0.3.2",
- "parking_lot",
- "png",
- "raw-window-handle",
- "serde",
- "serde_json",
- "tar",
- "tempfile",
- "ureq",
 ]
 
 [[package]]

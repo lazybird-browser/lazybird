@@ -560,7 +560,7 @@ optional = true
 version = "0.3"
 optional = true
 
-# ZANYBIRD: The crate uses the names of GPUI's release. GPUI's main branch deprecates some of those names.
+# LAZYBIRD: The crate uses the names of GPUI's release. GPUI's main branch deprecates some of those names.
 [lints.rust]
 deprecated = "allow"
 

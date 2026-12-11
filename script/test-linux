@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Builds Zanybird for Linux and tests it, in a Fedora 45 container, from macOS or Linux.
+Builds Lazybird for Linux and tests it, in a Fedora 45 container, from macOS or Linux.
 
 The container runs the same tasks as a Linux machine would: `mise run ladybird`, `mise run lint`, `mise run test`, and
 `mise run test:e2e` under Xvfb. The build lives in a volume, so that a second run rebuilds only what changed: the first
@@ -13,7 +13,7 @@ Usage:
   script/test-linux --shell         Open a shell in the container, with the source synced and Xvfb running
   script/test-linux --clean         Remove the image and the volume
 
-Set ZANYBIRD_CONTAINER_ENGINE to `podman` or `docker` to choose the engine; it is the first of them on the PATH
+Set LAZYBIRD_CONTAINER_ENGINE to `podman` or `docker` to choose the engine; it is the first of them on the PATH
 otherwise.
 """
 
@@ -25,10 +25,10 @@ import sys
 
 from pathlib import Path
 
-ZANYBIRD_ROOT = Path(__file__).resolve().parent.parent
-CONTAINERFILE = ZANYBIRD_ROOT / "script/linux/Containerfile"
-IMAGE = "zanybird-linux"
-VOLUME = "zanybird-linux"
+LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
+CONTAINERFILE = LAZYBIRD_ROOT / "script/linux/Containerfile"
+IMAGE = "lazybird-linux"
+VOLUME = "lazybird-linux"
 SOURCE_IN_CONTAINER = "/source"
 WORK_IN_CONTAINER = "/work"
 
@@ -43,7 +43,7 @@ set -e
 unset WAYLAND_DISPLAY
 if ! pgrep -x Xvfb >/dev/null; then
     Xvfb :99 -screen 0 1920x1200x24 >/dev/null 2>&1 &
-    until printf 'Zanybird' | xclip -selection clipboard 2>/dev/null; do
+    until printf 'Lazybird' | xclip -selection clipboard 2>/dev/null; do
         sleep 0.1
     done
 fi
@@ -53,7 +53,7 @@ mise install --quiet
 
 
 def container_engine():
-    if engine := os.environ.get("ZANYBIRD_CONTAINER_ENGINE"):
+    if engine := os.environ.get("LAZYBIRD_CONTAINER_ENGINE"):
         return engine
     for engine in ["podman", "docker"]:
         if shutil.which(engine):
@@ -70,7 +70,7 @@ def run_in_container(engine, script, interactive=False):
     if interactive:
         arguments.append("-it")
     arguments += [
-        "-v", f"{ZANYBIRD_ROOT}:{SOURCE_IN_CONTAINER}:ro",
+        "-v", f"{LAZYBIRD_ROOT}:{SOURCE_IN_CONTAINER}:ro",
         "-v", f"{VOLUME}:{WORK_IN_CONTAINER}",
         IMAGE, "sh", "-c", script,
     ]
@@ -90,8 +90,8 @@ def sync_script():
     excludes = " ".join(f"--exclude '{pattern}'" for pattern in SYNC_EXCLUDES)
     # --checksum, without the Mac's file times: Ninja would take a file with an older time for one it already built.
     return (
-        f"mkdir -p {WORK_IN_CONTAINER}/zanybird {WORK_IN_CONTAINER}/home && "
-        f"rsync -rlpD --checksum --delete {excludes} {SOURCE_IN_CONTAINER}/ {WORK_IN_CONTAINER}/zanybird/"
+        f"mkdir -p {WORK_IN_CONTAINER}/lazybird {WORK_IN_CONTAINER}/home && "
+        f"rsync -rlpD --checksum --delete {excludes} {SOURCE_IN_CONTAINER}/ {WORK_IN_CONTAINER}/lazybird/"
     )
 
 
@@ -113,14 +113,14 @@ def main():
     run(engine, "volume", "create", VOLUME, check=False)
 
     if args.shell:
-        sys.exit(run_in_container(engine, f"{sync_script()} && cd {WORK_IN_CONTAINER}/zanybird && {PRELUDE} exec bash", interactive=True))
+        sys.exit(run_in_container(engine, f"{sync_script()} && cd {WORK_IN_CONTAINER}/lazybird && {PRELUDE} exec bash", interactive=True))
 
     ladybird = "mise run ladybird" + (f" --jobs {args.jobs}" if args.jobs else "")
     steps = [ladybird, "mise run lint", "mise run test"]
     if not args.skip_e2e:
         steps.append("mise run test:e2e")
     checks = " && ".join(f"echo '==> {step}' && {step}" for step in steps)
-    status = run_in_container(engine, f"{sync_script()} && cd {WORK_IN_CONTAINER}/zanybird && {PRELUDE} {checks}")
+    status = run_in_container(engine, f"{sync_script()} && cd {WORK_IN_CONTAINER}/lazybird && {PRELUDE} {checks}")
     print("Linux: every check passed" if status == 0 else "Linux: a check failed")
     sys.exit(status)
 

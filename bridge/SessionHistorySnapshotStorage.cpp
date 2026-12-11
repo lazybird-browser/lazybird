@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2026-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -16,7 +16,7 @@
 #include <LibWebCommon/HTML/DocumentStateClient.h>
 #include <LibWebCommon/HTML/SerializedPolicyContainer.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 // Schema-stable tags for PersistedOrigin::kind. These values are persisted; never reorder or reuse them.
 enum class OriginKind : i64 {

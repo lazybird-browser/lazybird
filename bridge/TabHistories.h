@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -15,9 +15,9 @@
 
 #include "SessionHistorySnapshotStorage.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
-// The back and forward history of each tab of the session, in the profile's zanybird-tab-histories database, under the key that
+// The back and forward history of each tab of the session, in the profile's lazybird-tab-histories database, under the key that
 // the shell gives the tab. The tables and the code that reads and writes them come from Ladybird's Qt UI.
 class TabHistories {
 public:

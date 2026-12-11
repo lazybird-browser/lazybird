@@ -1,11 +1,11 @@
 ---
 name: update-gpui
-description: Update the GPUI that Zanybird builds on (a git revision pinned in Cargo.toml) and gpui-component, Longbridge's component library, which is a patched copy of a crates.io release in third_party/gpui-component, not a submodule. Covers moving the GPUI revision, refreshing the copy to a new release while keeping Zanybird's `ZANYBIRD:` changes, fixing breakage, testing and committing. Use when the user asks to update, bump or upgrade GPUI, gpui-component or gpui-kit, or asks how far behind they are.
+description: Update the GPUI that Lazybird builds on (a git revision pinned in Cargo.toml) and gpui-component, Longbridge's component library, which is a patched copy of a crates.io release in third_party/gpui-component, not a submodule. Covers moving the GPUI revision, refreshing the copy to a new release while keeping Lazybird's `LAZYBIRD:` changes, fixing breakage, testing and committing. Use when the user asks to update, bump or upgrade GPUI, gpui-component or gpui-kit, or asks how far behind they are.
 ---
 
 # Updating GPUI and gpui-component
 
-Zanybird's UI is GPUI plus Longbridge's gpui-component. They are pinned in two ways, and usually move together:
+Lazybird's UI is GPUI plus Longbridge's gpui-component. They are pinned in two ways, and usually move together:
 
 - **GPUI** is a git revision of `https://github.com/zed-industries/gpui`, written out in full in the root `Cargo.toml`:
   in `[workspace.dependencies]` for `gpui` and `gpui_platform`, and in `[patch.crates-io]` for every GPUI crate. The
@@ -13,14 +13,14 @@ Zanybird's UI is GPUI plus Longbridge's gpui-component. They are pinned in two w
   build. **Every one of those `rev`s must be the same.**
 - **gpui-component** is a copy of its crates.io release in `third_party/gpui-component`, which `[patch.crates-io]`
   points to. It is not a submodule: it is committed source. The copy differs from the release in a few places, each
-  marked with a `ZANYBIRD:` comment: changes for GPUI's main branch, which the release isn't written against, and
-  additions to its menu that Zanybird's `<select>` popups use. The crates it comes with (`gpui-base`,
+  marked with a `LAZYBIRD:` comment: changes for GPUI's main branch, which the release isn't written against, and
+  additions to its menu that Lazybird's `<select>` popups use. The crates it comes with (`gpui-base`,
   `gpui-kit-assets`, `gpui-component-macros`) come from crates.io unchanged, at the versions in `Cargo.lock`.
 
 ## 1. See where the pins are
 
 Run `sh .agents/skills/update-gpui/status.sh`. It prints the GPUI revision against GPUI's `main`, the gpui-kit crates'
-versions against crates.io's newest, and the `ZANYBIRD:` changes in the copy.
+versions against crates.io's newest, and the `LAZYBIRD:` changes in the copy.
 
 Decide what to update, and say it before changing anything:
 
@@ -29,7 +29,7 @@ Decide what to update, and say it before changing anything:
   release, and a new one often follows a GPUI change, so check that the GPUI revision you move to has what the new
   release needs, and update GPUI in the same change when it doesn't.
 
-The user works on GPUI in `../gpui`. A GPUI change that Zanybird needs goes into GPUI, and Zanybird then pins the
+The user works on GPUI in `../gpui`. A GPUI change that Lazybird needs goes into GPUI, and Lazybird then pins the
 revision that has it, rather than working around GPUI here.
 
 ## 2. Move the GPUI revision
@@ -53,7 +53,7 @@ ls ../gpui/release_notes/
 ```
 
 GPUI keeps a deprecated alias of a renamed API for one release. The copy of gpui-component allows `deprecated` warnings
-(`ZANYBIRD:` in its `Cargo.toml`), and Zanybird's own code doesn't: move Zanybird's code to the new names.
+(`LAZYBIRD:` in its `Cargo.toml`), and Lazybird's own code doesn't: move Lazybird's code to the new names.
 
 ## 3. Refresh the copy of gpui-component to a new release
 
@@ -61,33 +61,33 @@ GPUI keeps a deprecated alias of a renamed API for one release. The copy of gpui
 sh .agents/skills/update-gpui/refresh-gpui-component.sh NEW_VERSION
 ```
 
-The script downloads the old and the new release from crates.io, takes Zanybird's changes as the difference between the
+The script downloads the old and the new release from crates.io, takes Lazybird's changes as the difference between the
 copy's `src/` and the old release, replaces the copy with the new release, and applies the changes to it again. It
 leaves a `.rej` file next to each file a change didn't apply to, keeps the changes in `third_party/gpui-component.patch`,
-and prints the `ZANYBIRD:` sections of the old `Cargo.toml`, which it doesn't apply.
+and prints the `LAZYBIRD:` sections of the old `Cargo.toml`, which it doesn't apply.
 
 Then:
 
 - For each `.rej` file, see whether the new release still needs the change. The release may have taken it (as an
-  upstream fix) or changed the code around it. Apply what's still needed by hand, with its `ZANYBIRD:` comment, and
+  upstream fix) or changed the code around it. Apply what's still needed by hand, with its `LAZYBIRD:` comment, and
   delete the `.rej` file.
-- Add the `ZANYBIRD:` sections of the old `Cargo.toml` to the new one, if the release still needs them.
+- Add the `LAZYBIRD:` sections of the old `Cargo.toml` to the new one, if the release still needs them.
 - Bump `gpui-component`, `gpui-kit-assets` and their versions in `[workspace.dependencies]`, and run `cargo update -p
   gpui-component -p gpui-base -p gpui-kit-assets -p gpui-component-macros`. Keep `default-features = false` and the
-  `gpui-pre` feature: Zanybird uses the components built on GPUI, not gpui-fast.
+  `gpui-pre` feature: Lazybird uses the components built on GPUI, not gpui-fast.
 - Delete `third_party/gpui-component.patch` once the copy builds.
-- Keep the changes in the copy few. A change Zanybird needs that other users of gpui-component would want, such as a
+- Keep the changes in the copy few. A change Lazybird needs that other users of gpui-component would want, such as a
   bug fix, is worth offering to Longbridge (`https://github.com/longbridge/gpui-kit`, the `crates/component`
-  directory), and the `ZANYBIRD:` comment then links to it.
+  directory), and the `LAZYBIRD:` comment then links to it.
 
 ## 4. Build and fix
 
-`cargo build`, then `cargo clippy --workspace --all-targets -- -D warnings`. Fix Zanybird's code for API changes. Where
+`cargo build`, then `cargo clippy --workspace --all-targets -- -D warnings`. Fix Lazybird's code for API changes. Where
 a component changed its behavior, compare with the component's source in the copy.
 
-Things in Zanybird that rely on GPUI's details, and break first:
+Things in Lazybird that rely on GPUI's details, and break first:
 
-- `crates/zanybird/src/page_view.rs` and `resize_sync.rs`: GPUI's native views on macOS.
+- `crates/lazybird/src/page_view.rs` and `resize_sync.rs`: GPUI's native views on macOS.
 - `browser/automation/appkit.rs`: GPUI's window handle, and how GPUI's macOS backend reads `NSEvent`s.
 - gpui-component's `Root` isn't used, as AGENTS.md says, so a component that starts to need it panics. Draw that in the
   browser instead.
@@ -95,7 +95,7 @@ Things in Zanybird that rely on GPUI's details, and break first:
 
 ## 5. Test
 
-- `mise run fmt`, `mise run lint`, and `mise run test`. Also `ITERATIONS=20 cargo test -p zanybird ui_tests`, since a
+- `mise run fmt`, `mise run lint`, and `mise run test`. Also `ITERATIONS=20 cargo test -p lazybird ui_tests`, since a
   GPUI change can change the order its tasks run in.
 - `mise run test:e2e`, which runs the real window and engine.
 - Run `mise run dev:copy` and look at the parts gpui-component draws, through the automation channel's screenshots:
@@ -105,7 +105,7 @@ Things in Zanybird that rely on GPUI's details, and break first:
 
 ## 6. Commit
 
-Commit the GPUI revision, the copy of gpui-component, `Cargo.lock` and Zanybird's fixes together, so the commit builds.
+Commit the GPUI revision, the copy of gpui-component, `Cargo.lock` and Lazybird's fixes together, so the commit builds.
 Name what moved in the subject, as "Update GPUI to 0905f88" or "Update gpui-component to 1.1.0 and GPUI to 0905f88",
-and in the body the API changes that needed fixing and the `ZANYBIRD:` changes that were dropped, kept or added, with
+and in the body the API changes that needed fixing and the `LAZYBIRD:` changes that were dropped, kept or added, with
 why. Update the `[patch.crates-io]` comment in `Cargo.toml` if it names the gpui-component version.

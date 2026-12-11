@@ -1,0 +1,1067 @@
+/*
+ * Copyright (c) 2026, the Lazybird developers.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * The C interface between the GPUI shell of Lazybird and the Ladybird engine.
+ *
+ * The engine runs on its own thread, in the event loop of Ladybird. lb_engine_run() enters the loop. It returns only
+ * after a call to lb_engine_quit(). All other functions can be called from any thread, unless their comment says
+ * otherwise. Most of them queue their work on the engine's thread and return immediately. Some of them wait, and their
+ * comments say so. The engine calls the callbacks on its own thread.
+ *
+ * Strings are UTF-8 with an explicit length. A string is valid only during the call that it is passed to.
+ * Positions and sizes are in device pixels.
+ */
+
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define LB_API __attribute__((visibility("default")))
+
+typedef uint64_t LbTabId;
+// The shell chooses the ID of a window and gives it to lb_window_open(). Each window shows its own tabs, in its own
+// page hosts.
+typedef uint64_t LbWindowId;
+
+typedef enum {
+    LB_PANE_MAIN = 0,
+    LB_PANE_SPLIT = 1,
+    LB_PANE_EXTENSION_POPUP = 2,
+} LbPane;
+
+// The same bits as Web::UIEvents::KeyModifier.
+enum {
+    LB_MOD_ALT = 1 << 0,
+    LB_MOD_CTRL = 1 << 1,
+    LB_MOD_SHIFT = 1 << 2,
+    LB_MOD_SUPER = 1 << 3,
+};
+
+// The same bits as Web::UIEvents::MouseButton.
+enum {
+    LB_BUTTON_PRIMARY = 1 << 0,
+    LB_BUTTON_SECONDARY = 1 << 1,
+    LB_BUTTON_MIDDLE = 1 << 2,
+    LB_BUTTON_BACKWARD = 1 << 3,
+    LB_BUTTON_FORWARD = 1 << 4,
+};
+
+typedef enum {
+    LB_MOUSE_DOWN = 0,
+    LB_MOUSE_UP = 1,
+    LB_MOUSE_MOVE = 2,
+    LB_MOUSE_LEAVE = 3,
+    LB_MOUSE_WHEEL = 4,
+} LbMouseEventType;
+
+typedef struct {
+    uint32_t type; // LbMouseEventType
+    float x;
+    float y;
+    uint32_t button;  // The button that changed, for a press or a release.
+    uint32_t buttons; // Every button held after the event.
+    uint32_t modifiers;
+    uint32_t click_count;
+    float wheel_delta_x; // Positive scrolls right.
+    float wheel_delta_y; // Positive scrolls down.
+    bool wheel_is_precise;
+    uint32_t wheel_phase; // LbWheelPhase
+    // The touchpad gesture that this wheel event is a step of, or 0 for none. `swipe_available` uses the same ID.
+    uint64_t gesture;
+} LbMouseEvent;
+
+// The same values as Web::ScrollGesturePhase.
+typedef enum {
+    // A mouse wheel. It makes no gesture.
+    LB_WHEEL_PHASE_NONE = 0,
+    // The fingers are on the touchpad.
+    LB_WHEEL_PHASE_ONGOING = 1,
+    // The fingers flicked and lifted. The scrolling continues by itself.
+    LB_WHEEL_PHASE_MOMENTUM = 2,
+    LB_WHEEL_PHASE_ENDED = 3,
+} LbWheelPhase;
+
+typedef enum {
+    LB_KEY_DOWN = 0,
+    LB_KEY_UP = 1,
+} LbKeyEventType;
+
+typedef struct {
+    uint32_t type; // LbKeyEventType
+    uint32_t modifiers;
+    bool repeat;
+    // The key as GPUI names it: "a", "enter", "left", "f5", ...
+    char const* key;
+    size_t key_length;
+    // The text that the key types, or none.
+    char const* text;
+    size_t text_length;
+} LbKeyEvent;
+
+typedef enum {
+    LB_CURSOR_ARROW = 0,
+    LB_CURSOR_HAND,
+    LB_CURSOR_IBEAM,
+    LB_CURSOR_CROSSHAIR,
+    LB_CURSOR_RESIZE_HORIZONTAL,
+    LB_CURSOR_RESIZE_VERTICAL,
+    LB_CURSOR_RESIZE_DIAGONAL_TLBR,
+    LB_CURSOR_RESIZE_DIAGONAL_BLTR,
+    LB_CURSOR_RESIZE_COLUMN,
+    LB_CURSOR_RESIZE_ROW,
+    LB_CURSOR_OPEN_HAND,
+    LB_CURSOR_CLOSED_HAND,
+    LB_CURSOR_NOT_ALLOWED,
+    LB_CURSOR_HIDDEN,
+    LB_CURSOR_DRAG_COPY,
+    LB_CURSOR_DRAG_LINK,
+} LbCursor;
+
+typedef enum {
+    LB_ZOOM_IN = 0,
+    LB_ZOOM_OUT = 1,
+    LB_ZOOM_RESET = 2,
+} LbZoom;
+
+typedef enum {
+    LB_EDIT_CUT = 0,
+    LB_EDIT_COPY = 1,
+    LB_EDIT_PASTE = 2,
+    LB_EDIT_SELECT_ALL = 3,
+    LB_EDIT_UNDO = 4,
+    LB_EDIT_REDO = 5,
+} LbEditCommand;
+
+// A string that is not null-terminated. `characters` is null for none.
+typedef struct {
+    char const* characters;
+    size_t length;
+} LbString;
+
+typedef enum {
+    LB_CONTEXT_MENU_PAGE = 0,
+    LB_CONTEXT_MENU_LINK = 1,
+    LB_CONTEXT_MENU_IMAGE = 2,
+    LB_CONTEXT_MENU_MEDIA = 3,
+} LbContextMenuKind;
+
+typedef enum {
+    LB_EXTENSION_MENU_ITEM_NORMAL = 0,
+    LB_EXTENSION_MENU_ITEM_CHECKBOX = 1,
+    LB_EXTENSION_MENU_ITEM_RADIO = 2,
+    LB_EXTENSION_MENU_ITEM_SEPARATOR = 3,
+} LbExtensionMenuItemType;
+
+// An item that an extension adds to a context menu. lb_tab_click_extension_menu_item() clicks it by its ID.
+typedef struct {
+    // The items of an extension follow each other, and each item follows its parent.
+    LbString extension_id;
+    LbString extension_name;
+    uint64_t id;
+    bool has_parent;
+    uint64_t parent_id;
+    uint32_t type; // LbExtensionMenuItemType
+    LbString title;
+    bool enabled;
+    bool checked;
+} LbExtensionMenuItem;
+
+// The shell shows the menu and passes the item that the user picks to lb_tab_context_menu_action(). The engine then
+// acts on the element that the menu opened on.
+typedef struct {
+    uint32_t kind; // LbContextMenuKind
+    // Where the user asked for the menu, relative to the page.
+    float x;
+    float y;
+    bool is_editable;
+    LbString selected_text;
+    // The selected text as a URL, or none when the text is not a URL.
+    LbString selected_url;
+    // The label for a search of the selected text, for example "Search DuckDuckGo for “text”". It is none when there is
+    // no search engine.
+    LbString search_label;
+    LbString misspelled_word;
+    LbString const* spelling_guesses;
+    size_t spelling_guess_count;
+    // The link under the pointer. For an image, this is the link that contains the image.
+    LbString link_url;
+    // The kind of link: "Link", "Email Address" or "Phone Number".
+    LbString link_noun;
+    // The URL of the image or of the media.
+    LbString source_url;
+    bool image_can_be_copied;
+    bool media_is_video;
+    bool media_is_playing;
+    bool media_is_muted;
+    bool media_has_controls;
+    bool media_is_looping;
+    bool media_is_fullscreen;
+    bool media_can_enter_picture_in_picture;
+    bool media_is_picture_in_picture;
+    // The developer tools can show the element of the menu. They can do this only after a client connects to them.
+    bool can_inspect_element;
+    // The menu can copy a link that scrolls to the selected text and highlights it.
+    bool makes_link_to_highlight;
+    // 1 is the normal speed of the media. It is 0 when the element ignores changes to its speed.
+    double media_playback_rate;
+    LbExtensionMenuItem const* extension_items;
+    size_t extension_item_count;
+} LbContextMenu;
+
+typedef enum {
+    LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB = 0,
+    LB_CONTEXT_MENU_COPY_LINK,
+    LB_CONTEXT_MENU_DOWNLOAD_LINK,
+    LB_CONTEXT_MENU_SAVE_LINK_AS,
+    LB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB,
+    LB_CONTEXT_MENU_OPEN_SOURCE,
+    LB_CONTEXT_MENU_COPY_SOURCE_URL,
+    LB_CONTEXT_MENU_SAVE_SOURCE_AS,
+    LB_CONTEXT_MENU_COPY_IMAGE,
+    LB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB,
+    LB_CONTEXT_MENU_SEARCH_SELECTION,
+    // `argument` is the index in `spelling_guesses`.
+    LB_CONTEXT_MENU_REPLACE_MISSPELLING,
+    LB_CONTEXT_MENU_IGNORE_SPELLING,
+    LB_CONTEXT_MENU_LEARN_SPELLING,
+    LB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY,
+    LB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE,
+    LB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS,
+    LB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP,
+    LB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE,
+    LB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN,
+    LB_CONTEXT_MENU_INSPECT_ELEMENT,
+    // The link arrives after the menu opens. The engine copies it when it arrives, if it did not before the action.
+    LB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT,
+    // `argument` is the speed in hundredths of the normal speed.
+    LB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE,
+} LbContextMenuAction;
+
+typedef enum {
+    LB_SELECT_ITEM_OPTION = 0,
+    // The label of a group. The options of the group follow it, with `in_group` set.
+    LB_SELECT_ITEM_GROUP = 1,
+    LB_SELECT_ITEM_SEPARATOR = 2,
+    // A suggestion from the <datalist> of a text field. The user can pick it or continue to type.
+    LB_SELECT_ITEM_SUGGESTION = 3,
+} LbSelectItemKind;
+
+typedef struct {
+    uint32_t kind; // LbSelectItemKind
+    // The ID that lb_tab_select_dropdown_closed() uses for the item.
+    uint32_t id;
+    bool selected;
+    bool disabled;
+    bool in_group;
+    LbString label;
+    LbString value;
+} LbSelectItem;
+
+typedef enum {
+    LB_DIALOG_ALERT = 0,
+    LB_DIALOG_CONFIRM = 1,
+    LB_DIALOG_PROMPT = 2,
+    // The page asks the user to confirm before they leave it, because they can lose data.
+    LB_DIALOG_BEFORE_UNLOAD = 3,
+} LbDialogKind;
+
+typedef enum {
+    // A web address, as the user typed it or as the search engine suggests it.
+    LB_SUGGESTION_URL = 0,
+    // One of the browser's own pages, such as about:settings.
+    LB_SUGGESTION_BROWSER_PAGE = 1,
+    LB_SUGGESTION_HISTORY = 2,
+    LB_SUGGESTION_BOOKMARK = 3,
+    LB_SUGGESTION_SEARCH = 4,
+    // There is no search engine. So the suggestion offers to choose one, instead of a search.
+    LB_SUGGESTION_CHOOSE_SEARCH_ENGINE = 5,
+} LbSuggestionKind;
+
+typedef struct {
+    uint32_t kind; // LbSuggestionKind
+    // The text to give to lb_tab_load() when the user picks the suggestion.
+    LbString text;
+    // The text that the location bar shows: the URL in a form that people read, or the search.
+    LbString display_text;
+    // The title of a page, or the text of a suggestion that is not a page. It can be none.
+    LbString title;
+    // The text under the title, or none.
+    LbString subtitle;
+    // The location bar can complete the typed text to this suggestion while the user types.
+    bool can_be_inline_completed;
+} LbSuggestion;
+
+// A page from the history.
+typedef struct {
+    LbString url;
+    LbString title;
+    // The favicon of the page as PNG data, or none when the page has no favicon.
+    uint8_t const* favicon_png;
+    size_t favicon_png_length;
+} LbPage;
+
+typedef enum {
+    LB_EXTENSION_PROMPT_INSTALL = 0,
+    LB_EXTENSION_PROMPT_PERMISSIONS = 1,
+} LbExtensionPromptKind;
+
+typedef struct {
+    bool is_heading;
+    LbString text;
+} LbPromptLine;
+
+// The engine asks the user this before it installs an extension or gives it more permissions. All strings are plain
+// text.
+typedef struct {
+    uint32_t kind; // LbExtensionPromptKind
+    uint64_t request_id;
+    LbString title;
+    // The version, for an install.
+    LbString subtitle;
+    LbString intro;
+    LbPromptLine const* lines;
+    size_t line_count;
+    LbString notice;
+    // The label of the button that accepts the prompt.
+    LbString accept_label;
+} LbExtensionPrompt;
+
+// The same values as WebView::ThemePreference.
+typedef enum {
+    LB_THEME_PREFERENCE_SYSTEM = 0,
+    LB_THEME_PREFERENCE_LIGHT = 1,
+    LB_THEME_PREFERENCE_DARK = 2,
+} LbThemePreference;
+
+// The same values as WebView::ShowBookmarksBar.
+typedef enum {
+    LB_SHOW_BOOKMARKS_BAR_ALWAYS = 0,
+    LB_SHOW_BOOKMARKS_BAR_NEVER = 1,
+    LB_SHOW_BOOKMARKS_BAR_ON_HOVER = 2,
+    LB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE = 3,
+} LbShowBookmarksBar;
+
+// The settings in the Appearance section of about:settings. The interface of the shell follows them.
+typedef struct {
+    uint32_t interface_theme;      // LbThemePreference
+    uint32_t website_color_scheme; // LbThemePreference
+    // The name of the Ladybird color theme that tints the interface, as the settings name it: "neutral", "harbor", ...
+    LbString color_theme;
+    uint32_t show_bookmarks_bar; // LbShowBookmarksBar
+    bool show_home_button;
+} LbAppearanceSettings;
+
+// The same values as WebView::FileDownloader::DownloadStatus.
+typedef enum {
+    LB_DOWNLOAD_IN_PROGRESS = 0,
+    LB_DOWNLOAD_PAUSED = 1,
+    LB_DOWNLOAD_COMPLETED = 2,
+    LB_DOWNLOAD_CANCELED = 3,
+    LB_DOWNLOAD_FAILED = 4,
+} LbDownloadStatus;
+
+typedef struct {
+    uint64_t id;
+    LbString url;
+    // The path where the download saves the file.
+    LbString path;
+    uint32_t status; // LbDownloadStatus
+    uint64_t downloaded_size;
+    // The size of the file in bytes, or -1 while the size is not known.
+    int64_t total_size;
+    // The speed of the download, or -1 while the speed is not known.
+    int64_t bytes_per_second;
+    // Why the download failed, or none.
+    LbString error;
+    bool can_resume;
+    bool can_retry;
+    bool is_waiting_to_retry;
+    // When the download started, in seconds since the Unix epoch.
+    int64_t created_time;
+} LbDownload;
+
+typedef enum {
+    LB_DOWNLOAD_PAUSE = 0,
+    LB_DOWNLOAD_RESUME = 1,
+    LB_DOWNLOAD_CANCEL = 2,
+    LB_DOWNLOAD_RETRY = 3,
+    // Forgets a download that has ended.
+    LB_DOWNLOAD_REMOVE = 4,
+} LbDownloadAction;
+
+// The toolbar button of an extension, as it shows for the active tab.
+typedef struct {
+    LbString id;
+    LbString name;
+    // The tooltip of the button.
+    LbString title;
+    LbString badge_text;
+    // Both badge colors are 0xRRGGBBAA, or 0 for the default.
+    uint32_t badge_background_color;
+    uint32_t badge_text_color;
+    bool enabled;
+    // The user put the button in the toolbar, not in the menu of the extensions button.
+    bool pinned;
+    bool has_options_page;
+    // The icon as BGRA rows of `icon_stride` bytes. There is no icon when `icon_bgra` is null.
+    uint32_t icon_width;
+    uint32_t icon_height;
+    size_t icon_stride;
+    uint8_t const* icon_bgra;
+} LbExtensionAction;
+
+typedef enum {
+    LB_EXTENSION_POPUP_OPEN = 0,
+    LB_EXTENSION_POPUP_RESIZE = 1,
+    LB_EXTENSION_POPUP_CLOSE = 2,
+} LbExtensionPopupEvent;
+
+// The same values as WebView::HorizontalTabMinWidthPreset.
+typedef enum {
+    LB_HORIZONTAL_TAB_WIDTH_SMALL = 0,
+    LB_HORIZONTAL_TAB_WIDTH_MEDIUM = 1,
+    LB_HORIZONTAL_TAB_WIDTH_LARGE = 2,
+} LbHorizontalTabWidth;
+
+typedef enum {
+    LB_PERMISSION_CAMERA = 0,
+    LB_PERMISSION_GEOLOCATION = 1,
+    LB_PERMISSION_MICROPHONE = 2,
+    LB_PERMISSION_NOTIFICATIONS = 3,
+} LbPermission;
+
+// LB_PERMISSION_DISMISSED and LB_PERMISSION_IGNORED leave the permission undecided.
+typedef enum {
+    LB_PERMISSION_ALLOW_ALWAYS = 0,
+    LB_PERMISSION_ALLOW_ONCE = 1,
+    LB_PERMISSION_BLOCK = 2,
+    LB_PERMISSION_DISMISSED = 3,
+    LB_PERMISSION_IGNORED = 4,
+} LbPermissionOutcome;
+
+typedef struct {
+    LbString id;
+    LbString label;
+    bool is_default;
+} LbPermissionDevice;
+
+// The shell answers with lb_tab_answer_permission_prompt() and the same `request_id`.
+typedef struct {
+    uint64_t request_id;
+    uint32_t permission; // LbPermission
+    // Who asks: the host of the site, or "This page" or "This file".
+    LbString requester;
+    // The system does not let the browser use the feature. So the prompt only tells the user this, and its answer
+    // decides nothing.
+    bool system_denied_notice;
+    // After the user allows the permission, the system also asks the user. The prompt tells the user this.
+    bool show_os_hint;
+    // The devices to choose from, when there is more than one.
+    LbPermissionDevice const* devices;
+    size_t device_count;
+} LbPermissionPrompt;
+
+// The same values as Web::HTML::AutoplayPolicy.
+typedef enum {
+    LB_AUTOPLAY_ALLOW = 0,
+    LB_AUTOPLAY_BLOCK_AUDIO = 1,
+    LB_AUTOPLAY_BLOCK = 2,
+} LbAutoplayPolicy;
+
+typedef enum {
+    LB_PERMISSION_DECISION_ALLOW = 0,
+    LB_PERMISSION_DECISION_ALLOW_ONCE = 1,
+    LB_PERMISSION_DECISION_BLOCK = 2,
+    LB_PERMISSION_DECISION_ASK = 3,
+} LbPermissionDecision;
+
+// A permission that the user decided for the site, or that the page asked for.
+typedef struct {
+    uint32_t permission; // LbPermission
+    uint32_t decision;   // LbPermissionDecision
+    // A one-time grant still applies. In the site settings, the user can keep this grant but cannot give a new one.
+    bool one_time_grant_is_live;
+} LbSitePermission;
+
+typedef struct {
+    LbString host;
+    LbString kind;
+} LbBlockedResource;
+
+// The settings of the site of the tab's page, as the site settings panel of Ladybird shows them.
+typedef struct {
+    // A page that is not from a website, for example about:blank or a file, has no settings. Then the other fields are
+    // empty.
+    bool has_site;
+    // The host of the site, for example www.example.com.
+    LbString host;
+    // The page came over a connection that others on the network can read.
+    bool insecure;
+    uint32_t autoplay;         // LbAutoplayPolicy that applies to the site
+    uint32_t default_autoplay; // LbAutoplayPolicy that applies to sites without a choice of their own
+    bool autoplay_is_site_choice;
+    bool force_dark;
+    bool can_force_dark;
+    bool content_blocking;
+    bool can_toggle_content_blocking;
+    LbBlockedResource const* blocked_resources;
+    size_t blocked_resource_count;
+    LbSitePermission const* permissions;
+    size_t permission_count;
+    // The site has a choice of its own that lb_tab_reset_site_settings() would forget.
+    bool can_reset;
+} LbSiteSettings;
+
+// What the focused field of the page tells an input method. `enabled` says whether the field takes text. The caret
+// position is in device pixels of the page.
+typedef struct {
+    bool enabled;
+    // The field holds sensitive data, for example a password.
+    bool sensitive;
+    bool has_caret;
+    int32_t caret_x;
+    int32_t caret_y;
+    int32_t caret_width;
+    int32_t caret_height;
+} LbInputMethodState;
+
+// A step of a WebAuthn ceremony, for example a sign-in with a passkey.
+typedef enum {
+    // The user chooses one of `options`: an account to sign in as, or where to create a passkey. `kind` is a
+    // LbPasskeyChoiceKind.
+    LB_PASSKEY_STEP_CHOICE,
+    // The user touches a security key or scans `qr_code` with a phone. `kind` is a LbSecurityKeyPromptKind. The shell
+    // answers only when the user cancels.
+    LB_PASSKEY_STEP_SECURITY_KEY,
+    // The user enters a PIN. `kind` is a LbPinPromptReason.
+    LB_PASSKEY_STEP_PIN,
+    // Why the ceremony cannot continue. `kind` is a LbPasskeyMessage. The shell does not answer it.
+    LB_PASSKEY_STEP_MESSAGE,
+} LbPasskeyStep;
+
+typedef enum {
+    LB_PASSKEY_CHOICE_ACCOUNT,
+    // The accounts, and a security key as the last option.
+    LB_PASSKEY_CHOICE_ACCOUNT_OR_SECURITY_KEY,
+    // The accounts, for the form field that has focus. The user can continue to type in the field.
+    LB_PASSKEY_CHOICE_ACCOUNT_FOR_FORM_CONTROL,
+    // Where to create a passkey.
+    LB_PASSKEY_CHOICE_AUTHENTICATOR,
+    // These three offer ways to continue after the system did not confirm the user, or did not read its passkeys.
+    LB_PASSKEY_CHOICE_OTHER_WAYS_TO_SIGN_IN,
+    LB_PASSKEY_CHOICE_OTHER_WAYS_TO_CREATE,
+    LB_PASSKEY_CHOICE_PASSKEYS_NOT_READ,
+} LbPasskeyChoiceKind;
+
+typedef enum {
+    LB_SECURITY_KEY_SIGN_IN,
+    LB_SECURITY_KEY_CREATE_PASSKEY,
+} LbSecurityKeyPromptKind;
+
+typedef enum {
+    LB_PIN_SECURITY_KEY_REQUIRED,
+    LB_PIN_SECURITY_KEY_WRONG,
+    // The user sets a new PIN for the passkeys that the browser keeps. The PIN has at least LB_SHORTEST_BROWSER_PIN
+    // characters.
+    LB_PIN_NEW_BROWSER_PIN,
+    LB_PIN_BROWSER_PIN_REQUIRED,
+    LB_PIN_BROWSER_PIN_WRONG,
+} LbPinPromptReason;
+
+#define LB_SHORTEST_BROWSER_PIN 6
+
+typedef enum {
+    LB_PASSKEY_MESSAGE_SECURITY_KEY_HAS_NO_PASSKEY,
+    LB_PASSKEY_MESSAGE_SECURITY_KEY_ALREADY_HAS_PASSKEY,
+    LB_PASSKEY_MESSAGE_SECURITY_KEY_PIN_BLOCKED,
+    LB_PASSKEY_MESSAGE_SECURITY_KEY_NOT_SUPPORTED,
+    LB_PASSKEY_MESSAGE_PHONE_HAS_NO_PASSKEY,
+    LB_PASSKEY_MESSAGE_PHONE_ALREADY_HAS_PASSKEY,
+    LB_PASSKEY_MESSAGE_PHONE_NOT_SUPPORTED,
+} LbPasskeyMessage;
+
+// The progress of a ceremony with a phone, in a security key step that shows a QR code.
+typedef enum {
+    LB_PHONE_SHOWS_QR_CODE,
+    LB_PHONE_BLUETOOTH_IS_OFF,
+    LB_PHONE_BLUETOOTH_IS_NOT_ALLOWED,
+    LB_PHONE_NO_BLUETOOTH,
+    LB_PHONE_CONNECTING,
+    LB_PHONE_WAITING_FOR_USER,
+} LbPhonePromptState;
+
+typedef struct {
+    uint64_t request_id;
+    uint32_t step; // LbPasskeyStep
+    uint32_t kind;
+    // The site that asks: the ID of the Relying Party, for example example.com.
+    LbString site;
+    LbString const* options;
+    size_t option_count;
+    // One byte for each module of the square QR code. A nonzero byte is a dark module. There are no bytes when there is
+    // no QR code.
+    uint8_t const* qr_code;
+    size_t qr_code_length;
+} LbPasskeyPrompt;
+
+// Bits of a mask of what the page of a tab does. Each bit stays set for a few seconds after the page stops.
+#define LB_TAB_INDICATOR_PLAYING_AUDIO (1u << 0)
+#define LB_TAB_INDICATOR_USING_LOCATION (1u << 1)
+#define LB_TAB_INDICATOR_USING_MICROPHONE (1u << 2)
+#define LB_TAB_INDICATOR_USING_CAMERA (1u << 3)
+
+// The settings in the Tabs section of about:settings that the interface of the shell follows.
+typedef struct {
+    uint32_t horizontal_tab_width; // LbHorizontalTabWidth
+    bool vertical_tabs;
+    bool vertical_tabs_expanded;
+    bool vertical_tabs_expand_on_hover;
+    bool vertical_tabs_on_right;
+    // The open sidebar holds the toolbar buttons and the location bar. There is no toolbar row.
+    bool everything_in_sidebar;
+    // The width of the open sidebar, or 0 for the default.
+    uint32_t vertical_tabs_width;
+    // When the shell starts, it opens the windows and tabs of the last session, not only the pinned tabs.
+    bool restore_previous_session;
+} LbTabSettings;
+
+typedef enum {
+    LB_WINDOW_REQUEST_MOVE_TABS = 0,
+    LB_WINDOW_REQUEST_ACTIVATE_TAB = 1,
+    LB_WINDOW_REQUEST_SET_TAB_PINNED = 2,
+    LB_WINDOW_REQUEST_OPEN_WINDOW = 3,
+    LB_WINDOW_REQUEST_CHANGE_WINDOW = 4,
+    LB_WINDOW_REQUEST_REMOVE_WINDOW = 5,
+} LbWindowRequestKind;
+
+// A move of a tab to the window, which may be the tab's own window. `index` is where the tab ends up in the window's
+// tabs.
+typedef struct {
+    LbTabId tab;
+    LbWindowId window;
+    uint32_t index;
+} LbTabMove;
+
+// What an extension asks the shell to do with its windows and tabs, as with tabs.move() or windows.create(). The shell
+// does it, reports each window that changed, and then answers with lb_window_request_done().
+typedef struct {
+    uint64_t id;
+    uint32_t kind; // LbWindowRequestKind
+    // The moves of LB_WINDOW_REQUEST_MOVE_TABS, in order.
+    LbTabMove const* moves;
+    size_t move_count;
+    // The tab that LB_WINDOW_REQUEST_ACTIVATE_TAB shows, that LB_WINDOW_REQUEST_SET_TAB_PINNED pins or unpins, and that
+    // LB_WINDOW_REQUEST_OPEN_WINDOW moves to the new window. 0 for none.
+    LbTabId tab;
+    // The window that LB_WINDOW_REQUEST_CHANGE_WINDOW changes and LB_WINDOW_REQUEST_REMOVE_WINDOW closes.
+    LbWindowId window;
+    bool pinned;
+    // The pages that the new window opens. Without pages and a tab, it opens a new tab page.
+    LbString const* urls;
+    size_t url_count;
+    // Whether the window gets the focus. With no value, a new window gets it.
+    bool has_focused;
+    bool focused;
+    bool has_state;
+    uint32_t state; // LbWindowState
+    // The parts of the window's frame that the request gives, in points of the screen, as lb_window_report() has them.
+    bool has_left;
+    int32_t left;
+    bool has_top;
+    int32_t top;
+    bool has_width;
+    int32_t width;
+    bool has_height;
+    int32_t height;
+    bool draw_attention;
+    // Whether the new window is a private one.
+    bool is_private;
+} LbWindowRequest;
+
+typedef struct {
+    void* context;
+
+    // The engine started, or failed to start. After a failure, lb_engine_run() returns immediately.
+    void (*ready)(void* context, bool ok, char const* error, size_t error_length);
+    // The engine opened a tab by itself, for example for a link with target=_blank. `opener` is 0 for none.
+    // The engine puts the tab in the first of these windows that is private exactly when the tab is private: the window
+    // of the opener's tab, the focused window, another window. When no window matches, `window` is 0. Then the shell
+    // opens a window and puts the tab in it with lb_tab_move_to_window().
+    void (*tab_opened)(void* context, LbTabId tab, LbTabId opener, LbWindowId window, bool activate, bool is_private);
+    // The engine calls this when the page closed itself, and also after lb_tab_close().
+    void (*tab_closed)(void* context, LbTabId tab);
+    void (*title_changed)(void* context, LbTabId tab, char const* title, size_t title_length);
+    void (*url_changed)(void* context, LbTabId tab, char const* url, size_t url_length);
+    void (*loading_changed)(void* context, LbTabId tab, bool is_loading);
+    void (*navigation_changed)(void* context, LbTabId tab, bool can_go_back, bool can_go_forward);
+    // A frame of the tab's page, as BGRA rows of `stride` bytes. When `opaque` is true, ignore the alpha bytes. Frames
+    // come through this callback only while there is no remote layer.
+    void (*frame)(void* context, LbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra, bool opaque, double device_pixel_ratio);
+    // The favicon of the page as BGRA rows of `stride` bytes. There is no favicon when `bgra` is null.
+    void (*favicon_changed)(void* context, LbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
+    void (*cursor_changed)(void* context, LbTabId tab, uint32_t cursor);
+    // The URL of the link under the pointer. There is no link under the pointer when `url` is null.
+    void (*link_hovered)(void* context, LbTabId tab, char const* url, size_t url_length);
+    // The ID of the CoreAnimation context that the Compositor commits the frames of the pane's tab into. A CALayerHost
+    // shows the context by its ID. So the frames reach the screen without going through the shell. `context_id` is 0
+    // while there is no context. Then the frames of the main pane come through `frame`.
+    void (*remote_layer_changed)(void* context, LbWindowId window, uint32_t pane, uint32_t context_id);
+    void (*context_menu)(void* context, LbTabId tab, LbContextMenu const* menu);
+    // A <select>, or a text field with a <datalist>, asks the shell to show its options under the rectangle. The shell
+    // shows them until the user picks an option or dismisses them. Then it calls lb_tab_select_dropdown_closed(). The
+    // shell also hides them when `select_dropdown_closed` comes.
+    void (*select_dropdown)(void* context, LbTabId tab, uint64_t request_id, float x, float y, float width, float height, LbSelectItem const* items, size_t item_count);
+    // The page closed the options. The shell does not report them with lb_tab_select_dropdown_closed().
+    void (*select_dropdown_closed)(void* context, LbTabId tab);
+    // The engine asks where to save a download. The shell answers with lb_engine_save_path_chosen() and the same ID.
+    // `suggested_path` is an absolute path, or only a file name.
+    void (*choose_save_path)(void* context, uint64_t request_id, char const* suggested_path, size_t suggested_path_length);
+    void (*download_finished)(void* context, char const* name, size_t name_length, char const* path, size_t path_length);
+    void (*error)(void* context, char const* message, size_t message_length);
+    // The engine sends the appearance settings when it starts, and again each time they change.
+    void (*appearance_settings_changed)(void* context, LbAppearanceSettings const* settings);
+    // The shell answers with lb_tab_dialog_closed().
+    void (*dialog)(void* context, LbTabId tab, uint32_t kind, LbString message, LbString default_text);
+    // The shell answers with lb_tab_file_picker_closed(). `accept` lists the file types from the accept attribute: MIME
+    // types such as "image/png" or "image/*", or extensions such as ".png".
+    void (*file_picker)(void* context, LbTabId tab, bool allow_multiple, LbString const* accept, size_t accept_count);
+    // The page asks for a date or a time for an <input> of `type`: "date", "time", "datetime-local", "month" or "week".
+    // The values are in the format of the input. The shell answers with lb_tab_date_picker_closed().
+    void (*date_picker)(void* context, LbTabId tab, LbString type, LbString value, LbString minimum, LbString maximum);
+    // The page asks for a color, starting from `color`, as 0xRRGGBBAA. The shell answers with
+    // lb_tab_color_picker_update().
+    void (*color_picker)(void* context, LbTabId tab, uint32_t color);
+    // Suggestions for the text of the lb_engine_query_suggestions() call with this ID, best first. More can follow,
+    // until `final` is true.
+    void (*suggestions)(void* context, uint64_t query_id, LbSuggestion const* suggestions, size_t suggestion_count, bool final);
+    // The answer to lb_engine_query_top_sites() with the same ID.
+    void (*top_sites)(void* context, uint64_t request_id, LbPage const* pages, size_t page_count);
+    // The user asked to install an extension from a file. The shell asks the user for the file and passes it to
+    // lb_engine_install_extension().
+    void (*choose_extension_file)(void* context);
+    // The shell answers with lb_engine_answer_extension_prompt().
+    void (*extension_prompt)(void* context, LbExtensionPrompt const* prompt);
+    // A message for the user about their extensions.
+    void (*notice)(void* context, LbString title, LbString text);
+    // The engine sends the tab settings when it starts, and again each time they change.
+    void (*tab_settings_changed)(void* context, LbTabSettings const* settings);
+    // No scroller of the page took the first step of the touchpad gesture, and the page did not cancel the gesture. So
+    // the shell can track it as a swipe through the history of the tab. The tab can go in the direction of `back`.
+    void (*swipe_available)(void* context, LbTabId tab, uint64_t gesture, bool back);
+    // `current_match` is the index of the lb_tab_find() match that the page shows, from 0. `match_count` is the number
+    // of matches, or -1 while the page does not know it yet.
+    void (*find_result)(void* context, LbTabId tab, uint64_t current_match, int64_t match_count);
+    // The result of the script that lb_tab_evaluate() ran with this ID, as a string. There is no text when the result
+    // is not a string.
+    void (*script_result)(void* context, LbTabId tab, uint64_t request_id, char const* text, size_t text_length);
+    // The answer to lb_tab_request_preview(): a small picture of what the tab's page last showed, as BGRA rows of
+    // `stride` bytes. There is no picture when `bgra` is null.
+    void (*tab_preview)(void* context, LbTabId tab, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
+    // A download started or changed. The engine also calls this when the progress of a running download changes.
+    void (*download_changed)(void* context, LbDownload const* download);
+    // The toolbar buttons of the extensions for the active tab of `window`, each time they change. `window` is 0 when no
+    // window is open: then the buttons show what the extensions set for every tab. `has_extensions` is true when an
+    // extension is loaded, also when it has no button.
+    void (*extension_actions_changed)(void* context, LbWindowId window, LbExtensionAction const* actions, size_t action_count, bool has_extensions);
+    // The popup of an extension opened for `owner_tab`, changed its size, or closed. `width` and `height` are in CSS
+    // pixels. Send the input of the popup's page to `popup_tab`, as for a tab. The pane LB_PANE_EXTENSION_POPUP shows
+    // the popup.
+    void (*extension_popup)(void* context, uint32_t event, LbTabId popup_tab, LbTabId owner_tab, LbString extension_id, uint32_t width, uint32_t height);
+    void (*download_removed)(void* context, uint64_t id);
+    // The tab's page asks for a permission. `permission_prompt_cancelled` says that it no longer asks, for example
+    // after it navigated away.
+    void (*permission_prompt)(void* context, LbTabId tab, LbPermissionPrompt const* prompt);
+    void (*permission_prompt_cancelled)(void* context, LbTabId tab, uint64_t request_id);
+    void (*input_method_state)(void* context, LbTabId tab, LbInputMethodState const* state);
+    // `zoom_level` is a factor of the size of the tab's pages. 1 is no zoom.
+    void (*zoom_changed)(void* context, LbTabId tab, double zoom_level);
+    // A form control of the page did not accept what the user entered. The shell shows `message` next to the control,
+    // at (x, y) in device pixels of the page.
+    void (*validation_message)(void* context, LbTabId tab, int32_t x, int32_t y, char const* message, size_t message_length);
+    // The pointer rests on an element with this title, at (x, y) in device pixels of the page. When `text` is null, the
+    // pointer left the element.
+    void (*tooltip_changed)(void* context, LbTabId tab, int32_t x, int32_t y, char const* text, size_t text_length);
+    // `indicators` is a mask of LB_TAB_INDICATOR_* bits. The engine calls this each time `indicators` or `muted`
+    // changes.
+    void (*tab_indicators_changed)(void* context, LbTabId tab, uint32_t indicators, bool muted);
+    // The page wants to open a link with another application, for example a mailto: link. The shell answers with
+    // lb_tab_answer_external_url(). `initiator` is the origin of the page that asks, or empty for an opaque origin.
+    // `application` is the name of the application, or empty when it is not known.
+    void (*external_url_confirmation)(void* context, LbTabId tab, uint64_t request_id, LbString url, LbString initiator, LbString application);
+    // The page wants to read the clipboard. The user allows it with a Paste button at (x, y) in device pixels of the
+    // page. The shell answers with lb_tab_answer_paste(). The page can stop asking before the answer.
+    void (*paste_confirmation)(void* context, LbTabId tab, uint64_t request_id, int32_t x, int32_t y);
+    void (*paste_confirmation_cancelled)(void* context, LbTabId tab, uint64_t request_id);
+    // The server of the developer tools started and listens on `port`, or it stopped.
+    void (*devtools_changed)(void* context, bool enabled, uint16_t port);
+    // A step of a WebAuthn ceremony of the tab's page. It replaces the previous step. The shell answers with
+    // lb_tab_answer_passkey_prompt().
+    void (*passkey_prompt)(void* context, LbTabId tab, LbPasskeyPrompt const* prompt);
+    // `state` is a LbPhonePromptState, for the security key step that shows.
+    void (*passkey_phone_state)(void* context, LbTabId tab, uint32_t state);
+    // The ceremony continued or ended without the user. The shell removes the step, unless the step is a message.
+    void (*passkey_prompt_dismissed)(void* context, LbTabId tab);
+    // The settings of the site of the tab's page, while lb_tab_watch_site_settings() watches them. The engine sends
+    // them when the watch starts, and again when the settings or the blocked resources of the page change.
+    void (*site_settings)(void* context, LbTabId tab, LbSiteSettings const* settings);
+    // The answer to lb_tab_take_screenshot() with the same ID, in device pixels. There is no screenshot when `bgra` is
+    // null.
+    void (*screenshot)(void* context, LbTabId tab, uint64_t request_id, uint32_t width, uint32_t height, size_t stride, uint8_t const* bgra);
+    // The engine closed the tab's page to free memory, as it does to a tab that stayed hidden for long or that the user
+    // unloaded. The shell keeps the tab, and calls lb_tab_create() with the same ID when the user shows it again. The
+    // tab then comes back with its history.
+    void (*tab_discarded)(void* context, LbTabId tab);
+    // The user asked about:downloads to open a downloaded file, or with `reveal`, to show it in the file manager.
+    void (*open_downloaded_file)(void* context, LbString path, bool reveal);
+    // Outside macOS, the clipboard belongs to the shell's connection to the display, so the engine asks the shell to
+    // read and write it. The engine wants the text on the clipboard. The shell answers with lb_engine_clipboard_read()
+    // and the same ID.
+    void (*read_clipboard)(void* context, uint64_t request_id);
+    // The shell puts `data` on the clipboard: a PNG image when `is_png` is true, and UTF-8 text otherwise.
+    void (*write_clipboard)(void* context, uint8_t const* data, size_t length, bool is_png);
+    // The page shows an image as the cursor over it, in place of the one `cursor_changed` gave: BGRA rows of
+    // `width * 4` bytes, not premultiplied, one pixel to a point. The hot spot is in the same pixels.
+    void (*image_cursor_changed)(void* context, LbTabId tab, uint32_t width, uint32_t height, uint8_t const* bgra, int32_t hotspot_x, int32_t hotspot_y);
+    // An extension asks the shell to change its windows or tabs. The request and its strings are valid for the call.
+    void (*window_request)(void* context, LbWindowRequest const* request);
+} LbCallbacks;
+
+typedef struct {
+    // On macOS, the Contents/MacOS directory of a Ladybird.app. It holds the helper processes of Ladybird. Its
+    // ../Resources directory holds the resources. Elsewhere, the bin directory of a Ladybird build or installation. Its
+    // ../libexec directory holds the helper processes, and its ../share/Lagom directory the resources.
+    char const* ladybird_app_directory;
+    char const* profile_directory;
+    // More command line options for Ladybird, for example "--devtools".
+    char const* const* extra_arguments;
+    size_t extra_argument_count;
+} LbConfig;
+
+// Runs the engine on the calling thread until a call to lb_engine_quit(). Returns the exit code of the engine.
+LB_API int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks);
+LB_API void lb_engine_quit(void);
+
+// Returns a new tab ID for lb_tab_create().
+LB_API LbTabId lb_allocate_tab_id(void);
+
+// The shell tells the engine that a window opened, that it closed, or that it has focus. The shell closes a window only
+// after its tabs closed. The tabs of a private window are in the private session. The private session keeps nothing
+// after its tabs close.
+LB_API void lb_window_open(LbWindowId window, bool is_private);
+LB_API void lb_window_close(LbWindowId window);
+LB_API void lb_window_set_focused(LbWindowId window);
+// The pages of the window render at `refresh_rate` frames a second. On macOS, `display_id` is the CGDirectDisplayID of
+// the window's screen, whose display link times the frames.
+LB_API void lb_window_set_display(LbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate);
+
+typedef enum {
+    LB_WINDOW_STATE_NORMAL = 0,
+    LB_WINDOW_STATE_MINIMIZED = 1,
+    LB_WINDOW_STATE_MAXIMIZED = 2,
+    LB_WINDOW_STATE_FULLSCREEN = 3,
+} LbWindowState;
+
+// What extensions see of a window, all of it, which the shell reports at each change.
+typedef struct {
+    bool is_focused;
+    // The shell reports that the window closes before it closes the window's tabs, and then reports nothing more.
+    bool is_closing;
+    uint32_t state; // LbWindowState
+    // The window's frame, in points of the screen.
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+    // The tabs in the order of the tab strip.
+    LbTabId const* tabs;
+    size_t tab_count;
+    bool has_current_tab;
+    // The position in `tabs` of the tab that the window shows.
+    uint32_t current_tab_index;
+    // The tab that the user moved, when a move made this report, as the order alone cannot always tell which tab moved.
+    // 0 for none.
+    LbTabId moved_tab;
+} LbWindowReport;
+
+// Extensions see the window as the report says, from then on. A tab that has no page in the engine, as a tab that it
+// unloaded, is in no window for them.
+LB_API void lb_window_report(LbWindowId window, LbWindowReport const* report);
+
+// The shell did the request with this ID, or failed to, with `error`. `error` is null when it did. `new_window` is the
+// window that LB_WINDOW_REQUEST_OPEN_WINDOW opened, after its first report, and 0 otherwise.
+LB_API void lb_window_request_done(uint64_t request_id, char const* error, size_t error_length, LbWindowId new_window);
+
+// These functions resize a pane of the page area together with the window, so that neither one shows before the other.
+// 1. Before the shell tells the pane's tab its new size, it calls lb_window_begin_synchronized_resize(). From then on,
+//    the engine holds the frames of the page.
+// 2. Before the window commits its new size, the shell calls lb_window_await_synchronized_resize_frame(). It waits up
+//    to `timeout_ms` for a frame of the page at that size, and returns whether the frame came.
+// 3. After the commit, the shell calls lb_window_commit_synchronized_resize(). It releases the frames of the page, and
+//    waits up to `timeout_ms` until they show.
+LB_API uint64_t lb_window_begin_synchronized_resize(LbWindowId window, uint32_t pane);
+LB_API bool lb_window_await_synchronized_resize_frame(LbWindowId window, uint32_t pane, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms);
+LB_API void lb_window_commit_synchronized_resize(LbWindowId window, uint32_t pane, uint64_t token, uint32_t timeout_ms);
+
+// Opens a tab in the window. The tab loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
+LB_API void lb_tab_create(LbTabId tab, LbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
+// Moves the tab to another window. The tab stays hidden until that window shows it.
+LB_API void lb_tab_move_to_window(LbTabId tab, LbWindowId window);
+// With `keep_history`, the engine keeps the history of a tab in a normal window, so that the user can reopen the tab.
+// The engine then keeps it until lb_tab_restore_closed_history() or lb_tab_forget_closed_history().
+LB_API void lb_tab_close(LbTabId tab, bool keep_history);
+// The engine keeps the back and forward history of a tab of a normal window in the profile under `key`, which is below
+// 2^63, from now on. When lb_tab_create() opens a tab whose key has a kept history, the tab comes back with it. So the
+// shell keeps the key with the tab in its session, and gives it to the tab again before it opens the tab.
+LB_API void lb_tab_set_history_key(LbTabId tab, uint64_t key);
+// The profile keeps the histories of only these keys, the keys of the shell's session, and deletes the others.
+LB_API void lb_engine_keep_tab_histories(uint64_t const* keys, size_t key_count);
+// The tab that lb_tab_create() opens with the ID `tab` comes back with the history of the closed tab.
+LB_API void lb_tab_restore_closed_history(LbTabId closed_tab, LbTabId tab);
+LB_API void lb_tab_forget_closed_history(LbTabId tab);
+LB_API void lb_tab_set_active(LbTabId tab, bool active);
+// Ladybird does not discard a pinned tab.
+LB_API void lb_tab_set_pinned(LbTabId tab, bool pinned);
+// The user asked to unload the tab, which must be hidden. The engine also unloads the other tabs that its process shows,
+// so that the process ends. Then `tab_discarded` comes for each tab. If the engine cannot unload the tab, `notice` says
+// why.
+LB_API void lb_tab_unload(LbTabId tab);
+LB_API void lb_tab_set_focused(LbTabId tab, bool focused);
+// Shows the tab in the second pane of the split, beside the active tab. A `tab` of 0 ends the split.
+LB_API void lb_engine_set_split_tab(LbWindowId window, LbTabId tab);
+// Clicks the toolbar button of the extension for the tab. This opens the popup of the extension, or tells the extension
+// about the click.
+LB_API void lb_tab_click_extension_action(LbTabId tab, char const* extension_id, size_t extension_id_length);
+LB_API void lb_tab_open_extension_options(LbTabId tab, char const* extension_id, size_t extension_id_length);
+LB_API void lb_engine_set_extension_pinned(char const* extension_id, size_t extension_id_length, bool pinned);
+// The shell now shows the popup. From then on, the popup takes input.
+LB_API void lb_engine_extension_popup_shown(LbTabId popup_tab);
+LB_API void lb_engine_close_extension_popup(LbTabId owner_tab);
+// Asks for the toolbar buttons of the extensions. The answer comes through `extension_actions_changed`.
+LB_API void lb_engine_send_extension_actions(void);
+// Asks for a picture of what the tab's page last showed. The answer comes through `tab_preview`.
+LB_API void lb_tab_request_preview(LbTabId tab);
+// Asks for a screenshot of what the tab's page shows, or of the whole page. The answer comes through `screenshot` with
+// the same ID.
+LB_API void lb_tab_take_screenshot(LbTabId tab, uint64_t request_id, bool full_page);
+LB_API void lb_tab_resize(LbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
+// Loads what the user typed: a URL, or a search for the text. The history counts a load `from_location_bar` as a
+// direct visit. Ladybird completes only the addresses that the user went to directly.
+LB_API void lb_tab_load(LbTabId tab, char const* text, size_t text_length, bool from_location_bar);
+LB_API void lb_tab_go_back(LbTabId tab);
+LB_API void lb_tab_go_forward(LbTabId tab);
+LB_API void lb_tab_reload(LbTabId tab);
+LB_API void lb_tab_stop(LbTabId tab);
+// Opens the source of the tab's page in a new tab.
+LB_API void lb_tab_view_source(LbTabId tab);
+// Starts the server of the developer tools if it does not run. Then opens Firefox as its client, for the tab of the
+// focused window.
+LB_API void lb_engine_open_devtools(void);
+// Stops the server of the developer tools. This also closes its client.
+LB_API void lb_engine_close_devtools(void);
+LB_API void lb_tab_set_muted(LbTabId tab, bool muted);
+// Starts or stops the `site_settings` callbacks for the tab.
+LB_API void lb_tab_watch_site_settings(LbTabId tab, bool watch);
+// These change a setting of the site of the tab's page. Without `has_policy`, autoplay goes back to the default. A
+// change to content blocking reloads the page, because content blocking applies while the page loads.
+LB_API void lb_tab_set_site_autoplay(LbTabId tab, bool has_policy, uint32_t policy);
+LB_API void lb_tab_set_site_force_dark(LbTabId tab, bool enabled);
+LB_API void lb_tab_set_site_content_blocking(LbTabId tab, bool enabled);
+LB_API void lb_tab_set_site_permission(LbTabId tab, uint32_t permission, uint32_t decision);
+// Forgets the site's own choices of autoplay, dark mode and permissions.
+LB_API void lb_tab_reset_site_settings(LbTabId tab);
+LB_API void lb_tab_zoom(LbTabId tab, uint32_t zoom);
+LB_API void lb_tab_edit(LbTabId tab, uint32_t command);
+LB_API void lb_tab_mouse_event(LbTabId tab, LbMouseEvent const* event);
+// A step of a touchpad pinch over the page, centered at (x, y) in device pixels. The scale of the page grows by
+// `scale_delta`: 0.1 is 10% more. `continues_gesture` is false for the first step of each pinch.
+LB_API void lb_tab_pinch_event(LbTabId tab, float x, float y, double scale_delta, uint32_t modifiers, bool continues_gesture);
+// Finds the text in the page. The page highlights the matches and shows the first one. `find_result` tells which match
+// shows.
+LB_API void lb_tab_find(LbTabId tab, char const* text, size_t text_length, bool case_sensitive);
+LB_API void lb_tab_find_next(LbTabId tab);
+LB_API void lb_tab_find_previous(LbTabId tab);
+LB_API void lb_tab_find_end(LbTabId tab);
+// Runs the script in the top-level document of the page, as its console does. The answer comes through
+// `script_result`.
+LB_API void lb_tab_evaluate(LbTabId tab, uint64_t request_id, char const* script, size_t script_length);
+LB_API void lb_tab_key_event(LbTabId tab, LbKeyEvent const* event);
+// Does the action that the user picked from the last context menu of the tab.
+LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);
+// The user clicked an item of an extension in the tab's last context menu, with the LbModifiers that were held.
+LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint32_t modifiers);
+// The user picked the item with this ID from the options, or none when `has_item` is false.
+LB_API void lb_tab_select_dropdown_closed(LbTabId tab, uint64_t request_id, bool has_item, uint32_t item_id);
+
+// Answers the tab's dialog: whether the user accepted it, and for a prompt, the text that the user typed.
+LB_API void lb_tab_dialog_closed(LbTabId tab, bool accepted, char const* text, size_t text_length);
+// An input method composes text in the focused field of the page. lb_tab_set_marked_text() gives the text so far,
+// which shows as marked. lb_tab_commit_text() gives the text that replaces it. lb_tab_unmark_text() ends the
+// composition and keeps the marked text.
+LB_API void lb_tab_set_marked_text(LbTabId tab, char const* text, size_t text_length);
+LB_API void lb_tab_commit_text(LbTabId tab, char const* text, size_t text_length);
+LB_API void lb_tab_unmark_text(LbTabId tab);
+// The shell shows the permission prompt. The shell can call this more than once, for example when the tab shows again.
+LB_API void lb_tab_permission_prompt_shown(LbTabId tab, uint64_t request_id);
+// Answers the permission prompt. If the prompt offered devices, `device_id` is the device that the user allowed.
+// `open_system_settings` opens the privacy settings of the system, for the "Open Settings" button of a system notice.
+LB_API void lb_tab_answer_permission_prompt(LbTabId tab, uint64_t request_id, uint32_t outcome, char const* device_id, size_t device_id_length, bool open_system_settings);
+// Answers a step of a WebAuthn ceremony with `choice`, the index of the chosen option, or with the PIN. When `answered`
+// is false, there is no answer, for example because the user cancelled.
+LB_API void lb_tab_answer_passkey_prompt(LbTabId tab, uint64_t request_id, bool answered, uint32_t choice, char const* pin, size_t pin_length);
+// Whether the user lets the page open its link with another application.
+LB_API void lb_tab_answer_external_url(LbTabId tab, uint64_t request_id, bool accepted);
+// Whether the user lets the page read the clipboard.
+LB_API void lb_tab_answer_paste(LbTabId tab, uint64_t request_id, bool accepted);
+// The files that the user picked, as absolute paths, or none when the user cancelled.
+LB_API void lb_tab_file_picker_closed(LbTabId tab, LbString const* paths, size_t path_count);
+// The value that the user picked, in the format of the input, or none when `has_value` is false.
+LB_API void lb_tab_date_picker_closed(LbTabId tab, bool has_value, char const* value, size_t value_length);
+// The color that the user is choosing, as 0xRRGGBBAA, or none when `has_color` is false. `closed` ends the picking.
+LB_API void lb_tab_color_picker_update(LbTabId tab, bool has_color, uint32_t color, bool closed);
+
+// Where to save the download that `choose_save_path` asked about. When `path` is null, the engine does not save it.
+LB_API void lb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);
+
+// The text on the clipboard, for the `read_clipboard` request with this ID. `text` is null when the clipboard holds no
+// text.
+LB_API void lb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length);
+
+// Asks for suggestions for the text that the user typed in the location bar. The suggestions come from the history,
+// the pages of the browser, and the search engine. The answer comes through `suggestions` with the same ID. A new
+// query replaces the last one.
+LB_API void lb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length);
+LB_API void lb_engine_cancel_suggestions(void);
+// Asks for the sites that the user visits most, with one page for each site. The answer comes through `top_sites` with
+// the same ID.
+LB_API void lb_engine_query_top_sites(uint64_t request_id, size_t limit);
+
+// Installs the packed extension in the file. First this shows a prompt, and it installs only after the user accepts.
+LB_API void lb_engine_install_extension(char const* path, size_t path_length);
+LB_API void lb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id, bool accepted);
+
+// Tells the engine whether the appearance of the system is dark. Pages follow it, unless the settings say otherwise.
+// Call this on the main thread, because it also reads the colors of the system.
+LB_API void lb_engine_set_system_appearance(bool dark);
+// Changes the setting for when the bookmarks bar shows.
+LB_API void lb_engine_set_show_bookmarks_bar(uint32_t show);
+// Applies the action to the download. Then `download_changed` or `download_removed` reports the result.
+LB_API void lb_engine_download_action(uint64_t id, uint32_t action);
+// Sends each download that the engine knows through `download_changed`.
+LB_API void lb_engine_send_downloads(void);
+LB_API void lb_engine_set_tab_settings(LbTabSettings const* settings);
+// Returns the accent color of the user as 0xRRGGBBAA. Call this on the main thread.
+LB_API uint32_t lb_system_accent_color(void);
+
+#ifdef __cplusplus
+}
+#endif

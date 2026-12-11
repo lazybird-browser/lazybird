@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -9,9 +9,9 @@
 
 #include <LibWebView/HeadlessWebView.h>
 
-#include "zanybird_bridge.h"
+#include "lazybird_bridge.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 class Engine;
 
@@ -21,12 +21,12 @@ class View final : public WebView::HeadlessWebView {
 public:
     // Without a traversable, the tab gets a page of its own. With a traversable, the tab shows the traversable that a
     // page opened.
-    static ErrorOr<NonnullOwnPtr<View>> create(Engine&, ZbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
-    static ErrorOr<NonnullOwnPtr<View>> create_extension_popup(Engine&, ZbTabId, WebView::ViewImplementation& owner_view);
+    static ErrorOr<NonnullOwnPtr<View>> create(Engine&, LbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
+    static ErrorOr<NonnullOwnPtr<View>> create_extension_popup(Engine&, LbTabId, WebView::ViewImplementation& owner_view);
 
     virtual ~View() override;
 
-    ZbTabId tab_id() const { return m_tab_id; }
+    LbTabId tab_id() const { return m_tab_id; }
 
     void resize(Web::DevicePixelSize, double device_pixel_ratio);
     void set_active(bool);
@@ -38,11 +38,11 @@ public:
     // process ends. If it cannot, this returns why, for the user.
     Optional<StringView> unload_by_user_or_explain();
 
-    void handle_mouse_event(ZbMouseEvent const&);
+    void handle_mouse_event(LbMouseEvent const&);
     void handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture);
-    void handle_key_event(ZbKeyEvent const&);
-    void handle_edit_command(ZbEditCommand);
-    void do_context_menu_action(ZbContextMenuAction, u32 argument);
+    void handle_key_event(LbKeyEvent const&);
+    void handle_edit_command(LbEditCommand);
+    void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);
 
     // Does nothing when the frames go through the remote layer.
@@ -84,7 +84,7 @@ public:
     void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
 
 private:
-    View(Engine&, ZbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio);
+    View(Engine&, LbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio);
 
     // Returns false when the image cannot be shown.
     bool send_image_cursor(Gfx::ImageCursor const&) const;
@@ -114,9 +114,9 @@ private:
     void send_site_settings();
     void install_passkey_hooks();
     // If the user did not answer the previous step, this answers it with nothing.
-    u64 begin_passkey_step(ZbPasskeyStep);
-    void send_passkey_prompt(u64 request_id, ZbPasskeyStep, u32 kind, String const& site, Vector<ByteString> const& options = {}, ReadonlyBytes qr_code = {});
-    void send_dialog(ZbDialogKind, ByteString const& message, ByteString const& default_text);
+    u64 begin_passkey_step(LbPasskeyStep);
+    void send_passkey_prompt(u64 request_id, LbPasskeyStep, u32 kind, String const& site, Vector<ByteString> const& options = {}, ReadonlyBytes qr_code = {});
+    void send_dialog(LbDialogKind, ByteString const& message, ByteString const& default_text);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
     void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
 
@@ -125,7 +125,7 @@ private:
     void open_in_background_tab(Callback&&);
 
     Engine& m_engine;
-    ZbTabId m_tab_id { 0 };
+    LbTabId m_tab_id { 0 };
     bool m_closing { false };
     bool m_discarding { false };
     bool m_has_presented_in_remote_layer { false };
@@ -139,9 +139,9 @@ private:
     Optional<URL::URL> m_context_menu_search_url;
     Optional<URL::URL> m_link_to_highlight;
     bool m_copies_link_to_highlight_when_made { false };
-    Optional<ZbDialogKind> m_pending_dialog;
+    Optional<LbDialogKind> m_pending_dialog;
     struct HeldDialog {
-        ZbDialogKind kind;
+        LbDialogKind kind;
         ByteString message;
         ByteString default_text;
     };
@@ -166,7 +166,7 @@ private:
     Optional<PendingQuestion> m_paste_question;
     struct PendingPasskeyStep {
         u64 id { 0 };
-        ZbPasskeyStep step { ZB_PASSKEY_STEP_MESSAGE };
+        LbPasskeyStep step { LB_PASSKEY_STEP_MESSAGE };
         WebView::PasskeyChoiceCallback on_choice;
         Function<void(Optional<String>)> on_pin;
         Function<void()> on_cancel;

@@ -1,11 +1,11 @@
 ---
 name: update-ladybird
-description: Update the Ladybird engine that Zanybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test and commit. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
+description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test and commit. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
 ---
 
 # Updating Ladybird
 
-Zanybird builds on Ladybird from the submodule in `third_party/ladybird`, pinned to one commit. Updating Ladybird is
+Lazybird builds on Ladybird from the submodule in `third_party/ladybird`, pinned to one commit. Updating Ladybird is
 moving that pin, rebuilding Ladybird, and fixing the bridge (`bridge/`) where Ladybird's API changed. The submodule is
 never edited: whatever breaks is worked around in `bridge/`.
 
@@ -37,7 +37,7 @@ git -C third_party/ladybird checkout --detach origin/master   # or: checkout --d
 
 ## 4. Read what changed in what the bridge uses
 
-Before building, look over what changed between the old pin and the new one in the parts of Ladybird that Zanybird
+Before building, look over what changed between the old pin and the new one in the parts of Ladybird that Lazybird
 uses, so a break in the build is no surprise:
 
 ```sh
@@ -52,7 +52,7 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
   `bridge/Engine.cpp` subclasses `WebView::Application`. Renamed hooks, changed signatures and new pure virtual
   functions there break the bridge first.
 - `bridge/SessionHistorySnapshotStorage.cpp` and `.h` are Ladybird's `UI/Qt/SessionHistorySnapshotStorage.cpp`
-  and `.h`, in the `Zanybird` namespace, and `bridge/TabHistories.cpp` creates the tables that they use as
+  and `.h`, in the `Lazybird` namespace, and `bridge/TabHistories.cpp` creates the tables that they use as
   `UI/Qt/SessionStore.cpp`'s migrations leave them. When `git diff OLD NEW -- UI/Qt/SessionHistorySnapshotStorage.*
   UI/Qt/SessionStore.cpp` shows changes to them, bring the changes over, and add a migration to `TabHistories.cpp`
   for each change to those tables. Existing profiles keep the old tables.
@@ -74,7 +74,7 @@ When the bridge doesn't compile, fix it in `bridge/`, never in the submodule:
 - Find how Ladybird's own UI adapted: `UI/Qt` uses the same `LibWebView` API. `git log -S'old_name' OLD..NEW` finds
   the commit that changed a name, and its diff to `UI/Qt` shows the new way.
 - The bridge builds with Ladybird's warnings as errors, including `-Wmissing-designated-field-initializers`.
-- If a fix changes the bridge's C interface (`bridge/zanybird_bridge.h`), change `crates/ladybird_sys/src/lib.rs` to
+- If a fix changes the bridge's C interface (`bridge/lazybird_bridge.h`), change `crates/ladybird_sys/src/lib.rs` to
   match exactly, as AGENTS.md says.
 
 Then build the shell with `cargo build`.

@@ -42,26 +42,26 @@ description = "Build Ladybird and the bridge (the first build takes an hour or m
 run = "script/build-ladybird"
 
 [tasks.build]
-description = "Build Zanybird, and the bridge if it changed"
+description = "Build Lazybird, and the bridge if it changed"
 run = "cargo build"
 
 [tasks.bundle]
-description = "Put Zanybird.app together, with Ladybird inside, in target/release (macOS)"
+description = "Put Lazybird.app together, with Ladybird inside, in target/release (macOS)"
 run = "script/bundle-macos"
 
 [tasks.dev]
-description = "Run Zanybird, with any URLs to open"
+description = "Run Lazybird, with any URLs to open"
 alias = "r"
 run = "cargo run --"
 
 [tasks."dev:debug"]
-description = "Run Zanybird, logging every event the engine reports"
-env = { RUST_LOG = "info,zanybird=debug" }
+description = "Run Lazybird, logging every event the engine reports"
+env = { RUST_LOG = "info,lazybird=debug" }
 run = "cargo run --"
 
 [tasks."dev:copy"]
-description = "Run Zanybird, painting copies of the frames instead of showing the Compositor's remote layer"
-env = { ZANYBIRD_COPY_FRAMES = "1", RUST_LOG = "info,zanybird=debug" }
+description = "Run Lazybird, painting copies of the frames instead of showing the Compositor's remote layer"
+env = { LAZYBIRD_COPY_FRAMES = "1", RUST_LOG = "info,lazybird=debug" }
 run = "cargo run --"
 
 [tasks.fmt]
@@ -85,12 +85,12 @@ run = [{ task = "lint" }, { task = "test" }]
 
 [tasks.test]
 description = "Run the unit tests and the tests of the browser window's interface"
-run = "cargo test -p zanybird --bins"
+run = "cargo test -p lazybird --bins"
 
 [tasks."test:linux"]
-description = "Build and test Zanybird for Linux in a Fedora container (Podman or Docker)"
+description = "Build and test Lazybird for Linux in a Fedora container (Podman or Docker)"
 run = "script/test-linux"
 
 [tasks."test:e2e"]
 description = "Run the end-to-end tests, which start the browser with the Ladybird engine and show its windows"
-run = "cargo test -p zanybird --test e2e -- --ignored --test-threads=1"
+run = "cargo test -p lazybird --test e2e -- --ignored --test-threads=1"

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -11,7 +11,7 @@
 
 #include "TabHistories.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 // The tables of Ladybird's SessionStore that SessionHistorySnapshotStorage reads and writes, as they are after its
 // migrations, with SessionTabs cut down to what this store needs. When an update of Ladybird changes them, a new
@@ -180,7 +180,7 @@ OwnPtr<TabHistories> TabHistories::open()
         return {};
     auto opened = [&]() -> ErrorOr<NonnullOwnPtr<TabHistories>> {
         // Deleting a tab's row deletes its history, through the foreign keys.
-        auto database = TRY(Database::Database::create(WebView::Application::profile().paths().data, "zanybird-tab-histories"sv, { .foreign_keys = Database::Database::ForeignKeys::Yes }));
+        auto database = TRY(Database::Database::create(WebView::Application::profile().paths().data, "lazybird-tab-histories"sv, { .foreign_keys = Database::Database::ForeignKeys::Yes }));
         if (TRY(migrate_schema(database)) != Database::MigrationOutcome::Success)
             return Error::from_string_literal("The database is of a newer version");
         auto snapshot_statements = TRY(prepare_session_history_snapshot_statements(database));
@@ -193,7 +193,7 @@ OwnPtr<TabHistories> TabHistories::open()
         return adopt_nonnull_own_or_enomem(new (nothrow) TabHistories(move(database), move(snapshot_statements), statements));
     }();
     if (opened.is_error()) {
-        warnln("Zanybird: Unable to open the database of the tabs' histories: {}", opened.error());
+        warnln("Lazybird: Unable to open the database of the tabs' histories: {}", opened.error());
         return {};
     }
     return opened.release_value();
@@ -218,7 +218,7 @@ Optional<WebView::SessionHistorySnapshot> TabHistories::load(u64 key)
         return TRY(load_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key), static_cast<size_t>(*current_used_step_index)));
     }();
     if (snapshot.is_error()) {
-        warnln("Zanybird: Unable to read the history of a tab: {}", snapshot.error());
+        warnln("Lazybird: Unable to read the history of a tab: {}", snapshot.error());
         return {};
     }
     return snapshot.release_value();
@@ -239,14 +239,14 @@ void TabHistories::store(u64 key, WebView::SessionHistorySnapshot const& snapsho
         return store_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key), snapshot);
     });
     if (stored.is_error())
-        warnln("Zanybird: Unable to save the history of a tab: {}", stored.error());
+        warnln("Lazybird: Unable to save the history of a tab: {}", stored.error());
 }
 
 void TabHistories::delete_tab(u64 key)
 {
     auto deleted = m_database->try_execute_bound_statement(m_statements.delete_tab, [&](auto& bind) -> ErrorOr<void> { return bind("id"sv, static_cast<i64>(key)); });
     if (deleted.is_error())
-        warnln("Zanybird: Unable to delete the history of a tab: {}", deleted.error());
+        warnln("Lazybird: Unable to delete the history of a tab: {}", deleted.error());
 }
 
 void TabHistories::keep_only(ReadonlySpan<u64> keys)
@@ -259,7 +259,7 @@ void TabHistories::keep_only(ReadonlySpan<u64> keys)
         stored.append(static_cast<u64>(TRY(row.read_integer<i64>("id"sv))));
         return {}; });
     if (read.is_error()) {
-        warnln("Zanybird: Unable to read the tabs' histories: {}", read.error());
+        warnln("Lazybird: Unable to read the tabs' histories: {}", read.error());
         return;
     }
     for (auto key : stored) {

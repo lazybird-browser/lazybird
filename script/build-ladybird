@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 """
-Builds Ladybird from the submodule in third_party/ladybird, along with the bridge in bridge/ that Zanybird links to.
+Builds Ladybird from the submodule in third_party/ladybird, along with the bridge in bridge/ that Lazybird links to.
 
 This goes through Ladybird's own build tooling (Meta/ladybird.py), which fetches vcpkg and builds Ladybird's
 dependencies, then configures Ladybird's CMake build with the bridge added to it. The first build takes a while and
@@ -18,9 +18,9 @@ import sys
 
 from pathlib import Path
 
-ZANYBIRD_ROOT = Path(__file__).resolve().parent.parent
-LADYBIRD_SOURCE_DIR = ZANYBIRD_ROOT / "third_party" / "ladybird"
-INJECT_FILE = ZANYBIRD_ROOT / "bridge" / "inject.cmake"
+LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_SOURCE_DIR = LAZYBIRD_ROOT / "third_party" / "ladybird"
+INJECT_FILE = LAZYBIRD_ROOT / "bridge" / "inject.cmake"
 INJECT_VARIABLE = "CMAKE_PROJECT_ladybird_INCLUDE"
 
 
@@ -28,7 +28,7 @@ def ensure_submodule():
     if (LADYBIRD_SOURCE_DIR / "Meta" / "ladybird.py").exists():
         return
     print("Fetching the Ladybird submodule...")
-    subprocess.check_call(["git", "submodule", "update", "--init", "third_party/ladybird"], cwd=ZANYBIRD_ROOT)
+    subprocess.check_call(["git", "submodule", "update", "--init", "third_party/ladybird"], cwd=LAZYBIRD_ROOT)
 
 
 # Ladybird's build runs these commands. Ladybird's BuildInstructionsLadybird.md lists the tools, and mise.toml installs
@@ -74,7 +74,7 @@ def cmake_cache_value(build_dir: Path, name: str):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--preset", default=os.environ.get("ZANYBIRD_LADYBIRD_PRESET", "Release"))
+    parser.add_argument("--preset", default=os.environ.get("LAZYBIRD_LADYBIRD_PRESET", "Release"))
     parser.add_argument("--jobs", "-j")
     args = parser.parse_args()
 
@@ -128,11 +128,11 @@ def main():
 
     # The bridge depends on the ladybird target. That target builds each helper process into Ladybird.app and copies
     # the resources next to them.
-    ladybird.build_main(build_dir, args.jobs, "zanybird_bridge")
+    ladybird.build_main(build_dir, args.jobs, "lazybird_bridge")
 
     print()
     print(f"Built Ladybird and the bridge in {build_dir}")
-    print("Run Zanybird with: cargo run")
+    print("Run Lazybird with: cargo run")
 
 
 if __name__ == "__main__":

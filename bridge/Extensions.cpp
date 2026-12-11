@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -17,9 +17,9 @@
 #include "Extensions.h"
 #include "View.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
-ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, ZbTabId owner_tab, ZbWindowId window, String extension_id)
+ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, LbTabId owner_tab, LbWindowId window, String extension_id)
     : ExtensionPopup(owner_view_id, move(extension_id))
     , m_engine(engine)
     , m_view(move(view))
@@ -37,7 +37,7 @@ ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View>
 ExtensionPopupInShell::~ExtensionPopupInShell()
 {
     if (m_is_ready_to_show)
-        send(ZB_EXTENSION_POPUP_CLOSE);
+        send(LB_EXTENSION_POPUP_CLOSE);
     m_engine.extension_popup_view_will_close(*this, m_window);
 }
 
@@ -52,19 +52,19 @@ void ExtensionPopupInShell::did_resize(Gfx::IntSize size)
     auto device_size = (size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
     m_view->resize(device_size, device_pixel_ratio);
     if (m_is_ready_to_show)
-        send(ZB_EXTENSION_POPUP_RESIZE);
+        send(LB_EXTENSION_POPUP_RESIZE);
 }
 
 void ExtensionPopupInShell::did_become_ready_to_show()
 {
     m_is_ready_to_show = true;
-    send(ZB_EXTENSION_POPUP_OPEN);
+    send(LB_EXTENSION_POPUP_OPEN);
     // The shell drops the frames of a popup that it does not know yet.
     m_view->send_frame();
     m_view->release_held_dialog();
 }
 
-void ExtensionPopupInShell::send(ZbExtensionPopupEvent event) const
+void ExtensionPopupInShell::send(LbExtensionPopupEvent event) const
 {
     auto const& callbacks = m_engine.callbacks();
     auto id = extension_id().bytes_as_string_view();
@@ -112,7 +112,7 @@ void Engine::send_extension_actions()
         send_extension_actions_of(window);
 }
 
-void Engine::send_extension_actions_of(ZbWindowId window_id)
+void Engine::send_extension_actions_of(LbWindowId window_id)
 {
     if (!m_toolbar_icons)
         m_toolbar_icons = make<WebView::ExtensionToolbarIcons>([this] { send_extension_actions(); });
@@ -188,14 +188,14 @@ void Engine::send_extension_actions_of(ZbWindowId window_id)
     }
     m_toolbar_icons->keep_only(load_serials);
 
-    auto zb = [](ByteString const& string) { return ZbString { string.characters(), string.length() }; };
-    Vector<ZbExtensionAction> actions;
+    auto lb = [](ByteString const& string) { return LbString { string.characters(), string.length() }; };
+    Vector<LbExtensionAction> actions;
     for (auto const& button : buttons) {
         actions.append({
-            .id = zb(button.id),
-            .name = zb(button.name),
-            .title = zb(button.title),
-            .badge_text = zb(button.badge_text),
+            .id = lb(button.id),
+            .name = lb(button.name),
+            .title = lb(button.title),
+            .badge_text = lb(button.badge_text),
             .badge_background_color = button.badge_background_color,
             .badge_text_color = button.badge_text_color,
             .enabled = button.enabled,
@@ -210,7 +210,7 @@ void Engine::send_extension_actions_of(ZbWindowId window_id)
     m_callbacks.extension_actions_changed(m_callbacks.context, window_id, actions.data(), actions.size(), has_extensions);
 }
 
-void Engine::click_extension_action(ZbTabId tab_id, StringView extension_id)
+void Engine::click_extension_action(LbTabId tab_id, StringView extension_id)
 {
     auto* view = find_tab(tab_id);
     if (!view)
@@ -227,7 +227,7 @@ void Engine::click_extension_action(ZbTabId tab_id, StringView extension_id)
     }
 }
 
-void Engine::open_extension_options(ZbTabId tab_id, StringView extension_id)
+void Engine::open_extension_options(LbTabId tab_id, StringView extension_id)
 {
     auto* view = find_tab(tab_id);
     if (!view)
@@ -241,13 +241,13 @@ void Engine::open_extension_options(ZbTabId tab_id, StringView extension_id)
 void Engine::set_extension_pinned(StringView extension_id, bool pinned)
 {
     if (auto result = extension_registry().set_pinned_to_toolbar(extension_id, pinned); result.is_error())
-        warnln("Zanybird: Unable to move the toolbar button of the extension {}: {}", extension_id, result.error());
+        warnln("Lazybird: Unable to move the toolbar button of the extension {}: {}", extension_id, result.error());
     send_extension_actions();
 }
 
 OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id)
 {
-    Optional<ZbTabId> owner_tab;
+    Optional<LbTabId> owner_tab;
     for (auto& [tab_id, view] : m_tabs) {
         if (view.ptr() == &owner_view)
             owner_tab = tab_id;
@@ -255,26 +255,26 @@ OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImpl
     if (!owner_tab.has_value())
         return WebView::Application::create_extension_popup(owner_view, move(extension_id));
 
-    auto view = View::create_extension_popup(*this, zb_allocate_tab_id(), owner_view);
+    auto view = View::create_extension_popup(*this, lb_allocate_tab_id(), owner_view);
     if (view.is_error()) {
-        warnln("Zanybird: Unable to open the popup of the extension {}: {}", extension_id, view.error());
+        warnln("Lazybird: Unable to open the popup of the extension {}: {}", extension_id, view.error());
         return {};
     }
     auto window = window_of(*owner_tab).value_or(m_focused_window);
     return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, window, move(extension_id));
 }
 
-void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, ZbWindowId window_id)
+void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, LbWindowId window_id)
 {
     m_popup = &popup;
     auto& view = popup.popup_view();
     if (auto window = m_windows.get(window_id); window.has_value())
         apply_window_display(view, *window);
-    auto host_id = page_host_id(window_id, ZB_PANE_EXTENSION_POPUP);
+    auto host_id = page_host_id(window_id, LB_PANE_EXTENSION_POPUP);
     if (!WebView::PageHost::find(host_id)) {
         WebView::PageHost::create(host_id,
             {
-                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_EXTENSION_POPUP, context_id_of(host_handle)); },
+                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_EXTENSION_POPUP, context_id_of(host_handle)); },
                 .on_synchronized_resize_frame_held = [](u64) {},
                 .on_synchronized_resize_committed = [](u64) {},
             });
@@ -285,9 +285,9 @@ void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, ZbWindowId 
     }
 }
 
-void Engine::extension_popup_view_will_close(ExtensionPopupInShell& popup, ZbWindowId window_id)
+void Engine::extension_popup_view_will_close(ExtensionPopupInShell& popup, LbWindowId window_id)
 {
-    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_EXTENSION_POPUP))) {
+    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, LB_PANE_EXTENSION_POPUP))) {
         page_host->show_view(nullptr);
         page_host->remove_view(popup.popup_view());
     }
@@ -295,13 +295,13 @@ void Engine::extension_popup_view_will_close(ExtensionPopupInShell& popup, ZbWin
         m_popup = nullptr;
 }
 
-void Engine::extension_popup_shown(ZbTabId popup_tab)
+void Engine::extension_popup_shown(LbTabId popup_tab)
 {
     if (m_popup && m_popup->popup_view().tab_id() == popup_tab)
         m_popup->popup_view().set_accepts_input(true);
 }
 
-void Engine::close_extension_popup_of(ZbTabId owner_tab)
+void Engine::close_extension_popup_of(LbTabId owner_tab)
 {
     if (auto* view = find_tab(owner_tab))
         close_extension_popup(view->view_id());
@@ -311,7 +311,7 @@ void Engine::window_requested(WebView::WindowRequest const& request)
 {
     // Extensions name only the tabs that the engine showed them, which are the tabs with a page.
     auto tab_gone = [&] { WebView::ExtensionTabs::window_request_done(request.id, "The tab is gone"_string, {}); };
-    Vector<ZbTabMove> moves;
+    Vector<LbTabMove> moves;
     moves.ensure_capacity(request.moves.size());
     for (auto const& tab_move : request.moves) {
         auto tab = tab_of_view(tab_move.view_id);
@@ -321,7 +321,7 @@ void Engine::window_requested(WebView::WindowRequest const& request)
         }
         moves.unchecked_append({ .tab = *tab, .window = tab_move.window_key, .index = tab_move.index });
     }
-    ZbTabId tab = 0;
+    LbTabId tab = 0;
     if (request.view_id.has_value()) {
         auto found = tab_of_view(*request.view_id);
         if (!found.has_value()) {
@@ -333,13 +333,13 @@ void Engine::window_requested(WebView::WindowRequest const& request)
     if (request.kind == WebView::WindowRequest::Kind::RemoveWindow)
         m_window_removals.set(request.id, request.window_key);
     Vector<ByteString> urls;
-    Vector<ZbString> zb_urls;
+    Vector<LbString> lb_urls;
     for (auto const& url : request.urls)
         urls.append(url.serialize().to_byte_string());
     for (auto const& url : urls)
-        zb_urls.append({ url.characters(), url.length() });
+        lb_urls.append({ url.characters(), url.length() });
 
-    ZbWindowRequest zb_request {
+    LbWindowRequest lb_request {
         .id = request.id,
         .kind = to_underlying(request.kind),
         .moves = moves.data(),
@@ -347,8 +347,8 @@ void Engine::window_requested(WebView::WindowRequest const& request)
         .tab = tab,
         .window = request.window_key,
         .pinned = request.pinned,
-        .urls = zb_urls.data(),
-        .url_count = zb_urls.size(),
+        .urls = lb_urls.data(),
+        .url_count = lb_urls.size(),
         .has_focused = request.focused.has_value(),
         .focused = request.focused.value_or(false),
         .has_state = request.state.has_value(),
@@ -364,10 +364,10 @@ void Engine::window_requested(WebView::WindowRequest const& request)
         .draw_attention = request.draw_attention,
         .is_private = request.is_private,
     };
-    m_callbacks.window_request(m_callbacks.context, &zb_request);
+    m_callbacks.window_request(m_callbacks.context, &lb_request);
 }
 
-void Engine::window_request_done(u64 request_id, Optional<ByteString> error, Optional<ZbWindowId> new_window)
+void Engine::window_request_done(u64 request_id, Optional<ByteString> error, Optional<LbWindowId> new_window)
 {
     if (auto window = m_window_removals.take(request_id); window.has_value() && !error.has_value() && window_has_tabs(*window)) {
         m_closing_windows.set(request_id, *window);
@@ -379,7 +379,7 @@ void Engine::window_request_done(u64 request_id, Optional<ByteString> error, Opt
     WebView::ExtensionTabs::window_request_done(request_id, move(error_string), new_window);
 }
 
-bool Engine::window_has_tabs(ZbWindowId window) const
+bool Engine::window_has_tabs(LbWindowId window) const
 {
     for (auto const& [_, tab_window] : m_tab_windows) {
         if (tab_window == window)

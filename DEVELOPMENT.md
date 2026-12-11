@@ -1,17 +1,17 @@
-# Developing Zanybird
+# Developing Lazybird
 
-How Zanybird is put together, how to build it, and how its parts work. [README.md](README.md) is for
+How Lazybird is put together, how to build it, and how its parts work. [README.md](README.md) is for
 people who use the browser. [AGENTS.md](AGENTS.md) has the rules for working in the code.
 
 ## How it works
 
 ```
-┌──────────────────────── zanybird process ────────────────────────┐
+┌──────────────────────── lazybird process ────────────────────────┐
 │  main thread: GPUI                  "ladybird" thread            │
 │  ┌──────────────────────┐ commands  ┌──────────────────────────┐ │
-│  │ Browser (sidebar,    │ ────────► │ Zanybird::Engine         │ │
+│  │ Browser (sidebar,    │ ────────► │ Lazybird::Engine         │ │
 │  │ toolbar)             │           │  (WebView::Application)  │ │
-│  │ ┌──────────────────┐ │ ◄──────── │ Zanybird::View per tab   │ │
+│  │ ┌──────────────────┐ │ ◄──────── │ Lazybird::View per tab   │ │
 │  │ │ page: NSView +   │ │  events   │  (HeadlessWebView)       │ │
 │  │ │ CALayerHost      │ │           └────────────┬─────────────┘ │
 │  │ └────────▲─────────┘ │                        │               │
@@ -22,7 +22,7 @@ people who use the browser. [AGENTS.md](AGENTS.md) has the rules for working in 
               └──────────── ladybird-gpu (Compositor), ladybird-render, ladybird-net, …
 ```
 
-The engine runs inside Zanybird's own process, in place of the Hub process that Ladybird's Qt UI
+The engine runs inside Lazybird's own process, in place of the Hub process that Ladybird's Qt UI
 talks to. It starts Ladybird's helper processes from the `Ladybird.app` that the Ladybird build
 makes.
 
@@ -31,18 +31,18 @@ makes.
   the browser that Ladybird's Hub process runs. Each tab is a `View`, a `HeadlessWebView`. Each
   window has three `WebView::PageHost`s, each with a remote layer of Ladybird's Compositor: one shows
   the active tab, one the second pane of a split, and one the popup of an extension's toolbar
-  button. `zanybird_bridge.h` is the C interface to it. The bridge builds as part of Ladybird's own
+  button. `lazybird_bridge.h` is the C interface to it. The bridge builds as part of Ladybird's own
   CMake build (see `bridge/inject.cmake`), so it compiles with the same flags as Ladybird's
   libraries.
 - **`crates/ladybird_sys`** is the hand-written Rust declaration of that C interface, and links the
   bridge.
-- **`crates/zanybird`** is the GPUI app. It runs the engine on a thread of its own. On macOS, it
+- **`crates/lazybird`** is the GPUI app. It runs the engine on a thread of its own. On macOS, it
   shows the page in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a
   `CALayerHost` for the Compositor's CoreAnimation context. The Compositor commits the page's frames
   into that context, so they go to the screen through the window server, and never pass through
-  Zanybird.
+  Lazybird.
 
-  On Linux, where there is no remote layer, and with `ZANYBIRD_COPY_FRAMES=1`, the page's frames are
+  On Linux, where there is no remote layer, and with `LAZYBIRD_COPY_FRAMES=1`, the page's frames are
   copied out of CPU memory and painted as GPUI images instead (`page.rs`). Each split pane and an
   extension's popup do the same. The macOS-only modules (`page_view.rs`, `resize_sync.rs`,
   `open_panel.rs`) have stand-ins on other systems with the same interface (`page_view_unavailable.rs`,
@@ -51,8 +51,8 @@ makes.
 - **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
   1.0.0, Longbridge's component library, which the text inputs and menus come from. It is built
   against GPUI's crates.io release; `[patch.crates-io]` in `Cargo.toml` points that release at the
-  GPUI commit Zanybird pins, so there is one GPUI in the build. The copy has the few changes that
-  Zanybird needs, each marked `ZANYBIRD:`.
+  GPUI commit Lazybird pins, so there is one GPUI in the build. The copy has the few changes that
+  Lazybird needs, each marked `LAZYBIRD:`.
   `.agents/skills/update-gpui/SKILL.md` says how to update GPUI and the copy.
 
 ## Building
@@ -67,9 +67,9 @@ You need [mise](https://mise.jdx.dev). It installs Rust, Python, CMake, Ninja an
   [build instructions](third_party/ladybird/Documentation/BuildInstructionsLadybird.md) list for
   your distribution, which include Qt 6.10 or newer and those build tools, and GPUI's: on Fedora,
   `fontconfig-devel wayland-devel libxkbcommon-devel libxcb-devel libxkbcommon-x11-devel
-  vulkan-loader`. The bridge also links GIO. Zanybird is tested on Fedora 45.
+  vulkan-loader`. The bridge also links GIO. Lazybird is tested on Fedora 45.
 
-Then build Ladybird and the bridge, and run Zanybird:
+Then build Ladybird and the bridge, and run Lazybird:
 
 ```sh
 git submodule update --init
@@ -79,16 +79,16 @@ mise run dev        # Or: mise run dev https://ladybird.org
 ```
 
 After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes: the build
-script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks` lists the tasks:
+script of `ladybird_sys` runs Ninja on the `lazybird_bridge` target. `mise tasks` lists the tasks:
 
 | Task        | What it does                                                             |
 | ----------- | ------------------------------------------------------------------------ |
 | `ladybird`  | Builds Ladybird and the bridge (`script/build-ladybird`)                 |
-| `build`     | Builds Zanybird                                                          |
-| `dev`       | Runs Zanybird, with any URLs to open                                     |
-| `dev:debug` | Runs Zanybird, logging every event the engine reports                    |
-| `dev:copy`  | Runs Zanybird, painting copies of the frames instead of the remote layer |
-| `bundle`    | Makes `Zanybird.app`, with Ladybird inside, in `target/release` (macOS)  |
+| `build`     | Builds Lazybird                                                          |
+| `dev`       | Runs Lazybird, with any URLs to open                                     |
+| `dev:debug` | Runs Lazybird, logging every event the engine reports                    |
+| `dev:copy`  | Runs Lazybird, painting copies of the frames instead of the remote layer |
+| `bundle`    | Makes `Lazybird.app`, with Ladybird inside, in `target/release` (macOS)  |
 | `fmt`       | Formats the Rust and the bridge's C++                                    |
 | `lint`      | Checks formatting and runs Clippy                                        |
 | `test`      | Runs the unit tests and the UI tests                                     |
@@ -96,7 +96,7 @@ script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks
 | `check`     | `lint` and `test`, as before a commit                                    |
 | `test:linux`| Builds and tests for Linux in a Fedora container (`script/test-linux`)   |
 
-`cargo test -p zanybird` runs the tests.
+`cargo test -p lazybird` runs the tests.
 
 `mise run test:linux` checks the Linux build from any machine with Podman or Docker. It builds the
 image in `script/linux/Containerfile` (Fedora 45, with Ladybird's and GPUI's packages, Xvfb and a
@@ -109,12 +109,12 @@ the volume. A CI job would run the same container and tasks.
 Notes:
 
 - `script/build-ladybird` stops if a build tool is missing, and installs the Rust toolchain that
-  Ladybird pins, which differs from Zanybird's. Run it through mise (`mise run ladybird`): on macOS,
+  Ladybird pins, which differs from Lazybird's. Run it through mise (`mise run ladybird`): on macOS,
   the `[env]` of `mise.toml` tells aclocal where the conda tools' macros are, and puts Apple's
   `libtool` before conda's GNU libtool, which Skia's build cannot use.
 - GPUI has no display backend on Linux unless a feature names one, so `Cargo.toml` turns on its
   `x11` and `wayland` features.
-- mise sets `RUSTUP_TOOLCHAIN` to Zanybird's toolchain in this directory, over any Rust that a global
+- mise sets `RUSTUP_TOOLCHAIN` to Lazybird's toolchain in this directory, over any Rust that a global
   mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`.
 - vcpkg hashes the CMake version into every dependency it builds, so changing the CMake version in
@@ -127,18 +127,18 @@ Notes:
 
 | Variable                      | What it does                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------- |
-| `ZANYBIRD_PROFILE_DIR`        | Where the profile is, instead of `Zanybird/Profile` in the system's data folder   |
-| `ZANYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of showing the remote layers           |
-| `ZANYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `ZANYBIRD_LADYBIRD_ARGS=--devtools`            |
-| `ZANYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`                 |
-| `ZANYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of having Ninja bring it up to date           |
-| `ZANYBIRD_LADYBIRD_PRESET`    | The preset that `script/build-ladybird` builds by default                         |
-| `RUST_LOG=zanybird=debug`     | Logs every event the engine reports                                               |
-| `ZANYBIRD_AUTOMATION_SOCKET`  | A Unix socket that the end-to-end tests drive the browser through                 |
+| `LAZYBIRD_PROFILE_DIR`        | Where the profile is, instead of `Lazybird/Profile` in the system's data folder   |
+| `LAZYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of showing the remote layers           |
+| `LAZYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `LAZYBIRD_LADYBIRD_ARGS=--devtools`            |
+| `LAZYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`                 |
+| `LAZYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of having Ninja bring it up to date           |
+| `LAZYBIRD_LADYBIRD_PRESET`    | The preset that `script/build-ladybird` builds by default                         |
+| `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                                               |
+| `LAZYBIRD_AUTOMATION_SOCKET`  | A Unix socket that the end-to-end tests drive the browser through                 |
 
 ## The source
 
-`crates/zanybird/src`:
+`crates/lazybird/src`:
 
 | File              | What it holds                                                         |
 | ----------------- | --------------------------------------------------------------------- |
@@ -163,12 +163,12 @@ Notes:
 
 ### The engine and its events
 
-- The engine runs on its own thread, which `zb_engine_run()` starts. The shell's commands go to it
-  through `run_on_engine` and `run_on_tab` in `zanybird_bridge.cpp`, which drop a command that
+- The engine runs on its own thread, which `lb_engine_run()` starts. The shell's commands go to it
+  through `run_on_engine` and `run_on_tab` in `lazybird_bridge.cpp`, which drop a command that
   comes before the engine runs. A window tells the engine of itself again once the engine is ready.
 - Each of `Engine`'s commands is a `Command`, which `run()` in `engine.rs` turns into a call of the
   bridge, or which a test's engine records.
-- The engine's callbacks (`ZbCallbacks`) become `EngineEvent`s, which `Hub::dispatch` sends to the
+- The engine's callbacks (`LbCallbacks`) become `EngineEvent`s, which `Hub::dispatch` sends to the
   window they are for: a tab's events to the window that has the tab, a window's to that window, and
   the rest to the focused window or to every window.
 
@@ -196,7 +196,7 @@ Notes:
   CoreAnimation commit waits up to a frame for the panes' frames at the new size. Both panes of a
   split do this, so the divider moves with the pages.
 - Each window tells the engine its display's refresh rate, and on macOS its `CGDirectDisplayID`,
-  whose display link the Compositor times the frames by (`zb_window_set_display`); it tells it again
+  whose display link the Compositor times the frames by (`lb_window_set_display`); it tells it again
   when the window moves. Ladybird sends that to the Compositor only when the UI sets it, which a page
   of a site that the tab goes to later never gets, and the Compositor then paces that page to 60
   frames a second. So `View::prepare_page_for_navigable` sends it to each new page.
@@ -223,7 +223,7 @@ Notes:
   (`open_downloaded_file`), as AppKit opens files on the main thread.
 - **Completing in the location bar.** Ladybird marks a suggestion `can_be_inline_completed` only
   for an address the user went to directly, which the history counts from the visits that
-  `zb_tab_load` makes with `from_location_bar`. `location_bar.rs` completes the typed text to the
+  `lb_tab_load` makes with `from_location_bar`. `location_bar.rs` completes the typed text to the
   first such suggestion, as Ladybird's `Omnibox` does, in a simpler form: it completes only at the
   end of the text, keeps the completion while the user types into it, and completes nothing after a
   key that deletes until the user types again.
@@ -234,20 +234,20 @@ Notes:
   `tab_discarded`, marks the tab unloaded, and creates it again with the same ID when it shows;
   `Engine::create_tab` then restores the history and the state. Ladybird discards only tabs whose
   history the view reports (`set_reports_session_history`), which the bridge turns on for tabs of
-  normal windows, and never a pinned tab, which the shell tells it of (`zb_tab_set_pinned`).
+  normal windows, and never a pinned tab, which the shell tells it of (`lb_tab_set_pinned`).
 - **Tab histories.** Each tab of a normal window has a random `history_key`, which the session
-  keeps. The shell gives it to the engine (`zb_tab_set_history_key`) before it opens the tab. A
+  keeps. The shell gives it to the engine (`lb_tab_set_history_key`) before it opens the tab. A
   second after the tab's history changes (`did_change_session_history`), and when the engine quits,
-  `TabHistories` writes it to the profile's `zanybird-tab-histories` database, and `create_tab`
+  `TabHistories` writes it to the profile's `lazybird-tab-histories` database, and `create_tab`
   restores it for a key that has one. When the shell starts, it tells the engine the keys of its
-  session (`zb_engine_keep_tab_histories`), and the engine deletes the others. The tables, and the
+  session (`lb_engine_keep_tab_histories`), and the engine deletes the others. The tables, and the
   code that reads and writes them (`bridge/SessionHistorySnapshotStorage.cpp`), come from Ladybird's
   Qt UI, which keeps its sessions in the same way.
 - **Closed tabs.** When the user closes a tab that ⇧⌘T can reopen, the shell closes it with
   `ClosedTabHistory::Keep`, and the `Engine` keeps the tab's session history under its ID. The
   `SessionTab` in the hub's list of closed tabs and windows carries that ID (`engine_tab`, not
   saved). A reopened tab gets a new ID: the old view may not have closed yet. So the shell first
-  sends `zb_tab_restore_closed_history(old, new)`, and `Engine::create_tab` restores the history as
+  sends `lb_tab_restore_closed_history(old, new)`, and `Engine::create_tab` restores the history as
   for a discarded tab. The hub tells the engine to forget the history of a tab it drops from the
   list, and of the tabs of a window that it does not keep, such as the last window.
 - **Find in page.** Plain text is found by the engine. Whole words and regular expressions are found
@@ -256,7 +256,7 @@ Notes:
   its own origin.
 - **Extensions.** `bridge/Extensions.cpp` sends each window the toolbar buttons of the extensions for
   its active tab. Extensions see the windows and their tabs as each browser window reports them
-  (`Browser::report_window`, `zb_window_report`), which it does after each change that they see:
+  (`Browser::report_window`, `lb_window_report`), which it does after each change that they see:
   the tabs and their order, the shown tab, the tab that the user moved, the focus and the frame. The
   engine gives Ladybird the report with the tabs' views, as `ExtensionTabs::window_did_report()`
   wants. A window reports that it closes before its tabs close, and again when a tab gets a page,
@@ -264,18 +264,18 @@ Notes:
   each tab a window of its own after a second. Extensions' requests to change the windows, such as
   `tabs.move()` and `windows.create()`, come as `EngineEvent::WindowRequest`, which
   `browser/extension_windows.rs` carries out as the user would, and the shell answers with
-  `zb_window_request_done` after the windows that changed reported. A new window answers with its
+  `lb_window_request_done` after the windows that changed reported. A new window answers with its
   first report. Ladybird forgets a closed window only once its tabs' views are gone, so the engine
   holds the answer to `windows.remove()` until then. The shell knows a popup only once it is ready to show, so the popup's `View`
   holds a dialog until then. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with
   content, at a settled size), and only then does the shell hear of it; another click on the button
   before then cancels it.
-- **Themes.** The hub keeps one `ThemeRegistry` for every window, read from `zanybird-themes` in the
+- **Themes.** The hub keeps one `ThemeRegistry` for every window, read from `lazybird-themes` in the
   profile, never from Zed's own directories. The theme browser (`theme_browser.rs`) asks Zed's
   extension API (`api.zed.dev/extensions?provides=themes`) through `ureq` on a background thread,
   downloads an extension's `.tar.gz` to read its `themes/*.json`, and installs an extension by
-  writing those files to `zanybird-themes/<id>/`. A tried theme is `Hub::previewed_theme`, which
+  writing those files to `lazybird-themes/<id>/`. A tried theme is `Hub::previewed_theme`, which
   every window shows in place of its chosen theme until the theme browser closes. Tests give the hub
   a `ThemeSource` of their own and a temporary themes directory.
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
@@ -290,12 +290,12 @@ Notes:
   (`bridge/ClipboardMacOS.mm`), with each of the item's text, HTML and PNG representations. Pasted
   RTF becomes HTML and text, and TIFF becomes PNG, since a page can't read either. On Linux, the
   clipboard belongs to the shell's connection to the display server, so the bridge asks the shell
-  (`bridge/ClipboardShell.cpp`): `read_clipboard` asks for the text, which `zb_engine_clipboard_read`
+  (`bridge/ClipboardShell.cpp`): `read_clipboard` asks for the text, which `lb_engine_clipboard_read`
   answers, and `write_clipboard` puts text or a PNG on it: GPUI's clipboard has no HTML. So the engine reads the clipboard only asynchronously,
   through `read_clipboard_text` and `read_clipboard_item`.
 - **Keys.** The key bindings say `secondary`, which GPUI reads as ⌘ on macOS and Ctrl elsewhere
   (`main.rs`), and `platform_text.rs` names the key in the interface's text.
-- **Developer tools.** View Source asks the view for its source (`zb_tab_view_source`), which
+- **Developer tools.** View Source asks the view for its source (`lb_tab_view_source`), which
   Ladybird opens in a new tab through `open_blank_new_tab()`. Ladybird's developer tools are a
   server that speaks Firefox's remote debugging protocol, with Firefox as the client.
   `Engine::open_devtools()` starts the server and has Ladybird open Firefox for the focused tab.
@@ -303,33 +303,33 @@ Notes:
   Firefox Developer Edition and Nightly to the end of the `PATH` when there is no Firefox.app. A
   context menu offers Inspect Element while a client is connected (`can_inspect_element`).
 - **Context menus.** `View::did_request_context_menu()` sends the shell what the menu is for, with
-  the items that extensions add (`extension_items`), which `zb_tab_click_extension_menu_item()`
+  the items that extensions add (`extension_items`), which `lb_tab_click_extension_menu_item()`
   clicks. For selected text, Ladybird makes the link to the highlight only after the menu opens
   (`did_make_link_to_highlight`); if the user picks Copy Link to Highlight before it arrives, the
   view copies it when it does.
 - **Passkeys.** Ladybird runs WebAuthn ceremonies itself, with a macOS backend that keeps passkeys
   in the keychain, and asks its UI to show each step. `View` turns its passkey hooks into one
   `passkey_prompt` callback per step (a choice, a security key with an optional QR code, a PIN, or
-  a message), each with an ID that `zb_tab_answer_passkey_prompt` answers. A new step answers an
+  a message), each with an ID that `lb_tab_answer_passkey_prompt` answers. A new step answers an
   open one with nothing, as Ladybird's Qt UI does. `browser/passkey_prompt.rs` draws the steps on
   one card, and paints the QR code's modules itself.
 - **Tab indicators.** `View` reports Ladybird's tab indicators (playing audio, using the location,
   the microphone or the camera) and the tab's mute state together, whenever either changes
   (`tab_indicators_changed`). It also checks in `did_change_state()`, as an extension can mute a
-  tab without telling the view otherwise. `zb_tab_set_muted` mutes a tab.
+  tab without telling the view otherwise. `lb_tab_set_muted` mutes a tab.
 - **Pinches.** The page view's `magnifyWithEvent:`, and GPUI's `PinchEvent` where the frames are
   copied, send each step of a touchpad pinch to the engine as a `Web::PinchEvent`
-  (`zb_tab_pinch_event`). Ladybird dispatches a wheel event with Control held for it, which a page
+  (`lb_tab_pinch_event`). Ladybird dispatches a wheel event with Control held for it, which a page
   can cancel, and otherwise zooms the visual viewport in the Compositor. The first step of each
   pinch starts a new gesture.
 - **Swipes.** A two-finger swipe that no scroller of the page takes goes back or forward
   (`browser/swipe.rs`), as in Ladybird's own macOS frontend.
 - **Site settings.** `View` sends the settings of the page's site (`site_settings`) while the shell
-  watches them (`zb_tab_watch_site_settings`): once when the panel opens, and again when Ladybird's
+  watches them (`lb_tab_watch_site_settings`): once when the panel opens, and again when Ladybird's
   settings, the page's site, or what content blocking blocked on it change. It reads them as
-  Ladybird's Qt panel does, from `Settings` and the view's permission rows, and the `zb_tab_set_site_*`
+  Ladybird's Qt panel does, from `Settings` and the view's permission rows, and the `lb_tab_set_site_*`
   commands change them there. `browser/site_settings.rs` draws the panel.
-- **Screenshots.** `zb_tab_take_screenshot` asks for a picture of what the page shows, which `View`
+- **Screenshots.** `lb_tab_take_screenshot` asks for a picture of what the page shows, which `View`
   takes from the Compositor's last frame (`take_frame_snapshot()`, as tab previews do), or of the
   whole page, which WebContent paints. `View` overrides `did_receive_screenshot()` to keep the whole
   page's picture rather than have Ladybird save it, and passes on the screenshots it didn't ask for.
@@ -338,33 +338,33 @@ Notes:
   crops the selection from it in device pixels; and encodes the PNG, for the clipboard or the
   downloads folder (`XDG_DOWNLOAD_DIR`, or `~/Downloads`, as Ladybird finds it), on a background
   thread.
-- **The app bundle.** `script/bundle-macos` (`mise run bundle`) builds Zanybird for release and puts
-  `Zanybird.app` together, with the bundle identifier `org.zanybird.Zanybird`:
-  - `Contents/MacOS` has `zanybird` and Ladybird's helper processes, all but `ladybird` (its Qt UI)
-    and `ladybird-hub` (whose place Zanybird's process takes). `engine.rs` finds the helpers next to
+- **The app bundle.** `script/bundle-macos` (`mise run bundle`) builds Lazybird for release and puts
+  `Lazybird.app` together, with the bundle identifier `org.lazybird.Lazybird`:
+  - `Contents/MacOS` has `lazybird` and Ladybird's helper processes, all but `ladybird` (its Qt UI)
+    and `ladybird-hub` (whose place Lazybird's process takes). `engine.rs` finds the helpers next to
     the executable when they are there, and in the Ladybird build otherwise.
   - `Contents/lib` has the libraries that these link, found by following their `@rpath`s through the
     Ladybird build and vcpkg's libraries, so Qt and Sparkle stay out. The script rewrites the rpaths
     to point inside the bundle and strips the debug information.
   - `Contents/Resources` has Ladybird's resources, and the asset catalog that `actool` compiles from
-    `icons/zanybird.icon`, with the dark and tinted icons.
-  - `Info.plist` claims `http`, `https` and HTML files, so macOS offers Zanybird as a default
+    `icons/lazybird.icon`, with the dark and tinted icons.
+  - `Info.plist` claims `http`, `https` and HTML files, so macOS offers Lazybird as a default
     browser. GPUI hands the app the URLs that macOS opens with it, and `Hub::open_urls` opens them.
   - The script signs ad hoc by default, which runs on the Mac that built it. Each helper keeps the
     entitlements of Ladybird's build without `get-task-allow`. With `--sign IDENTITY`, it uses
     Ladybird's release entitlements and the hardened runtime, which notarization needs.
 - **The application's name.** Outside an app bundle, macOS names an application by its executable,
-  as `zanybird`, unless the executable carries an Info.plist. `crates/zanybird/build.rs` links
-  `crates/zanybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
-  say Zanybird when it runs from the build. It has no bundle identifier, since GPUI takes one to mean
+  as `lazybird`, unless the executable carries an Info.plist. `crates/lazybird/build.rs` links
+  `crates/lazybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
+  say Lazybird when it runs from the build. It has no bundle identifier, since GPUI takes one to mean
   an app bundle; the bundle's own Info.plist has one.
-- **The application's icon.** `icons/zanybird.icon` is an Icon Composer document; edit it in Icon
+- **The application's icon.** `icons/lazybird.icon` is an Icon Composer document; edit it in Icon
   Composer, which comes with Xcode. Without an app bundle, macOS has no asset catalog to render it
-  from, so `crates/zanybird/build.rs` renders it at each size of an `.icns` with Xcode's `ictool`.
+  from, so `crates/lazybird/build.rs` renders it at each size of an `.icns` with Xcode's `ictool`.
   `ictool` fills the whole canvas, so the build shrinks it to Apple's grid (an 824-pixel square in
   1024 pixels) and adds the shadow that macOS draws under a bundle's icon. Outside a bundle, `main.rs`
   gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup, and the Dock shows it while
-  Zanybird runs, in the default appearance only. In the bundle, macOS shows the asset catalog's icon,
+  Lazybird runs, in the default appearance only. In the bundle, macOS shows the asset catalog's icon,
   in each icon style.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
@@ -375,31 +375,31 @@ Notes:
 
 ### The profile
 
-The profile is in `~/Library/Application Support/Zanybird/Profile` on macOS, and in
-`$XDG_DATA_HOME/Zanybird/Profile` (`~/.local/share/Zanybird/Profile`) on Linux, apart from Ladybird's
+The profile is in `~/Library/Application Support/Lazybird/Profile` on macOS, and in
+`$XDG_DATA_HOME/Lazybird/Profile` (`~/.local/share/Lazybird/Profile`) on Linux, apart from Ladybird's
 own.
-Ladybird keeps its settings, cookies, history and extensions there, and Zanybird keeps its own files
+Ladybird keeps its settings, cookies, history and extensions there, and Lazybird keeps its own files
 beside them:
 
 | File                             | What it holds                                                  |
 | -------------------------------- | -------------------------------------------------------------- |
-| `zanybird-session.json`          | The windows, tabs and groups, to restore                       |
-| `zanybird-bookmarks.json`        | The bookmarks, migrated from an older `zanybird-bookmarks.tsv` |
-| `zanybird-ui.json`               | The interface's own state, such as the chosen themes           |
-| `data/zanybird-tab-histories.db` | The back and forward history of each tab of the session        |
-| `zanybird-themes/`               | The user's Zed theme files, and an `<id>/` for each installed extension |
+| `lazybird-session.json`          | The windows, tabs and groups, to restore                       |
+| `lazybird-bookmarks.json`        | The bookmarks, migrated from an older `lazybird-bookmarks.tsv` |
+| `lazybird-ui.json`               | The interface's own state, such as the chosen themes           |
+| `data/lazybird-tab-histories.db` | The back and forward history of each tab of the session        |
+| `lazybird-themes/`               | The user's Zed theme files, and an `<id>/` for each installed extension |
 
-The engine owns its profile, as Ladybird does: a second Zanybird started with the same profile hands
-its URLs to the first and quits. Zanybird was called Zadybird, and before that Zedbird:
+The engine owns its profile, as Ladybird does: a second Lazybird started with the same profile hands
+its URLs to the first and quits. Lazybird was called Zadybird, and before that Zedbird:
 `migrate_profile_from_former_names()` in `engine.rs` moves an old profile and renames its
 `zadybird-*` and `zedbird-*` files at startup.
 
 ## Testing
 
-`cargo test -p zanybird` runs the unit tests and the tests of the browser window's interface, in
+`cargo test -p lazybird` runs the unit tests and the tests of the browser window's interface, in
 under a second. Neither needs Ladybird, a display or the profile.
 
-The interface tests are in `crates/zanybird/src/browser/ui_tests/`. Each opens a browser window on
+The interface tests are in `crates/lazybird/src/browser/ui_tests/`. Each opens a browser window on
 GPUI's test platform, with `BrowserTest`:
 
 - The engine is `Engine::recording()`, which runs nothing and records each command it is given as
@@ -417,12 +417,12 @@ GPUI's test platform, with `BrowserTest`:
 state, and saves none. Under a test, the window has no native page view, so its pages are the
 copies of their frames, as on Linux. `frame` gives a tab a frame, as the engine would.
 
-The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p zanybird ui_tests`
+The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p lazybird ui_tests`
 runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
 
 ### End-to-end tests
 
-`mise run test:e2e` runs the tests in `crates/zanybird/tests/e2e/`, which start the browser with
+`mise run test:e2e` runs the tests in `crates/lazybird/tests/e2e/`, which start the browser with
 the Ladybird engine. They check what the fake engine can't: that the bridge's callbacks and
 commands match, and that Ladybird sends the events the browser expects. They need the Ladybird
 build and a session that can show windows, so `cargo test` skips them (`#[ignore]`). On Linux,
@@ -433,14 +433,14 @@ to paste only text.
 
 Each test starts its own browser, with a temporary profile and home directory, on pages that a
 server in the test serves. It drives the browser through the automation channel
-(`browser/automation.rs`), which the browser opens only when `ZANYBIRD_AUTOMATION_SOCKET` names a
+(`browser/automation.rs`), which the browser opens only when `LAZYBIRD_AUTOMATION_SOCKET` names a
 Unix socket. The channel takes a JSON request per line and answers each on a line:
 
 | Request                                         | What it does                                                       |
 | ----------------------------------------------- | ------------------------------------------------------------------ |
 | `state`                                         | The window's tabs, what shows over the page, and where the page is |
 | `events`                                        | The names of the engine's events since the last request            |
-| `action`, `name`                                | Dispatches an action, as `zanybird::ViewSource`                    |
+| `action`, `name`                                | Dispatches an action, as `lazybird::ViewSource`                    |
 | `eval`, `script`                                | Runs a script in the active tab's page, returning its value        |
 | `click_page`, `selector`                        | Sends the engine a click on the page's element                     |
 | `tab_menu`, then `menu`, `item`                 | Opens the active tab's menu, and picks an item of it               |
@@ -466,12 +466,12 @@ last (`engine_muted`), so a test sees whether a command reached the engine. A sc
 page only with copied frames, since the remote layers show blank in it, so a test starts the
 browser with `Frames::Remote` only to check the native page view.
 
-The channel can also drive a browser by hand. Start it with `ZANYBIRD_AUTOMATION_SOCKET` set, and
+The channel can also drive a browser by hand. Start it with `LAZYBIRD_AUTOMATION_SOCKET` set, and
 send it requests with `nc`:
 
 ```sh
-ZANYBIRD_AUTOMATION_SOCKET=/tmp/zanybird.sock mise run dev:copy
-printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.sock
+LAZYBIRD_AUTOMATION_SOCKET=/tmp/lazybird.sock mise run dev:copy
+printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/lazybird.sock
 ```
 
 ## Known gaps

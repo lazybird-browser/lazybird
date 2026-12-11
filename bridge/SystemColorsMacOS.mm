@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -12,7 +12,7 @@
 
 #import <AppKit/AppKit.h>
 
-namespace Zanybird {
+namespace Lazybird {
 
 static Optional<Gfx::Color> color_in_appearance(NSColor* color, NSAppearanceName appearance_name)
 {

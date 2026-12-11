@@ -1,6 +1,6 @@
 /*
  * Copyright (c) 2018-present, the Ladybird developers.
- * Copyright (c) 2026, the Zanybird developers.
+ * Copyright (c) 2026, the Lazybird developers.
  *
  * SPDX-License-Identifier: BSD-2-Clause
  */
@@ -14,7 +14,7 @@
 
 #include "DownloadsPage.h"
 
-namespace Zanybird {
+namespace Lazybird {
 
 using WebView::FileDownloader;
 
@@ -71,7 +71,7 @@ static FileDownloader& downloader()
     return WebView::Application::the().file_downloader();
 }
 
-DownloadsPage::DownloadsPage(u64 web_ui_id, WebView::IsPrivate is_private, ZbCallbacks const& callbacks)
+DownloadsPage::DownloadsPage(u64 web_ui_id, WebView::IsPrivate is_private, LbCallbacks const& callbacks)
     : m_web_ui_id(web_ui_id)
     , m_is_private(is_private)
     , m_callbacks(callbacks)
