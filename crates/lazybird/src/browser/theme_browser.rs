@@ -690,9 +690,7 @@ impl Render for ThemeBrowser {
                             .ghost()
                             .small()
                             .tooltip("Your Themes")
-                            .on_click(
-                                cx.listener(|_, _, _, cx| cx.emit(ThemeBrowserEvent::Back)),
-                            ),
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(ThemeBrowserEvent::Back))),
                     )
                     .child(
                         div()
@@ -721,34 +719,6 @@ impl Render for ThemeBrowser {
                     .flex()
                     .flex_col()
                     .children(list),
-            )
-            .child(
-                div()
-                    .px_3()
-                    .py_2()
-                    .flex()
-                    .items_center()
-                    .gap_2()
-                    .border_t_1()
-                    .border_color(theme.border)
-                    .text_size(px(11.))
-                    .text_color(theme.muted_text)
-                    .child(div().flex_1().min_w_0().child(if self.previewed.is_some() {
-                        "The window shows this theme until you use it or stop trying it."
-                    } else {
-                        "Open an extension to see its themes, and click one to try it. Lazybird keeps \
-                         the themes you install in its own profile, apart from Zed's."
-                    }))
-                    .when(self.previewed.is_some(), |this| {
-                        this.child(
-                            Button::new("stop-trying")
-                                .debug_selector(|| "stop-trying".into())
-                                .label("Stop Trying")
-                                .ghost()
-                                .xsmall()
-                                .on_click(cx.listener(|this, _, _, cx| this.stop_trying(cx))),
-                        )
-                    }),
             )
     }
 }
