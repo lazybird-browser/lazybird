@@ -78,7 +78,7 @@ impl Browser {
         let has_below = self.tabs[index + 1..].iter().any(|other| !other.pinned);
         let in_group = self.tabs[index].group.is_some();
         let in_split = self.is_split(tab);
-        let can_split = !in_split && self.active_tab.is_some_and(|active| active != tab);
+        let is_active = self.active_tab == Some(tab);
         // Ladybird keeps a pinned tab, a tab that shows and the tabs of a private window loaded. The active tab can
         // unload after another tab shows in its place.
         let unload_check = if !unloaded
@@ -154,13 +154,22 @@ impl Browser {
                 )
                 .shortcut(super::ToggleSplitView)
             } else {
-                Entry::item(
+                let open = Entry::item(
                     "Open in Split View",
                     on_browser(&browser, move |this, window, cx| {
-                        this.open_split(tab, window, cx)
+                        // The tab that shows pairs with another tab, as with the key binding.
+                        if is_active {
+                            this.toggle_split_view(&super::ToggleSplitView, window, cx)
+                        } else {
+                            this.open_split(tab, window, cx)
+                        }
                     }),
-                )
-                .enabled(can_split)
+                );
+                if is_active {
+                    open.shortcut(super::ToggleSplitView)
+                } else {
+                    open
+                }
             },
             Entry::Separator,
             Entry::item(

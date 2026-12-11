@@ -85,3 +85,31 @@ fn the_tabs_of_a_split_share_a_row_in_the_tab_list(cx: &mut TestAppContext) {
     test.choose_menu_item("Close Split View");
     assert!(!test.shows("split-tabs"));
 }
+
+#[gpui::test]
+fn the_active_tab_opens_a_split_with_the_tab_shown_before_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, _, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.click(&format!("tab-{a}"));
+    test.click(&format!("tab-{c}"));
+    test.commands();
+
+    test.right_click(&format!("tab-{c}"));
+    test.choose_menu_item("Open in Split View");
+    assert!(
+        test.commands().iter().any(
+            |command| matches!(command, Command::SetSplitTab { tab: Some(tab), .. } if *tab == a)
+        ),
+        "the tab shown before pairs with the active tab"
+    );
+    assert!(test.shows("split-tabs"));
+}
