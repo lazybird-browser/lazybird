@@ -4,9 +4,9 @@
 use std::num::NonZeroU32;
 
 use anyhow::{Result, bail};
-use gpui::{App, CursorStyle, FocusHandle, NativeView, Window};
+use gpui::{App, FocusHandle, NativeView, Window};
 
-use crate::engine::{Engine, TabId};
+use crate::engine::{Engine, PageCursor, TabId};
 
 pub const AVAILABLE: bool = false;
 
@@ -42,7 +42,7 @@ impl PageView {
         match *self {}
     }
 
-    pub fn set_cursor(&self, _: CursorStyle) {
+    pub fn set_cursor(&self, _: &PageCursor) {
         match *self {}
     }
 }

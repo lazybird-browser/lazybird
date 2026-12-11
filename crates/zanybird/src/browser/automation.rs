@@ -3,8 +3,8 @@
 //! Each request is a JSON object on its own line, with an `id`. The reply is on its own line and has the same `id`. A
 //! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in.
 //!
-//! - `{"op": "state"}` returns the state of the window: the tabs, what shows over the page, and the position of the
-//!   page in the window.
+//! - `{"op": "state"}` returns the state of the window: the tabs with the cursor each page asked for, what shows over the
+//!   page, and the position of the page in the window.
 //! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
 //!   an event.
 //! - `{"op": "action", "name": "zanybird::ViewSource"}` dispatches an action, as its key binding does.
@@ -72,7 +72,7 @@ use serde_json::{Value, json};
 
 use super::{Browser, page_dialogs::PageDialog, page_popups::Entry};
 use crate::{
-    engine::{EngineEvent, PasskeyAnswer, PermissionOutcome},
+    engine::{EngineEvent, PageCursor, PasskeyAnswer, PermissionOutcome},
     hub::Hub,
 };
 
@@ -534,6 +534,19 @@ async fn eval(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
     }
 }
 
+/// `"PointingHand"`, `"Hidden"`, or `{"width": 16, "height": 16, "hotspot": [3, 4]}` for an image.
+fn automation_cursor(cursor: &PageCursor) -> Value {
+    match cursor {
+        PageCursor::Standard(style) => json!(format!("{style:?}")),
+        PageCursor::Hidden => json!("Hidden"),
+        PageCursor::Image(image) => json!({
+            "width": image.width,
+            "height": image.height,
+            "hotspot": [image.hotspot_x, image.hotspot_y],
+        }),
+    }
+}
+
 impl Browser {
     fn automation_state(&self, window: &Window, cx: &mut Context<Self>) -> Value {
         let tabs: Vec<Value> = self
@@ -552,6 +565,7 @@ impl Browser {
                     "zoom": tab.zoom,
                     "unloaded": tab.unloaded,
                     "can_go_back": tab.can_go_back,
+                    "cursor": automation_cursor(&tab.cursor),
                 })
             })
             .collect();

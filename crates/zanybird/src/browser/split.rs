@@ -12,7 +12,7 @@ use gpui::{
 
 use super::{Browser, EngineState, ToggleSplitView, new_tab_page, sidebar::DraggedTab};
 use crate::{
-    engine::{Pane, TabId},
+    engine::{PageCursor, Pane, TabId},
     page::{PageSizing, PageState, page, synchronized_page_size_tracker},
     page_view::PageView,
     theme::Theme,
@@ -146,8 +146,8 @@ impl Browser {
                     .tabs
                     .iter()
                     .find(|tab| tab.id == right)
-                    .map(|tab| tab.cursor);
-                view.set_cursor(cursor.unwrap_or_default());
+                    .map(|tab| tab.cursor.clone());
+                view.set_cursor(&cursor.unwrap_or_default());
             }
         }
         self.split = Some(Split {
@@ -230,7 +230,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn split_tab_cursor_changed(&self, tab: TabId, cursor: gpui::CursorStyle) {
+    pub(super) fn split_tab_cursor_changed(&self, tab: TabId, cursor: &PageCursor) {
         if let (Some(split), Some(pane)) = (&self.split, &self.split_pane)
             && split.right == tab
             && let Some(view) = &pane.view
@@ -291,7 +291,7 @@ impl Browser {
                             engine.clone(),
                             tab.id,
                             tab.page_frame(),
-                            tab.cursor,
+                            tab.cursor.style(),
                             state,
                             focus,
                             PageSizing::FillsElement,

@@ -35,9 +35,9 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, Bounds, Context, CursorStyle, Entity, FocusHandle, Focusable as _, ImageFrame,
-    KeyDownEvent, KeyUpEvent, MouseButton, Pixels, RenderImage, SharedString, Subscription, Task,
-    Window, WindowBackgroundAppearance, actions, canvas, div, prelude::*, px,
+    AnyElement, Bounds, Context, Entity, FocusHandle, Focusable as _, ImageFrame, KeyDownEvent,
+    KeyUpEvent, MouseButton, Pixels, RenderImage, SharedString, Subscription, Task, Window,
+    WindowBackgroundAppearance, actions, canvas, div, prelude::*, px,
 };
 use gpui_component::{Icon, input::InputState};
 use gpui_kit_assets::IconName;
@@ -46,7 +46,8 @@ use crate::{
     bookmarks::Bookmarks,
     engine::{
         AppearanceSettings, DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind,
-        Pane, ShowBookmarksBar, TabId, TabSettings, WindowId, Zoom, system_accent_color,
+        PageCursor, Pane, ShowBookmarksBar, TabId, TabSettings, WindowId, Zoom,
+        system_accent_color,
     },
     hub::Hub,
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
@@ -140,7 +141,7 @@ struct Tab {
     frame: Option<(Arc<RenderImage>, f32)>,
     favicon: Option<Arc<RenderImage>>,
     preview: Option<Arc<RenderImage>>,
-    cursor: CursorStyle,
+    cursor: PageCursor,
     hovered_link: Option<SharedString>,
     group: Option<GroupId>,
     /// Pinned tabs come first in the list and are in no group. A pinned tab closes only after the user unpins it.
@@ -194,7 +195,7 @@ impl Tab {
             frame: None,
             favicon: None,
             preview: None,
-            cursor: CursorStyle::Arrow,
+            cursor: PageCursor::default(),
             hovered_link: None,
             group: None,
             pinned: false,
@@ -675,16 +676,16 @@ impl Browser {
                 }
             }
             EngineEvent::CursorChanged(tab, cursor) => {
-                if let Some(tab) = self.tab_mut(tab) {
-                    tab.cursor = cursor;
-                }
                 if self.main_pane_tab() == Some(tab)
                     && let Some(page_view) = &self.page_view
                 {
-                    page_view.set_cursor(cursor);
+                    page_view.set_cursor(&cursor);
                 }
-                self.split_tab_cursor_changed(tab, cursor);
-                self.extension_popup_cursor_changed(tab, cursor);
+                self.split_tab_cursor_changed(tab, &cursor);
+                self.extension_popup_cursor_changed(tab, &cursor);
+                if let Some(tab) = self.tab_mut(tab) {
+                    tab.cursor = cursor;
+                }
             }
             EngineEvent::RemoteLayerChanged(_, context_id) => {
                 match &self.page_view {
@@ -1186,10 +1187,10 @@ impl Browser {
                 .tabs
                 .iter()
                 .find(|other| Some(other.id) == self.main_pane_tab())
-                .map(|tab| tab.cursor);
+                .map(|tab| tab.cursor.clone());
             if let Some(page_view) = &self.page_view {
                 page_view.set_tab(self.main_pane_tab());
-                page_view.set_cursor(cursor.unwrap_or_default());
+                page_view.set_cursor(&cursor.unwrap_or_default());
             }
             self.page_state.borrow_mut().forget_reported_size();
         }
@@ -1636,7 +1637,7 @@ impl Browser {
                         engine.clone(),
                         tab.id,
                         tab.page_frame(),
-                        tab.cursor,
+                        tab.cursor.style(),
                         self.page_state.clone(),
                         self.page_focus.clone(),
                         PageSizing::FillsElement,

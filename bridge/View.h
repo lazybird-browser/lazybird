@@ -83,6 +83,9 @@ public:
 private:
     View(Engine&, ZbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio);
 
+    // Returns false when the image cannot be shown.
+    bool send_image_cursor(Gfx::ImageCursor const&) const;
+
     // ^WebView::ViewImplementation
     virtual void update_zoom() override;
     virtual void did_change_state() override;

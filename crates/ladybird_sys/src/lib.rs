@@ -47,6 +47,8 @@ pub const ZB_CURSOR_OPEN_HAND: u32 = 10;
 pub const ZB_CURSOR_CLOSED_HAND: u32 = 11;
 pub const ZB_CURSOR_NOT_ALLOWED: u32 = 12;
 pub const ZB_CURSOR_HIDDEN: u32 = 13;
+pub const ZB_CURSOR_DRAG_COPY: u32 = 14;
+pub const ZB_CURSOR_DRAG_LINK: u32 = 15;
 
 pub const ZB_ZOOM_IN: u32 = 0;
 pub const ZB_ZOOM_OUT: u32 = 1;
@@ -435,6 +437,15 @@ pub struct ZbCallbacks {
     pub read_clipboard: unsafe extern "C" fn(context: *mut c_void, request_id: u64),
     pub write_clipboard:
         unsafe extern "C" fn(context: *mut c_void, data: *const u8, length: usize, is_png: bool),
+    pub image_cursor_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: ZbTabId,
+        width: u32,
+        height: u32,
+        bgra: *const u8,
+        hotspot_x: i32,
+        hotspot_y: i32,
+    ),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;

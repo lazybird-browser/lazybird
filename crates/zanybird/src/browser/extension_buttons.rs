@@ -21,7 +21,7 @@ use gpui_kit_assets::IconName;
 
 use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
 use crate::{
-    engine::{ExtensionAction, ExtensionPopupEvent, TabId},
+    engine::{ExtensionAction, ExtensionPopupEvent, PageCursor, TabId},
     page::{PageFrame, PageSizing, PageState, page},
     page_view::PageView,
     theme::Theme,
@@ -62,7 +62,7 @@ pub(super) struct ExtensionButtons {
     /// Where the popup has no native view, its focus, frame, cursor and input state.
     popup_focus: Option<FocusHandle>,
     pub(super) popup_frame: Option<(Arc<RenderImage>, f32)>,
-    popup_cursor: gpui::CursorStyle,
+    popup_cursor: PageCursor,
     popup_state: Rc<RefCell<PageState>>,
     /// The engine opens the popup later. So this keeps the position of the last button that the user clicked, for the
     /// popup to open from.
@@ -172,7 +172,7 @@ impl Browser {
                     .popup_state
                     .borrow_mut()
                     .forget_reported_size();
-                self.extension_buttons.popup_cursor = gpui::CursorStyle::Arrow;
+                self.extension_buttons.popup_cursor = PageCursor::default();
                 if let Some(focus) = self.extension_popup_focus(cx) {
                     window.focus(&focus, cx);
                 }
@@ -248,11 +248,11 @@ impl Browser {
             .map(|popup| popup.popup_tab)
     }
 
-    pub(super) fn extension_popup_cursor_changed(&mut self, tab: TabId, cursor: gpui::CursorStyle) {
+    pub(super) fn extension_popup_cursor_changed(&mut self, tab: TabId, cursor: &PageCursor) {
         if self.extension_popup_tab() != Some(tab) {
             return;
         }
-        self.extension_buttons.popup_cursor = cursor;
+        self.extension_buttons.popup_cursor = cursor.clone();
         if let Some(view) = &self.extension_buttons.popup_view {
             view.set_cursor(cursor);
         }
@@ -801,7 +801,7 @@ impl Browser {
                 engine,
                 popup.popup_tab,
                 frame,
-                self.extension_buttons.popup_cursor,
+                self.extension_buttons.popup_cursor.style(),
                 self.extension_buttons.popup_state.clone(),
                 focus,
                 PageSizing::SetByEngine,

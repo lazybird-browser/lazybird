@@ -28,7 +28,7 @@ use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::CGColor;
 use objc2_quartz_core::{CAAutoresizingMask, CALayer, CATransaction};
 
-use crate::engine::{Engine, KeyEventKind, TabId};
+use crate::engine::{CursorImage, Engine, KeyEventKind, PageCursor, TabId};
 
 pub const AVAILABLE: bool = true;
 
@@ -65,7 +65,8 @@ const MODIFIER_COMMAND: usize = 1 << 20;
 struct State {
     engine: Engine,
     tab: Cell<Option<TabId>>,
-    cursor: Cell<CursorStyle>,
+    /// The NSCursor of the page's cursor.
+    cursor: RefCell<Retained<AnyObject>>,
     pressed_buttons: Cell<u32>,
     /// The primary button went down with Control held. Until the button goes up, the page gets it as the secondary
     /// button.
@@ -145,7 +146,7 @@ impl PageView {
         let state = Rc::new(State {
             engine,
             tab: Cell::new(None),
-            cursor: Cell::new(CursorStyle::Arrow),
+            cursor: RefCell::new(native_cursor(&PageCursor::default())),
             pressed_buttons: Cell::new(0),
             control_click: Cell::new(false),
             hovered: Cell::new(false),
@@ -292,11 +293,12 @@ impl PageView {
         true
     }
 
-    pub fn set_cursor(&self, cursor: CursorStyle) {
-        self.state.cursor.set(cursor);
+    pub fn set_cursor(&self, cursor: &PageCursor) {
+        let cursor = native_cursor(cursor);
         if self.state.hovered.get() && !self.state.covered.get() {
-            set_cursor(cursor);
+            set_cursor(&cursor);
         }
+        *self.state.cursor.borrow_mut() = cursor;
     }
 }
 
@@ -605,7 +607,7 @@ extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
         },
     );
     if input.state.hovered.get() {
-        set_cursor(input.state.cursor.get());
+        set_cursor(&input.state.cursor.borrow());
     }
 }
 
@@ -616,7 +618,7 @@ extern "C" fn mouse_entered(this: &AnyObject, _: Sel, event: &AnyObject) {
         let covered = !unsafe { reaches_view(this, event) };
         state.covered.set(covered);
         if !covered {
-            set_cursor(state.cursor.get());
+            set_cursor(&state.cursor.borrow());
         }
     }
 }
@@ -818,13 +820,33 @@ unsafe fn key_name(event: &AnyObject) -> Option<String> {
     }
 }
 
-fn set_cursor(cursor: CursorStyle) {
+fn set_cursor(cursor: &AnyObject) {
+    // SAFETY: `cursor` is an NSCursor.
+    unsafe {
+        let _: () = msg_send![cursor, set];
+    }
+}
+
+fn native_cursor(cursor: &PageCursor) -> Retained<AnyObject> {
+    match cursor {
+        PageCursor::Standard(style) => standard_cursor(*style),
+        PageCursor::Hidden => hidden_cursor(),
+        PageCursor::Image(image) => image_cursor(image).unwrap_or_else(|| {
+            log::debug!(
+                "Unable to make a cursor of the page's {}x{} image",
+                image.width,
+                image.height
+            );
+            standard_cursor(CursorStyle::Arrow)
+        }),
+    }
+}
+
+fn standard_cursor(style: CursorStyle) -> Retained<AnyObject> {
     // SAFETY: NSCursor's class methods return live, shared cursors.
     unsafe {
-        let cursor: Retained<AnyObject> = match cursor {
-            CursorStyle::PointingHand | CursorStyle::DragLink => {
-                msg_send![class!(NSCursor), pointingHandCursor]
-            }
+        match style {
+            CursorStyle::PointingHand => msg_send![class!(NSCursor), pointingHandCursor],
             CursorStyle::IBeam => msg_send![class!(NSCursor), IBeamCursor],
             CursorStyle::IBeamCursorForVerticalLayout => {
                 msg_send![class!(NSCursor), IBeamCursorForVerticalLayout]
@@ -844,9 +866,145 @@ fn set_cursor(cursor: CursorStyle) {
                 msg_send![class!(NSCursor), operationNotAllowedCursor]
             }
             CursorStyle::DragCopy => msg_send![class!(NSCursor), dragCopyCursor],
+            CursorStyle::DragLink => msg_send![class!(NSCursor), dragLinkCursor],
             CursorStyle::ContextualMenu => msg_send![class!(NSCursor), contextualMenuCursor],
-            _ => msg_send![class!(NSCursor), arrowCursor],
+            CursorStyle::Arrow
+            | CursorStyle::ResizeUpLeftDownRight
+            | CursorStyle::ResizeUpRightDownLeft => msg_send![class!(NSCursor), arrowCursor],
+        }
+    }
+}
+
+/// A cursor of one transparent pixel. Unlike `+[NSCursor hide]`, which counts its calls for the whole app, it hides the
+/// pointer only while the view sets it.
+fn hidden_cursor() -> Retained<AnyObject> {
+    thread_local! {
+        static HIDDEN: Option<Retained<AnyObject>> = image_cursor(&CursorImage {
+            width: 1,
+            height: 1,
+            bgra: vec![0; 4],
+            hotspot_x: 0,
+            hotspot_y: 0,
+        });
+    }
+    HIDDEN.with(|hidden| {
+        hidden
+            .clone()
+            .unwrap_or_else(|| standard_cursor(CursorStyle::Arrow))
+    })
+}
+
+// NSBitmapFormat
+const BITMAP_FORMAT_ALPHA_NONPREMULTIPLIED: usize = 1 << 1;
+
+fn image_cursor(image: &CursorImage) -> Option<Retained<AnyObject>> {
+    let width = image.width as isize;
+    let height = image.height as isize;
+    if width == 0
+        || height == 0
+        || image.bgra.len() != image.width as usize * image.height as usize * 4
+    {
+        return None;
+    }
+    // SAFETY: The image rep allocates `height` rows of `bytesPerRow` bytes, of which this writes `width * 4` each. The
+    // cursor keeps the image, which keeps the rep.
+    unsafe {
+        let color_space = {
+            let string: *mut AnyObject = msg_send![class!(NSString), alloc];
+            let string: *mut AnyObject =
+                msg_send![string, initWithUTF8String: c"NSDeviceRGBColorSpace".as_ptr()];
+            Retained::from_raw(string)?
         };
-        let _: () = msg_send![&*cursor, set];
+        let rep: Allocated<AnyObject> = msg_send![class!(NSBitmapImageRep), alloc];
+        let rep: Option<Retained<AnyObject>> = msg_send![
+            rep,
+            initWithBitmapDataPlanes: ptr::null_mut::<*mut u8>(),
+            pixelsWide: width,
+            pixelsHigh: height,
+            bitsPerSample: 8isize,
+            samplesPerPixel: 4isize,
+            hasAlpha: Bool::YES,
+            isPlanar: Bool::NO,
+            colorSpaceName: &*color_space,
+            bitmapFormat: BITMAP_FORMAT_ALPHA_NONPREMULTIPLIED,
+            bytesPerRow: width * 4,
+            bitsPerPixel: 32isize
+        ];
+        let rep = rep?;
+        let data: *mut u8 = msg_send![&*rep, bitmapData];
+        let bytes_per_row: isize = msg_send![&*rep, bytesPerRow];
+        if data.is_null() || bytes_per_row < width * 4 {
+            return None;
+        }
+        for (y, row) in image
+            .bgra
+            .chunks_exact(image.width as usize * 4)
+            .enumerate()
+        {
+            let out =
+                std::slice::from_raw_parts_mut(data.offset(y as isize * bytes_per_row), row.len());
+            for (out, [blue, green, red, alpha]) in out
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(row.as_chunks::<4>().0)
+            {
+                *out = [*red, *green, *blue, *alpha];
+            }
+        }
+
+        let size = CGSize::new(width as f64, height as f64);
+        let ns_image: Allocated<AnyObject> = msg_send![class!(NSImage), alloc];
+        let ns_image: Retained<AnyObject> = msg_send![ns_image, initWithSize: size];
+        let _: () = msg_send![&*ns_image, addRepresentation: &*rep];
+        let hotspot = CGPoint::new(
+            f64::from(image.hotspot_x.clamp(0, image.width as i32 - 1)),
+            f64::from(image.hotspot_y.clamp(0, image.height as i32 - 1)),
+        );
+        let cursor: Allocated<AnyObject> = msg_send![class!(NSCursor), alloc];
+        msg_send![cursor, initWithImage: &*ns_image, hotSpot: hotspot]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cursor_image_keeps_its_size_hot_spot_and_colors() {
+        let mut bgra = vec![0; 8 * 6 * 4];
+        bgra[..4].copy_from_slice(&[10, 20, 30, 40]);
+        let cursor = image_cursor(&CursorImage {
+            width: 8,
+            height: 6,
+            bgra,
+            hotspot_x: 3,
+            hotspot_y: 4,
+        })
+        .expect("a cursor of the image");
+        // SAFETY: `cursor` is an NSCursor whose image has one bitmap representation.
+        unsafe {
+            let image: Retained<AnyObject> = msg_send![&*cursor, image];
+            let size: CGSize = msg_send![&*image, size];
+            assert_eq!((size.width, size.height), (8., 6.));
+            let hotspot: CGPoint = msg_send![&*cursor, hotSpot];
+            assert_eq!((hotspot.x, hotspot.y), (3., 4.));
+            let representations: Retained<AnyObject> = msg_send![&*image, representations];
+            let rep: Retained<AnyObject> = msg_send![&*representations, firstObject];
+            let data: *const u8 = msg_send![&*rep, bitmapData];
+            assert_eq!(std::slice::from_raw_parts(data, 4), [30, 20, 10, 40]);
+        }
+    }
+
+    #[test]
+    fn an_image_without_all_its_pixels_makes_no_cursor() {
+        let image = CursorImage {
+            width: 8,
+            height: 6,
+            bgra: vec![0; 4],
+            hotspot_x: 0,
+            hotspot_y: 0,
+        };
+        assert!(image_cursor(&image).is_none());
     }
 }

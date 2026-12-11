@@ -180,6 +180,10 @@ Notes:
   the page host of each pane that resizes holds the Compositor's changes, and the window's
   CoreAnimation commit waits up to a frame for the panes' frames at the new size. Both panes of a
   split do this, so the divider moves with the pages.
+- On macOS, the page view sets the page's cursor itself, as an `NSCursor`: the standard cursors, a
+  transparent one for `cursor: none` and the page's own images, which the bridge sends through
+  `image_cursor_changed`. GPUI has no hidden cursor and no cursor images, so the pages of copied
+  frames show the arrow for those.
 - Everything a page asks the browser to show, such as context menus, `<select>` options, dialogs,
   pickers and permission prompts, is drawn in GPUI over the page's native view.
 - Tooltips and form controls' validation messages are bubbles over the page
@@ -402,4 +406,5 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
   window's resizing isn't synchronized with the page. A Linux remote layer would need the Compositor
   to share its textures (dmabuf) and GPUI to show a texture of another process.
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the defaults,
-  swipes between pages don't exist, and the automation channel can't take screenshots.
+  swipes between pages don't exist, the automation channel can't take screenshots, and the pages'
+  hidden and image cursors show as the arrow.

@@ -123,6 +123,8 @@ typedef enum {
     ZB_CURSOR_CLOSED_HAND,
     ZB_CURSOR_NOT_ALLOWED,
     ZB_CURSOR_HIDDEN,
+    ZB_CURSOR_DRAG_COPY,
+    ZB_CURSOR_DRAG_LINK,
 } ZbCursor;
 
 typedef enum {
@@ -742,6 +744,9 @@ typedef struct {
     void (*read_clipboard)(void* context, uint64_t request_id);
     // The shell puts `data` on the clipboard: a PNG image when `is_png` is true, and UTF-8 text otherwise.
     void (*write_clipboard)(void* context, uint8_t const* data, size_t length, bool is_png);
+    // The page shows an image as the cursor over it, in place of the one `cursor_changed` gave: BGRA rows of
+    // `width * 4` bytes, not premultiplied, one pixel to a point. The hot spot is in the same pixels.
+    void (*image_cursor_changed)(void* context, ZbTabId tab, uint32_t width, uint32_t height, uint8_t const* bgra, int32_t hotspot_x, int32_t hotspot_y);
 } ZbCallbacks;
 
 typedef struct {

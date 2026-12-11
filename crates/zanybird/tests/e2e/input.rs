@@ -231,3 +231,31 @@ fn a_double_click_on_the_empty_sidebar_zooms_the_window() {
     browser.mouse("click", (100., 500.), json!({ "count": 2 }));
     browser.wait_for("the window to zoom back", |state| state["size"] == size);
 }
+
+const CURSORS: &str = r#"<!doctype html><title>cursors</title><style>body { margin: 0 }
+div { position: absolute; left: 80px; width: 160px; height: 60px }</style>
+<div id=pointer style="top: 80px; cursor: pointer"></div>
+<div id=none style="top: 180px; cursor: none"></div>
+<div id=image style="top: 280px; cursor: url(data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAEklEQVR4nGP4z8DwHx9mGBkKAMLXf4EvceABAAAAAElFTkSuQmCC) 3 4, auto"></div>
+<script>addEventListener('mousemove', () => {});</script>"#;
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_page_sets_the_cursor_over_it() {
+    let pages = Pages::serve(&[("/cursors.html", CURSORS)]);
+    let mut browser = Browser::start(&[pages.url("/cursors.html")]);
+    for (selector, expected) in [
+        ("#pointer", json!("PointingHand")),
+        ("#none", json!("Hidden")),
+        (
+            "#image",
+            json!({ "width": 8, "height": 8, "hotspot": [3, 4] }),
+        ),
+    ] {
+        let center = browser.page_rect(selector).center();
+        browser.mouse("move", center, json!({}));
+        browser.wait_for(&format!("the cursor over {selector}"), |state| {
+            state["tabs"][0]["cursor"] == expected
+        });
+    }
+}

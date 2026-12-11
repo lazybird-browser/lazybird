@@ -315,7 +315,7 @@ impl Browser {
         moved.is_loading = source.is_loading;
         moved.can_go_back = source.can_go_back;
         moved.can_go_forward = source.can_go_forward;
-        moved.cursor = source.cursor;
+        moved.cursor = source.cursor.clone();
         moved.pinned = source.pinned;
         moved.unloaded = source.unloaded;
         moved.zoom = source.zoom;

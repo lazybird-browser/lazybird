@@ -61,7 +61,7 @@ pub enum EngineEvent {
     /// The shell takes the frame with [`Engine::take_frame`].
     FrameReady(TabId),
     FaviconChanged(TabId, Option<Frame>),
-    CursorChanged(TabId, CursorStyle),
+    CursorChanged(TabId, PageCursor),
     LinkHovered(TabId, Option<String>),
     /// The CoreAnimation context that the engine commits the active tab's frames into. `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.
@@ -1157,6 +1157,42 @@ impl Recorder {
 pub struct DeviceSize {
     pub width: u32,
     pub height: u32,
+}
+
+/// The cursor that a page shows over itself.
+#[derive(Clone, Debug, PartialEq)]
+pub enum PageCursor {
+    Standard(CursorStyle),
+    /// CSS `cursor: none`.
+    Hidden,
+    Image(Arc<CursorImage>),
+}
+
+impl Default for PageCursor {
+    fn default() -> Self {
+        Self::Standard(CursorStyle::Arrow)
+    }
+}
+
+impl PageCursor {
+    /// GPUI has no hidden cursor and no cursor images. So where GPUI sets the cursor, those show the arrow.
+    pub fn style(&self) -> CursorStyle {
+        match self {
+            Self::Standard(style) => *style,
+            Self::Hidden | Self::Image(_) => CursorStyle::Arrow,
+        }
+    }
+}
+
+/// An image that a page shows as its cursor, one pixel to a point.
+#[derive(Debug, PartialEq)]
+pub struct CursorImage {
+    pub width: u32,
+    pub height: u32,
+    /// Not premultiplied.
+    pub bgra: Vec<u8>,
+    pub hotspot_x: i32,
+    pub hotspot_y: i32,
 }
 
 /// A pane of a window's page area. The engine shows each pane through a page host of its own.
@@ -2376,6 +2412,7 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         open_downloaded_file: on_open_downloaded_file,
         read_clipboard: on_read_clipboard,
         write_clipboard: on_write_clipboard,
+        image_cursor_changed: on_image_cursor_changed,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -3415,7 +3452,11 @@ unsafe extern "C" fn on_favicon_changed(
 unsafe extern "C" fn on_cursor_changed(context: *mut c_void, tab: TabId, cursor: u32) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
-    let cursor = match cursor {
+    let style = match cursor {
+        sys::ZB_CURSOR_HIDDEN => {
+            shared.send(EngineEvent::CursorChanged(tab, PageCursor::Hidden));
+            return;
+        }
         sys::ZB_CURSOR_HAND => CursorStyle::PointingHand,
         sys::ZB_CURSOR_IBEAM => CursorStyle::IBeam,
         sys::ZB_CURSOR_CROSSHAIR => CursorStyle::Crosshair,
@@ -3428,10 +3469,39 @@ unsafe extern "C" fn on_cursor_changed(context: *mut c_void, tab: TabId, cursor:
         sys::ZB_CURSOR_OPEN_HAND => CursorStyle::OpenHand,
         sys::ZB_CURSOR_CLOSED_HAND => CursorStyle::ClosedHand,
         sys::ZB_CURSOR_NOT_ALLOWED => CursorStyle::OperationNotAllowed,
-        // FIXME: Hide the cursor over the page.
+        sys::ZB_CURSOR_DRAG_COPY => CursorStyle::DragCopy,
+        sys::ZB_CURSOR_DRAG_LINK => CursorStyle::DragLink,
         _ => CursorStyle::Arrow,
     };
-    shared.send(EngineEvent::CursorChanged(tab, cursor));
+    shared.send(EngineEvent::CursorChanged(tab, PageCursor::Standard(style)));
+}
+
+unsafe extern "C" fn on_image_cursor_changed(
+    context: *mut c_void,
+    tab: TabId,
+    width: u32,
+    height: u32,
+    bgra: *const u8,
+    hotspot_x: i32,
+    hotspot_y: i32,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    if width == 0 || height == 0 || bgra.is_null() {
+        return;
+    }
+    let image = CursorImage {
+        width,
+        height,
+        // SAFETY: The engine passes an image of `height` rows of `width * 4` bytes.
+        bgra: unsafe { copy_pixels(width, height, width as usize * 4, bgra, false) },
+        hotspot_x,
+        hotspot_y,
+    };
+    shared.send(EngineEvent::CursorChanged(
+        tab,
+        PageCursor::Image(Arc::new(image)),
+    ));
 }
 
 unsafe extern "C" fn on_link_hovered(

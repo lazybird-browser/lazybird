@@ -167,6 +167,8 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
     };
 
     on_cursor_change = [this, &callbacks](Gfx::Cursor const& cursor) {
+        if (auto const* image_cursor = cursor.get_pointer<Gfx::ImageCursor>(); image_cursor && send_image_cursor(*image_cursor))
+            return;
         auto shell_cursor = cursor.visit(
             [](Gfx::StandardCursor standard_cursor) -> ZbCursor {
                 switch (standard_cursor) {
@@ -190,14 +192,16 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
                 case Gfx::StandardCursor::ResizeRow:
                     return ZB_CURSOR_RESIZE_ROW;
                 case Gfx::StandardCursor::Hand:
-                case Gfx::StandardCursor::DragLink:
                     return ZB_CURSOR_HAND;
+                case Gfx::StandardCursor::DragLink:
+                    return ZB_CURSOR_DRAG_LINK;
                 case Gfx::StandardCursor::OpenHand:
                 case Gfx::StandardCursor::Move:
                     return ZB_CURSOR_OPEN_HAND;
                 case Gfx::StandardCursor::Drag:
-                case Gfx::StandardCursor::DragCopy:
                     return ZB_CURSOR_CLOSED_HAND;
+                case Gfx::StandardCursor::DragCopy:
+                    return ZB_CURSOR_DRAG_COPY;
                 case Gfx::StandardCursor::Disallowed:
                     return ZB_CURSOR_NOT_ALLOWED;
                 case Gfx::StandardCursor::None:
@@ -211,7 +215,7 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
                 }
                 VERIFY_NOT_REACHED();
             },
-            // FIXME: Show the page's own cursor images.
+            // An image that could not be shown.
             [](Gfx::ImageCursor const&) { return ZB_CURSOR_ARROW; });
         callbacks.cursor_changed(callbacks.context, m_tab_id, shell_cursor);
     };
@@ -658,6 +662,58 @@ void View::send_frame()
     // The page paints its canvas color under its content. So the frames are opaque, even when their format has alpha.
     auto const& callbacks = m_engine.callbacks();
     callbacks.frame(callbacks.context, m_tab_id, width, height, bitmap->pitch(), bitmap->scanline_u8(0), true, frame->device_pixel_ratio);
+}
+
+bool View::send_image_cursor(Gfx::ImageCursor const& image_cursor) const
+{
+    auto const* bitmap = image_cursor.bitmap.bitmap();
+    if (!bitmap || bitmap->width() <= 0 || bitmap->height() <= 0)
+        return false;
+    bool swap = false;
+    bool opaque = false;
+    switch (bitmap->format()) {
+    case Gfx::BitmapFormat::BGRA8888:
+        break;
+    case Gfx::BitmapFormat::BGRx8888:
+        opaque = true;
+        break;
+    case Gfx::BitmapFormat::RGBA8888:
+        swap = true;
+        break;
+    case Gfx::BitmapFormat::RGBx8888:
+        swap = true;
+        opaque = true;
+        break;
+    case Gfx::BitmapFormat::Invalid:
+        return false;
+    }
+    bool premultiplied = !opaque && bitmap->alpha_type() == Gfx::AlphaType::Premultiplied;
+
+    Vector<u8> pixels;
+    pixels.resize(static_cast<size_t>(bitmap->width()) * bitmap->height() * 4);
+    for (int y = 0; y < bitmap->height(); ++y) {
+        auto const* row = bitmap->scanline_u8(y);
+        auto* out = pixels.data() + static_cast<size_t>(y) * bitmap->width() * 4;
+        for (int x = 0; x < bitmap->width(); ++x) {
+            u8 blue = row[x * 4 + (swap ? 2 : 0)];
+            u8 green = row[x * 4 + 1];
+            u8 red = row[x * 4 + (swap ? 0 : 2)];
+            u8 alpha = opaque ? 255 : row[x * 4 + 3];
+            if (premultiplied && alpha != 0 && alpha != 255) {
+                blue = static_cast<u8>(min(255, blue * 255 / alpha));
+                green = static_cast<u8>(min(255, green * 255 / alpha));
+                red = static_cast<u8>(min(255, red * 255 / alpha));
+            }
+            out[x * 4 + 0] = blue;
+            out[x * 4 + 1] = green;
+            out[x * 4 + 2] = red;
+            out[x * 4 + 3] = alpha;
+        }
+    }
+
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.image_cursor_changed(callbacks.context, m_tab_id, bitmap->width(), bitmap->height(), pixels.data(), image_cursor.hotspot.x(), image_cursor.hotspot.y());
+    return true;
 }
 
 void View::send_navigation_state()
