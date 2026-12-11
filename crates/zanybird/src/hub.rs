@@ -729,7 +729,7 @@ fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some("Zanybird".into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(14.), px(15.))),
+            traffic_light_position: Some(point(px(14.), px(14.))),
         }),
         // The toolbar stands in for the title bar, and moves the window itself.
         app_owns_titlebar_drag: true,
