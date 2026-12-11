@@ -570,12 +570,18 @@ pub fn display_url(url: &str) -> String {
     if url == "about:newtab" || url == "about:blank" {
         return String::new();
     }
-    match url.strip_prefix("https://") {
-        Some(rest) => match rest.strip_suffix('/') {
-            Some(site) if !site.contains(['/', '?', '#']) => site.to_owned(),
-            _ => rest.to_owned(),
-        },
-        None => url.to_owned(),
+    let Some(rest) = url.strip_prefix("https://") else {
+        return url.to_owned();
+    };
+    // "www.com" keeps its "www.", since the rest is not a host of its own.
+    let host_end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
+    let rest = match rest.strip_prefix("www.") {
+        Some(without_www) if rest[4..host_end].contains('.') => without_www,
+        _ => rest,
+    };
+    match rest.strip_suffix('/') {
+        Some(site) if !site.contains(['/', '?', '#']) => site.to_owned(),
+        _ => rest.to_owned(),
     }
 }
 
@@ -584,8 +590,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn display_url_hides_https_and_the_root_slash() {
+    fn display_url_hides_https_www_and_the_root_slash() {
         assert_eq!(display_url("https://ladybird.org/"), "ladybird.org");
+        assert_eq!(display_url("https://www.reddit.com/"), "reddit.com");
+        assert_eq!(
+            display_url("https://www.reddit.com/r/rust/"),
+            "reddit.com/r/rust/"
+        );
+        assert_eq!(display_url("https://www.com/"), "www.com");
+        assert_eq!(
+            display_url("https://www.example.com:8443/"),
+            "example.com:8443"
+        );
+        assert_eq!(
+            display_url("http://www.example.com/"),
+            "http://www.example.com/"
+        );
         assert_eq!(
             display_url("https://ladybird.org/news/"),
             "ladybird.org/news/"

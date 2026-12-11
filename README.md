@@ -119,8 +119,8 @@ about the build.
 
 ## Location bar and history
 
-- The location bar hides `https://` until you click into it, and warns you of pages that are not
-  secure. The star in it bookmarks the page.
+- The location bar hides `https://` and `www.` until you click into it, and warns you of pages that
+  are not secure. The star in it bookmarks the page.
 - **Site settings.** The button at the start of the location bar shows the settings of the page's
   site: the permissions you gave or refused it, whether its media may play on its own, dark mode
   for it, and content blocking, with what content blocking kept the page from loading. Changes
