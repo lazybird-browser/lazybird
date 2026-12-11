@@ -608,42 +608,33 @@ bool Engine::supports_clipboard_type(ClipboardType type) const
 
 void Engine::read_clipboard_text(ClipboardType, Function<void(Utf16String)> on_read) const
 {
-    read_text_from_system_clipboard(m_callbacks, [on_read = move(on_read)](ByteString text) mutable {
-        on_read(Utf16String::from_utf8_with_replacement_character(text.view()));
+    read_item_from_system_clipboard(m_callbacks, [on_read = move(on_read)](Web::Clipboard::SystemClipboardItem item) mutable {
+        for (auto const& representation : item.system_clipboard_representations) {
+            auto const* text = representation.data.get_pointer<ByteString>();
+            if (text && representation.name == "text/plain"sv) {
+                on_read(Utf16String::from_utf8_with_replacement_character(text->view()));
+                return;
+            }
+        }
+        on_read({});
     });
 }
 
 void Engine::set_clipboard_text(String text, ClipboardType)
 {
-    write_text_to_system_clipboard(m_callbacks, text.bytes_as_string_view());
+    Web::Clipboard::SystemClipboardItem item;
+    item.system_clipboard_representations.append({ .name = "text/plain"_string, .data = text.to_byte_string() });
+    write_item_to_system_clipboard(m_callbacks, item);
 }
 
 void Engine::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const
 {
-    read_text_from_system_clipboard(m_callbacks, [on_read = move(on_read)](ByteString text) mutable {
-        Web::Clipboard::SystemClipboardItem item;
-        if (!text.is_empty())
-            item.system_clipboard_representations.append({ .name = "text/plain"_string, .data = move(text) });
-        on_read(move(item));
-    });
+    read_item_from_system_clipboard(m_callbacks, move(on_read));
 }
 
 void Engine::insert_clipboard_item(Web::Clipboard::SystemClipboardItem item)
 {
-    // FIXME: Put the other representations on the system clipboard too.
-    for (auto const& representation : item.system_clipboard_representations) {
-        auto const* data = representation.data.get_pointer<ByteString>();
-        if (!data)
-            continue;
-        if (representation.name == "text/plain"sv) {
-            write_text_to_system_clipboard(m_callbacks, *data);
-            return;
-        }
-        if (representation.name == "image/png"sv) {
-            write_png_to_system_clipboard(m_callbacks, data->bytes());
-            return;
-        }
-    }
+    write_item_to_system_clipboard(m_callbacks, item);
 }
 
 NonnullRefPtr<Core::Promise<ByteString>> Engine::ask_user_for_download_path(ByteString const& file) const

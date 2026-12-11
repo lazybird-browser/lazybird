@@ -254,8 +254,8 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
 - Find doesn't search frames that come from other sites.
 - Tabs restored when Zanybird starts open at their last page, without their back and forward history.
 - On Linux, pages scroll and resize less smoothly than on macOS, the file picker doesn't limit the
-  files to the types a page asks for, the accent and selection colors are the defaults, and there
-  are no swipes between pages.
+  files to the types a page asks for, the accent and selection colors are the defaults, copied text
+  pastes without its formatting, and there are no swipes between pages.
 
 ## License
 

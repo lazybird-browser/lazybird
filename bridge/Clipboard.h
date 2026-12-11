@@ -8,19 +8,18 @@
 
 #include <AK/ByteString.h>
 #include <AK/Function.h>
-#include <AK/Span.h>
-#include <AK/StringView.h>
+#include <LibWebCommon/Clipboard/SystemClipboard.h>
 
 #include "zanybird_bridge.h"
 
 namespace Zanybird {
 
-// The engine's thread calls these functions. On macOS, they use the system clipboard directly. Elsewhere, the clipboard
-// belongs to the shell's connection to the display, so the shell reads and writes it. A read calls back on the engine's
-// thread, after the function returns or before.
-void read_text_from_system_clipboard(ZbCallbacks const&, Function<void(ByteString)>);
-void write_text_to_system_clipboard(ZbCallbacks const&, StringView);
-void write_png_to_system_clipboard(ZbCallbacks const&, ReadonlyBytes);
+// The engine's thread calls these functions. On macOS, they use the system clipboard directly, with each of the item's
+// representations that the pasteboard has a type for. Elsewhere, the clipboard belongs to the shell's connection to the
+// display, so the shell reads and writes it, and it holds the item's text or else its PNG image. A read calls back on
+// the engine's thread, after the function returns or before.
+void read_item_from_system_clipboard(ZbCallbacks const&, Function<void(Web::Clipboard::SystemClipboardItem)>);
+void write_item_to_system_clipboard(ZbCallbacks const&, Web::Clipboard::SystemClipboardItem const&);
 
 // The shell's answer to a read. Call it on the engine's thread.
 void system_clipboard_was_read(u64 request_id, ByteString text);

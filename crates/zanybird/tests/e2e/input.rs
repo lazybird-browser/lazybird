@@ -315,3 +315,75 @@ fn pages_render_at_the_rate_of_the_display_after_going_to_another_site() {
         "the other site ran at {second} frames a second on a {display_rate} Hz display"
     );
 }
+
+/// Outside macOS, the shell holds only the text of a copy.
+#[cfg(target_os = "macos")]
+const RICH: &str = r#"<!doctype html><title>rich</title>
+<p id=source><b>bold</b> words</p><div id=target contenteditable style="min-height: 40px"></div><input id=plain>
+<script>
+function selectSource() {
+  const range = document.createRange();
+  range.selectNodeContents(document.getElementById('source'));
+  getSelection().removeAllRanges();
+  getSelection().addRange(range);
+  return 'selected';
+}
+</script>"#;
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session, and replaces the clipboard"]
+fn copied_styled_text_pastes_with_its_style() {
+    let pages = Pages::serve(&[("/rich.html", RICH)]);
+    let mut browser = Browser::start(&[pages.url("/rich.html")]);
+    browser.wait_for_eval("selectSource()", json!("selected"));
+    browser.action("zanybird::Copy");
+    browser.eval("document.getElementById('target').focus(); 'focused'");
+    browser.action("zanybird::Paste");
+    browser.wait_for_eval(
+        "document.querySelector('#target b')?.textContent ?? 'none'",
+        json!("bold"),
+    );
+}
+
+/// Applications such as TextEdit put rich text on the clipboard only as RTF.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session, and replaces the clipboard"]
+fn rich_text_from_another_application_pastes_with_its_style() {
+    use std::io::Write as _;
+
+    let mut pbcopy = std::process::Command::new("pbcopy")
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .expect("pbcopy runs");
+    pbcopy
+        .stdin
+        .take()
+        .expect("pbcopy reads its input")
+        .write_all(br"{\rtf1\ansi {\b bold} words}")
+        .expect("pbcopy takes the RTF");
+    assert!(pbcopy.wait().expect("pbcopy ends").success());
+
+    let pages = Pages::serve(&[("/rich.html", RICH)]);
+    let mut browser = Browser::start(&[pages.url("/rich.html")]);
+    browser.wait_for_eval(
+        "document.getElementById('target').focus(); document.activeElement.id",
+        json!("target"),
+    );
+    browser.action("zanybird::Paste");
+    browser.wait_for_eval(
+        "document.querySelector('#target b, #target [style*=\"bold\"], #target [style*=\"700\"]')?.textContent ?? document.getElementById('target').innerHTML",
+        json!("bold"),
+    );
+    // A field of plain text gets the text.
+    browser.wait_for_eval(
+        "document.getElementById('plain').focus(); document.activeElement.id",
+        json!("plain"),
+    );
+    browser.action("zanybird::Paste");
+    browser.wait_for_eval(
+        "document.getElementById('plain').value",
+        json!("bold words"),
+    );
+}

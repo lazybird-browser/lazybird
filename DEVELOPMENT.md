@@ -246,11 +246,12 @@ Notes:
 - **Clipboard reads.** A page's `navigator.clipboard.read()` waits for the user to press a Paste
   button (`paste_confirmation`), which stays disabled for a second, as in Ladybird's UI.
 - **The clipboard.** On macOS, the bridge reads and writes `NSPasteboard` from the engine's thread
-  (`bridge/ClipboardMacOS.mm`). On Linux, the clipboard belongs to the shell's connection to the
-  display server, so the bridge asks the shell (`bridge/ClipboardShell.cpp`): `read_clipboard` asks
-  for the text, which `zb_engine_clipboard_read` answers, and `write_clipboard` puts text or a PNG
-  on it. So the engine reads the clipboard only asynchronously, through
-  `read_clipboard_text` and `read_clipboard_item`.
+  (`bridge/ClipboardMacOS.mm`), with each of the item's text, HTML and PNG representations. Pasted
+  RTF becomes HTML and text, and TIFF becomes PNG, since a page can't read either. On Linux, the
+  clipboard belongs to the shell's connection to the display server, so the bridge asks the shell
+  (`bridge/ClipboardShell.cpp`): `read_clipboard` asks for the text, which `zb_engine_clipboard_read`
+  answers, and `write_clipboard` puts text or a PNG on it: GPUI's clipboard has no HTML. So the engine reads the clipboard only asynchronously,
+  through `read_clipboard_text` and `read_clipboard_item`.
 - **Keys.** The key bindings say `secondary`, which GPUI reads as ⌘ on macOS and Ctrl elsewhere
   (`main.rs`), and `platform_text.rs` names the key in the interface's text.
 - **Developer tools.** View Source asks the view for its source (`zb_tab_view_source`), which
