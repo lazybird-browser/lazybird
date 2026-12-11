@@ -5,9 +5,9 @@
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, Context, Entity, Image,
-    ImageFormat, MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task, Window, canvas,
-    div, ease_out_quint, img, linear_color_stop, linear_gradient, point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, BoxShadow, ColorSpace, Context, Entity,
+    Image, ImageFormat, MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task, Window,
+    canvas, div, ease_out_quint, img, linear_color_stop, linear_gradient, point, prelude::*, px,
 };
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
 
@@ -106,11 +106,12 @@ impl Browser {
         let date = now.strftime("%A, %B %-d").to_string();
 
         let opacity = self.ui_state.borrow().new_tab_page_opacity();
-        // The theme's accent, as a wash from one corner, and a deeper one from the other.
+        // The theme's accent, as a wash from one corner, fading to a hint of it in the other.
+        // NB: The far corner ends on the chrome's color, not the darker sidebar's, which reads as a shadow there.
         let (start, end) = if theme.is_dark {
             (
                 theme.accent.opacity(0.32),
-                theme.sidebar.blend(theme.accent.opacity(0.08)),
+                theme.chrome.blend(theme.accent.opacity(0.16)),
             )
         } else {
             (theme.accent.opacity(0.22), theme.chrome)
@@ -215,11 +216,16 @@ impl Browser {
             // NB: The page paints the window's background under its gradient itself, as the window paints none while
             // the page shows the blur through.
             .bg(theme.chrome.opacity(opacity))
-            .child(div().absolute().size_full().bg(linear_gradient(
-                135.,
-                linear_color_stop(start.opacity(opacity), 0.),
-                linear_color_stop(end.opacity(opacity), 0.75),
-            )))
+            // NB: The gradient runs from corner to corner. Where one ends short of the corner, the eye sees a dark line
+            //     where its slope stops.
+            .child(
+                div().absolute().size_full().bg(linear_gradient(
+                    135.,
+                    linear_color_stop(start.opacity(opacity), 0.),
+                    linear_color_stop(end.opacity(opacity), 1.),
+                )
+                .color_space(ColorSpace::Oklab)),
+            )
             .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
                 let origin = bounds.get().origin;
                 this.new_tab_page.pointer = Some(event.position - origin);
