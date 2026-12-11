@@ -1,6 +1,3 @@
-//! The downloads, and the window that lists them: each one's progress, what it can do (pause, resume, cancel, retry),
-//! and its file, which the window opens or shows in the Finder.
-
 use std::{
     collections::HashSet,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -22,15 +19,14 @@ use crate::{
 const TITLE_BAR_HEIGHT: f32 = 44.;
 const TRAFFIC_LIGHTS_WIDTH: f32 = 86.;
 
-/// The downloads the engine knows of, newest first.
+/// The downloads stay in order, newest first.
 pub struct Downloads {
     items: Vec<Download>,
     engine: Option<Engine>,
     theme: Theme,
-    /// When the browser started, in seconds since the Unix epoch. The downloads from before are ones the user saw in an
+    /// The time when the browser started, in seconds since the Unix epoch. The user saw the older downloads in an
     /// earlier run.
     started_at: i64,
-    /// The downloads that were listed when the user last opened the downloads window.
     seen: HashSet<u64>,
 }
 
@@ -47,13 +43,12 @@ impl Downloads {
         }
     }
 
-    /// The user opened the downloads window, which shows every download there is.
+    /// Call this when the user opens the downloads window. The window shows every download.
     pub fn mark_seen(&mut self, cx: &mut Context<Self>) {
         self.seen = self.items.iter().map(|item| item.id).collect();
         cx.notify();
     }
 
-    /// Whether a download started since the user last opened the downloads window.
     pub fn has_unseen(&self) -> bool {
         self.items
             .iter()
@@ -89,7 +84,7 @@ impl Downloads {
         self.items.is_empty()
     }
 
-    /// How far the downloads that are running are, together, if they know how big they are.
+    /// `None` when no download runs. `Some(None)` when a running download does not know its total size.
     pub fn active_progress(&self) -> Option<Option<f32>> {
         let active: Vec<&Download> = self
             .items
@@ -126,7 +121,7 @@ pub struct DownloadsWindow {
     _observation: Subscription,
 }
 
-/// Brings the downloads window to the front, unless it was closed.
+/// Returns false when the user closed the window.
 pub fn activate(existing: Option<WindowHandle<DownloadsWindow>>, cx: &mut App) -> bool {
     existing.is_some_and(|window| {
         window
@@ -135,7 +130,6 @@ pub fn activate(existing: Option<WindowHandle<DownloadsWindow>>, cx: &mut App) -
     })
 }
 
-/// Opens the downloads window.
 pub fn open(
     downloads: &Entity<Downloads>,
     cx: &mut App,
@@ -434,7 +428,6 @@ impl DownloadsWindow {
     }
 }
 
-/// What the download is doing, in a line under its name.
 fn status_line(item: &Download) -> String {
     match item.status {
         DownloadStatus::InProgress if item.is_waiting_to_retry => {

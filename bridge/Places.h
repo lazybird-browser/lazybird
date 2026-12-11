@@ -18,8 +18,7 @@
 
 namespace Zanybird {
 
-// The browsing history and the favicons it shows, which the application keeps, as Ladybird leaves them to its UI. It
-// answers about:history, and makes the location bar's suggestions from the history and the search engine.
+// Ladybird leaves the history and the favicons to its UI. So the bridge keeps them here.
 class Places final : public WebView::AutocompleteHost {
     AK_ALLOC_WITH_KMALLOC;
 

@@ -1,10 +1,3 @@
-//! The field at the top of the window that shows the active tab's URL and takes what to load.
-//!
-//! It is gpui-component's text input, which edits anywhere in the text, selects, and takes input methods. While the
-//! user is not editing it, it shows the URL without `https://`, warns of a page that came over plain HTTP, and holds
-//! the button that shows the site's settings and the star that bookmarks the page. While the user types, it lists Ladybird's suggestions under itself: pages from the
-//! history, the browser's own pages, and searches.
-
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
@@ -22,21 +15,15 @@ use crate::{
     theme::Theme,
 };
 
-/// The most suggestions the list shows.
 const MAX_SUGGESTIONS: usize = 8;
 
 pub enum LocationBarEvent {
-    /// The user asked to load what they typed.
     Submit(String),
-    /// The user gave up on editing.
     Cancel,
-    /// The user clicked the star.
     ToggleBookmark,
-    /// The user clicked the button of the site's settings.
     ShowSiteSettings,
 }
 
-/// Whether the page can be bookmarked, and whether it is.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct BookmarkState {
     pub can_bookmark: bool,
@@ -45,19 +32,20 @@ pub struct BookmarkState {
 
 pub struct LocationBar {
     input: Entity<InputState>,
-    /// The active tab's URL, which shows while the field is not being edited.
+    /// The field shows this URL only while the user does not edit it.
     url: String,
     bookmark: BookmarkState,
     theme: Theme,
     engine: Option<Engine>,
-    /// The query the shown suggestions answer, and the ones that came back for it.
+    /// The ID of the newest query. Only the answer to this query shows.
     query: u64,
     suggestions: Vec<Suggestion>,
-    /// The suggestion the arrow keys moved to, which Enter loads instead of what was typed.
+    /// Enter loads this suggestion instead of the typed text. `None` means that Enter loads the typed text.
     selected: Option<usize>,
-    /// What the user typed, which the field shows again when the selection moves off the suggestions.
+    /// The field shows a selected suggestion in place of the typed text. So the field shows this text again when the
+    /// selection moves off the suggestions.
     typed: String,
-    /// Where the button of the site's settings was last painted, which the settings hang from.
+    /// The bounds of the site settings button at the last paint. The site settings hang from these bounds.
     site_settings_button: Rc<Cell<Bounds<Pixels>>>,
     _subscription: Subscription,
 }
@@ -86,7 +74,7 @@ impl LocationBar {
         self.engine = engine;
     }
 
-    /// Shows the suggestions that came back for the query, if it is the newest one.
+    /// Drops the answer to an old query, and an answer that arrives after the user cleared the field.
     pub fn set_suggestions(
         &mut self,
         query: u64,
@@ -103,7 +91,8 @@ impl LocationBar {
     }
 
     fn close_suggestions(&mut self, cx: &mut Context<Self>) {
-        // Answers still on their way are for text that is gone.
+        // The answers that are still on their way are for text that is gone. A new query ID makes `set_suggestions`
+        // drop them.
         self.query += 1;
         if let Some(engine) = &self.engine {
             engine.cancel_suggestions();
@@ -113,13 +102,12 @@ impl LocationBar {
         cx.notify();
     }
 
-    /// Moves the selection through the suggestions, showing the selected one in the field, or what was typed when the
-    /// selection moves off them.
     fn move_selection(&mut self, offset: isize, window: &mut Window, cx: &mut Context<Self>) {
         if self.suggestions.is_empty() {
             return;
         }
-        // Off the list is one more place to be, past either end.
+        // The position off the list counts as one more place, past either end. So the selection goes through the typed
+        // text when it wraps.
         let count = self.suggestions.len() as isize + 1;
         let current = self.selected.map_or(-1, |selected| selected as isize);
         let next = (current + 1 + offset).rem_euclid(count) - 1;
@@ -149,9 +137,9 @@ impl LocationBar {
         cx: &mut Context<Self>,
     ) {
         match event {
-            // The field shows the whole URL while it is edited, all selected, so that typing replaces it.
+            // While the user edits, the field shows the whole URL, all selected. So typing replaces it.
             InputEvent::Focus => {
-                // The new tab page is left out, so that the field is ready to take what to load.
+                // Do not show the URL of the new tab page. So the field is empty and ready for what the user types.
                 let url = if display_url(&self.url).is_empty() {
                     String::new()
                 } else {
@@ -161,7 +149,6 @@ impl LocationBar {
                 input.update(cx, |input, cx| input.select_all(window, cx));
                 cx.notify();
             }
-            // What the user typed and left goes, and the URL shows again.
             InputEvent::Blur => {
                 self.close_suggestions(cx);
                 self.show_url(window, cx);
@@ -178,7 +165,8 @@ impl LocationBar {
                     cx.emit(LocationBarEvent::Submit(text));
                 }
             }
-            // The field only says it changed for what the user did, not for text set from here.
+            // gpui-component sends `Change` only for edits by the user, not for `set_value`. So `typed` stays the text
+            // that the user typed.
             InputEvent::Change => {
                 let text = input.read(cx).value().to_string();
                 self.typed = text.clone();
@@ -205,7 +193,7 @@ impl LocationBar {
             return;
         }
         self.url = url.to_owned();
-        // What the user is typing stays until they are done.
+        // Do not replace the text while the user types. The blur shows the new URL.
         if !self.is_focused(window, cx) {
             self.show_url(window, cx);
         }
@@ -269,8 +257,8 @@ impl LocationBar {
         )
     }
 
-    /// The button that shows the site's settings, which a page that is not from a website, such as the new tab page,
-    /// shows too, to say so, as Ladybird's does.
+    /// A page that is not from a website also shows this button, as Ladybird does. Its site settings then say that the
+    /// page has no site.
     fn render_site_settings_button(
         &self,
         cx: &mut Context<Self>,
@@ -305,7 +293,7 @@ impl LocationBar {
                     gpui_component::tooltip::Tooltip::new("Site Settings").build(window, cx)
                 })
                 .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                    // The press is the button's, not the field's, which would take the keyboard.
+                    // Keep the press from the field. The field would take the keyboard focus.
                     window.prevent_default();
                     cx.stop_propagation();
                 })
@@ -348,7 +336,7 @@ impl LocationBar {
                 gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
             })
             .on_mouse_down(MouseButton::Left, |_, window, cx| {
-                // The press is the star's, not the field's, which would take the keyboard.
+                // Keep the press from the field. The field would take the keyboard focus.
                 window.prevent_default();
                 cx.stop_propagation();
             })
@@ -368,8 +356,8 @@ impl Render for LocationBar {
             .relative()
             .flex_1()
             .min_w_0()
-            // The field leaves Escape when it has nothing of its own to dismiss: first the suggestions go, then the
-            // field gives up the keyboard.
+            // The input lets Escape through when it has nothing of its own to dismiss. The first Escape then closes the
+            // suggestions. The next Escape gives up the keyboard focus.
             .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
                 if !this.suggestions.is_empty() {
                     let typed = this.typed.clone();
@@ -386,7 +374,7 @@ impl Render for LocationBar {
             .on_action(cx.listener(|this, _: &input::MoveDown, window, cx| {
                 this.move_selection(1, window, cx)
             }))
-            // A press in the field is not one that moves the window, as a press on the rest of the toolbar is.
+            // A press on the rest of the toolbar moves the window. A press in the field must not move it.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 Input::new(&self.input)
@@ -405,7 +393,6 @@ impl Render for LocationBar {
 }
 
 impl LocationBar {
-    /// The suggestions, in a list that hangs under the field, over the page.
     fn render_suggestions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.suggestions.is_empty() {
             return None;
@@ -424,7 +411,7 @@ impl LocationBar {
                     SuggestionKind::Bookmark => IconName::Star,
                     SuggestionKind::Search | SuggestionKind::ChooseSearchEngine => IconName::Search,
                 };
-                // A page shows its title, with its address beside it; anything else shows what it says.
+
                 let (primary, secondary): (SharedString, Option<SharedString>) =
                     match (&suggestion.title, suggestion.kind) {
                         (
@@ -483,7 +470,8 @@ impl LocationBar {
                                 .child(format!("— {secondary}")),
                         )
                     })
-                    // The press would take the keyboard from the field, which closes the list before the click.
+                    // A press would take the keyboard focus from the field. The blur then closes the list before the
+                    // click.
                     .on_mouse_down(MouseButton::Left, |_, window, cx| {
                         window.prevent_default();
                         cx.stop_propagation();
@@ -524,8 +512,8 @@ impl Focusable for LocationBar {
     }
 }
 
-/// Carries out an edit from the Edit menu in the gpui-component field that has the keyboard, whose own key bindings
-/// already cover it.
+/// Sends an Edit menu command to the gpui-component field that has the keyboard focus. The field already handles the
+/// keyboard shortcuts of these commands.
 pub fn edit_focused_input(command: EditCommand, window: &mut Window, cx: &mut App) {
     let action: Box<dyn gpui::Action> = match command {
         EditCommand::Cut => Box::new(input::Cut),
@@ -540,9 +528,9 @@ pub fn edit_focused_input(command: EditCommand, window: &mut Window, cx: &mut Ap
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Security {
-    /// Over HTTPS, or one of the browser's own pages.
+    /// HTTPS, a page of the browser, or plain HTTP to this machine.
     Secure,
-    /// Over plain HTTP, to another machine.
+    /// Plain HTTP to another machine.
     Insecure,
 }
 
@@ -566,7 +554,7 @@ fn security(url: &str) -> Security {
             || host.split(':').next().unwrap_or_default(),
             |(host, _)| host,
         );
-    // Pages served from this machine never cross the network.
+    // Pages from this machine do not cross the network. So plain HTTP is safe for them.
     if host == "localhost"
         || host.ends_with(".localhost")
         || host == "::1"
@@ -577,8 +565,7 @@ fn security(url: &str) -> Security {
     Security::Insecure
 }
 
-/// The URL as the field shows it while it is not edited: without `https://`, and without the `/` of a site's root.
-/// The new tab page shows nothing, so that the field offers to search.
+/// The new tab page shows an empty field. So the field shows its placeholder, which offers to search.
 pub fn display_url(url: &str) -> String {
     if url == "about:newtab" || url == "about:blank" {
         return String::new();

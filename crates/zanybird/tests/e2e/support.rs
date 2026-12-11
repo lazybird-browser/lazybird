@@ -1,5 +1,3 @@
-//! Starting the browser for a test, the pages it shows, and the requests of its automation channel.
-
 use std::{
     collections::HashMap,
     io::{BufRead as _, BufReader, Read as _, Write as _},
@@ -13,16 +11,14 @@ use std::{
 
 use serde_json::{Value, json};
 
-/// How long a test waits for something before it fails.
 const TIMEOUT: Duration = Duration::from_secs(20);
 
-/// A server of the test's pages, on a port of its own, until it is dropped.
 pub struct Pages {
     port: u16,
 }
 
 impl Pages {
-    /// Serves each page at its path, as `/form.html`.
+    /// Each page has a path, for example `/form.html`. The server ignores a query string.
     pub fn serve(pages: &[(&str, &str)]) -> Self {
         let pages: Arc<HashMap<String, String>> = Arc::new(
             pages
@@ -42,7 +38,8 @@ impl Pages {
                     if reader.read_line(&mut request_line).is_err() {
                         return;
                     }
-                    // NB: The headers are read and ignored, so that the browser sees its whole request taken.
+                    // The server reads all the headers before it replies. Then the browser sees that the server took
+                    // the whole request.
                     loop {
                         let mut header = String::new();
                         if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
@@ -73,16 +70,15 @@ impl Pages {
     }
 }
 
-/// How the browser shows the pages' frames.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Frames {
-    /// Paints copies of the frames, which don't depend on the window being on screen and which screenshots show.
+    /// Copies of the frames do not need the window to be on screen. Screenshots show them.
     Copied,
-    /// Shows the remote layers in the page's native view, as the browser does unless told otherwise.
+    /// The remote layers in the native page view. The browser uses this by default.
     Remote,
 }
 
-/// A rectangle of the window, in points from its top left.
+/// In points, from the top left of the window.
 #[derive(Clone, Copy, Debug)]
 pub struct Rect {
     pub x: f64,
@@ -97,17 +93,16 @@ impl Rect {
     }
 }
 
-/// A capture of the window.
 pub struct Screenshot {
     width: usize,
-    /// The pixels, a row after another, each as red, green and blue, and alpha when there are four channels.
+    /// One row after another. Each pixel is red, green and blue, then alpha when `channels` is 4.
     pixels: Vec<u8>,
     channels: usize,
     scale_factor: f64,
 }
 
 impl Screenshot {
-    /// The color at a point of the window, in points from its top left.
+    /// The point is in points, from the top left of the window.
     pub fn color_at(&self, (x, y): (f64, f64)) -> [u8; 3] {
         let (x, y) = (
             (x * self.scale_factor) as usize,
@@ -122,7 +117,7 @@ impl Screenshot {
     }
 }
 
-/// The browser, running for a test with a profile of its own, until it is dropped.
+/// Each browser has its own profile. Dropping it stops the browser.
 pub struct Browser {
     child: Child,
     connection: BufReader<UnixStream>,
@@ -133,15 +128,15 @@ pub struct Browser {
 }
 
 impl Browser {
-    /// Starts the browser on the URLs, painting copies of the pages' frames, and waits until it shows them.
     pub fn start(urls: &[String]) -> Self {
         Self::start_with(urls, Frames::Copied)
     }
 
-    /// Starts the browser on the URLs, and waits until it shows them.
+    /// Returns when every tab has loaded its page.
     pub fn start_with(urls: &[String], frames: Frames) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the test");
-        // NB: A Unix socket's path has at most 104 bytes on macOS, which the temporary directory's path can use up.
+        // On macOS, the path of a Unix socket has at most 104 bytes. The path of the temporary directory can be too
+        // long. So the socket goes in `/tmp`.
         let socket_directory = tempfile::Builder::new()
             .prefix("zb")
             .tempdir_in("/tmp")
@@ -194,12 +189,12 @@ impl Browser {
                     .as_array()
                     .is_some_and(|tabs| tabs.iter().all(|tab| tab["loading"] == false))
         });
-        // NB: A click on a window that isn't the key window only makes it the key window.
+        // A click on a window that is not the key window only makes it the key window. So the window must be the key
+        // window before a test clicks.
         browser.request(json!({ "op": "activate" }));
         browser
     }
 
-    /// Sends a request, and returns its reply, failing the test when the browser says the request failed.
     pub fn request(&mut self, request: Value) -> Value {
         let description = request.to_string();
         match self.try_request(request) {
@@ -208,7 +203,6 @@ impl Browser {
         }
     }
 
-    /// Sends a request, and returns its reply, or the error that the browser answered with.
     fn try_request(&mut self, mut request: Value) -> Result<Value, String> {
         let id = self.next_id;
         self.next_id += 1;
@@ -237,11 +231,10 @@ impl Browser {
         self.request(json!({ "op": "state" }))
     }
 
-    /// Waits until the window's state is as `done` says, and returns it.
     pub fn wait_for(&mut self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
         let started = Instant::now();
         loop {
-            // NB: The window may not have opened yet, as just after the browser starts.
+            // Just after the browser starts, it can have no window yet. So this error does not fail the test.
             let state = match self.try_request(json!({ "op": "state" })) {
                 Ok(state) => state,
                 Err(error) if error == "no browser window is open" => Value::Null,
@@ -259,12 +252,11 @@ impl Browser {
         }
     }
 
-    /// Runs the script in the active tab's page, and returns what it came to.
+    /// Runs the script in the page of the active tab.
     pub fn eval(&mut self, script: &str) -> Value {
         self.request(json!({ "op": "eval", "script": script }))["value"].clone()
     }
 
-    /// Waits until the script comes to the value.
     pub fn wait_for_eval(&mut self, script: &str, value: Value) {
         let started = Instant::now();
         loop {
@@ -281,7 +273,7 @@ impl Browser {
         }
     }
 
-    /// Clicks the element of the active tab's page that the CSS selector picks.
+    /// `selector` is a CSS selector in the page of the active tab.
     pub fn click_page(&mut self, selector: &str) {
         self.request(json!({ "op": "click_page", "selector": selector }));
     }
@@ -294,7 +286,7 @@ impl Browser {
         self.request(with(json!({ "op": "answer", "prompt": prompt }), extra));
     }
 
-    /// Gives the window a mouse button's events or a move, at a point of the window in points from its top left.
+    /// The point is in points, from the top left of the window.
     pub fn mouse(&mut self, action: &str, (x, y): (f64, f64), extra: Value) {
         self.request(with(
             json!({ "op": "mouse", "action": action, "x": x, "y": y }),
@@ -302,7 +294,8 @@ impl Browser {
         ));
     }
 
-    /// Where the element that the CSS selector picks in the active tab's page is in the window, once it is scrolled to.
+    /// `selector` is a CSS selector in the page of the active tab. This first scrolls the element to the middle of the
+    /// view. The result is in points, from the top left of the window.
     pub fn page_rect(&mut self, selector: &str) -> Rect {
         let selector = serde_json::to_string(selector).expect("the selector as JSON");
         let rect = self.eval(&format!(
@@ -319,7 +312,8 @@ impl Browser {
         ) else {
             panic!("the page has no place in the window: {state:#}");
         };
-        // NB: The page measures in CSS pixels, which are its device pixels over its ratio, and the window in points.
+        // The page measures in CSS pixels. One CSS pixel is `ratio` device pixels. The window measures in points. One
+        // point is `scale_factor` device pixels.
         let to_points = ratio / scale_factor;
         Rect {
             x: page_x + x * to_points,
@@ -329,7 +323,6 @@ impl Browser {
         }
     }
 
-    /// Captures the window.
     pub fn screenshot(&mut self) -> Screenshot {
         let path = self.directory.path().join("screenshot.png");
         self.request(json!({ "op": "screenshot", "path": path }));
@@ -358,7 +351,6 @@ impl Browser {
         }
     }
 
-    /// Takes screenshots until one is as `done` says, and returns it.
     pub fn wait_for_screenshot(
         &mut self,
         what: &str,
@@ -379,7 +371,7 @@ impl Browser {
         }
     }
 
-    /// The home folder that the browser runs with, in which its downloads folder is.
+    /// The downloads folder of the browser is in this folder.
     pub fn home(&self) -> PathBuf {
         self.directory.path().join("home")
     }
@@ -393,7 +385,6 @@ impl Browser {
             .expect("a tab is active")
     }
 
-    /// The end of the browser's log, for a failure to show.
     fn log_tail(&self) -> String {
         let log = std::fs::read_to_string(&self.log).unwrap_or_default();
         let lines: Vec<&str> = log.lines().collect();
@@ -402,7 +393,6 @@ impl Browser {
     }
 }
 
-/// The request with the extra fields added.
 fn with(mut request: Value, extra: Value) -> Value {
     if let (Value::Object(request), Value::Object(extra)) = (&mut request, extra) {
         request.extend(extra);
@@ -412,11 +402,12 @@ fn with(mut request: Value, extra: Value) -> Value {
 
 impl Drop for Browser {
     fn drop(&mut self) {
-        // NB: SIGTERM lets the engine end its helper processes.
+        // SIGTERM lets the engine stop its helper processes. `Child::kill` sends SIGKILL. So it comes only after a
+        // timeout.
         unsafe extern "C" {
             fn kill(pid: i32, signal: i32) -> i32;
         }
-        // SAFETY: The process is the browser this test started.
+        // SAFETY: This test started the process and did not reap it yet. So the PID still belongs to the browser.
         unsafe { kill(self.child.id() as i32, 15) };
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(5) {

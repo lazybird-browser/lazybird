@@ -1,8 +1,7 @@
-//! A safe handle to the Ladybird engine, which runs on a dedicated thread of its own.
+//! The engine runs on its own thread. Commands to it can come from any thread.
 //!
-//! Commands go to the engine through [`Engine`], from any thread. What the engine reports comes back as
-//! [`EngineEvent`]s, in order, except for frames: a tab's newest frame waits in a slot until the shell takes it with
-//! [`Engine::take_frame`], so that a shell that falls behind skips frames instead of queueing them.
+//! Events come back in order, except frames. The engine keeps only the newest frame of each tab, until the shell takes
+//! it with [`Engine::take_frame`]. So a slow shell skips frames and does not fall behind.
 
 use std::{
     collections::HashMap,
@@ -20,20 +19,19 @@ use ladybird_sys as sys;
 use parking_lot::Mutex;
 
 pub type TabId = sys::ZbTabId;
-/// A window of the shell, which shows its own tabs.
 pub type WindowId = sys::ZbWindowId;
 
 #[derive(Debug)]
 pub enum EngineEvent {
     Ready(Result<(), String>),
-    /// The engine stopped, with this exit code.
+    /// The engine's exit code.
     Stopped(i32),
-    /// The engine opened a tab for a page, as for a link with `target=_blank`.
+    /// The engine opened the tab itself, for example for a link with `target=_blank`.
     TabOpened {
         tab: TabId,
         opener: Option<TabId>,
-        /// The window that the tab is in: its opener's, or the focused one, as private as the tab. None is when no
-        /// window is, and the tab waits for a window to be opened for it.
+        /// The window of the opener, or else the focused window with the same privacy as the tab. `None` when no such
+        /// window exists. Then the tab waits until a window opens for it.
         window: Option<WindowId>,
         activate: bool,
         is_private: bool,
@@ -47,23 +45,21 @@ pub enum EngineEvent {
         can_go_back: bool,
         can_go_forward: bool,
     },
-    /// A new frame of the tab waits in its slot.
+    /// The shell takes the frame with [`Engine::take_frame`].
     FrameReady(TabId),
     FaviconChanged(TabId, Option<Frame>),
     CursorChanged(TabId, CursorStyle),
     LinkHovered(TabId, Option<String>),
-    /// The CoreAnimation context that the active tab's frames are committed into, or `None` when the frames come
+    /// The CoreAnimation context that the engine commits the active tab's frames into. `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.
     RemoteLayerChanged(WindowId, Option<NonZeroU32>),
-    /// The CoreAnimation context that shows the tab in the split's second pane.
+    /// The CoreAnimation context of the tab in the second pane of the split.
     SplitLayerChanged(WindowId, Option<NonZeroU32>),
-    /// The user asked for a context menu in the tab's page.
     ContextMenu(TabId, ContextMenu),
-    /// The tab's page wants the options of a `<select>`, or the suggestions of a text field, shown.
+    /// The options of a `<select>`, or the suggestions of a text field.
     SelectDropdown(TabId, SelectDropdown),
-    /// The tab's page closed the options it asked to show.
     SelectDropdownClosed(TabId),
-    /// The engine asks where to save a download, which [`Engine::save_path_chosen`] answers.
+    /// The shell must answer with [`Engine::save_path_chosen`].
     ChooseSavePath {
         request: u64,
         suggested_path: PathBuf,
@@ -73,16 +69,16 @@ pub enum EngineEvent {
         path: PathBuf,
     },
     Error(String),
-    /// The Appearance section of the settings, once the engine starts and each time it changes.
+    /// The engine sends this when it starts, and again each time the Appearance settings change.
     AppearanceSettings(AppearanceSettings),
     TabSettings(TabSettings),
-    /// The tab may go back or forward through its history with the touchpad gesture, which it could not scroll by.
+    /// The page could not scroll with the touchpad gesture. So the tab can go back or forward in its history with it.
     SwipeAvailable {
         tab: TabId,
         gesture: u64,
         back: bool,
     },
-    /// Which match of the text the tab's page found it shows, of how many, if it knows yet.
+    /// `match_count` is `None` when the page does not know the number of matches yet.
     FindResult {
         tab: TabId,
         current_match: usize,
@@ -93,14 +89,13 @@ pub enum EngineEvent {
         request_id: u64,
         text: Option<String>,
     },
-    /// A picture of what the tab's page last showed, which `Engine::request_preview` asked for.
+    /// The answer to [`Engine::request_preview`].
     TabPreview(TabId, Option<Frame>),
-    /// The toolbar buttons of the extensions, and whether any extension is loaded.
     ExtensionActions {
         actions: Vec<ExtensionAction>,
         has_extensions: bool,
     },
-    /// An extension's popup opened, changed its size, in CSS pixels, or closed. Its page's input goes to `popup_tab`.
+    /// `width` and `height` are in CSS pixels. Input to the popup's page goes to `popup_tab`.
     ExtensionPopup {
         event: ExtensionPopupEvent,
         popup_tab: TabId,
@@ -108,75 +103,72 @@ pub enum EngineEvent {
         width: u32,
         height: u32,
     },
-    /// The CoreAnimation context that shows the extension's popup.
     ExtensionPopupLayerChanged(WindowId, Option<NonZeroU32>),
     DownloadChanged(Download),
     DownloadRemoved(u64),
-    /// The page asks the user something, which [`Engine::dialog_closed`] answers.
+    /// The shell must answer with [`Engine::dialog_closed`].
     Dialog(TabId, Dialog),
-    /// The page wants files picked, which [`Engine::file_picker_closed`] answers.
+    /// The shell must answer with [`Engine::file_picker_closed`].
     FilePicker {
         tab: TabId,
         allow_multiple: bool,
-        /// What the page accepts: MIME types such as `image/*`, or extensions such as `.png`.
+        /// MIME types, such as `image/*`, or extensions, such as `.png`.
         accept: Vec<String>,
     },
-    /// The page wants a date or a time picked, which [`Engine::date_picker_closed`] answers.
+    /// The shell must answer with [`Engine::date_picker_closed`].
     DatePicker(TabId, DatePickerRequest),
-    /// The page wants a color picked, starting from this one, which [`Engine::color_picker_update`] answers.
+    /// The color is the initial color of the picker. The shell must answer with [`Engine::color_picker_update`].
     ColorPicker(TabId, gpui::Rgba),
-    /// Suggestions for what [`Engine::query_suggestions`] was given with this ID, best first. Better ones may follow,
-    /// which replace them.
+    /// The answer to the [`Engine::query_suggestions`] call with the ID in `query`. The best suggestion is first.
+    /// Better suggestions can come later and replace these.
     Suggestions {
         query: u64,
         suggestions: Vec<Suggestion>,
     },
-    /// The sites the user visits most, which [`Engine::query_top_sites`] asked for.
+    /// The answer to [`Engine::query_top_sites`].
     TopSites(Vec<HistoryPage>),
-    /// The user asked to install an extension, from a file that the shell asks for.
+    /// The user asked to install an extension. The shell asks the user for the file and gives it to
+    /// [`Engine::install_extension`].
     ChooseExtensionFile,
-    /// Asks the user about an extension, which [`Engine::answer_extension_prompt`] answers.
+    /// The shell must answer with [`Engine::answer_extension_prompt`].
     ExtensionPrompt(ExtensionPrompt),
-    /// Something the user should know, as about their extensions.
     Notice {
         title: String,
         text: String,
     },
-    /// The tab's page asks for a permission, which [`Engine::answer_permission_prompt`] answers.
+    /// The shell must answer with [`Engine::answer_permission_prompt`].
     PermissionPrompt(TabId, PermissionPrompt),
-    /// The tab's page no longer asks, as when it navigated away.
+    /// The page no longer asks, for example because it navigated away.
     PermissionPromptCancelled {
         tab: TabId,
         request: u64,
     },
-    /// The page's focused field changed what it tells an input method.
     InputMethodState(TabId, InputMethodState),
-    /// The tab's zoom level changed, as a factor of its pages' size.
+    /// The zoom level is a factor of the size of the tab's pages.
     ZoomChanged(TabId, f64),
-    /// A form control of the tab's page did not take what the user entered, which the message says, to be shown next to
-    /// the control, at this position in device pixels of the page.
+    /// A form control rejected what the user entered. The shell shows `message` next to the control. `position` is in
+    /// device pixels of the page.
     ValidationMessage {
         tab: TabId,
         position: (f32, f32),
         message: String,
     },
-    /// The pointer rests on an element of the tab's page with a title, at this position in device pixels of the page,
-    /// or left it.
+    /// `position` is in device pixels of the page. `text` is `None` when the pointer left the element.
     TooltipChanged {
         tab: TabId,
         position: (f32, f32),
         text: Option<String>,
     },
-    /// What the tab shows that its page does, and whether its sound is muted.
     TabIndicators {
         tab: TabId,
         indicators: TabIndicators,
         muted: bool,
     },
-    /// The page wants to open a link with another application, which [`Engine::answer_external_url`] answers.
+    /// The page wants to open a link with another application. The shell must answer with
+    /// [`Engine::answer_external_url`].
     ExternalUrlConfirmation(TabId, ExternalUrlRequest),
-    /// The page wants to read the clipboard, which the user allows with a Paste button at this position in device
-    /// pixels of the page, and [`Engine::answer_paste`] answers.
+    /// The page wants to read the clipboard. The user allows it with a Paste button at `position`, in device pixels of
+    /// the page. The shell must answer with [`Engine::answer_paste`].
     PasteConfirmation {
         tab: TabId,
         request: u64,
@@ -186,20 +178,20 @@ pub enum EngineEvent {
         tab: TabId,
         request: u64,
     },
-    /// The developer tools' server started, listening on this port, or stopped.
+    /// The port of the developer tools' server, or `None` when the server stopped.
     DevToolsChanged(Option<u16>),
-    /// A step of a WebAuthn ceremony of the tab's page, as signing in with a passkey, which takes the place of the step
-    /// before it, and which [`Engine::answer_passkey_prompt`] answers.
+    /// A step of a WebAuthn ceremony, such as a sign-in with a passkey. Each step replaces the step before it.
+    /// The shell must answer with [`Engine::answer_passkey_prompt`].
     PasskeyPrompt(TabId, PasskeyPrompt),
-    /// How far the ceremony is with a phone, for the security key step that shows.
+    /// The progress of the ceremony with a phone. The security key step shows it.
     PasskeyPhoneState(TabId, PhoneState),
-    /// The ceremony went on or ended without the user, which takes its step away, unless the step is a message.
+    /// The ceremony continued or ended without the user. So the shell removes the step, unless the step is a message.
     PasskeyPromptDismissed(TabId),
-    /// The settings of the site of the tab's page, while [`Engine::watch_site_settings`] watches them, or none for a page
-    /// that is not from a website.
+    /// The engine sends this while [`Engine::watch_site_settings`] watches the tab. `None` for a page that is not
+    /// from a website.
     SiteSettings(TabId, Option<SiteSettings>),
-    /// The screenshot that [`Engine::take_screenshot`] asked for with the ID, in device pixels, or none when the engine
-    /// could not take it.
+    /// The answer to the [`Engine::take_screenshot`] call with the ID in `request`. The image is in device pixels.
+    /// `None` when the engine could not take the screenshot.
     Screenshot {
         tab: TabId,
         request: u64,
@@ -207,7 +199,6 @@ pub enum EngineEvent {
     },
 }
 
-/// Whether media may play on its own, with sound or at all.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AutoplayPolicy {
     Allow,
@@ -243,39 +234,37 @@ impl AutoplayPolicy {
     }
 }
 
-/// What the user decided about a permission of a site. A site without a decision is asked.
+/// When a site has no decision, the browser asks the user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PermissionDecision {
     Allow,
-    /// A one-time grant, which lasts while the user is on the site.
+    /// The grant lasts while the user stays on the site.
     AllowOnce,
     Block,
 }
 
-/// A permission of a site that the user decided, or that its page asked for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SitePermission {
     pub permission: Permission,
+    /// `None` when the page asked for the permission and the user did not decide.
     pub decision: Option<PermissionDecision>,
-    /// A one-time grant still holds, which the user can keep but not give from the site's settings.
+    /// A one-time grant still applies. The user can keep it from the site's settings, but cannot give it there.
     pub one_time_grant_is_live: bool,
 }
 
-/// What content blocking kept the page from loading.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BlockedResource {
     pub host: String,
     pub kind: String,
 }
 
-/// The settings of a site, as Ladybird's site settings panel shows them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SiteSettings {
     pub host: String,
-    /// The page came over a connection that others on the network can read.
+    /// Others on the network can read the connection that the page came over.
     pub insecure: bool,
-    /// The policy that applies to the site, and the one that applies to sites without a choice of their own.
     pub autoplay: AutoplayPolicy,
+    /// The policy for sites without a choice of their own.
     pub default_autoplay: AutoplayPolicy,
     pub autoplay_is_site_choice: bool,
     pub force_dark: bool,
@@ -284,50 +273,48 @@ pub struct SiteSettings {
     pub can_toggle_content_blocking: bool,
     pub blocked_resources: Vec<BlockedResource>,
     pub permissions: Vec<SitePermission>,
-    /// The site has a choice of its own that [`Engine::reset_site_settings`] would forget.
+    /// The site has a choice of its own, and [`Engine::reset_site_settings`] can forget it.
     pub can_reset: bool,
 }
 
-/// A step of a WebAuthn ceremony that the user is shown or asked.
 #[derive(Clone, Debug)]
 pub struct PasskeyPrompt {
     pub request: u64,
-    /// The site that asks, as `example.com`.
+    /// A host, such as `example.com`.
     pub site: String,
     pub step: PasskeyStep,
 }
 
 #[derive(Clone, Debug)]
 pub enum PasskeyStep {
-    /// Choose one of the options: accounts to sign in as, or where to create a passkey. No accounts means the browser
-    /// has no passkey for the site.
+    /// An empty list of accounts means that the browser has no passkey for the site.
     Choice {
         kind: PasskeyChoiceKind,
         options: Vec<String>,
     },
-    /// Touch a security key, or scan the QR code with a phone. Only cancelling answers it.
+    /// Touch a security key, or scan the QR code with a phone. Only a cancel answers this step.
     SecurityKey {
         creating: bool,
         qr_code: Option<QrCode>,
     },
     Pin(PinReason),
-    /// Why the ceremony can't go on, which needs no answer.
+    /// Why the ceremony cannot continue. This step needs no answer.
     Message(PasskeyMessage),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PasskeyChoiceKind {
     Account,
-    /// The accounts, and a security key as the last option.
+    /// The last option is a security key.
     AccountOrSecurityKey,
-    /// The accounts, for a form field that the user is in and can go on typing in.
+    /// The user can continue to type in the form field.
     AccountForFormControl,
     /// Where to create a passkey.
     Authenticator,
-    /// How to go on after the system didn't confirm that it is the user.
+    /// The system did not verify the user. The options are other ways to continue.
     OtherWaysToSignIn,
     OtherWaysToCreate,
-    /// How to go on after the system didn't read the passkeys it has.
+    /// The system did not read its passkeys. The options are other ways to continue.
     PasskeysNotRead,
 }
 
@@ -335,14 +322,13 @@ pub enum PasskeyChoiceKind {
 pub enum PinReason {
     SecurityKeyRequired,
     SecurityKeyWrong,
-    /// A new PIN for the passkeys that the browser keeps.
+    /// The user sets a new PIN for the passkeys that the browser stores.
     NewBrowserPin,
     BrowserPinRequired,
     BrowserPinWrong,
 }
 
 impl PinReason {
-    /// The fewest characters that the PIN has.
     pub fn shortest_pin(self) -> usize {
         match self {
             PinReason::SecurityKeyRequired | PinReason::SecurityKeyWrong => 4,
@@ -374,7 +360,7 @@ pub enum PhoneState {
     WaitingForUser,
 }
 
-/// The modules of a QR code, row by row, `true` for a dark one.
+/// `modules` holds the modules row by row. `true` is a dark module.
 #[derive(Clone, Debug)]
 pub struct QrCode {
     pub size: usize,
@@ -382,7 +368,7 @@ pub struct QrCode {
 }
 
 impl QrCode {
-    /// The QR code that the modules make, if they make a square that one can be: from 21 to 177 modules on a side.
+    /// `None` when the modules do not make a square of a QR code size. A QR code has from 21 to 177 modules on a side.
     fn from_modules(modules: &[u8]) -> Option<Self> {
         let size = (21..=177)
             .step_by(4)
@@ -394,27 +380,25 @@ impl QrCode {
     }
 }
 
-/// How the user answered a step of a WebAuthn ceremony.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PasskeyAnswer {
-    /// Cancelled, or closed the step.
+    /// The user cancelled or closed the step.
     Nothing,
     Choice(u32),
     Pin(String),
 }
 
-/// A page's request to open a link with another application.
 #[derive(Clone, Debug)]
 pub struct ExternalUrlRequest {
     pub request: u64,
     pub url: String,
-    /// The origin of the page that asks, unless it is opaque.
+    /// The origin of the page that asks. `None` when the origin is opaque.
     pub initiator: Option<String>,
-    /// The application that would open the link, if known.
+    /// `None` when the application that opens the link is not known.
     pub application: Option<String>,
 }
 
-/// What a tab shows that its page does. Each lingers a few seconds after the page stops.
+/// Each indicator stays on for a few seconds after the page stops.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TabIndicators {
     pub playing_audio: bool,
@@ -423,18 +407,15 @@ pub struct TabIndicators {
     pub using_camera: bool,
 }
 
-/// What the page's focused field tells an input method.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct InputMethodState {
-    /// Whether the field takes text.
+    /// The focused field accepts text.
     pub enabled: bool,
-    /// The field holds sensitive data, such as a password.
     pub sensitive: bool,
-    /// Where the caret is, in device pixels of the page: x, y, width and height.
+    /// In device pixels of the page: x, y, width and height.
     pub caret: Option<[i32; 4]>,
 }
 
-/// What a site asks to use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permission {
     Camera,
@@ -443,14 +424,13 @@ pub enum Permission {
     Notifications,
 }
 
-/// How the user answered a permission prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PermissionOutcome {
-    /// Allowed while the user visits the site, or for good for notifications.
+    /// Allowed while the user visits the site. For notifications, allowed permanently.
     AllowAlways,
     AllowOnce,
     Block,
-    /// Closed without an answer, which leaves the permission undecided.
+    /// The user closed the prompt without an answer. So the permission stays undecided.
     Dismissed,
 }
 
@@ -465,11 +445,11 @@ pub struct PermissionDevice {
 pub struct PermissionPrompt {
     pub request: u64,
     pub permission: Permission,
-    /// Who asks: the site's host, or "This page" or "This file".
+    /// The host of the site, or "This page", or "This file".
     pub requester: String,
-    /// The system keeps the feature from the browser, which the prompt only says.
+    /// The system denies the feature to the browser. The prompt only tells the user.
     pub system_denied_notice: bool,
-    /// The system asks the user too once they allow it.
+    /// After the user allows the permission, the system also asks the user.
     pub show_os_hint: bool,
     pub devices: Vec<PermissionDevice>,
 }
@@ -480,7 +460,7 @@ pub enum ExtensionPromptKind {
     Permissions,
 }
 
-/// What the user is asked before an extension is installed or gets more permissions, as plain text.
+/// All text is plain text.
 #[derive(Clone, Debug)]
 pub struct ExtensionPrompt {
     pub kind: ExtensionPromptKind,
@@ -488,13 +468,12 @@ pub struct ExtensionPrompt {
     pub title: String,
     pub subtitle: Option<String>,
     pub intro: String,
-    /// Headings, and the lines under them.
+    /// `true` marks a heading. The lines after a heading go under it.
     pub lines: Vec<(bool, String)>,
     pub notice: Option<String>,
     pub accept_label: String,
 }
 
-/// A page from the history.
 #[derive(Clone)]
 pub struct HistoryPage {
     pub url: String,
@@ -511,22 +490,21 @@ impl std::fmt::Debug for HistoryPage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuggestionKind {
     Url,
-    /// One of the browser's own pages, such as about:settings.
+    /// A page of the browser itself, such as `about:settings`.
     BrowserPage,
     History,
     Bookmark,
     Search,
-    /// There is no search engine, so a search offers to choose one.
+    /// No search engine is set. So the suggestion offers to choose one.
     ChooseSearchEngine,
 }
 
-/// A suggestion for what the user is typing in the location bar.
 #[derive(Clone, Debug)]
 pub struct Suggestion {
     pub kind: SuggestionKind,
-    /// What to load when the user picks it.
+    /// The shell loads this text when the user picks the suggestion.
     pub text: String,
-    /// What the location bar shows for it.
+    /// The location bar shows this text.
     pub display_text: String,
     pub title: Option<String>,
     pub subtitle: Option<String>,
@@ -537,7 +515,7 @@ pub enum DialogKind {
     Alert,
     Confirm,
     Prompt,
-    /// Whether to leave a page that has something the user may lose.
+    /// Asks whether to leave a page that has data the user can lose.
     BeforeUnload,
 }
 
@@ -545,12 +523,12 @@ pub enum DialogKind {
 pub struct Dialog {
     pub kind: DialogKind,
     pub message: String,
-    /// What a prompt's field starts with.
+    /// The initial text in the field of a prompt.
     pub default_text: String,
 }
 
-/// What an `<input>` asks to have picked: its type (`date`, `time`, `datetime-local`, `month` or `week`), and the
-/// values as it holds them.
+/// `input_type` is `date`, `time`, `datetime-local`, `month` or `week`. The values have the format that the `<input>`
+/// uses.
 #[derive(Clone, Debug)]
 pub struct DatePickerRequest {
     pub input_type: String,
@@ -559,7 +537,6 @@ pub struct DatePickerRequest {
     pub maximum: String,
 }
 
-/// Whether something follows the system's light or dark appearance, or always uses one of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ThemePreference {
     #[default]
@@ -568,7 +545,6 @@ pub enum ThemePreference {
     Dark,
 }
 
-/// When the bookmarks bar shows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ShowBookmarksBar {
     #[default]
@@ -579,18 +555,18 @@ pub enum ShowBookmarksBar {
     OnNewTabPage,
 }
 
-/// What the Appearance section of about:settings holds.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AppearanceSettings {
     pub interface_theme: ThemePreference,
     pub website_color_scheme: ThemePreference,
-    /// Which of Ladybird's color themes tints the interface, by its name in the settings: "neutral", "harbor", ...
+    /// The name in the settings of one of Ladybird's color themes, such as "neutral" or "harbor". The theme tints the
+    /// interface.
     pub color_theme: String,
     pub show_bookmarks_bar: ShowBookmarksBar,
     pub show_home_button: bool,
 }
 
-/// The toolbar button of an extension, as it shows for the active tab.
+/// The values are for the active tab.
 #[derive(Clone, Debug)]
 pub struct ExtensionAction {
     pub id: String,
@@ -600,7 +576,7 @@ pub struct ExtensionAction {
     pub badge_background_color: Option<gpui::Hsla>,
     pub badge_text_color: Option<gpui::Hsla>,
     pub enabled: bool,
-    /// Whether the user put the button in the toolbar, rather than in the menu of the extensions button.
+    /// The user put the button in the toolbar, not in the menu of the extensions button.
     pub pinned: bool,
     pub has_options_page: bool,
     pub icon: Option<Frame>,
@@ -641,7 +617,7 @@ pub struct Download {
     pub can_resume: bool,
     pub can_retry: bool,
     pub is_waiting_to_retry: bool,
-    /// When the download started, in seconds since the Unix epoch.
+    /// In seconds since the Unix epoch.
     pub created_time: i64,
 }
 
@@ -655,7 +631,7 @@ pub enum DownloadAction {
     Remove,
 }
 
-/// How wide a tab of the tab strip gets at least.
+/// The minimum width of a tab in the tab strip.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum HorizontalTabWidth {
     #[default]
@@ -664,7 +640,6 @@ pub enum HorizontalTabWidth {
     Large,
 }
 
-/// What the Tabs section of about:settings holds: where the tabs are, and how the sidebar of vertical tabs behaves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TabSettings {
     pub horizontal_tab_width: HorizontalTabWidth,
@@ -672,11 +647,10 @@ pub struct TabSettings {
     pub vertical_tabs_expanded: bool,
     pub vertical_tabs_expand_on_hover: bool,
     pub vertical_tabs_on_right: bool,
-    /// The open sidebar holds the toolbar's buttons and the location bar, and there is no toolbar row.
+    /// The open sidebar holds the buttons of the toolbar and the location bar. There is no toolbar row.
     pub everything_in_sidebar: bool,
-    /// The width of the open sidebar, unless it has the default one.
+    /// `None` when the open sidebar has the default width.
     pub vertical_tabs_width: Option<u32>,
-    /// Whether the shell opens the windows and tabs of the last session when it starts.
     pub restore_previous_session: bool,
 }
 
@@ -745,17 +719,16 @@ pub enum ContextMenuKind {
     Media,
 }
 
-/// What the user asked for a context menu on.
 #[derive(Clone, Debug, Default)]
 pub struct ContextMenu {
     pub kind: ContextMenuKind,
-    /// Where the menu was asked for, in device pixels of the page.
+    /// In device pixels of the page.
     pub position: (f32, f32),
     pub is_editable: bool,
     pub selected_text: Option<String>,
-    /// The selected text, as a URL, when it is one.
+    /// The selected text as a URL. `None` when the text is not a URL.
     pub selected_url: Option<String>,
-    /// What searching for the selected text is called, when there is a search engine.
+    /// The label of a search for the selected text. `None` when there is no search engine.
     pub search_label: Option<String>,
     pub misspelled_word: Option<String>,
     pub spelling_guesses: Vec<String>,
@@ -764,7 +737,7 @@ pub struct ContextMenu {
     pub source_url: Option<String>,
     pub image_can_be_copied: bool,
     pub media: Option<MediaState>,
-    /// The developer tools can show the element, as they can while a client is connected.
+    /// The developer tools can show the element only while a client is connected to them.
     pub can_inspect_element: bool,
 }
 
@@ -786,14 +759,14 @@ pub struct MediaState {
     pub is_picture_in_picture: bool,
 }
 
-/// What the user picked from a context menu, which acts on the element the menu was opened on.
+/// The action applies to the element that the menu opened on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextMenuAction {
     OpenLinkInNewTab,
     CopyLink,
     DownloadLink,
     SaveLinkAs,
-    /// Of the image or the media.
+    /// The source is the image or the media.
     OpenSourceInNewTab,
     OpenSource,
     CopySourceUrl,
@@ -801,17 +774,15 @@ pub enum ContextMenuAction {
     CopyImage,
     OpenSelectedUrlInNewTab,
     SearchSelection,
-    /// With the guess at this index.
+    /// The index of the guess in [`ContextMenu::spelling_guesses`].
     ReplaceMisspelling(u32),
     IgnoreSpelling,
     LearnSpelling,
     Media(MediaToggle),
-    /// Shows the element in the developer tools.
     InspectElement,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-/// What a media element's context menu switches on or off.
 pub enum MediaToggle {
     Play,
     Mute,
@@ -821,17 +792,16 @@ pub enum MediaToggle {
     Fullscreen,
 }
 
-/// The options a page asks to show under one of its elements.
 #[derive(Clone, Debug)]
 pub struct SelectDropdown {
     pub request: u64,
-    /// The element's rectangle in device pixels of the page: x, y, width and height.
+    /// The rectangle of the element, in device pixels of the page: x, y, width and height.
     pub rect: (f32, f32, f32, f32),
     pub items: Vec<SelectItem>,
 }
 
 impl SelectDropdown {
-    /// Whether these are suggestions for a text field, which the user goes on typing in.
+    /// Suggestions belong to a text field. The user continues to type in the field while they show.
     pub fn is_suggestions(&self) -> bool {
         self.items
             .iter()
@@ -848,7 +818,7 @@ pub enum SelectItem {
         disabled: bool,
         in_group: bool,
     },
-    /// The label of a group, whose options follow it.
+    /// The options of the group follow it.
     Group(String),
     Separator,
     Suggestion {
@@ -858,7 +828,7 @@ pub enum SelectItem {
     },
 }
 
-/// Tightly packed BGRA pixels with straight alpha, as GPUI paints them.
+/// Tightly packed BGRA pixels with straight alpha. GPUI paints this format.
 #[derive(Clone)]
 pub struct Frame {
     pub width: u32,
@@ -877,7 +847,7 @@ impl std::fmt::Debug for Frame {
     }
 }
 
-/// What the engine's callbacks reach, which lives as long as the engine runs.
+/// The engine's callbacks use this. It must live as long as the engine runs.
 struct Shared {
     events: UnboundedSender<EngineEvent>,
     frames: Mutex<HashMap<TabId, Frame>>,
@@ -885,13 +855,12 @@ struct Shared {
 
 impl Shared {
     fn send(&self, event: EngineEvent) {
-        // The shell is gone once nothing receives, and the engine stops right after.
+        // The send fails only when the shell is gone. The engine stops soon after, so the error does not matter.
         self.events.unbounded_send(event).ok();
     }
 }
 
-/// What the shell has the engine do. Each of [`Engine`]'s commands is one of these, which the engine's thread carries
-/// out, or which a test records.
+/// Each command of [`Engine`] is a variant. The engine's thread carries it out, or a test records it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     OpenWindow {
@@ -1119,12 +1088,9 @@ pub enum Command {
     SetTabSettings(TabSettings),
 }
 
-/// Where the commands go.
 #[derive(Clone)]
 enum Backend {
-    /// The Ladybird engine, on its own thread.
     Ladybird(Arc<Shared>),
-    /// A test, which reads what the shell asked for.
     #[cfg(test)]
     Recorder(Arc<Recorder>),
 }
@@ -1134,7 +1100,6 @@ pub struct Engine {
     backend: Backend,
 }
 
-/// The commands that a test's engine was given, oldest first, and the tab IDs it gives out.
 #[cfg(test)]
 #[derive(Default)]
 pub struct Recorder {
@@ -1144,13 +1109,12 @@ pub struct Recorder {
 
 #[cfg(test)]
 impl Recorder {
-    /// The commands given since the last time this was called.
     pub fn take(&self) -> Vec<Command> {
         std::mem::take(&mut self.commands.lock())
     }
 }
 
-/// A position or size of the page, in device pixels.
+/// A size or a position in the page, in device pixels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceSize {
     pub width: u32,
@@ -1158,8 +1122,8 @@ pub struct DeviceSize {
 }
 
 impl Engine {
-    /// Starts the engine, which reports [`EngineEvent::Ready`] once it can take commands. `urls` are what the browser
-    /// was asked to open, which a Zanybird that has the profile already opens instead of this one.
+    /// The engine sends [`EngineEvent::Ready`] when it can take commands. `urls` are the URLs that the browser was
+    /// asked to open. If another Zanybird already uses the profile, that Zanybird opens them instead.
     pub fn start(urls: &[String], cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
         let profile_directory = profile_directory()?;
         std::fs::create_dir_all(&profile_directory).with_context(|| {
@@ -1185,7 +1149,7 @@ impl Engine {
             .split_whitespace()
             .filter_map(|argument| CString::new(argument).ok())
             .collect();
-        // NB: Ladybird only reads the URLs to hand them to the browser that has the profile, if one does.
+        // Ladybird reads the URLs only to give them to another browser that uses the profile, if one exists.
         if !urls.is_empty() {
             extra_arguments.push(c"--".to_owned());
             extra_arguments.extend(
@@ -1210,10 +1174,10 @@ impl Engine {
                     extra_argument_count: extra_argument_pointers.len(),
                 };
                 let callbacks = callbacks(context as *mut c_void);
-                // SAFETY: The config's strings and the context outlive the call, which only returns once the engine
-                // has stopped and will not call back again.
+                // SAFETY: The strings of the config and the context outlive the call. The call returns only after the
+                // engine stops. Then the engine does not call back again.
                 let exit_code = unsafe { sys::zb_engine_run(&config, &callbacks) };
-                // SAFETY: The context came from Arc::into_raw above, and the engine no longer uses it.
+                // SAFETY: The context came from `Arc::into_raw` above. The engine no longer uses it.
                 let shared = unsafe { Arc::from_raw(context as *const Shared) };
                 shared.send(EngineEvent::Stopped(exit_code));
             })
@@ -1227,7 +1191,6 @@ impl Engine {
         ))
     }
 
-    /// An engine that records the commands it is given, for a test to read, and runs nothing.
     #[cfg(test)]
     pub fn recording() -> (Self, Arc<Recorder>) {
         let recorder = Arc::new(Recorder {
@@ -1260,27 +1223,27 @@ impl Engine {
         }
     }
 
-    /// A window of the shell opened, which tabs can go in. The tabs of a private window are in the private session.
+    /// The tabs of a private window use the private session.
     pub fn open_window(&self, window: WindowId, is_private: bool) {
         self.send(Command::OpenWindow { window, is_private });
     }
 
-    /// The window closed, after its tabs did.
+    /// Call this after the tabs of the window closed.
     pub fn close_window(&self, window: WindowId) {
         self.send(Command::CloseWindow(window));
     }
 
-    /// The user works in the window, where the tabs that come from elsewhere go.
+    /// The engine puts tabs that come from elsewhere in the focused window.
     pub fn set_focused_window(&self, window: WindowId) {
         self.send(Command::SetFocusedWindow(window));
     }
 
-    /// Moves the tab to another window, hidden until that window shows it.
+    /// The tab stays hidden until the other window shows it.
     pub fn move_tab_to_window(&self, tab: TabId, window: WindowId) {
         self.send(Command::MoveTabToWindow { tab, window });
     }
 
-    /// Opens a tab in the window that loads `text`, a URL or a search, or the new tab page when it is empty.
+    /// `text` is a URL or a search. An empty `text` opens the new tab page.
     pub fn create_tab(
         &self,
         tab: TabId,
@@ -1339,7 +1302,7 @@ impl Engine {
         self.send(Command::Reload(tab));
     }
 
-    /// Finds the text in the tab's page, which highlights the matches and shows the first; `FindResult` says which.
+    /// The page highlights the matches and shows the first match. [`EngineEvent::FindResult`] tells which match shows.
     pub fn find(&self, tab: TabId, text: &str, case_sensitive: bool) {
         self.send(Command::Find {
             tab,
@@ -1360,7 +1323,7 @@ impl Engine {
         self.send(Command::FindEnd(tab));
     }
 
-    /// Runs the script in the tab's page, as its console would, which `ScriptResult` answers with the same ID.
+    /// The page runs the script as its console does. [`EngineEvent::ScriptResult`] answers with the same ID.
     pub fn evaluate(&self, tab: TabId, request_id: u64, script: &str) {
         self.send(Command::Evaluate {
             tab,
@@ -1397,12 +1360,12 @@ impl Engine {
         });
     }
 
-    /// Opens the source of the tab's page in a new tab.
+    /// The engine opens the source of the page in a new tab.
     pub fn view_source(&self, tab: TabId) {
         self.send(Command::ViewSource(tab));
     }
 
-    /// Starts the developer tools' server, unless it runs, and opens Firefox as its client.
+    /// Starts the developer tools' server if it does not run yet. Then opens Firefox as its client.
     pub fn open_devtools(&self) {
         self.send(Command::OpenDevTools);
     }
@@ -1415,12 +1378,13 @@ impl Engine {
         self.send(Command::SetMuted { tab, muted });
     }
 
-    /// Starts or stops sending [`EngineEvent::SiteSettings`] for the tab, once now and again whenever they change.
+    /// While `watch` is true, the engine sends [`EngineEvent::SiteSettings`] for the tab now, and again each time the
+    /// settings change.
     pub fn watch_site_settings(&self, tab: TabId, watch: bool) {
         self.send(Command::WatchSiteSettings { tab, watch });
     }
 
-    /// Sets the autoplay policy of the site of the tab's page, or puts it back to the default.
+    /// `None` puts the site back to the default policy.
     pub fn set_site_autoplay(&self, tab: TabId, policy: Option<AutoplayPolicy>) {
         self.send(Command::SetSiteAutoplay { tab, policy });
     }
@@ -1429,12 +1393,12 @@ impl Engine {
         self.send(Command::SetSiteForceDark { tab, enabled });
     }
 
-    /// Turns content blocking on or off for the site of the tab's page, and reloads the page.
+    /// The engine also reloads the page.
     pub fn set_site_content_blocking(&self, tab: TabId, enabled: bool) {
         self.send(Command::SetSiteContentBlocking { tab, enabled });
     }
 
-    /// Decides a permission of the site of the tab's page, or has the site asked again.
+    /// `None` makes the browser ask the user again.
     pub fn set_site_permission(
         &self,
         tab: TabId,
@@ -1464,8 +1428,8 @@ impl Engine {
         self.send(Command::MouseEvent { tab, event: *event });
     }
 
-    /// Sends a step of a touchpad pinch to the page, centered at a point in device pixels. The page's scale grows by
-    /// `scale_delta`, which the first step of each pinch says by `continues_gesture` being false.
+    /// A step of a touchpad pinch. `position` is the center of the pinch, in device pixels. The page's scale grows by
+    /// `scale_delta`. `continues_gesture` is false for the first step of each pinch.
     pub fn pinch_event(
         &self,
         tab: TabId,
@@ -1483,7 +1447,7 @@ impl Engine {
         });
     }
 
-    /// Sends a key to the page: `key` as GPUI names it, and the text it types.
+    /// `key` uses the names of GPUI for keys. `text` is the text that the key types.
     pub fn key_event(
         &self,
         tab: TabId,
@@ -1507,12 +1471,12 @@ impl Engine {
         self.send(Command::ContextMenuAction { tab, action });
     }
 
-    /// Tells the page which of the options of its request the user picked, if any.
+    /// `item` is the ID of the option that the user picked. `None` when the user picked nothing.
     pub fn select_dropdown_closed(&self, tab: TabId, request: u64, item: Option<u32>) {
         self.send(Command::SelectDropdownClosed { tab, request, item });
     }
 
-    /// Answers [`EngineEvent::ChooseSavePath`], with `None` when the user chose not to save.
+    /// `None` when the user chose not to save.
     pub fn save_path_chosen(&self, request: u64, path: Option<&std::path::Path>) {
         self.send(Command::SavePathChosen {
             request,
@@ -1520,7 +1484,7 @@ impl Engine {
         });
     }
 
-    /// Answers the tab's dialog: whether the user accepted it, and for a prompt, what they typed.
+    /// For a prompt, `text` is what the user typed.
     pub fn dialog_closed(&self, tab: TabId, accepted: bool, text: Option<&str>) {
         self.send(Command::DialogClosed {
             tab,
@@ -1529,7 +1493,7 @@ impl Engine {
         });
     }
 
-    /// An input method's text so far, which the page's focused field shows marked.
+    /// The text of the input method so far. The focused field shows it as marked text.
     pub fn set_marked_text(&self, tab: TabId, text: &str) {
         self.send(Command::SetMarkedText {
             tab,
@@ -1537,7 +1501,7 @@ impl Engine {
         });
     }
 
-    /// The text an input method settled on, which replaces what it marked.
+    /// The final text of the input method. It replaces the marked text.
     pub fn commit_text(&self, tab: TabId, text: &str) {
         self.send(Command::CommitText {
             tab,
@@ -1545,18 +1509,18 @@ impl Engine {
         });
     }
 
-    /// Ends the input method's composition, keeping what it marked.
+    /// Ends the composition of the input method and keeps the marked text.
     pub fn unmark_text(&self, tab: TabId) {
         self.send(Command::UnmarkText(tab));
     }
 
-    /// The prompt shows, as each time its tab is shown again.
+    /// Call this each time the prompt shows, also when its tab shows again.
     pub fn permission_prompt_shown(&self, tab: TabId, request: u64) {
         self.send(Command::PermissionPromptShown { tab, request });
     }
 
-    /// Answers the permission prompt, with the device the user chose, if it offered a choice. `open_system_settings`
-    /// opens the system's privacy settings, for a notice that the system keeps the feature from the browser.
+    /// `device` is the device that the user chose, if the prompt offered a choice. `open_system_settings` opens the
+    /// privacy settings of the system. The shell uses it for the notice that the system denies the feature.
     pub fn answer_permission_prompt(
         &self,
         tab: TabId,
@@ -1574,7 +1538,7 @@ impl Engine {
         });
     }
 
-    /// The files the user picked, or none when they cancelled.
+    /// `paths` is empty when the user cancelled.
     pub fn file_picker_closed(&self, tab: TabId, paths: &[std::path::PathBuf]) {
         self.send(Command::FilePickerClosed {
             tab,
@@ -1582,7 +1546,7 @@ impl Engine {
         });
     }
 
-    /// The value the user picked, in the input's format, or none when they cancelled.
+    /// `value` has the format of the `<input>`. `None` when the user cancelled.
     pub fn date_picker_closed(&self, tab: TabId, value: Option<&str>) {
         self.send(Command::DatePickerClosed {
             tab,
@@ -1590,13 +1554,12 @@ impl Engine {
         });
     }
 
-    /// The color the user is choosing, or none, and whether they are done.
+    /// `color` is the color that the user chooses at the moment. `closed` is true when the user is done.
     pub fn color_picker_update(&self, tab: TabId, color: Option<gpui::Rgba>, closed: bool) {
         self.send(Command::ColorPickerUpdate { tab, color, closed });
     }
 
-    /// Asks for suggestions for what the user typed in the location bar, which come back as
-    /// [`EngineEvent::Suggestions`] with the same ID.
+    /// [`EngineEvent::Suggestions`] answers with the same ID.
     pub fn query_suggestions(&self, query: u64, text: &str) {
         self.send(Command::QuerySuggestions {
             query,
@@ -1608,7 +1571,7 @@ impl Engine {
         self.send(Command::CancelSuggestions);
     }
 
-    /// Installs the extension packed in the file, once the user accepts the prompt this shows.
+    /// The engine installs the extension only after the user accepts the prompt that this shows.
     pub fn install_extension(&self, path: &std::path::Path) {
         self.send(Command::InstallExtension(path.to_path_buf()));
     }
@@ -1621,12 +1584,12 @@ impl Engine {
         });
     }
 
-    /// Asks for the sites the user visits most, which come back as [`EngineEvent::TopSites`].
+    /// [`EngineEvent::TopSites`] answers.
     pub fn query_top_sites(&self, limit: usize) {
         self.send(Command::QueryTopSites { limit });
     }
 
-    /// Tells the engine whether the system's appearance is dark, which pages follow unless the settings say otherwise.
+    /// Pages follow the appearance of the system, unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
         self.send(Command::SetSystemAppearance { dark });
     }
@@ -1635,7 +1598,7 @@ impl Engine {
         self.send(Command::SetShowBookmarksBar(show));
     }
 
-    /// Clicks the toolbar button of the extension for the tab, which opens its popup or tells the extension.
+    /// The engine opens the popup of the extension, or tells the extension about the click.
     pub fn click_extension_action(&self, tab: TabId, extension_id: &str) {
         self.send(Command::ClickExtensionAction {
             tab,
@@ -1657,7 +1620,7 @@ impl Engine {
         });
     }
 
-    /// The shell shows the extension's popup, which takes input from then on.
+    /// Call this when the shell shows the popup. From then on, the popup takes input.
     pub fn extension_popup_shown(&self, popup_tab: TabId) {
         self.send(Command::ExtensionPopupShown(popup_tab));
     }
@@ -1666,13 +1629,13 @@ impl Engine {
         self.send(Command::CloseExtensionPopup(owner_tab));
     }
 
-    /// Asks for a picture of what the tab's page last showed, which comes as `TabPreview`.
+    /// [`EngineEvent::TabPreview`] answers with a picture of what the page last showed.
     pub fn request_preview(&self, tab: TabId) {
         self.send(Command::RequestPreview(tab));
     }
 
-    /// Asks for a screenshot of what the tab's page shows, or of the whole page, which comes as `Screenshot` with the
-    /// request's ID.
+    /// A screenshot of what the page shows, or of the whole page when `full_page` is true. [`EngineEvent::Screenshot`]
+    /// answers with the same ID.
     pub fn take_screenshot(&self, tab: TabId, request: u64, full_page: bool) {
         self.send(Command::TakeScreenshot {
             tab,
@@ -1681,7 +1644,7 @@ impl Engine {
         });
     }
 
-    /// Shows the tab in the second pane of a split, beside the active tab, or ends the split.
+    /// Shows the tab beside the active tab, in the second pane of a split. `None` ends the split.
     pub fn set_split_tab(&self, window: WindowId, tab: Option<TabId>) {
         self.send(Command::SetSplitTab { window, tab });
     }
@@ -1690,7 +1653,7 @@ impl Engine {
         self.send(Command::DownloadAction { id, action });
     }
 
-    /// Asks for every download the engine knows of, which come as `DownloadChanged`.
+    /// The engine sends each download that it knows as [`EngineEvent::DownloadChanged`].
     pub fn send_downloads(&self) {
         self.send(Command::SendDownloads);
     }
@@ -1699,7 +1662,7 @@ impl Engine {
         self.send(Command::SetTabSettings(settings));
     }
 
-    /// The tab's newest frame, if it sent one since the last time this was called.
+    /// `None` when the tab sent no frame since the last call.
     pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
         match &self.backend {
             Backend::Ladybird(shared) => shared.frames.lock().remove(&tab),
@@ -1709,7 +1672,7 @@ impl Engine {
     }
 }
 
-/// Has the engine carry out the command, on its own thread.
+/// The engine carries out the command on its own thread.
 fn run(shared: &Shared, command: Command) {
     match command {
         Command::OpenWindow { window, is_private } => sys::zb_window_open(window, is_private),
@@ -1724,7 +1687,7 @@ fn run(shared: &Shared, command: Command) {
             scale_factor,
             active,
         } => {
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe {
                 sys::zb_tab_create(
                     tab,
@@ -1750,7 +1713,7 @@ fn run(shared: &Shared, command: Command) {
             scale_factor,
         } => sys::zb_tab_resize(tab, size.width, size.height, scale_factor as f64),
         Command::Load { tab, text } => {
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe { sys::zb_tab_load(tab, text.as_ptr().cast(), text.len()) };
         }
         Command::GoBack(tab) => sys::zb_tab_go_back(tab),
@@ -1761,7 +1724,7 @@ fn run(shared: &Shared, command: Command) {
             text,
             case_sensitive,
         } => {
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe { sys::zb_tab_find(tab, text.as_ptr().cast(), text.len(), case_sensitive) };
         }
         Command::FindNext(tab) => sys::zb_tab_find_next(tab),
@@ -1772,7 +1735,7 @@ fn run(shared: &Shared, command: Command) {
             request,
             script,
         } => {
-            // SAFETY: The script is valid for the call, which copies it.
+            // SAFETY: The script is valid for the call. The call copies it.
             unsafe { sys::zb_tab_evaluate(tab, request, script.as_ptr().cast(), script.len()) };
         }
         Command::Stop(tab) => sys::zb_tab_stop(tab),
@@ -1799,7 +1762,7 @@ fn run(shared: &Shared, command: Command) {
             let (pin, pin_length) = pin.map_or((std::ptr::null(), 0), |pin| {
                 (pin.as_ptr().cast(), pin.len())
             });
-            // SAFETY: The PIN is valid for the call, which copies it.
+            // SAFETY: The PIN is valid for the call. The call copies it.
             unsafe {
                 sys::zb_tab_answer_passkey_prompt(tab, request, answered, choice, pin, pin_length)
             };
@@ -1858,7 +1821,7 @@ fn run(shared: &Shared, command: Command) {
             },
         ),
         Command::MouseEvent { tab, event } => {
-            // SAFETY: The event is valid for the call, which copies it.
+            // SAFETY: The event is valid for the call. The call copies it.
             unsafe { sys::zb_tab_mouse_event(tab, &event) };
         }
         Command::PinchEvent {
@@ -1889,7 +1852,7 @@ fn run(shared: &Shared, command: Command) {
                 text: text.as_ptr().cast(),
                 text_length: text.len(),
             };
-            // SAFETY: The event and its strings are valid for the call, which copies them.
+            // SAFETY: The event and its strings are valid for the call. The call copies them.
             unsafe { sys::zb_tab_key_event(tab, &event) };
         }
         Command::ContextMenuAction { tab, action } => {
@@ -1946,7 +1909,7 @@ fn run(shared: &Shared, command: Command) {
             let (characters, length) = path.map_or((std::ptr::null(), 0), |path| {
                 (path.as_ptr().cast::<c_char>(), path.len())
             });
-            // SAFETY: The path is valid for the call, which copies it.
+            // SAFETY: The path is valid for the call. The call copies it.
             unsafe { sys::zb_engine_save_path_chosen(request, characters, length) };
         }
         Command::DialogClosed {
@@ -1957,15 +1920,15 @@ fn run(shared: &Shared, command: Command) {
             let (characters, length) = text.as_deref().map_or((std::ptr::null(), 0), |text| {
                 (text.as_ptr().cast(), text.len())
             });
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe { sys::zb_tab_dialog_closed(tab, accepted, characters, length) };
         }
         Command::SetMarkedText { tab, text } => {
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe { sys::zb_tab_set_marked_text(tab, text.as_ptr().cast(), text.len()) };
         }
         Command::CommitText { tab, text } => {
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe { sys::zb_tab_commit_text(tab, text.as_ptr().cast(), text.len()) };
         }
         Command::UnmarkText(tab) => sys::zb_tab_unmark_text(tab),
@@ -1986,7 +1949,7 @@ fn run(shared: &Shared, command: Command) {
                 PermissionOutcome::Dismissed => sys::ZB_PERMISSION_DISMISSED,
             };
             let device = device.unwrap_or_default();
-            // SAFETY: The device's ID is valid for the call, which copies it.
+            // SAFETY: The device's ID is valid for the call. The call copies it.
             unsafe {
                 sys::zb_tab_answer_permission_prompt(
                     tab,
@@ -2010,14 +1973,14 @@ fn run(shared: &Shared, command: Command) {
                     length: path.len(),
                 })
                 .collect();
-            // SAFETY: The paths are valid for the call, which copies them.
+            // SAFETY: The paths are valid for the call. The call copies them.
             unsafe { sys::zb_tab_file_picker_closed(tab, strings.as_ptr(), strings.len()) };
         }
         Command::DatePickerClosed { tab, value } => {
             let (characters, length) = value.as_deref().map_or((std::ptr::null(), 0), |value| {
                 (value.as_ptr().cast(), value.len())
             });
-            // SAFETY: The value is valid for the call, which copies it.
+            // SAFETY: The value is valid for the call. The call copies it.
             unsafe { sys::zb_tab_date_picker_closed(tab, value.is_some(), characters, length) };
         }
         Command::ColorPickerUpdate { tab, color, closed } => {
@@ -2031,13 +1994,13 @@ fn run(shared: &Shared, command: Command) {
             sys::zb_tab_color_picker_update(tab, color.is_some(), packed, closed);
         }
         Command::QuerySuggestions { query, text } => {
-            // SAFETY: The text is valid for the call, which copies it.
+            // SAFETY: The text is valid for the call. The call copies it.
             unsafe { sys::zb_engine_query_suggestions(query, text.as_ptr().cast(), text.len()) };
         }
         Command::CancelSuggestions => sys::zb_engine_cancel_suggestions(),
         Command::InstallExtension(path) => {
             let path = path.as_os_str().as_encoded_bytes();
-            // SAFETY: The path is valid for the call, which copies it.
+            // SAFETY: The path is valid for the call. The call copies it.
             unsafe { sys::zb_engine_install_extension(path.as_ptr().cast(), path.len()) };
         }
         Command::AnswerExtensionPrompt {
@@ -2060,7 +2023,7 @@ fn run(shared: &Shared, command: Command) {
             ShowBookmarksBar::OnNewTabPage => sys::ZB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE,
         }),
         Command::ClickExtensionAction { tab, extension_id } => {
-            // SAFETY: The ID is valid for the call, which copies it.
+            // SAFETY: The ID is valid for the call. The call copies it.
             unsafe {
                 sys::zb_tab_click_extension_action(
                     tab,
@@ -2070,7 +2033,7 @@ fn run(shared: &Shared, command: Command) {
             };
         }
         Command::OpenExtensionOptions { tab, extension_id } => {
-            // SAFETY: The ID is valid for the call, which copies it.
+            // SAFETY: The ID is valid for the call. The call copies it.
             unsafe {
                 sys::zb_tab_open_extension_options(
                     tab,
@@ -2083,7 +2046,7 @@ fn run(shared: &Shared, command: Command) {
             extension_id,
             pinned,
         } => {
-            // SAFETY: The ID is valid for the call, which copies it.
+            // SAFETY: The ID is valid for the call. The call copies it.
             unsafe {
                 sys::zb_engine_set_extension_pinned(
                     extension_id.as_ptr().cast(),
@@ -2116,7 +2079,7 @@ fn run(shared: &Shared, command: Command) {
         Command::SendDownloads => sys::zb_engine_send_downloads(),
         Command::SetTabSettings(settings) => {
             let settings = settings.to_sys();
-            // SAFETY: The settings live through the call, which copies them.
+            // SAFETY: The settings live through the call. The call copies them.
             unsafe { sys::zb_engine_set_tab_settings(&settings) };
         }
     }
@@ -2145,12 +2108,11 @@ pub enum KeyEventKind {
     Up,
 }
 
-/// Stops the engine, if it runs, which ends its helper processes.
+/// Also ends the helper processes of the engine. Does nothing when the engine does not run.
 pub fn quit() {
     sys::zb_engine_quit();
 }
 
-/// The user's accent color, from the system's settings.
 pub fn system_accent_color() -> gpui::Hsla {
     gpui::rgba(sys::zb_system_accent_color()).into()
 }
@@ -2163,12 +2125,13 @@ pub fn profile_directory() -> Result<PathBuf> {
     Ok(PathBuf::from(home).join("Library/Application Support/Zanybird/Profile"))
 }
 
-/// Puts the other editions of Firefox on the `PATH`, after what it holds, where there is no `/Applications/Firefox.app`.
-/// Ladybird's developer tools open Firefox as their client, and look for it only there and on the `PATH`.
+/// Ladybird's developer tools open Firefox as their client. They look for Firefox only in `/Applications/Firefox.app`
+/// and on the `PATH`. So when that app does not exist, this adds the other editions of Firefox to the end of the
+/// `PATH`.
 ///
 /// # Safety
 ///
-/// Changes the environment, so no other thread may run yet.
+/// This changes the environment. So no other thread may run yet.
 pub unsafe fn add_firefox_editions_to_path() {
     const EDITIONS: [&str; 2] = ["Firefox Developer Edition.app", "Firefox Nightly.app"];
 
@@ -2201,11 +2164,12 @@ pub unsafe fn add_firefox_editions_to_path() {
     }
 }
 
-/// The browser's former names, newest first, as its profile's directory and the prefix of its files had them.
+/// The former names of the browser, newest first. Each pair is the name of the profile directory and the prefix of the
+/// files.
 const FORMER_NAMES: [(&str, &str); 2] = [("Zadybird", "zadybird-"), ("Zedbird", "zedbird-")];
 
-/// Moves the profile of the browser from when it had one of its former names to where it is now, and gives its files
-/// their new names, unless it moved already. Runs before anything reads the profile.
+/// Moves the profile from a directory with a former name of the browser, and renames its files. Does nothing when the
+/// profile moved already. Call this before anything reads the profile.
 pub fn migrate_profile_from_former_names() {
     const NEW_PREFIX: &str = "zanybird-";
 
@@ -2214,7 +2178,7 @@ pub fn migrate_profile_from_former_names() {
     {
         let support = PathBuf::from(home).join("Library/Application Support");
         let new = support.join("Zanybird");
-        // NB: Only the newest profile moves, as the others were moved on from before.
+        // Only the newest former profile moves. The browser already moved on from the older ones.
         if let Some(old) = FORMER_NAMES
             .iter()
             .map(|(name, _)| support.join(name))
@@ -2324,7 +2288,7 @@ unsafe extern "C" fn on_extension_actions_changed(
     action_count: usize,
     has_extensions: bool,
 ) {
-    // SAFETY: The engine calls back with its context and `action_count` actions whose strings and icons are valid for
+    // SAFETY: The engine calls back with its context and `action_count` actions. Their strings and icons are valid for
     // the call.
     let (shared, actions) = unsafe {
         (
@@ -2419,7 +2383,7 @@ unsafe extern "C" fn on_tab_preview(
         width,
         height,
         device_pixel_ratio: 1.,
-        // SAFETY: The engine passes `height` rows of pixels `stride` bytes apart, valid for the call.
+        // SAFETY: The engine passes `height` rows of pixels, `stride` bytes apart. They are valid for the call.
         bgra: unsafe { copy_pixels(width, height, stride, bgra, true) },
     });
     shared.send(EngineEvent::TabPreview(tab, preview));
@@ -2440,8 +2404,8 @@ unsafe extern "C" fn on_screenshot(
         width,
         height,
         device_pixel_ratio: 1.,
-        // SAFETY: The engine passes `height` rows of pixels `stride` bytes apart, valid for the call. A page's frames
-        // are opaque, whatever their format says, as the page paints its canvas color under them.
+        // SAFETY: The engine passes `height` rows of pixels, `stride` bytes apart. They are valid for the call. The
+        // frames of a page are opaque, whatever their format says. The page paints its canvas color under them.
         bgra: unsafe { copy_pixels(width, height, stride, bgra, true) },
     });
     shared.send(EngineEvent::Screenshot {
@@ -2452,7 +2416,7 @@ unsafe extern "C" fn on_screenshot(
 }
 
 unsafe extern "C" fn on_download_changed(context: *mut c_void, download: *const sys::ZbDownload) {
-    // SAFETY: The engine calls back with its context and a download whose strings are valid for the call.
+    // SAFETY: The engine calls back with its context and a download. Its strings are valid for the call.
     let (shared, download) = unsafe { (shared(context), &*download) };
     // SAFETY: As above.
     let text = |string| unsafe { zb_string(string) };
@@ -2484,7 +2448,7 @@ unsafe extern "C" fn on_permission_prompt(
     tab: TabId,
     prompt: *const sys::ZbPermissionPrompt,
 ) {
-    // SAFETY: The engine calls back with its context and a prompt whose strings and devices are valid for the call.
+    // SAFETY: The engine calls back with its context and a prompt. Its strings and devices are valid for the call.
     let (shared, prompt) = unsafe { (shared(context), &*prompt) };
     let devices = if prompt.devices.is_null() {
         &[][..]
@@ -2581,7 +2545,7 @@ unsafe extern "C" fn on_script_result(
     text: *const c_char,
     text_length: usize,
 ) {
-    // SAFETY: The engine calls back with its context and a string that is valid for the call, if any.
+    // SAFETY: The engine calls back with its context and a string that is valid for the call. The string can be null.
     let (shared, text) = unsafe { (shared(context), string(text, text_length)) };
     shared.send(EngineEvent::ScriptResult {
         tab,
@@ -2620,7 +2584,7 @@ unsafe extern "C" fn on_extension_prompt(
     context: *mut c_void,
     prompt: *const sys::ZbExtensionPrompt,
 ) {
-    // SAFETY: The engine calls back with its context and a prompt whose strings and lines are valid for the call.
+    // SAFETY: The engine calls back with its context and a prompt. Its strings and lines are valid for the call.
     let (shared, prompt) = unsafe { (shared(context), &*prompt) };
     let lines = if prompt.lines.is_null() {
         &[][..]
@@ -2650,7 +2614,7 @@ unsafe extern "C" fn on_extension_prompt(
 }
 
 unsafe extern "C" fn on_notice(context: *mut c_void, title: sys::ZbString, text: sys::ZbString) {
-    // SAFETY: The engine calls back with its context and strings valid for the call.
+    // SAFETY: The engine calls back with its context and strings that are valid for the call.
     let (shared, title, text) = unsafe { (shared(context), zb_string(title), zb_string(text)) };
     shared.send(EngineEvent::Notice {
         title: title.unwrap_or_default(),
@@ -2664,7 +2628,7 @@ unsafe extern "C" fn on_top_sites(
     pages: *const sys::ZbPage,
     page_count: usize,
 ) {
-    // SAFETY: The engine calls back with its context and `page_count` pages valid for the call.
+    // SAFETY: The engine calls back with its context and `page_count` pages that are valid for the call.
     let (shared, pages) = unsafe {
         (
             shared(context),
@@ -2678,7 +2642,7 @@ unsafe extern "C" fn on_top_sites(
     let pages = pages
         .iter()
         .map(|page| HistoryPage {
-            // SAFETY: The page's strings and favicon are valid for the call.
+            // SAFETY: The strings and the favicon of the page are valid for the call.
             url: unsafe { zb_string(page.url) }.unwrap_or_default(),
             title: unsafe { zb_string(page.title) }.unwrap_or_default(),
             favicon_png: (!page.favicon_png.is_null() && page.favicon_png_length > 0).then(|| {
@@ -2697,7 +2661,7 @@ unsafe extern "C" fn on_suggestions(
     suggestion_count: usize,
     _is_final: bool,
 ) {
-    // SAFETY: The engine calls back with its context and `suggestion_count` suggestions valid for the call.
+    // SAFETY: The engine calls back with its context and `suggestion_count` suggestions that are valid for the call.
     let (shared, suggestions) = unsafe {
         (
             shared(context),
@@ -2711,7 +2675,7 @@ unsafe extern "C" fn on_suggestions(
     let suggestions = suggestions
         .iter()
         .map(|suggestion| {
-            // SAFETY: The suggestion's strings are valid for the call.
+            // SAFETY: The strings of the suggestion are valid for the call.
             let string = |string| unsafe { zb_string(string) }.filter(|string| !string.is_empty());
             Suggestion {
                 kind: match suggestion.kind {
@@ -2821,7 +2785,7 @@ unsafe extern "C" fn on_color_picker(context: *mut c_void, tab: TabId, color: u3
 ///
 /// `context` must be the pointer to [`Shared`] that [`Engine::start`] passed to the engine.
 unsafe fn shared<'a>(context: *mut c_void) -> &'a Shared {
-    // SAFETY: The caller passes the context the engine was started with, which outlives the engine.
+    // SAFETY: The caller passes the context that the engine started with. The context outlives the engine.
     unsafe { &*(context as *const Shared) }
 }
 
@@ -2837,8 +2801,6 @@ unsafe fn string(characters: *const c_char, length: usize) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
-/// Copies `height` rows of `width` BGRA pixels, `stride` bytes apart, into a tightly packed buffer.
-///
 /// # Safety
 ///
 /// `bgra` must point to `height` rows of at least `width * 4` bytes, `stride` bytes apart.
@@ -2857,7 +2819,7 @@ unsafe fn copy_pixels(
         pixels.extend_from_slice(unsafe { slice::from_raw_parts(bgra, row_length * height) });
     } else {
         for row in 0..height {
-            // SAFETY: Each row starts `stride` bytes after the last and holds `row_length` bytes.
+            // SAFETY: Each row starts `stride` bytes after the row before it. Each row holds `row_length` bytes.
             pixels.extend_from_slice(unsafe {
                 slice::from_raw_parts(bgra.add(row * stride), row_length)
             });
@@ -2943,7 +2905,7 @@ unsafe extern "C" fn on_tooltip_changed(
     text: *const c_char,
     text_length: usize,
 ) {
-    // SAFETY: The engine calls back with its context and a text that is valid for the call, or null.
+    // SAFETY: The engine calls back with its context and a text that is valid for the call. The text can be null.
     let (shared, text) = unsafe { (shared(context), string(text, text_length)) };
     shared.send(EngineEvent::TooltipChanged {
         tab,
@@ -3026,7 +2988,7 @@ unsafe extern "C" fn on_passkey_prompt(
     tab: TabId,
     prompt: *const sys::ZbPasskeyPrompt,
 ) {
-    // SAFETY: The engine calls back with its context and a prompt whose strings and QR code are valid for the call.
+    // SAFETY: The engine calls back with its context and a prompt. Its strings and QR code are valid for the call.
     let (shared, prompt) = unsafe { (shared(context), &*prompt) };
     let options = if prompt.options.is_null() {
         &[][..]
@@ -3128,7 +3090,7 @@ unsafe extern "C" fn on_site_settings(
     tab: TabId,
     settings: *const sys::ZbSiteSettings,
 ) {
-    // SAFETY: The engine calls back with its context and settings whose strings and arrays are valid for the call.
+    // SAFETY: The engine calls back with its context and settings. Their strings and arrays are valid for the call.
     let (shared, settings) = unsafe { (shared(context), &*settings) };
     if !settings.has_site {
         shared.send(EngineEvent::SiteSettings(tab, None));
@@ -3260,7 +3222,7 @@ unsafe extern "C" fn on_frame(
     if width == 0 || height == 0 || bgra.is_null() {
         return;
     }
-    // SAFETY: The engine calls back with its context, and a frame of `height` rows `stride` bytes apart.
+    // SAFETY: The engine calls back with its context and a frame of `height` rows, `stride` bytes apart.
     let (shared, bgra) = unsafe {
         (
             shared(context),
@@ -3273,7 +3235,8 @@ unsafe extern "C" fn on_frame(
         device_pixel_ratio: device_pixel_ratio as f32,
         bgra,
     };
-    // Only an empty slot needs a wakeup. A full one was already announced, and the shell has yet to take it.
+    // Send `FrameReady` only for an empty slot. For a full slot, the engine already sent it, and the shell did not take
+    // the frame yet.
     if shared.frames.lock().insert(tab, frame).is_none() {
         shared.send(EngineEvent::FrameReady(tab));
     }
@@ -3293,7 +3256,7 @@ unsafe extern "C" fn on_favicon_changed(
         width,
         height,
         device_pixel_ratio: 1.0,
-        // SAFETY: The engine passes an image of `height` rows `stride` bytes apart.
+        // SAFETY: The engine passes an image of `height` rows, `stride` bytes apart.
         bgra: unsafe { copy_pixels(width, height, stride, bgra, false) },
     });
     shared.send(EngineEvent::FaviconChanged(tab, favicon));
@@ -3350,7 +3313,7 @@ unsafe extern "C" fn on_remote_layer_changed(
 
 /// # Safety
 ///
-/// The string's characters must be `length` valid bytes, or null.
+/// The characters of the string must be `length` valid bytes, or null.
 unsafe fn zb_string(string: sys::ZbString) -> Option<String> {
     // SAFETY: The caller passes a valid string.
     unsafe { self::string(string.characters, string.length) }
@@ -3361,7 +3324,7 @@ unsafe extern "C" fn on_context_menu(
     tab: TabId,
     menu: *const sys::ZbContextMenu,
 ) {
-    // SAFETY: The engine calls back with its context and a menu whose strings are valid for the call.
+    // SAFETY: The engine calls back with its context and a menu. Its strings are valid for the call.
     let (shared, menu) = unsafe { (shared(context), &*menu) };
     let spelling_guesses = if menu.spelling_guesses.is_null() {
         &[][..]
@@ -3421,7 +3384,7 @@ unsafe extern "C" fn on_select_dropdown(
     items: *const sys::ZbSelectItem,
     item_count: usize,
 ) {
-    // SAFETY: The engine calls back with its context and `item_count` items, whose strings are valid for the call.
+    // SAFETY: The engine calls back with its context and `item_count` items. Their strings are valid for the call.
     let (shared, items) = unsafe {
         (
             shared(context),
@@ -3435,7 +3398,7 @@ unsafe extern "C" fn on_select_dropdown(
     let items = items
         .iter()
         .map(|item| {
-            // SAFETY: The item's strings are valid for the call.
+            // SAFETY: The strings of the item are valid for the call.
             let (label, value) = unsafe {
                 (
                     zb_string(item.label).unwrap_or_default(),
@@ -3520,7 +3483,7 @@ unsafe extern "C" fn on_appearance_settings_changed(
     context: *mut c_void,
     settings: *const sys::ZbAppearanceSettings,
 ) {
-    // SAFETY: The engine calls back with its context and settings whose strings are valid for the call.
+    // SAFETY: The engine calls back with its context and settings. Their strings are valid for the call.
     let (shared, settings) = unsafe { (shared(context), &*settings) };
     let theme_preference = |value| match value {
         sys::ZB_THEME_PREFERENCE_LIGHT => ThemePreference::Light,

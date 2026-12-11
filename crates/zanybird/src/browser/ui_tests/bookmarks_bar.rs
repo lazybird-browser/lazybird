@@ -1,12 +1,9 @@
-//! The bookmarks bar, which shows as Ladybird's settings say, and which ⌘⇧B shows and hides through them.
-
 use gpui::TestAppContext;
 
 use super::BrowserTest;
 use crate::engine::{AppearanceSettings, Command, EngineEvent, ShowBookmarksBar};
 
 impl BrowserTest {
-    /// Has the engine say that the settings show the bookmarks bar so, as it does when they change.
     fn set_show_bookmarks_bar(&mut self, show: ShowBookmarksBar) {
         self.send(EngineEvent::AppearanceSettings(AppearanceSettings {
             show_bookmarks_bar: show,
@@ -44,7 +41,7 @@ fn the_bookmarks_bar_key_changes_the_setting(cx: &mut TestAppContext) {
         test.commands()
             .contains(&Command::SetShowBookmarksBar(ShowBookmarksBar::Always))
     );
-    // The bar shows once the settings say it does, which they tell the browser back.
+    // The key only changes the setting. The browser shows the bar when the engine reports the changed setting.
     test.set_show_bookmarks_bar(ShowBookmarksBar::Always);
     assert!(test.shows("bookmarks-bar"));
 

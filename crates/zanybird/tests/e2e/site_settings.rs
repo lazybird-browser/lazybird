@@ -1,5 +1,3 @@
-//! The settings of the page's site, which the panel reads from Ladybird's settings and changes there.
-
 use serde_json::json;
 
 use crate::support::{Browser, Pages};

@@ -1,5 +1,3 @@
-//! What tabs show of their pages, and what the user does to them.
-
 use gpui::TestAppContext;
 
 use super::BrowserTest;
@@ -45,7 +43,7 @@ fn a_tab_playing_sound_shows_a_speaker_that_mutes_it(cx: &mut TestAppContext) {
         vec![Command::SetMuted { tab, muted: true }]
     );
 
-    // A muted tab keeps its speaker after the sound stops, as that is where it is unmuted.
+    // The user unmutes a tab with its speaker. So a muted tab keeps its speaker after the sound stops.
     test.send(silent(tab, true));
     assert!(test.shows(&speaker));
     test.click(&speaker);

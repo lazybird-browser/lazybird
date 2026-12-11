@@ -1,6 +1,6 @@
-//! Links to the bridge, which script/build-ladybird builds as part of Ladybird's own build.
+//! script/build-ladybird builds the bridge as part of the Ladybird build.
 //!
-//! Once Ladybird is configured, this also has Ninja bring the bridge up to date, so that editing bridge/ only takes a
+//! After Ladybird is configured, this script also runs Ninja to rebuild the bridge. So a change in bridge/ needs only a
 //! `cargo build`.
 
 use std::{
@@ -49,7 +49,8 @@ fn main() {
         "cargo:rustc-env=ZANYBIRD_LADYBIRD_APP_DIR={}",
         app_dir.display()
     );
-    // Dependents add this to the rpath of their executables, as a library crate's link arguments do not reach them.
+    // Cargo does not give the link arguments of a library crate to the executables that use it. So the dependents add
+    // this directory to the rpath of their executables.
     println!("cargo:lib_dir={}", library_dir.display());
 }
 
@@ -57,8 +58,8 @@ fn build_bridge(build_dir: &Path) {
     let mut command = Command::new("ninja");
     command.arg("-C").arg(build_dir).arg("zanybird_bridge");
 
-    // Ladybird builds Rust crates of its own with its own toolchain. What Cargo tells this build script about our
-    // toolchain and target would leak into those builds, so it is left out.
+    // Ladybird builds its own Rust crates with its own toolchain. Cargo gives this build script variables about the
+    // Zanybird toolchain and target. Remove them, so that they do not change the Rust builds of Ladybird.
     for (name, _) in env::vars_os() {
         let Some(name) = name.to_str() else { continue };
         let is_cargo_variable = name.starts_with("CARGO")

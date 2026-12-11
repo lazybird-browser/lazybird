@@ -1,12 +1,10 @@
-//! The colors of the browser's chrome.
+//! The chrome follows the light or dark appearance that the settings ask for. It uses one of two kinds of theme:
 //!
-//! The chrome follows the light or dark appearance that the settings ask for, in one of two kinds of theme:
-//!
-//! - Ladybird's own, as its other frontends draw it, tinted by the color theme chosen in about:settings and accented
-//!   with the system's accent color, or the color theme's.
-//! - A Zed theme. Zanybird reads the theme files Zed does: the ones in `~/.config/zed/themes`, and the ones Zed's
-//!   extensions installed. Each theme of a family is light or dark, and the user picks one for each appearance, as in
-//!   Zed's `theme` setting.
+//! - Ladybird's own theme, as Ladybird's other frontends draw it. The color theme from about:settings tints it. The
+//!   accent is the color of the color theme, or the system accent color.
+//! - A Zed theme. Zanybird reads the same theme files as Zed: the files in `~/.config/zed/themes`, and the files of
+//!   installed Zed extensions. Each theme in a family is light or dark. The user picks one theme for each appearance,
+//!   as in Zed's `theme` setting.
 
 use std::{
     collections::HashMap,
@@ -16,7 +14,6 @@ use std::{
 use gpui::{App, Hsla, SharedString, WindowAppearance, hsla, rgb, rgba};
 use serde::Deserialize;
 
-/// The colors of the browser's chrome.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
     pub is_dark: bool,
@@ -29,11 +26,11 @@ pub struct Theme {
     pub hover: Hsla,
     /// The active tab.
     pub selected: Hsla,
-    /// The location bar and other fields.
+    /// The location bar and the other fields.
     pub field: Hsla,
     pub accent: Hsla,
     pub selection: Hsla,
-    /// Menus, popovers and notices, which float over the chrome or the page.
+    /// Menus, popovers, and notices. They float over the chrome or the page.
     pub surface: Hsla,
     pub status: Hsla,
     pub warning: Hsla,
@@ -45,8 +42,8 @@ impl Default for Theme {
     }
 }
 
-/// One of Ladybird's color themes, as about:settings names it, made from one base color that is both its tint and its
-/// accent. Neutral has neither, and takes the system's accent color.
+/// `name` is the name of a Ladybird color theme in about:settings. Each color theme has one base color for its tint and
+/// its accent. "neutral" has no base color, so the system accent color applies.
 fn color_theme_base(name: &str) -> Option<(Hsla, f32)> {
     let (color, dark_saturation) = match name {
         "harbor" => (0x2f6fd6, SURFACE_TINT_SATURATION),
@@ -57,18 +54,17 @@ fn color_theme_base(name: &str) -> Option<(Hsla, f32)> {
         "copper" => (0xd0631c, SURFACE_TINT_SATURATION),
         "cherry" => (0xd1344b, SURFACE_TINT_SATURATION),
         "blossom" => (0xd2459a, SURFACE_TINT_SATURATION),
-        // Lavender's dark surfaces are less saturated, to stay clear of the violet of private windows.
+        // Private windows are violet. So the dark surfaces of lavender are less saturated, to look different.
         "lavender" => (0x7563d4, 0.14),
         _ => return None,
     };
     Some((rgb(color).into(), dark_saturation))
 }
 
-/// How saturated the surfaces are in the tint's hue, and the text on them, which takes on only a trace of it.
 const SURFACE_TINT_SATURATION: f32 = 0.22;
 const INK_TINT_SATURATION: f32 = 0.12;
 
-/// Gives an opaque color the tint's hue at this saturation, keeping its lightness, as Ladybird's color themes do.
+/// Ladybird's color themes change the hue and saturation of a color and keep its lightness.
 fn tint(color: Hsla, tint: Hsla, saturation: f32) -> Hsla {
     if color.a < 1. {
         return color;
@@ -77,8 +73,7 @@ fn tint(color: Hsla, tint: Hsla, saturation: f32) -> Hsla {
 }
 
 impl Theme {
-    /// Ladybird's own chrome, tinted by the color theme named in the settings. `system_accent` is used where the color
-    /// theme has no accent of its own.
+    /// `system_accent` is the accent when `color_theme` names no color theme with an accent, such as "neutral".
     pub fn ladybird(is_dark: bool, color_theme: Option<&str>, system_accent: Hsla) -> Self {
         let mut theme = if is_dark {
             Self {
@@ -141,9 +136,9 @@ impl Theme {
         theme
     }
 
-    /// The chrome of a private window, in the dark violet of Ladybird's, with this theme's accent.
+    /// Ladybird's private windows are dark violet, so these are too. The accent comes from this theme.
     pub fn private(&self) -> Self {
-        // A dark accent would be lost on the violet.
+        // A dark accent is hard to see on the violet.
         let accent = if self.accent.l < 0.45 {
             rgb(0xa58bff).into()
         } else {
@@ -167,7 +162,6 @@ impl Theme {
         }
     }
 
-    /// Makes gpui-component's components, such as the location bar and the menus, look like the rest of the chrome.
     pub fn apply_to_components(&self, cx: &mut App) {
         let theme = *self;
         let mode = if theme.is_dark {
@@ -195,7 +189,7 @@ impl Theme {
             colors.list_hover = theme.hover;
             colors.list_active = theme.accent.opacity(0.18);
             colors.list_active_border = theme.accent;
-            // Text on the accent is dark when the accent is light, as some themes' are.
+            // Some themes have a light accent. Text on a light accent must be dark.
             let on_accent = if theme.accent.l > 0.65 {
                 gpui::black()
             } else {
@@ -229,7 +223,6 @@ impl Theme {
     }
 }
 
-/// Which appearance the chrome takes, as the settings' interface theme says.
 pub fn appearance_is_dark(
     preference: crate::engine::ThemePreference,
     system: WindowAppearance,
@@ -244,28 +237,25 @@ pub fn appearance_is_dark(
     }
 }
 
-/// A theme the user can pick.
 #[derive(Clone, Debug)]
 pub struct ThemeEntry {
     pub name: SharedString,
-    /// The family it came in, or "Ladybird" for the built-in ones.
+    /// The name of the Zed theme family, or "Ladybird" for a built-in theme.
     pub family: SharedString,
     pub is_dark: bool,
-    /// The colors of a Zed theme. Ladybird's own are made when they are used, from the settings.
+    /// `None` for a built-in theme. The browser makes its colors from the settings when it uses the theme.
     pub colors: Option<Theme>,
 }
 
-/// The names of Ladybird's built-in themes, which follow the color theme of the settings.
+/// The built-in themes follow the color theme of the settings.
 pub const LADYBIRD_LIGHT: &str = "Ladybird Light";
 pub const LADYBIRD_DARK: &str = "Ladybird Dark";
 
-/// Every theme there is to pick from.
 pub struct ThemeRegistry {
     pub entries: Vec<ThemeEntry>,
 }
 
 impl ThemeRegistry {
-    /// The built-in themes, and every Zed theme found on this machine.
     pub fn load() -> Self {
         let mut entries = vec![
             ThemeEntry {
@@ -294,7 +284,8 @@ impl ThemeRegistry {
                 }
             };
             for entry in family {
-                // A theme in the user's own directory wins over one of the same name from an extension.
+                // `zed_theme_files` lists the user's files first. So a theme in the user's directory wins over an
+                // extension's theme with the same name.
                 if seen.insert(entry.name.clone(), ()).is_none() {
                     entries.push(entry);
                 }
@@ -309,7 +300,7 @@ impl ThemeRegistry {
     }
 }
 
-/// Zed's theme files: the user's own first, then those of installed extensions.
+/// The user's own theme files come first, then the theme files of installed extensions.
 fn zed_theme_files() -> Vec<PathBuf> {
     let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
         return Vec::new();
@@ -361,7 +352,6 @@ struct ZedTheme {
     style: HashMap<String, serde_json::Value>,
 }
 
-/// The themes of a Zed theme family file.
 pub fn parse_zed_theme_family(contents: &str) -> anyhow::Result<Vec<ThemeEntry>> {
     let family: ZedThemeFamily = serde_json::from_str(contents)?;
     Ok(family
@@ -379,7 +369,6 @@ pub fn parse_zed_theme_family(contents: &str) -> anyhow::Result<Vec<ThemeEntry>>
         .collect())
 }
 
-/// The chrome's colors, from the colors a Zed theme gives Zed's own interface.
 fn colors_of_zed_theme(style: &HashMap<String, serde_json::Value>, is_dark: bool) -> Theme {
     let color = |keys: &[&str]| -> Option<Hsla> {
         keys.iter().find_map(|key| {
@@ -432,7 +421,7 @@ fn colors_of_zed_theme(style: &HashMap<String, serde_json::Value>, is_dark: bool
     }
 }
 
-/// A color as Zed's themes write them: `#rgb`, `#rgba`, `#rrggbb` or `#rrggbbaa`.
+/// Zed's themes write colors as `#rgb`, `#rgba`, `#rrggbb`, or `#rrggbbaa`.
 fn parse_hex_color(value: &str) -> Option<Hsla> {
     let hex = value.trim().strip_prefix('#')?;
     let expand = |hex: &str| -> String { hex.chars().flat_map(|c| [c, c]).collect() };

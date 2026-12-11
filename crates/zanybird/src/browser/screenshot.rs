@@ -1,6 +1,4 @@
-//! Screenshots of the page, taken as Firefox takes them. A still of what the page shows covers it, and the user drags
-//! out the part of it to keep, or saves all of what shows, or the whole page. The picture is then copied, or saved to
-//! the downloads folder.
+//! Screenshots work as they do in Firefox.
 
 use std::{
     cell::Cell,
@@ -33,55 +31,53 @@ use crate::{
     theme::Theme,
 };
 
-/// How wide and tall a handle of the selection is.
 const HANDLE_SIZE: f32 = 12.;
-/// How far from an edge of the selection a press still takes hold of the edge.
+/// A press this far from an edge of the selection still takes hold of the edge.
 const EDGE_REACH: f32 = 6.;
-/// The smallest selection that a drag makes. A click makes none.
+/// A smaller selection goes when the drag ends. So a click makes no selection.
 const MIN_SELECTION: f32 = 4.;
-/// How far the buttons are from the selection.
 const ACTIONS_GAP: f32 = 8.;
-/// How tall the row of buttons is, which goes inside the selection when there is no room under it.
 const ACTIONS_HEIGHT: f32 = 40.;
-/// How wide the row of buttons is, at least, which keeps it inside the page.
+/// The code assumes this width for the row of buttons, to keep the row inside the page.
 const ACTIONS_WIDTH: f32 = 240.;
-/// The margin around a picture shown before it is copied or saved.
 const PREVIEW_MARGIN: f32 = 24.;
-/// The widest a screenshot of the whole page shows, which shows the rest as the user scrolls.
 const MAX_FULL_PAGE_PREVIEW_WIDTH: f32 = 960.;
-/// The longest side of a picture that shows. A longer screenshot of the whole page shows shrunk, as GPUI's textures are
-/// no larger, and is copied or saved as it was taken.
+/// GPUI textures are no larger than this. So a longer screenshot of the whole page shows shrunk. The copy and the saved
+/// file keep the full size.
 const MAX_SHOWN_SIDE: u32 = 8192;
 
-/// The IDs of the screenshots asked for, which tell the one that comes from those given up on.
+/// The request ID tells the current screenshot apart from the screenshots that the user gave up on.
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 
-/// The screenshot that the user takes of a tab's page.
 pub(super) struct Screenshot {
     tab: TabId,
-    /// The screenshot asked of the engine last.
+    /// The ID of the last request to the engine. A picture with another ID is from a screenshot that the user gave up
+    /// on.
     request: u64,
     stage: Stage,
-    /// The screenshot takes the keyboard, for Escape to give it up.
+    /// The screenshot takes the keyboard focus, so that Escape can close it.
     focus: FocusHandle,
-    /// Where the screenshot was last drawn in the window, which the selection is measured from.
+    /// The bounds in the window at the last paint. The selection is relative to the origin of these bounds.
     bounds: Rc<Cell<Bounds<Pixels>>>,
 }
 
 enum Stage {
-    /// The still of what the page shows is on its way.
     Capturing,
-    /// The user selects the part of the still to keep.
     Selecting {
         still: Picture,
-        /// The part selected, from the top left of the page.
+        /// From the top left of the page.
         selection: Option<Bounds<Pixels>>,
         drag: Option<Drag>,
     },
-    /// The screenshot of the whole page is on its way, over the still.
-    CapturingFullPage { still: Picture },
-    /// The picture to copy or save: all of the still, or the whole page.
-    Preview { picture: Picture, full_page: bool },
+    /// The still shows while the engine takes the screenshot of the whole page.
+    CapturingFullPage {
+        still: Picture,
+    },
+    /// `full_page` is `false` when the picture is all of the still.
+    Preview {
+        picture: Picture,
+        full_page: bool,
+    },
 }
 
 impl Stage {
@@ -94,14 +90,15 @@ impl Stage {
     }
 }
 
-/// What a drag on the still does.
 #[derive(Clone, Copy, Debug)]
 enum Drag {
-    /// Selects from where the press was to the pointer.
-    Select { anchor: Point<Pixels> },
-    /// Moves the selection, held where it was pressed.
-    Move { grab: Point<Pixels> },
-    /// Moves the edges of the selection that were pressed.
+    Select {
+        anchor: Point<Pixels>,
+    },
+    /// `grab` is the position of the press, relative to the origin of the selection.
+    Move {
+        grab: Point<Pixels>,
+    },
     Resize {
         original: Bounds<Pixels>,
         edges: Edges,
@@ -109,7 +106,6 @@ enum Drag {
 }
 
 impl Drag {
-    /// The cursor while the drag goes on: a closed hand that holds the selection, or the arrows of the edges it moves.
     fn cursor(self) -> CursorStyle {
         match self {
             Self::Select { .. } => CursorStyle::Crosshair,
@@ -128,7 +124,6 @@ struct Edges {
 }
 
 impl Edges {
-    /// The arrows that say which way the edges move.
     fn cursor(self) -> CursorStyle {
         let horizontal = self.left || self.right;
         let vertical = self.top || self.bottom;
@@ -142,7 +137,7 @@ impl Edges {
     }
 }
 
-/// A screenshot, in device pixels, and the image of it that shows.
+/// `pixels` is the screenshot in device pixels. `image` is what shows, and it can be smaller.
 struct Picture {
     pixels: Bitmap,
     image: Arc<RenderImage>,
@@ -191,7 +186,7 @@ impl Picture {
 }
 
 impl Bitmap {
-    /// The picture shrunk by a whole factor, each pixel the mean of those it stands for.
+    /// Returns `None` when the shrunk picture has no pixels.
     fn shrink(&self, factor: u32) -> Option<Self> {
         if factor <= 1 {
             return Some(self.clone());
@@ -224,7 +219,7 @@ impl Bitmap {
         })
     }
 
-    /// The part of the picture from `x`, `y`, `width` wide and `height` tall, which lies within it.
+    /// The rectangle must be inside the picture.
     fn crop(&self, x: u32, y: u32, width: u32, height: u32) -> Self {
         let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
         for row in y..y + height {
@@ -254,7 +249,6 @@ impl Bitmap {
     }
 }
 
-/// The selection between two points.
 fn bounds_between(a: Point<Pixels>, b: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::from_corners(
         point(a.x.min(b.x), a.y.min(b.y)),
@@ -262,7 +256,6 @@ fn bounds_between(a: Point<Pixels>, b: Point<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-/// What a press at the point takes hold of: the edges of the selection near it, or the selection to move.
 fn grab(selection: Bounds<Pixels>, at: Point<Pixels>) -> Option<Drag> {
     let reach = px(EDGE_REACH);
     let within_x = at.x >= selection.left() - reach && at.x <= selection.right() + reach;
@@ -285,8 +278,7 @@ fn grab(selection: Bounds<Pixels>, at: Point<Pixels>) -> Option<Drag> {
     })
 }
 
-/// The parts of the selection that a press takes hold of, as [`grab`] finds them, each with the cursor that says so:
-/// its corners and edges, which resize it, and its inside, which moves it.
+/// The regions must match what [`grab`] takes hold of.
 fn cursor_regions(selection: Bounds<Pixels>) -> Vec<(Bounds<Pixels>, CursorStyle)> {
     let reach = px(EDGE_REACH);
     let (left, top, right, bottom) = (
@@ -352,7 +344,7 @@ fn cursor_regions(selection: Bounds<Pixels>) -> Vec<(Bounds<Pixels>, CursorStyle
     ]
 }
 
-/// The name a screenshot is saved with, as Firefox names it: when it was taken, and the page's title.
+/// Firefox uses the same name.
 fn file_name(title: &str, now: &jiff::ZonedDateTime) -> String {
     let title = title
         .chars()
@@ -376,7 +368,6 @@ fn file_name(title: &str, now: &jiff::ZonedDateTime) -> String {
     }
 }
 
-/// A path in the folder for a file of the name, which no file has yet.
 fn free_path(directory: &Path, name: &str) -> PathBuf {
     let mut path = directory.join(format!("{name}.png"));
     let mut number = 2;
@@ -401,7 +392,6 @@ fn shade() -> Hsla {
 }
 
 impl Browser {
-    /// Whether the active tab shows a page to take a screenshot of, rather than the new tab page.
     pub(super) fn can_take_screenshot(&self) -> bool {
         matches!(self.engine_state, EngineState::Running)
             && self.engine.is_some()
@@ -414,7 +404,6 @@ impl Browser {
         self.screenshot.is_some()
     }
 
-    /// Starts a screenshot of the active tab's page, or gives up the one being taken.
     pub(super) fn toggle_screenshot(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.screenshot.is_some() {
             self.close_screenshot(window, cx);
@@ -446,7 +435,7 @@ impl Browser {
         let Some(screenshot) = self.screenshot.take() else {
             return;
         };
-        // Each picture is a texture of its own, which has to go with it.
+        // Each picture is a separate texture. The texture must go when the picture goes.
         for image in screenshot.stage.into_images() {
             cx.drop_image(image, Some(window));
         }
@@ -457,7 +446,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Gives up the screenshot of the tab's page, if one is being taken, as when the tab goes.
     pub(super) fn close_screenshot_of(
         &mut self,
         tab: TabId,
@@ -514,7 +502,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Shows all of what the page showed, to copy or save.
     fn save_visible_screenshot(&mut self, cx: &mut Context<Self>) {
         let Some(screenshot) = &mut self.screenshot else {
             return;
@@ -530,7 +517,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Asks for a screenshot of the whole page, which shows once it comes, to copy or save.
     fn save_full_page_screenshot(&mut self, cx: &mut Context<Self>) {
         let (Some(screenshot), Some(engine)) = (&mut self.screenshot, &self.engine) else {
             return;
@@ -545,7 +531,8 @@ impl Browser {
         cx.notify();
     }
 
-    /// The point on the screenshot, from its top left, that is at the position in the window, kept within it.
+    /// Converts a position in the window to a point from the top left of the screenshot. The point stays inside the
+    /// screenshot.
     fn point_on_screenshot(&self, position: Point<Pixels>) -> Option<Point<Pixels>> {
         let bounds = self.screenshot.as_ref()?.bounds.get();
         let at = position - bounds.origin;
@@ -570,7 +557,6 @@ impl Browser {
         };
         *drag = Some(match selection.and_then(|selection| grab(selection, at)) {
             Some(drag) => drag,
-            // A press elsewhere starts the selection over.
             None => {
                 *selection = None;
                 Drag::Select { anchor: at }
@@ -651,7 +637,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// The pixels to copy or save: the part of the still selected, or the picture shown.
     fn screenshot_pixels(&self) -> Option<Bitmap> {
         let screenshot = self.screenshot.as_ref()?;
         match &screenshot.stage {
@@ -751,8 +736,6 @@ impl Browser {
         .detach();
     }
 
-    /// Does what a button of the screenshot does, for the automation channel: `start` the screenshot, save all of what
-    /// shows (`visible`) or the whole page (`full_page`), or `copy`, `download` or `cancel` it.
     pub(super) fn automation_screenshot_action(
         &mut self,
         action: &str,
@@ -772,8 +755,6 @@ impl Browser {
         Ok(())
     }
 
-    /// What the screenshot being taken shows, for the automation channel: its stage, the size of its picture, and the
-    /// selection.
     pub(super) fn automation_screenshot(&self) -> serde_json::Value {
         let Some(screenshot) = &self.screenshot else {
             return serde_json::Value::Null;
@@ -806,7 +787,6 @@ impl Browser {
         })
     }
 
-    /// The button that takes a screenshot of the page, or gives it up.
     pub(super) fn render_screenshot_button(
         &self,
         theme: Theme,
@@ -826,7 +806,6 @@ impl Browser {
         .into_any_element()
     }
 
-    /// What covers the tab's page while the user takes a screenshot of it.
     pub(super) fn render_screenshot(
         &self,
         tab: TabId,
@@ -871,11 +850,13 @@ impl Browser {
                         if !selecting {
                             return;
                         }
-                        // The cursor of a drag stays wherever the pointer goes, over the page or not.
+                        // Set the cursor for the whole window. So the cursor of a drag stays when the pointer leaves
+                        // the page.
                         if let Some(cursor) = drag_cursor {
                             window.set_window_cursor_style(cursor);
                         }
-                        // A drag follows the pointer wherever it goes, and ends wherever the button is let go.
+                        // Listen on the whole window. So a drag follows the pointer anywhere, and it ends where the
+                        // user releases the button.
                         let moved = browser.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
                             if phase == DispatchPhase::Bubble
@@ -933,7 +914,6 @@ impl Browser {
                     .child(self.render_screenshot_kinds(theme, cx))
                 })
                 .when_some(selection.filter(|_| drag.is_none()), |this, selection| {
-                    // The buttons go under the selection, or inside it where there is no room under it.
                     let below = selection.bottom() + px(ACTIONS_GAP);
                     let top = if below + px(ACTIONS_HEIGHT) <= area.height {
                         below
@@ -959,7 +939,8 @@ impl Browser {
                 let available_height =
                     (area.height - px(3. * PREVIEW_MARGIN + ACTIONS_HEIGHT)).max(px(0.));
                 let aspect = picture.pixels.width as f32 / picture.pixels.height as f32;
-                // All of what showed fits, and the whole page fits across, to scroll through.
+                // A picture of the visible part fits whole. A picture of the whole page fits only in width, and the
+                // user scrolls through it.
                 let width = if *full_page {
                     available_width.min(px(MAX_FULL_PAGE_PREVIEW_WIDTH))
                 } else {
@@ -998,7 +979,6 @@ impl Browser {
         Some(overlay.into_any_element())
     }
 
-    /// The choices of what to save before the user selects anything: all of what shows, or the whole page.
     fn render_screenshot_kinds(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let kind = |id: &'static str, icon: IconName, label: &'static str| {
             div()
@@ -1036,7 +1016,7 @@ impl Browser {
             .border_color(theme.border)
             .shadow_lg()
             .cursor_default()
-            // A press here is on the panel, not the start of a selection.
+            // Keep a press on the panel from starting a selection.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 kind("screenshot-visible", IconName::SquareDashed, "Save visible")
@@ -1052,7 +1032,6 @@ impl Browser {
             )
     }
 
-    /// The buttons that give up the screenshot, copy it, or save it.
     fn render_screenshot_actions(&self, theme: Theme, cx: &mut Context<Self>) -> gpui::Div {
         div()
             .h(px(ACTIONS_HEIGHT))
@@ -1095,7 +1074,6 @@ impl Browser {
     }
 }
 
-/// The still of the page, where the page is.
 fn still_image(still: &Picture) -> impl IntoElement {
     img(still.image.clone())
         .absolute()
@@ -1104,7 +1082,6 @@ fn still_image(still: &Picture) -> impl IntoElement {
         .size_full()
 }
 
-/// What darkens the still around the selection, or all of it without one.
 fn shade_around(selection: Option<Bounds<Pixels>>) -> Vec<AnyElement> {
     let Some(selection) = selection else {
         return vec![
@@ -1153,7 +1130,6 @@ fn shade_around(selection: Option<Bounds<Pixels>>) -> Vec<AnyElement> {
     ]
 }
 
-/// The selection's dashed outline, with the handles that resize it and its size.
 fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {
     let Bounds { origin, size: area } = selection;
     let handle = |id: &'static str, x: Pixels, y: Pixels| {
@@ -1240,8 +1216,8 @@ fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// What sets the cursor over the selection, as the parts of it that a press takes hold of. They let the press through to
-/// the screenshot, which finds what it takes hold of itself.
+/// The regions only set the cursor. They let a press through to the screenshot, and [`grab`] decides what the press
+/// takes hold of.
 fn render_cursor_regions(selection: Bounds<Pixels>) -> AnyElement {
     div()
         .absolute()
@@ -1264,7 +1240,6 @@ fn render_cursor_regions(selection: Bounds<Pixels>) -> AnyElement {
         .into_any_element()
 }
 
-/// A line of guidance in the middle of the page.
 fn hint(text: &'static str, theme: Theme) -> impl IntoElement {
     div()
         .absolute()
@@ -1310,7 +1285,7 @@ mod tests {
         let mut checked = 0;
         for x in (80..=320).step_by(3) {
             for y in (80..=220).step_by(3) {
-                // NB: Off the whole points, where the parts meet and either answer is right.
+                // Test between whole points. At a whole point, two parts meet, and either answer is correct.
                 let at = point(px(x as f32 + 0.5), px(y as f32 + 0.5));
                 let expected = match grab(selection, at) {
                     Some(drag @ Drag::Resize { .. }) => Some(drag.cursor()),

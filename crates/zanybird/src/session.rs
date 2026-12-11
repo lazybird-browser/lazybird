@@ -1,6 +1,3 @@
-//! The browser's windows and their tabs, kept as JSON in the profile directory so that they open again when the
-//! browser starts.
-
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -18,18 +15,18 @@ pub struct Session {
 pub struct SessionWindow {
     pub tabs: Vec<SessionTab>,
     pub groups: Vec<SessionGroup>,
-    /// The place of the active tab in `tabs`.
+    /// The index of the active tab in `tabs`.
     pub active: Option<usize>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionTab {
-    /// The tab's page, or nothing for the new tab page.
+    /// An empty URL means the new tab page.
     pub url: String,
     pub title: String,
     pub pinned: bool,
-    /// The `id` of the tab's group among the window's `groups`.
+    /// The `id` of the tab's group in the window's `groups`.
     pub group: Option<u64>,
 }
 
@@ -38,7 +35,7 @@ pub struct SessionTab {
 pub struct SessionGroup {
     pub id: u64,
     pub name: String,
-    /// The name of the group's color, as `GroupColor::name` says it.
+    /// The name of the group's color, as `GroupColor::name` gives it.
     pub color: String,
     pub collapsed: bool,
 }
@@ -50,7 +47,6 @@ fn path() -> Option<PathBuf> {
 }
 
 impl Session {
-    /// The session that was saved last, if one was.
     pub fn load() -> Option<Self> {
         let path = path()?;
         let contents = std::fs::read_to_string(&path).ok()?;
@@ -63,7 +59,7 @@ impl Session {
         serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
-    /// Saves the session as `to_json` gave it.
+    /// The JSON must come from `to_json`.
     pub fn save_json(json: &str) {
         let Some(path) = path() else {
             return;
@@ -73,7 +69,7 @@ impl Session {
         }
     }
 
-    /// The pinned tabs of every window, which open again even when the rest of the session does not.
+    /// Pinned tabs open again even when the rest of the session does not.
     pub fn pinned_tabs(&self) -> Vec<SessionTab> {
         self.windows
             .iter()
@@ -88,7 +84,6 @@ impl Session {
 }
 
 impl SessionWindow {
-    /// A window of these tabs, with the last one active.
     pub fn of_tabs(tabs: Vec<SessionTab>) -> Self {
         Self {
             active: tabs.len().checked_sub(1),

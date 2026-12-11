@@ -1,5 +1,3 @@
-//! Tab groups: named, colored runs of tabs in the sidebar that collapse into their header.
-
 use gpui::{Hsla, SharedString, rgb};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -45,7 +43,7 @@ impl GroupColor {
         }
     }
 
-    /// The color with this name, as `name` says it, or grey.
+    /// Returns grey for a name that `name` does not give.
     pub fn from_name(name: &str) -> Self {
         Self::ALL
             .into_iter()

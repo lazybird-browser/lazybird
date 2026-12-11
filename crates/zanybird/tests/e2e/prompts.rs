@@ -1,5 +1,3 @@
-//! What a page asks the user, with the engine's real events and the real answers to them.
-
 use serde_json::{Value, json};
 
 use crate::support::{Browser, Pages};
@@ -48,7 +46,6 @@ fn a_link_to_another_application_asks_and_cancel_leaves_it_closed() {
     browser.answer("external_url", json!({ "accept": false }));
     browser.wait_for("the question to go", |state| state["dialog"].is_null());
 
-    // A second click asks again.
     browser.click_page("#settings");
     browser.wait_for("the question again", |state| {
         state["dialog"]["kind"] == "ExternalUrl"
@@ -62,7 +59,7 @@ fn reading_the_clipboard_waits_for_the_paste_button() {
     let pages = Pages::serve(&[("/clipboard.html", CLIPBOARD)]);
     let mut browser = Browser::start(&[pages.url("/clipboard.html")]);
 
-    // NB: The engine asks only when the system clipboard has text, which the test leaves as it finds it.
+    // The engine asks only when the system clipboard has text. The test does not change the clipboard.
     browser.click_page("#read");
     browser.wait_for("the Paste button (the clipboard must hold text)", |state| {
         state["paste_prompt"]["enabled"] == true

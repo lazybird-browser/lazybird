@@ -1,8 +1,7 @@
-//! Bookmarks and their folders, kept as JSON in the profile directory. The items at the top level are the ones on the
-//! bookmarks bar.
+//! The items at the top level are the items of the bookmarks bar.
 //!
-//! The bookmarks of older versions, one per line of a file as the URL, a tab and the title, move into the JSON the first
-//! time the browser starts without it.
+//! Older versions kept one bookmark on each line of a file: the URL, a tab, and the title. When the JSON file does not
+//! exist, the browser moves those bookmarks into it.
 
 use std::path::{Path, PathBuf};
 
@@ -44,7 +43,6 @@ impl BookmarkNode {
         matches!(self, Self::Folder { .. })
     }
 
-    /// The URLs of the bookmarks in the folder and its folders, in order.
     pub fn urls(&self) -> Vec<SharedString> {
         match self {
             Self::Bookmark { url, .. } => vec![url.clone()],
@@ -53,7 +51,6 @@ impl BookmarkNode {
     }
 }
 
-/// A folder as a menu can list it to move a bookmark into: indented by its depth.
 pub struct FolderEntry {
     pub id: BookmarkId,
     pub title: SharedString,
@@ -72,7 +69,8 @@ pub struct Bookmarks {
     next_id: u64,
 }
 
-/// A title as the bar shows it: on one line, without the control characters that a page's title may hold.
+/// A page title can contain control characters. The bar shows each title on one line, so this replaces them with
+/// spaces.
 fn clean_title(title: &str) -> String {
     let title: String = title
         .chars()
@@ -82,7 +80,7 @@ fn clean_title(title: &str) -> String {
 }
 
 impl Bookmarks {
-    /// Loads the bookmarks of the profile directory, if any.
+    /// Without a directory, [`Bookmarks::save`] writes nothing.
     pub fn load(directory: Option<&Path>) -> Self {
         let path = directory.map(|directory| directory.join("zanybird-bookmarks.json"));
         let file = path
@@ -131,7 +129,6 @@ impl Bookmarks {
         id
     }
 
-    /// The items of the bookmarks bar.
     pub fn items(&self) -> &[BookmarkNode] {
         &self.items
     }
@@ -178,7 +175,7 @@ impl Bookmarks {
         find(&mut self.items, id)
     }
 
-    /// The list of the folder, or of the bar without one.
+    /// `None` is the bar. Returns `None` when `folder` is not a folder.
     fn children_mut(&mut self, folder: Option<BookmarkId>) -> Option<&mut Vec<BookmarkNode>> {
         match folder {
             None => Some(&mut self.items),
@@ -189,7 +186,8 @@ impl Bookmarks {
         }
     }
 
-    /// Bookmarks the page on the bar, or removes its bookmarks if it has any.
+    /// If the URL has bookmarks, this removes all of them, also the bookmarks in folders. If not, it adds a bookmark to
+    /// the bar.
     pub fn toggle(&mut self, url: &str, title: &str) {
         if url.is_empty() {
             return;
@@ -249,7 +247,7 @@ impl Bookmarks {
         take(&mut self.items, id)
     }
 
-    /// Removes the bookmark, or the folder with everything in it.
+    /// Removing a folder also removes all the items in it.
     pub fn remove(&mut self, id: BookmarkId) {
         if self.take(id).is_some() {
             self.save();
@@ -271,7 +269,7 @@ impl Bookmarks {
         self.save();
     }
 
-    /// Renames the bookmark or folder, and changes the bookmark's URL.
+    /// `None` for `url` keeps the URL of the bookmark. A folder ignores `url`.
     pub fn edit(
         &mut self,
         id: BookmarkId,
@@ -307,7 +305,7 @@ impl Bookmarks {
         Ok(())
     }
 
-    /// Whether `id` is the folder `ancestor` or in it, which a folder cannot be moved into.
+    /// True when `id` is `ancestor` or is inside it. A folder cannot move into itself or into a folder inside it.
     fn is_within(&self, id: BookmarkId, ancestor: BookmarkId) -> bool {
         self.get(ancestor).is_some_and(|ancestor| {
             fn has(node: &BookmarkNode, id: BookmarkId) -> bool {
@@ -318,7 +316,7 @@ impl Bookmarks {
         })
     }
 
-    /// Moves the item to the end of the folder, or of the bar.
+    /// `None` is the bar. The item goes to the end.
     pub fn move_into(&mut self, id: BookmarkId, folder: Option<BookmarkId>) {
         if folder.is_some_and(|folder| self.is_within(folder, id)) {
             return;
@@ -333,7 +331,7 @@ impl Bookmarks {
         self.save();
     }
 
-    /// Moves the item to just before another, in that one's folder.
+    /// The item also moves into the folder of `target`.
     pub fn move_before(&mut self, id: BookmarkId, target: BookmarkId) {
         if id == target || self.is_within(target, id) {
             return;
@@ -367,7 +365,7 @@ impl Bookmarks {
         self.save();
     }
 
-    /// Every folder, depth first, as a menu lists them.
+    /// Depth first, in the order that a menu shows them.
     pub fn folders(&self) -> Vec<FolderEntry> {
         fn walk(items: &[BookmarkNode], depth: usize, folders: &mut Vec<FolderEntry>) {
             for item in items {
@@ -429,7 +427,6 @@ mod tests {
             Some(vec!["https://example.com".into()])
         );
 
-        // A folder does not move into one of its own.
         bookmarks.move_into(folder, Some(inner));
         assert_eq!(bookmarks.items().len(), 1);
         assert_eq!(bookmarks.folders().len(), 2);

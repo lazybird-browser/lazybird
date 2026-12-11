@@ -1,8 +1,6 @@
-# The bridge between Zanybird's GPUI shell and the Ladybird engine.
-#
-# This is not a project of its own: inject.cmake includes this file at the end of Ladybird's top-level CMakeLists.txt,
-# so that the bridge compiles with exactly the flags, definitions and include paths that Ladybird's libraries were
-# built with, and links to their targets rather than to an installed copy of them.
+# This file is not a CMake project of its own. inject.cmake includes it at the end of Ladybird's top-level
+# CMakeLists.txt. So the bridge compiles with the same flags, definitions and include paths as Ladybird's libraries. It
+# also links to their targets, not to an installed copy of them.
 
 set(zanybird_bridge_sources
     "${ZANYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
@@ -29,7 +27,7 @@ target_include_directories(zanybird_bridge PRIVATE
     "${LADYBIRD_SOURCE_DIR}/Services"
 )
 
-# NB: LibMain is left out on purpose. It defines main(), which belongs to the Rust binary that loads this library.
+# Do not link LibMain. It defines main(), and main() belongs to the Rust binary that loads this library.
 target_link_libraries(zanybird_bridge PRIVATE
     AK
     LibCore
@@ -44,12 +42,13 @@ target_link_libraries(zanybird_bridge PRIVATE
     "-framework AppKit"
 )
 
-# Only the functions of zanybird_bridge.h are for the shell to call.
+# Export only the functions of zanybird_bridge.h. The shell must not call anything else.
 set_target_properties(zanybird_bridge PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     OBJCXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
 )
 
-# The shell runs the helper processes and reads the resources of the Ladybird bundle, so building the bridge builds them.
+# The shell runs the helper processes and reads the resources of the Ladybird bundle. So a build of the bridge also
+# builds the bundle.
 add_dependencies(zanybird_bridge ladybird)

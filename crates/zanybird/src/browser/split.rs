@@ -1,9 +1,7 @@
-//! Split view: two tabs side by side in the page area, each in a native view of its own that shows its own remote
-//! layer, so both pages go from the Compositor to the screen without passing through the shell. The tab on the left
-//! is in the main page host, the one on the right in a second one. Either can be the active tab, which the keyboard and
-//! the toolbar follow; choosing a tab outside the pair ends the split.
-//!
-//! A tab dropped on the right half of the page opens beside the active one.
+//! Each pane is a native view that shows its own remote layer. So both pages go from the Compositor to the screen
+//! without the shell. The main page host holds the left tab, and a second page host holds the right tab. Either tab can
+//! be the active tab. The keyboard and the toolbar follow the active tab. When the user chooses a tab outside the pair,
+//! the split ends.
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc};
 
@@ -25,7 +23,7 @@ const DIVIDER_WIDTH: f32 = 6.;
 pub(super) struct Split {
     pub(super) left: TabId,
     pub(super) right: TabId,
-    /// How much of the page area the left pane takes.
+    /// The fraction of the page area's width that the left pane takes.
     ratio: f32,
 }
 
@@ -35,7 +33,7 @@ impl Split {
     }
 }
 
-/// The second pane's native view, made the first time a split opens.
+/// The shell makes this view the first time a split opens. The view stays after the split ends.
 pub(super) struct SplitPane {
     pub(super) view: PageView,
     layer: Option<NonZeroU32>,
@@ -43,7 +41,6 @@ pub(super) struct SplitPane {
     _focus: Subscription,
 }
 
-/// The divider between the panes, being dragged.
 pub struct DraggedDivider;
 
 impl Render for DraggedDivider {
@@ -57,7 +54,6 @@ impl Browser {
         self.split.as_ref().is_some_and(|split| split.contains(tab))
     }
 
-    /// The tab that the main page view shows: the left one of a split, or the active one.
     pub(super) fn main_pane_tab(&self) -> Option<TabId> {
         match &self.split {
             Some(split) => Some(split.left),
@@ -65,14 +61,16 @@ impl Browser {
         }
     }
 
-    /// Where a position on the tab's page, in device pixels, is in the window, whichever pane shows it.
+    /// Converts a position on the tab's page, in device pixels, to a position in the window. Either pane can show the
+    /// tab.
     pub(super) fn page_to_window(
         &self,
         tab: TabId,
         x: f32,
         y: f32,
     ) -> Option<gpui::Point<gpui::Pixels>> {
-        // The extension popup's page is laid out at the scale of the window's pages.
+        // The engine lays out the extension popup's page at the scale of the window's pages. So use the main page's
+        // scale factor.
         if self.extension_popup_tab() == Some(tab) {
             let origin = self.extension_popup_origin()?;
             let (_, scale_factor) = self.page_state.borrow().last_size()?;
@@ -86,7 +84,6 @@ impl Browser {
         }
     }
 
-    /// The focus handle of the pane that shows the active tab.
     pub(super) fn active_pane_focus(&self, cx: &gpui::App) -> gpui::FocusHandle {
         match (&self.split, &self.split_pane, self.active_tab) {
             (Some(split), Some(pane), Some(active)) if split.right == active => {
@@ -96,7 +93,6 @@ impl Browser {
         }
     }
 
-    /// Shows the tab beside the active one.
     pub(super) fn open_split(&mut self, right: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(engine), Some(left)) = (self.engine.clone(), self.active_tab) else {
             return;
@@ -113,7 +109,7 @@ impl Browser {
                     return;
                 }
             };
-            // Clicking into the pane makes its tab the active one.
+
             let focus = cx.on_focus(&view.focus_handle(cx), window, |this, window, cx| {
                 if let Some(split) = &this.split {
                     let right = split.right;
@@ -127,7 +123,7 @@ impl Browser {
                 _focus: focus,
             });
         }
-        // The tab leaves the list's order where it is, and its group.
+        // The tab keeps its place in the tab list and its group.
         self.load_tab(right, false, window);
         engine.set_split_tab(self.window_id, Some(right));
         if let Some(pane) = &self.split_pane {
@@ -149,7 +145,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Ends the split. The active tab of the two stays shown, in the whole page area.
+    /// The active tab of the two stays and fills the whole page area.
     pub(super) fn close_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(split) = self.split.take() else {
             return;
@@ -160,7 +156,7 @@ impl Browser {
         if let Some(pane) = &self.split_pane {
             pane.view.set_tab(None);
         }
-        // The right tab goes back to the main page host, which shows it if it was the active one.
+        // If the right tab was the active tab, the main page host must show it now. So activate it again.
         if self.active_tab == Some(split.right) {
             if let Some(engine) = &self.engine {
                 engine.set_tab_active(split.left, false);
@@ -173,7 +169,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Splits the active tab with the tab that was active before it, or a new tab; or ends the split.
     pub(super) fn toggle_split_view(
         &mut self,
         _: &ToggleSplitView,
@@ -241,7 +236,6 @@ impl Browser {
         }
     }
 
-    /// The page area of a split: the two panes, and the divider between them.
     pub(super) fn render_split(&self, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
         let split = self.split.as_ref()?;
         let engine = self.engine.clone()?;
@@ -274,7 +268,6 @@ impl Browser {
                 .min_w_0()
                 .child(content)
                 .children(self.render_screenshot(tab.id, theme, cx))
-                // The active pane is marked along its top.
                 .child(
                     div()
                         .absolute()
@@ -335,8 +328,8 @@ impl Browser {
         )
     }
 
-    /// While a tab is dragged, the right half of the page takes it, to show it beside the active tab. GPUI does not see
-    /// the pointer over the page's native view, so the zone covers it while the drag lasts.
+    /// GPUI does not see the pointer over the page's native view. So, while a tab is dragged, this zone covers the page
+    /// to take the drop.
     pub(super) fn render_split_drop_zone(
         &self,
         theme: Theme,

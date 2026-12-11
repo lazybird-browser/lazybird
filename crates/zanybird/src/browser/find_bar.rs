@@ -1,9 +1,6 @@
-//! Find in page: a bar at the top right of the page with toggles for matching case, whole words and regular
-//! expressions, and marks beside the page's scrollbar where the matches are.
-//!
-//! Plain text is found by the engine, which highlights the matches itself. Whole words and regular expressions are
-//! found by a script in the page, which highlights them with the CSS Custom Highlight API. The script also says where
-//! every match is, for the marks, in either case.
+//! The engine finds plain text and highlights the matches itself. The engine cannot match whole words or regular
+//! expressions. So a script in the page finds them and highlights them with the CSS Custom Highlight API. In both
+//! cases, the script reports where the matches are, for the marks beside the scrollbar.
 
 use gpui::{
     AnyElement, Context, Entity, Focusable as _, MouseButton, SharedString, Subscription, Window,
@@ -30,12 +27,11 @@ pub(super) struct FindBar {
     regex: bool,
     current: usize,
     count: Option<usize>,
-    /// Where the matches are down the page, from 0 at its top to 1 at its bottom.
+    /// The positions of the matches down the page, from 0 at the top to 1 at the bottom.
     markers: Vec<f32>,
     error: Option<SharedString>,
-    /// The script run last, whose result is the one that counts.
+    /// The last script run. Only the result of this run counts.
     request: u64,
-    /// What was found last.
     query: String,
     _subscription: Subscription,
 }
@@ -64,14 +60,12 @@ impl FindBar {
         self.tab
     }
 
-    /// Whether the script finds the matches, rather than the engine.
     fn script_finds(&self) -> bool {
         self.whole_word || self.regex
     }
 }
 
-/// Runs the script that finds in the page, with the bar's options. Ending a search that the engine made leaves the page's
-/// highlights alone, which the engine clears.
+/// When the engine made the search, the script does not clear the page's highlights at the end. The engine clears them.
 fn evaluate_find(bar: &FindBar, query: &str, action: Action, engine: &crate::engine::Engine) {
     let options = serde_json::json!({
         "action": match action {
@@ -91,7 +85,6 @@ fn evaluate_find(bar: &FindBar, query: &str, action: Action, engine: &crate::eng
 }
 
 impl Browser {
-    /// Opens the find bar for the active tab, or puts the keyboard back in it.
     pub(super) fn open_find_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(tab) = self.active_tab else {
             return;
@@ -106,13 +99,13 @@ impl Browser {
         }
         self.close_find_bar(window, cx);
 
-        // The bar starts with what was found last.
         let field = cx.new(|cx| InputState::new(window, cx).placeholder("Find in page"));
         let subscription = cx.subscribe_in(
             &field,
             window,
             |this, _: &Entity<InputState>, event: &InputEvent, _, cx| match event {
-                // NB: The field reports a change for Enter too, which changes nothing.
+                // The field also reports a change for Enter, when the text did not change. So compare the text with
+                // the last query.
                 InputEvent::Change => {
                     if this
                         .find_bar
@@ -174,7 +167,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Finds again, as after the page loads.
     pub(super) fn refresh_find(&mut self, tab: TabId, cx: &mut Context<Self>) {
         if self.find_bar.as_ref().is_some_and(|bar| bar.tab == tab) {
             self.run_find(Action::Search, cx);
@@ -210,8 +202,8 @@ impl Browser {
         } else {
             engine.find_end(bar.tab);
         }
-        // The script says where the matches are, and finds them itself where the engine cannot. Moving between the
-        // matches the engine found moves nothing for the script.
+        // The script reports where the matches are. It also finds the matches that the engine cannot find. When the
+        // engine moves between its own matches, the script has nothing to do.
         if bar.script_finds() || action == Action::Search {
             evaluate_find(bar, &query, action, &engine);
         }
@@ -235,7 +227,6 @@ impl Browser {
         }
     }
 
-    /// Reads what the script found, unless a later run replaced it.
     pub(super) fn script_result(
         &mut self,
         tab: TabId,
@@ -458,7 +449,7 @@ impl Browser {
         )
     }
 
-    /// The marks beside the page's scrollbar where the matches are, which leave the mouse to the page.
+    /// The marks have no mouse handlers. So the page under them still gets the mouse.
     pub(super) fn render_find_markers(&self, theme: Theme) -> Option<AnyElement> {
         let bar = self.find_bar.as_ref()?;
         if self.active_tab != Some(bar.tab) || bar.markers.is_empty() {

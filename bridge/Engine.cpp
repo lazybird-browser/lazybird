@@ -22,13 +22,12 @@
 
 namespace Zanybird {
 
-// The window has one page area, which shows the active tab.
-
 Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
     : WebView::Application(move(ladybird_app_directory))
     , m_callbacks(callbacks)
 {
-    // NB: The application found its resources next to the helper processes when it was constructed.
+    // The constructor of WebView::Application finds the resources next to the helper processes. So
+    // s_ladybird_resource_root is ready here.
     auto theme_path = LexicalPath::join(WebView::s_ladybird_resource_root, "themes"sv, "Default.ini"sv);
     if (auto theme = Gfx::load_system_theme(theme_path.string()); !theme.is_error())
         m_theme = theme.release_value();
@@ -40,8 +39,8 @@ Engine::Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks)
 
 void DownloadObserver::send(WebView::FileDownloader::Download const& download) const
 {
-    // NB: The shell forgets a private download with the private session, which discards it once the last private window
-    //     closes.
+    // The shell also gets private downloads. It forgets them when the private session ends. The private session ends
+    // when the last private window closes.
     auto url = download.url.serialize();
     auto const& path = download.destination.string();
     auto error = download.error.has_value() ? download.error->to_byte_string() : ByteString {};
@@ -79,8 +78,8 @@ void DownloadObserver::download_updated(WebView::FileDownloader::Download const&
 {
     send(download);
     using Status = WebView::FileDownloader::DownloadStatus;
-    // NB: A download is updated often while it runs, and once more each time it ends, which a retry can make happen
-    //     again.
+    // Ladybird updates a download often while it runs, and once more each time it ends. A retry can make a download end
+    // again. So tell the shell only when the status changes.
     Optional<Status> previous_status = m_download_statuses.get(download.id);
     m_download_statuses.set(download.id, download.status);
     if (previous_status == download.status)
@@ -109,7 +108,7 @@ void Engine::close_all_tabs()
     m_windows.clear();
     m_tab_windows.clear();
     m_tabs.clear();
-    // NB: The history's requests and its omnibox thread go before the event loop does.
+    // The history's requests and its omnibox thread must stop before the event loop stops. So destroy the places here.
     m_places = nullptr;
 }
 
@@ -117,7 +116,7 @@ View* Engine::find_tab(ZbTabId tab_id)
 {
     auto it = m_tabs.find(tab_id);
     if (it == m_tabs.end()) {
-        // An extension's popup takes input as a tab does.
+        // The shell sends input to an extension's popup by its tab ID, as it does to a tab.
         if (m_popup_view && m_popup_view->tab_id() == tab_id)
             return m_popup_view;
         return nullptr;
@@ -169,7 +168,7 @@ Optional<ZbWindowId> Engine::window_for_opened_tab(View const& view, Optional<Zb
 
 void Engine::close_window(ZbWindowId window)
 {
-    // NB: The shell closes the window's tabs first. The page hosts go once no view is in them.
+    // The shell closes the window's tabs before the window. A page host goes away when it holds no view.
     for (auto pane : { ZB_PANE_MAIN, ZB_PANE_SPLIT, ZB_PANE_EXTENSION_POPUP }) {
         if (auto* page_host = WebView::PageHost::find(page_host_id(window, pane)))
             page_host->show_view(nullptr);
@@ -179,8 +178,8 @@ void Engine::close_window(ZbWindowId window)
     if (m_focused_window == window)
         m_focused_window = m_windows.is_empty() ? 0 : m_windows.begin()->key;
 
-    // The private session ends with its last window: what it kept, its downloads and its sites' zoom levels are gone,
-    // and the next private window starts a new one.
+    // The private session ends when its last window closes. Its data, its downloads and the zoom levels of its sites go
+    // away. The next private window starts a new session.
     if (was_private == WebView::IsPrivate::Yes) {
         bool another_is_private = false;
         for (auto const& [_, other] : m_windows) {
@@ -197,7 +196,7 @@ void Engine::set_focused_window(ZbWindowId window)
     if (!m_windows.contains(window) || m_focused_window == window)
         return;
     m_focused_window = window;
-    // The toolbar buttons of extensions show what the extensions set for the focused window's tab.
+    // The toolbar buttons of extensions show their state for the active tab of the focused window.
     send_extension_actions();
 }
 
@@ -242,13 +241,13 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     if (!active) {
         if (window.active_tab == tab_id)
             window.active_tab.clear();
-        // NB: The tab in the split's second pane shows for as long as the split does.
+        // The tab in the second pane of the split stays visible while the split is open.
         if (window.split_tab != tab_id)
             view->set_active(false);
         return;
     }
 
-    // The user moved between the two panes of the split, which both show.
+    // The user moved between the two panes of the split. Both panes stay visible, so do not hide the other tab.
     if (window.split_tab == tab_id) {
         window.active_tab = tab_id;
         view->set_active(true);
@@ -263,11 +262,11 @@ void Engine::set_tab_active(ZbTabId tab_id, bool active)
     }
     window.active_tab = tab_id;
     view->set_active(true);
-    // NB: The tab that was shown before stays in the layer until this one replaces it, so the page area never goes
-    //     blank in between.
+    // The page host shows the previous tab until this tab replaces it. So the page area does not go blank between the
+    // two tabs.
     if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, ZB_PANE_MAIN)))
         page_host->show_view(view);
-    // The toolbar buttons of extensions show what the extensions set for the tab that shows.
+    // The toolbar buttons of extensions show their state for the active tab.
     if (*window_id == m_focused_window)
         send_extension_actions();
 }
@@ -278,7 +277,8 @@ void Engine::move_tab_to_window(ZbTabId tab_id, ZbWindowId new_window)
     auto old_window = window_of(tab_id);
     if (!view || old_window == new_window)
         return;
-    // A tab that the engine opened in no window, as no window was as private as it, goes in the one opened for it.
+    // The engine opens a tab in no window when no window is as private as the tab. Then the shell opens a window for
+    // the tab.
     if (!old_window.has_value()) {
         m_tab_windows.set(tab_id, new_window);
         m_windows.ensure(new_window);
@@ -307,7 +307,6 @@ void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
     auto main_host_id = page_host_id(window_id, ZB_PANE_MAIN);
     auto split_host_id = page_host_id(window_id, ZB_PANE_SPLIT);
 
-    // The tab that was in the second pane goes back to the main page host, hidden unless it is the active one.
     if (window.split_tab.has_value()) {
         if (auto* view = find_tab(*window.split_tab)) {
             if (auto* page_host = WebView::PageHost::find(split_host_id))
@@ -355,7 +354,7 @@ void Engine::begin_synchronized_resize(ZbWindowId window_id, u64 token)
 
 void Engine::await_synchronized_resize_frame(ZbWindowId window_id, u64 token, Gfx::IntSize size)
 {
-    // NB: A window without a page host has no frames to hold.
+    // A window without a page host has no frames to hold. The shell waits for the token, so send it at once.
     auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN));
     if (!page_host) {
         synchronized_resize_frame_held(token);
@@ -387,7 +386,7 @@ void Engine::add_to_page_host(View& view, ZbWindowId window_id)
     auto host_id = page_host_id(window_id, ZB_PANE_MAIN);
     if (!window.main_host_created) {
         window.main_host_created = true;
-        // ZANYBIRD_COPY_FRAMES=1 has the shell paint copies of the frames instead, as where there are no remote layers.
+        // With ZANYBIRD_COPY_FRAMES=1, the shell paints copies of the frames, as it does without remote layers.
         if (auto copy_frames = getenv("ZANYBIRD_COPY_FRAMES"); copy_frames && *copy_frames && *copy_frames != '0') {
             dbgln("Zanybird: Copying the frames of pages to the shell");
             m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, 0);
@@ -409,9 +408,10 @@ void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayer
     auto context_id = context_id_of(host_handle);
     dbgln("Zanybird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
 
-    // NB: Either the Compositor has remote layers or it has none, whichever window asks.
+    // The Compositor has remote layers for all windows or for none. So one context ID applies to all windows.
     m_remote_layer_context_id = context_id;
-    // The Compositor only commits frames into the layer that it can leave on the GPU.
+    // The Compositor commits frames into a remote layer only when the frames can stay on the GPU. Without a remote
+    // layer, the pages present their frames from CPU memory.
     for (auto& [_, view] : m_tabs)
         view->set_presents_from_cpu_memory(!shows_remote_layer());
     m_callbacks.remote_layer_changed(m_callbacks.context, window_id, ZB_PANE_MAIN, context_id);
@@ -429,14 +429,12 @@ View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<ZbTabId> opener, bool
     auto tab_id = view->tab_id();
     auto& adopted_view = *view;
     m_tabs.set(tab_id, move(view));
-    // A tab that a page opens goes in the window of the page's tab, and any other in the focused window, unless the
-    // window is private and the tab is not, or the other way round.
     auto window_id = window_for_opened_tab(adopted_view, opener);
     if (window_id.has_value()) {
         m_tab_windows.set(tab_id, *window_id);
         add_to_page_host(adopted_view, *window_id);
     }
-    // NB: The opener of a tab in another window is no tab of that window's.
+    // The shell looks for the opener in the tab's window. So send 0 (no opener) when the opener is in another window.
     auto opener_in_window = opener.has_value() && window_id.has_value() && window_of(*opener) == window_id ? *opener : 0;
     m_callbacks.tab_opened(m_callbacks.context, tab_id, opener_in_window, window_id.value_or(0), activate, adopted_view.is_private() == WebView::IsPrivate::Yes);
     return adopted_view;
@@ -458,7 +456,7 @@ void Engine::tab_did_close(View& view)
     m_tab_windows.remove(tab_id);
     m_callbacks.tab_closed(m_callbacks.context, tab_id);
 
-    // NB: The view is in the middle of telling us, so it goes once it is done.
+    // The view calls this function from its own code. So destroy the view later, after that call returns.
     Core::deferred_invoke([this, tab_id] {
         m_tabs.remove(tab_id);
     });
@@ -479,7 +477,6 @@ Optional<WebView::ViewImplementation&> Engine::open_blank_new_tab(Web::HTML::Act
 {
     auto& engine = const_cast<Engine&>(*this);
 
-    // The tab is as private as the view it is related to, or else the active one.
     auto is_private = WebView::IsPrivate::No;
     if (may_be_private == MayBePrivate::Yes) {
         if (related_view)
@@ -622,11 +619,11 @@ void Engine::open_devtools()
     }
     auto port = browser_options().devtools_port.value_or(WebView::default_devtools_port);
     if (auto result = launch_devtools_client(); result.is_error()) {
-        // NB: A client that is connected already shows the developer tools.
+        // A client that is already connected shows the developer tools. So do nothing.
         if (result.error().string_literal() == "A DevTools client is already connected"sv)
             return;
-        // NB: Ladybird finds only /Applications/Firefox.app or a firefox on the PATH, but any Firefox can connect from
-        //     about:debugging, which the message says.
+        // Ladybird finds only /Applications/Firefox.app or a firefox on the PATH. Any other Firefox can connect from
+        // about:debugging. So the message tells the user how.
         display_error_dialog(ByteString::formatted("{}. Connect Firefox to localhost:{} from about:debugging to use the developer tools.", result.error(), port));
     }
 }
@@ -672,7 +669,7 @@ void Engine::show_extension_install_prompt(WebView::ExtensionInstallPrompt const
 {
     Vector<ZbPromptLine> lines;
     add_prompt_lines(lines, prompt.groups);
-    // NB: What an update keeps was accepted before, so it comes after what is new.
+    // The user accepted the kept permissions before. So the prompt shows them after the new permissions.
     if (prompt.kept_intro.has_value()) {
         lines.append({ .is_heading = true, .text = zb_string_of(*prompt.kept_intro) });
         add_prompt_lines(lines, prompt.kept_groups);
@@ -731,7 +728,6 @@ void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
 
 void Engine::did_start()
 {
-    // A second Zanybird started with the profile hands its URLs to this one.
     browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls); };
     browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
 
@@ -747,7 +743,8 @@ void Engine::set_system_appearance(bool dark, SystemColors colors)
 {
     m_system_prefers_dark = dark;
     m_system_colors = colors;
-    // NB: The selection colors may have changed even where the appearance has not.
+    // The selection colors can change when the appearance does not. So clear the cached value. Then update_theme()
+    // applies the new colors.
     m_theme_is_dark.clear();
     update_theme();
 }
@@ -774,7 +771,7 @@ bool Engine::websites_prefer_dark() const
     VERIFY_NOT_REACHED();
 }
 
-// The browser's own pages follow the interface, whose System preference is the system's appearance.
+// The browser's own pages follow the interface theme, not the color scheme of websites.
 Web::CSS::PreferredColorScheme Engine::interface_color_scheme() const
 {
     switch (settings().appearance().interface_theme) {
@@ -792,7 +789,8 @@ void Engine::update_theme()
 {
     auto dark = websites_prefer_dark();
     if (m_theme_is_dark == dark) {
-        // NB: The browser's own pages follow the interface, which may have changed on its own.
+        // The interface theme can change when the theme of websites does not. The browser's own pages follow the
+        // interface theme, so update them.
         for (auto& [_, view] : m_tabs)
             view->update_interface_color_scheme();
         return;
@@ -806,7 +804,7 @@ void Engine::update_theme()
     }
     m_theme_is_dark = dark;
 
-    // NB: The palette writes into the theme's buffer, which is what the pages get.
+    // The palette writes into the buffer of the theme. The pages get that buffer, so they get these colors.
     auto palette = Gfx::Palette(Gfx::PaletteImpl::create_with_anonymous_buffer(theme.value()));
     palette.set_color(Gfx::ColorRole::Selection, dark ? m_system_colors.dark_selection : m_system_colors.light_selection);
     palette.set_color(Gfx::ColorRole::LightSelection, m_system_colors.light_selection);

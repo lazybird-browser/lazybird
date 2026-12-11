@@ -1,7 +1,3 @@
-//! The settings of the site that the active tab's page is from, in a panel that hangs from the button at the start of
-//! the location bar, as in Ladybird's own UI: the permissions the user decided, autoplay, dark mode and content
-//! blocking, with what content blocking kept the page from loading.
-
 use gpui::{
     AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, SharedString, Window, anchored,
     deferred, div, img, point, prelude::*, px,
@@ -18,14 +14,13 @@ use crate::{
 const PANEL_WIDTH: f32 = 344.;
 const ROW_HEIGHT: f32 = 36.;
 
-/// The panel, while it shows.
 pub(super) struct SiteSettingsPanel {
     tab: TabId,
-    /// The settings, once the engine sent them: none for a page that is not from a website.
+    /// `None` until the engine sends the settings. `Some(None)` for a page that is not from a website.
     settings: Option<Option<SiteSettings>>,
-    /// Whether the panel shows what was blocked on the page, in place of the site.
+
     shows_blocked: bool,
-    /// The panel takes the keyboard, for Escape to close it.
+    /// The panel takes the keyboard. So Escape closes it.
     focus: FocusHandle,
 }
 
@@ -67,7 +62,6 @@ impl SiteSettingsPanel {
 }
 
 impl Browser {
-    /// Shows the settings of the active tab's site, or hides them when they show.
     pub(super) fn toggle_site_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.site_settings.is_some() {
             self.close_site_settings(cx);
@@ -106,7 +100,7 @@ impl Browser {
         let Some(panel) = self.site_settings.as_mut().filter(|panel| panel.tab == tab) else {
             return;
         };
-        // What was blocked shows only while content blocking is on.
+        // The list of blocked content shows only while content blocking is on.
         if !settings
             .as_ref()
             .is_some_and(|settings| settings.content_blocking)
@@ -117,7 +111,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// The tab whose settings the panel shows, and the settings, once they came.
     fn shown_site_settings(&self) -> Option<(TabId, &SiteSettings)> {
         let panel = self.site_settings.as_ref()?;
         Some((panel.tab, panel.settings.as_ref()?.as_ref()?))
@@ -178,7 +171,7 @@ impl Browser {
         let browser = cx.entity().downgrade();
         let decision = row.decision;
         let mut choices = vec![Some(PermissionDecision::Allow)];
-        // A one-time grant can be kept while it lasts, but not given from here.
+        // The user can keep a one-time grant while it lasts. The user cannot give a one-time grant from this menu.
         if row.one_time_grant_is_live {
             choices.push(Some(PermissionDecision::AllowOnce));
         }
@@ -200,7 +193,6 @@ impl Browser {
         self.show_chrome_menu(entries, window, cx);
     }
 
-    /// Opens a page of Ladybird's settings in a new tab, and closes the panel.
     fn open_settings_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.close_site_settings(cx);
         self.open_tab(url, window, cx);
@@ -243,7 +235,8 @@ impl Browser {
             .font_family(".SystemUIFont")
             .text_size(px(13.))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            // NB: A menu that the panel opened takes the press that picks from it, which leaves the panel open.
+            // A press on a menu that the panel opened is outside the panel. That press picks from the menu and must
+            // not close the panel.
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
                 if !this.page_popup_is_open() {
                     this.close_site_settings(cx);
@@ -367,7 +360,7 @@ impl Browser {
                     .rounded_md()
                     .cursor_pointer()
                     .hover(|this| this.bg(theme.hover))
-                    // NB: The space stands in for the icons of the rows above.
+                    // The empty space stands in for the icons of the rows above.
                     .child(div().w(px(16.)).flex_none())
                     .child(div().flex_1().child("Blocked on this page"))
                     .child(
@@ -556,7 +549,6 @@ impl Browser {
     }
 }
 
-/// The site's favicon, or a globe, its name, and what to know about it.
 fn heading(
     favicon: Option<std::sync::Arc<gpui::RenderImage>>,
     title: SharedString,
@@ -622,7 +614,6 @@ fn separator(theme: Theme) -> AnyElement {
         .into_any_element()
 }
 
-/// A row with an icon and a label, and the control that sets it.
 fn setting_row(
     icon: IconName,
     label: &'static str,
@@ -641,7 +632,6 @@ fn setting_row(
         .into_any_element()
 }
 
-/// A button that shows a setting's value, and opens the menu of its other values.
 fn value_button(
     id: impl Into<gpui::ElementId>,
     label: &'static str,

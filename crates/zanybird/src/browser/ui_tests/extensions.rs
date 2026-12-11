@@ -1,5 +1,3 @@
-//! The extensions button's panel, which lists every extension's button, as Firefox's does.
-
 use gpui::TestAppContext;
 
 use super::BrowserTest;

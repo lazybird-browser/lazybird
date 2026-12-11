@@ -23,18 +23,18 @@ namespace Zanybird {
 class Engine;
 class View;
 
-// Each window of the shell has a page host for each of its panes: the page area, which shows the window's active tab, the
-// second pane of a split, and the popup of an extension's toolbar button.
+// Each window has one page host for each pane: the main pane with the active tab, the second pane of a split, and the
+// popup of an extension's toolbar button.
 constexpr u64 page_host_id(ZbWindowId window, ZbPane pane)
 {
     return window * 4 + static_cast<u64>(pane) + 1;
 }
 
-// The page host held a frame for a synchronized resize, or let it go; see zanybird_bridge.cpp.
+// A page host calls these when it holds the frame of a synchronized resize, or lets it go. They wake the shell, which
+// waits on its own thread.
 void synchronized_resize_frame_held(u64 token);
 void synchronized_resize_committed(u64 token);
 
-// Tells the engine when the settings that the shell's interface follows change.
 class AppearanceObserver final : public WebView::SettingsObserver {
     AK_ALLOC_WITH_KMALLOC;
 
@@ -49,7 +49,6 @@ private:
     Engine& m_engine;
 };
 
-// Tells the shell when a download finishes or fails.
 class DownloadObserver final : public WebView::FileDownloaderObserver {
     AK_ALLOC_WITH_KMALLOC;
 
@@ -59,7 +58,6 @@ public:
     {
     }
 
-    // Tells the shell of the download as it is now.
     void send(WebView::FileDownloader::Download const&) const;
 
 private:
@@ -72,8 +70,7 @@ private:
     HashMap<u64, WebView::FileDownloader::DownloadStatus> m_download_statuses;
 };
 
-// The browser, which runs in the process of the GPUI shell rather than in a Hub of its own. Each tab is a View, which
-// hands its frames and its state to the shell through the callbacks.
+// The engine runs in the process of the GPUI shell. It does not run in a Hub process of its own.
 class Engine final : public WebView::Application {
     WEB_VIEW_APPLICATION(Engine)
 
@@ -90,7 +87,7 @@ public:
     void close_tab(ZbTabId);
     void set_tab_active(ZbTabId, bool);
     void move_tab_to_window(ZbTabId, ZbWindowId);
-    // Shows the tab in the second pane of the window's split, beside its active tab, or ends the split.
+    // An empty tab ID ends the split.
     void set_split_tab(ZbWindowId, Optional<ZbTabId>);
     void begin_synchronized_resize(ZbWindowId, u64 token);
     void await_synchronized_resize_frame(ZbWindowId, u64 token, Gfx::IntSize);
@@ -99,7 +96,8 @@ public:
     Optional<ZbWindowId> window_of(ZbTabId) const;
     Optional<ZbTabId> active_tab_of_focused_window() const;
 
-    // A tab that the engine opened for a page, as one that the page opened with window.open().
+    // The engine calls this for a tab that it opened itself, such as a tab from window.open(). The shell opens tabs
+    // with create_tab().
     View& adopt_tab(NonnullOwnPtr<View>, Optional<ZbTabId> opener, bool activate);
     void tab_did_close(View&);
 
@@ -107,7 +105,7 @@ public:
     Places& places() { return *m_places; }
     bool theme_is_dark() const { return m_theme_is_dark.value_or(false); }
 
-    // The viewport of the tab the shell opened last, which the tabs that pages open start out with.
+    // The tabs that the engine opens start with the viewport of the tab that the shell opened last.
     void set_last_viewport(Web::DevicePixelSize size, double device_pixel_ratio)
     {
         m_last_viewport_size = size;
@@ -116,13 +114,14 @@ public:
 
     void close_all_tabs();
 
-    // Whether the frames of the active tab go to the screen through the remote layer, rather than through the shell.
+    // If false, the shell paints copies of the frames.
     bool shows_remote_layer() const { return m_remote_layer_context_id != 0; }
 
-    // The user chose where to save a download, or chose not to save it.
+    // An empty path means that the user chose not to save the download.
     void save_path_chosen(u64 request_id, Optional<ByteString> path);
 
-    // Starts what needs the settings, which the application reads once it is created.
+    // The application reads the settings after it is created. So start what needs the settings here, not in the
+    // constructor.
     void did_start();
     void set_system_appearance(bool dark, SystemColors);
     void appearance_settings_changed();
@@ -130,11 +129,9 @@ public:
     void set_tab_settings(ZbTabSettings const&);
     void send_downloads() const;
 
-    // Starts the developer tools' server and opens its client, Firefox, or stops the server.
     void open_devtools();
     void close_devtools();
 
-    // The toolbar buttons of the extensions, and their popups; see Extensions.cpp.
     void send_extension_actions();
     void click_extension_action(ZbTabId, StringView extension_id);
     void open_extension_options(ZbTabId, StringView extension_id);
@@ -148,8 +145,8 @@ private:
     Engine(ByteString ladybird_app_directory, ZbCallbacks callbacks);
 
     // ^WebView::Application
-    // NB: The engine is the browser of its profile, as Ladybird is: a second one started with the profile hands its URLs
-    //     to this one and stops. Owning the profile is what lets it install and remove extensions.
+    // The engine owns its profile, as Ladybird does. A second engine that starts with the same profile sends its URLs
+    // to this one and stops. Only the owner of the profile can install and remove extensions.
     virtual bool should_coordinate_browser_process() const override { return true; }
     virtual bool should_use_os_geolocation() const override { return false; }
     virtual Optional<WebView::ViewImplementation&> active_web_view() const override;
@@ -177,19 +174,15 @@ private:
     virtual void extensions_did_change() override;
     virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;
 
-    // Whether pages get the dark palette: as the settings say, or as the system's appearance is.
     bool websites_prefer_dark() const;
-    // Gives every page the palette of the appearance they follow.
     void update_theme();
     void send_appearance_settings() const;
-    // Opens tabs for the URLs that a second Zanybird started with the profile was asked to open.
     void open_urls_from_another_browser(Vector<URL::URL>);
 
-    // Puts a tab in the page host of the window, which shows the active one in its remote layer.
     void add_to_page_host(View&, ZbWindowId);
     WebView::IsPrivate window_is_private(ZbWindowId) const;
-    // The window that a tab the engine opened goes in: the opener's, the focused one, or any other, whichever is as
-    // private as the tab. None is, when the tab is the first of its kind.
+    // The window must be as private as the tab. The function tries the opener's window, then the focused window, then
+    // any other window. It returns an empty value when no window is as private as the tab.
     Optional<ZbWindowId> window_for_opened_tab(View const&, Optional<ZbTabId> opener) const;
     void remote_layer_changed(ZbWindowId, Compositing::RemoteLayerHostHandle);
     static u32 context_id_of(Compositing::RemoteLayerHostHandle);
@@ -206,9 +199,9 @@ private:
     HashMap<ZbTabId, NonnullOwnPtr<View>> m_tabs;
     HashMap<ZbWindowId, WindowState> m_windows;
     HashMap<ZbTabId, ZbWindowId> m_tab_windows;
-    // The window that the user works in, which the tabs that come from elsewhere go to.
+    // 0 means that no window is open.
     ZbWindowId m_focused_window { 0 };
-    // The view of the extension popup that is open, if any, whose input comes as a tab's does.
+    // The shell sends input to the popup by its tab ID, as it does to a tab. ExtensionPopupInShell owns the view.
     View* m_popup_view { nullptr };
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };

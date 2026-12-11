@@ -1,6 +1,4 @@
 #!/bin/sh
-# Says where GPUI and gpui-component are pinned, against GPUI's main branch and the newest releases of gpui-component
-# and the gpui-kit crates it comes with. Run it from anywhere in the Zanybird checkout.
 set -e
 cd "$(git rev-parse --show-toplevel)"
 

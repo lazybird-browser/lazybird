@@ -84,8 +84,7 @@ Zanybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
 
 ## Writing
 
-- Comments and doc comments are plain, complete sentences that say what something is for or why it
-  is so, not what the next line does. C++ comments that note an exception start with `NB:`.
+- Write a comment only when deleting it could cause a wrong change (external behavior, non-obvious guard, rejected simpler design, or workaround); update or delete comments your edit invalidates. Name symbols for the domain job from the caller's view, not the underlying API or generic buckets like `data`, `payload`, or `input`.
 - [README.md](README.md) is for the people who use the browser: what it does and how, in their
   words, without the implementation. Update it when a change is something users notice.
 - [DEVELOPMENT.md](DEVELOPMENT.md) is for the people who work on it: architecture, the build, and

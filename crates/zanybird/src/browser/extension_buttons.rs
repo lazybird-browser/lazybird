@@ -1,8 +1,8 @@
-//! The toolbar buttons of extensions, and the popups they open.
+//! The toolbar shows the buttons that the user pinned, with their badges. The panel of the extensions button lists all
+//! extensions, as in Firefox. From the panel, the user opens the popup of an extension or pins its button.
 //!
-//! The buttons that the user put in the toolbar show there, with their badges; the panel of the extensions button lists
-//! every extension's, as Firefox's does, to open each one's popup or pin it. A popup is a page of the extension that the engine shows in a page host of its own, whose remote
-//! layer a native view under the button shows, as the page area shows a tab's.
+//! A popup is a page of the extension. The engine shows it in a page host of its own. A native view under the button
+//! shows the remote layer of that page host, as the page area does for a tab.
 
 use std::{cell::Cell, num::NonZeroU32, rc::Rc, sync::Arc};
 
@@ -33,14 +33,13 @@ pub(super) struct ToolbarExtension {
     icon: Option<Arc<RenderImage>>,
 }
 
-/// The popup of an extension that is open.
 pub(super) struct OpenPopup {
     popup_tab: TabId,
     owner_tab: TabId,
     width: u32,
     height: u32,
-    /// Where the popup's `corner` is: its top right under the button that opened it in the toolbar, or its bottom left
-    /// above the button in the sidebar's footer.
+    /// The position of `corner`, in window coordinates. In the toolbar, the top right corner is under the button that
+    /// opened the popup. In the sidebar's footer, the bottom left corner is above the button.
     anchor: Point<Pixels>,
     corner: Anchor,
 }
@@ -52,21 +51,24 @@ pub(super) struct ExtensionButtons {
     popup: Option<OpenPopup>,
     pub(super) popup_view: Option<PageView>,
     popup_layer: Option<NonZeroU32>,
-    /// Where the last button that the user clicked is, which its popup opens from.
+    /// The engine opens the popup later. So this keeps the position of the last button that the user clicked, for the
+    /// popup to open from.
     last_anchor: Option<(Point<Pixels>, Anchor)>,
-    /// Where the popup was last painted, in the window, which its menus and dialogs open from.
+    /// The position where the popup was last painted, in window coordinates. The menus and dialogs of the popup open
+    /// from it.
     popup_origin: std::rc::Rc<std::cell::Cell<Option<Point<Pixels>>>>,
-    /// What the popup's page asks of the user.
+
     pub(super) popup_dialog: Option<super::page_dialogs::PageDialog>,
-    /// Where the extensions button was last painted, which its panel and the popups opened from it hang from.
+    /// The bounds where the extensions button was last painted. The panel, and the popups that open from the panel,
+    /// hang from them.
     button_bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// The panel of the extensions button, while it shows, with what takes the keyboard in it.
+    /// `Some` while the panel shows. The handle takes the keyboard focus in the panel.
     panel: Option<FocusHandle>,
 }
 
-/// The name an extension shows by. The name in its manifest, which Ladybird's about:extensions shows, is sometimes in
-/// lower case where its button's title is the same name written as the extension writes it elsewhere, as "readeck" and
-/// "Readeck": the title is shown then. A title that says more, as many do, is left to the button's tooltip.
+/// Ladybird's about:extensions shows the name in the manifest. Sometimes that name is in lower case, and the title of
+/// the button is the same name with capitals, such as "readeck" and "Readeck". Then the browser shows the title. A
+/// title that says more, as many titles do, shows only in the tooltip of the button.
 fn display_name(name: &str, title: &str) -> SharedString {
     if !title.is_empty() && title != name && title.to_lowercase() == name.to_lowercase() {
         title.to_owned().into()
@@ -197,13 +199,12 @@ impl Browser {
         }
     }
 
-    /// Where the open extension popup is in the window.
+    /// In window coordinates. `None` when no popup is open, or when the popup was not painted yet.
     pub(super) fn extension_popup_origin(&self) -> Option<Point<Pixels>> {
         self.extension_buttons.popup.as_ref()?;
         self.extension_buttons.popup_origin.get()
     }
 
-    /// The tab that the open extension popup's page is, if a popup is open.
     pub(super) fn extension_popup_tab(&self) -> Option<TabId> {
         self.extension_buttons
             .popup
@@ -211,7 +212,6 @@ impl Browser {
             .map(|popup| popup.popup_tab)
     }
 
-    /// Sets the popup's cursor, if the tab is the popup's.
     pub(super) fn extension_popup_cursor_changed(&self, tab: TabId, cursor: gpui::CursorStyle) {
         if self
             .extension_buttons
@@ -241,8 +241,8 @@ impl Browser {
         cx.notify();
     }
 
-    /// Opens an extension's popup from the panel, under the extensions button, as one opened from its own button opens
-    /// under that.
+    /// A popup that opens from the panel hangs from the extensions button. A popup that opens from its own button hangs
+    /// from that button.
     fn click_extension_in_panel(&mut self, id: &str, cx: &mut Context<Self>) {
         let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
             return;
@@ -252,8 +252,8 @@ impl Browser {
         engine.click_extension_action(tab, id);
     }
 
-    /// Where the extensions button's panel and the popups opened from it hang: under the button in the toolbar, with
-    /// their right edges by its, or above it in the sidebar's footer, with their left edges by its.
+    /// In the toolbar, the panel and its popups hang under the button, with their right edges at the right edge of the
+    /// button. In the sidebar's footer, they are above the button, with their left edges at its left edge.
     fn extensions_button_anchor(&self) -> (Point<Pixels>, Anchor) {
         let button = self.extension_buttons.button_bounds.get();
         if self.toolbar_in_sidebar() {
@@ -269,8 +269,9 @@ impl Browser {
         }
     }
 
-    /// Where a popup or a menu opens from the button under the pointer: under it in the toolbar, with its right edge by
-    /// the button's, or above it in the sidebar's footer, with its left edge by the button's.
+    /// A popup or a menu opens from the button under the pointer. In the toolbar, it hangs under the button, with its
+    /// right edge near the right edge of the button. In the sidebar's footer, it is above the button, with its left
+    /// edge near the left edge of the button.
     fn extension_button_anchor(&self, window: &Window) -> (Point<Pixels>, Anchor) {
         let pointer = window.mouse_position();
         if self.toolbar_in_sidebar() {
@@ -332,7 +333,6 @@ impl Browser {
         self.show_chrome_menu(entries, window, cx);
     }
 
-    /// Shows the panel of the extensions button, or hides it when it shows.
     fn toggle_extensions_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.extension_buttons.panel.is_some() {
             self.close_extensions_panel(cx);
@@ -350,8 +350,6 @@ impl Browser {
         }
     }
 
-    /// The panel of the extensions button: every extension's button, each with its icon, to open its popup, and to put it
-    /// in the toolbar or take it out, as Firefox's panel does.
     pub(super) fn render_extensions_panel(
         &self,
         theme: Theme,
@@ -384,8 +382,9 @@ impl Browser {
             .font_family(".SystemUIFont")
             .text_size(px(13.))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            // NB: An extension's menu that the panel opened takes the press that picks from it, which leaves the panel, and
-            //     the extensions button closes the panel itself.
+            // A menu that the panel opened gets the press that picks an item. That press is outside the panel, but the
+            // panel must stay open. The extensions button closes the panel itself. If this also closed the panel, the
+            // click on the button would open it again.
             .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
                 let on_button = this
                     .extension_buttons
@@ -533,34 +532,29 @@ impl Browser {
                     }),
             )
             .child(
-                small_button(
-                    ("extensions-panel-pin", index),
-                    // NB: The pin is the accent color while the extension is pinned, as in Firefox.
-                    Icon::new(IconName::Pin),
-                )
-                .debug_selector(move || format!("extensions-panel-pin-{index}"))
-                .text_color(if pinned {
-                    theme.accent
-                } else {
-                    theme.muted_text
-                })
-                // An extension that isn't pinned shows its pin only under the pointer.
-                .when(!pinned, |this| {
-                    this.opacity(0.)
-                        .group_hover("extensions-panel-row", |style| style.opacity(1.))
-                })
-                .tooltip(move |window, cx| {
-                    gpui_component::tooltip::Tooltip::new(pin_label).build(window, cx)
-                })
-                .on_click(cx.listener({
-                    let id = id.clone();
-                    move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        if let Some(engine) = &this.engine {
-                            engine.set_extension_pinned(&id, !pinned);
+                small_button(("extensions-panel-pin", index), Icon::new(IconName::Pin))
+                    .debug_selector(move || format!("extensions-panel-pin-{index}"))
+                    .text_color(if pinned {
+                        theme.accent
+                    } else {
+                        theme.muted_text
+                    })
+                    .when(!pinned, |this| {
+                        this.opacity(0.)
+                            .group_hover("extensions-panel-row", |style| style.opacity(1.))
+                    })
+                    .tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(pin_label).build(window, cx)
+                    })
+                    .on_click(cx.listener({
+                        let id = id.clone();
+                        move |this, _, _, cx| {
+                            cx.stop_propagation();
+                            if let Some(engine) = &this.engine {
+                                engine.set_extension_pinned(&id, !pinned);
+                            }
                         }
-                    }
-                })),
+                    })),
             )
             .child(
                 small_button(
@@ -684,7 +678,6 @@ impl Browser {
         elements
     }
 
-    /// The popup that is open, under its button, over a scrim that closes it when clicked.
     pub(super) fn render_extension_popup(
         &self,
         theme: Theme,

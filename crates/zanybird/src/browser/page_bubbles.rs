@@ -1,6 +1,3 @@
-//! Small bubbles over the page: the tooltip of the element the pointer rests on, from its title, the message of a form
-//! control that did not take what the user entered, and the Paste button that lets a page read the clipboard.
-
 use std::time::Duration;
 
 use gpui::{
@@ -15,16 +12,15 @@ use gpui_kit_assets::IconName;
 use super::Browser;
 use crate::{engine::TabId, theme::Theme};
 
-/// How long the pointer rests on an element before its tooltip shows, as long as AppKit waits.
+/// AppKit waits the same time before it shows a tooltip.
 const TOOLTIP_DELAY: Duration = Duration::from_millis(700);
-/// How long a form control's message shows, unless another replaces it.
+
 const VALIDATION_MESSAGE_DURATION: Duration = Duration::from_secs(5);
 
-/// How long the Paste button stays disabled after it shows, so that a click or a key press meant for the page can't
-/// press it, as in Ladybird's UI.
+/// The Paste button stays disabled for this time after it shows. So a click or a key press meant for the page cannot
+/// press it. Ladybird's UI does the same.
 const PASTE_BUTTON_DELAY: Duration = Duration::from_secs(1);
 
-/// The page asks to read the clipboard, which the user allows with a Paste button where they clicked.
 pub(super) struct PastePrompt {
     tab: TabId,
     request: u64,
@@ -33,25 +29,23 @@ pub(super) struct PastePrompt {
     _timer: Task<()>,
 }
 
-/// A bubble over a tab's page, at a position in device pixels of the page.
+/// `position` is in device pixels of the page.
 pub(super) struct PageBubble {
     tab: TabId,
     position: (f32, f32),
     text: SharedString,
-    /// Whether it shows yet, as a tooltip waits until the pointer rests.
+    /// A tooltip does not show until the pointer rests on the element.
     shown: bool,
     _timer: Task<()>,
 }
 
 impl PastePrompt {
-    /// Whether the Paste button can be pressed yet.
     pub(super) fn enabled(&self) -> bool {
         self.enabled
     }
 }
 
 impl PageBubble {
-    /// What the bubble says, once it shows.
     pub(super) fn shown_text(&self) -> Option<&str> {
         self.shown.then_some(self.text.as_ref())
     }
@@ -70,7 +64,7 @@ impl Browser {
             self.tooltip = None;
             return;
         };
-        // The tooltip stays where it is while the pointer moves within the element, as AppKit's does.
+        // The tooltip stays in place while the pointer moves within the element. AppKit's tooltips do the same.
         if self
             .tooltip
             .as_ref()
@@ -119,7 +113,7 @@ impl Browser {
             })
             .ok();
         });
-        // A message takes the place of a tooltip, which would cover it.
+        // A tooltip would cover the message. So the message replaces the tooltip.
         self.tooltip = None;
         self.validation_message = Some(PageBubble {
             tab,
@@ -168,7 +162,6 @@ impl Browser {
         }
     }
 
-    /// Answers the page that asked to read the clipboard, if one did, and takes the button away.
     pub(super) fn answer_paste_prompt(&mut self, accepted: bool) {
         if let Some(prompt) = self.paste_prompt.take()
             && let Some(engine) = &self.engine
@@ -177,13 +170,12 @@ impl Browser {
         }
     }
 
-    /// Takes away the bubbles of a page that the user goes on in, as by typing, which makes them out of date.
+    /// Call this when the user goes on in the page, for example by typing. Then the bubbles are out of date.
     pub(super) fn dismiss_page_bubbles(&mut self) {
         self.tooltip = None;
         self.validation_message = None;
     }
 
-    /// Whether the tab's page is on screen, in either pane, which its bubbles show over.
     fn shows_page_of(&self, tab: TabId) -> bool {
         self.active_tab == Some(tab) || self.split.as_ref().is_some_and(|split| split.right == tab)
     }
@@ -299,7 +291,7 @@ impl Browser {
             bubbles.push(
                 deferred(
                     anchored()
-                        // Under the pointer, clear of the cursor's arrow.
+                        // Put the tooltip under the pointer, clear of the cursor's arrow.
                         .position(position + point(px(4.), px(20.)))
                         .snap_to_window_with_margin(px(8.))
                         .child(bubble),

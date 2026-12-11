@@ -11,28 +11,27 @@ license = "BSD-2-Clause"
 
 [workspace.dependencies]
 anyhow = "1.0.86"
-# The same version as objc2's, for the blocks that AppKit calls back with.
+# Use the same version as objc2. AppKit calls back with blocks of this crate.
 block2 = "0.6"
 env_logger = "0.11"
 futures = "0.3.34"
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
-# `runtime_shaders` compiles GPUI's Metal shaders when the app starts, so the build needs no Metal toolchain.
+# `runtime_shaders` compiles GPUI's Metal shaders when the app starts. So the build needs no Metal toolchain.
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af", features = [
     "font-kit",
     "runtime_shaders",
 ] }
-# Longbridge's component library, for the text inputs, menus and dialogs. Its themes, syntax highlighting and other
-# extras are left out.
+# Zanybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
 gpui-component = { version = "1.0.0", default-features = false, features = [
     "gpui-pre",
 ] }
-# The icons the components draw, such as the check mark of a menu's chosen item.
+# gpui-component draws icons from this crate, for example the check mark of the chosen item of a menu.
 gpui-kit-assets = "1.0.0"
-# The same version as gpui-component's, whose calendar takes its dates.
+# Use the same version as gpui-component. Its calendar takes dates of this crate.
 jiff = "1.1.1"
 ladybird_sys = { path = "crates/ladybird_sys" }
 log = "0.4"
-# The same versions as GPUI's, so that the crates are built once.
+# Use the same versions as GPUI. Then Cargo builds each crate only once.
 objc2 = "0.6"
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [
     "std",
@@ -57,12 +56,12 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 tempfile = "3.27.0"
 
-# gpui-component depends on GPUI's crates.io release, which comes from the same repository as the GPUI that Zanybird
-# pins. Patching that release to the pinned commit keeps one GPUI in the build, so the components are elements of
-# Zanybird's own GPUI, which has fixes to native views that the release does not.
+# gpui-component depends on the crates.io release of GPUI. This patch replaces that release with the pinned commit. So
+# the build has only one GPUI, and the components are elements of Zanybird's GPUI. The pinned commit has fixes to native
+# views that the release does not have.
 [patch.crates-io]
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
-# gpui-component 1.0.0, with the few changes that GPUI's main branch needs, each marked `ZANYBIRD:`.
+# gpui-component 1.0.0 with the changes that GPUI's main branch needs. A `ZANYBIRD:` comment marks each change.
 gpui-component = { path = "third_party/gpui-component" }
 gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
 
@@ -79,7 +78,7 @@ gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad
 gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
 
 [profile.dev]
-# GPUI is too slow to be usable without optimizations, and the frames the page sends are copied every time it paints.
+# Without optimizations, GPUI is too slow to use. Also, the shell copies the frames of a page each time the page paints.
 opt-level = 1
 
 [profile.dev.package."*"]

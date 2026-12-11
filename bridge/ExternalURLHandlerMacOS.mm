@@ -33,7 +33,8 @@ static String string_from_ns_string(NSString* string)
     return utf8 ? String::from_utf8_with_replacement_character(StringView { utf8, strlen(utf8) }) : String {};
 }
 
-// What a launch calls back with, on the thread that launched, once AppKit answers on a queue of its own.
+// AppKit answers a launch on a queue of its own. This class calls the launch callback on the thread that started the
+// launch.
 class LaunchCompletion final : public AtomicRefCounted<LaunchCompletion> {
 public:
     explicit LaunchCompletion(WebView::ExternalURLHandler::LaunchCallback callback)
@@ -55,7 +56,7 @@ private:
     WebView::ExternalURLHandler::LaunchCallback m_callback;
 };
 
-// The application that opens a URL, as Ladybird's own macOS UI finds it.
+// This handler finds the application in the same way as Ladybird's own macOS UI.
 class AppKitExternalURLHandler final : public WebView::ExternalURLHandler {
 public:
     AppKitExternalURLHandler(String application_name, bool is_ladybird, NSURL* application_url)
@@ -95,7 +96,7 @@ void resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandl
             auto* name = [[NSFileManager defaultManager] displayNameAtPath:[application_url path]];
             if (name == nil)
                 name = [[application_url lastPathComponent] stringByDeletingPathExtension];
-            // NB: A link that Ladybird would open stays in the browser.
+            // LibWebView keeps a link in the browser when Ladybird is the application that opens it.
             auto* bundle_identifier = [[NSBundle bundleWithURL:application_url] bundleIdentifier];
             bool is_ladybird = bundle_identifier != nil
                 && [bundle_identifier caseInsensitiveCompare:@"org.ladybird.Ladybird"] == NSOrderedSame;

@@ -1,5 +1,4 @@
-//! What the automation channel does through AppKit: it posts mouse buttons' events to the window, which AppKit delivers
-//! as it delivers a user's, captures the window as the screen shows it, and resizes it as a user's drag would.
+//! AppKit delivers a posted mouse event to the window as it delivers an event from the user.
 
 use std::ffi::CString;
 
@@ -14,8 +13,8 @@ use objc2::{
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-/// What a posted mouse event does. There is no move: AppKit hands a view the moves that its tracking areas see the
-/// pointer make, which a posted event isn't.
+/// There is no move kind. AppKit sends a view only the moves that its tracking areas see the real pointer make. A
+/// posted event is not such a move.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum MouseEventKind {
     LeftDown,
@@ -38,12 +37,11 @@ impl MouseEventKind {
     }
 }
 
-/// The keys held during a posted event, as `NSEventModifierFlags`.
+/// The same bits as `NSEventModifierFlags`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ModifierFlags(pub usize);
 
 impl ModifierFlags {
-    /// The flags of the named keys: `shift`, `control`, `alt` and `command`.
     pub fn from_names<'a>(names: impl IntoIterator<Item = &'a str>) -> Result<Self, String> {
         let mut flags = 0;
         for name in names {
@@ -89,8 +87,8 @@ const FIELD_MOUSE_BUTTON_NUMBER: u32 = 3;
 const BITMAP_FILE_TYPE_PNG: usize = 4;
 
 unsafe extern "C" {
-    // NB: Deprecated since macOS 14 in favor of ScreenCaptureKit, whose captures are asynchronous, but it still works
-    // and needs no permission for the process's own windows.
+    // Apple deprecated this function in macOS 14 for ScreenCaptureKit. ScreenCaptureKit captures asynchronously. This
+    // function still works, and it needs no permission for the windows of this process.
     fn CGWindowListCreateImage(
         bounds: CGRect,
         list_option: u32,
@@ -103,7 +101,6 @@ unsafe extern "C" {
     fn CGEventSetIntegerValueField(event: *mut CGEvent, field: u32, value: i64);
 }
 
-/// The window's `NSWindow`.
 pub fn ns_window(window: &Window) -> Result<Retained<AnyObject>, String> {
     let handle = HasWindowHandle::window_handle(window).map_err(|error| error.to_string())?;
     let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
@@ -116,7 +113,7 @@ pub fn ns_window(window: &Window) -> Result<Retained<AnyObject>, String> {
     unsafe { Retained::retain(ns_window) }.ok_or_else(|| "the view has no window".into())
 }
 
-/// Posts a mouse event at a position of the window's content, in points from its top left.
+/// `position` is in points, from the top left of the window's content.
 pub fn post_mouse(
     ns_window: &AnyObject,
     kind: MouseEventKind,
@@ -125,8 +122,8 @@ pub fn post_mouse(
     modifiers: ModifierFlags,
 ) {
     let (event_type, button) = kind.event_type_and_button();
-    // SAFETY: `ns_window` is a live NSWindow. The NSEvents are autoreleased, and the CGEvent belongs to the first one,
-    // which outlives the second one's making.
+    // SAFETY: `ns_window` is a live NSWindow. The NSEvents are autoreleased. The CGEvent belongs to the first NSEvent.
+    // That NSEvent lives until after the code makes the second NSEvent.
     unsafe {
         let number: isize = msg_send![ns_window, windowNumber];
         let event: *mut AnyObject = msg_send![
@@ -144,8 +141,8 @@ pub fn post_mouse(
         if event.is_null() {
             return;
         }
-        // NB: NSEvent's factory has no button number, and leaves it 0, which GPUI reads as the left button whatever
-        // the event's type, so the event is made again from its CGEvent with the button set.
+        // The NSEvent factory takes no button number and sets it to 0. GPUI reads 0 as the left button for every event
+        // type. So make the event again from its CGEvent, with the button set.
         let cg_event: *mut CGEvent = msg_send![event, CGEvent];
         CGEventSetIntegerValueField(cg_event, FIELD_MOUSE_BUTTON_NUMBER, button);
         let event: *mut AnyObject = msg_send![class!(NSEvent), eventWithCGEvent: cg_event];
@@ -155,12 +152,13 @@ pub fn post_mouse(
     }
 }
 
-/// Writes a PNG of the window as the screen shows it, and returns its size in pixels.
+/// The PNG shows the window as the screen shows it. Returns the size of the image in pixels.
 pub fn capture(ns_window: &AnyObject, path: &str) -> Result<(usize, usize), String> {
     let path = CString::new(path).map_err(|_| "the path has a NUL in it")?;
     autoreleasepool(|_| {
-        // SAFETY: `ns_window` is a live NSWindow. The image is released after the bitmap made from it, which copies
-        // what it needs; the bitmap is owned here, and its data is autoreleased within this pool.
+        // SAFETY: `ns_window` is a live NSWindow. The code releases the image after it makes the bitmap from it. The
+        // bitmap copies what it needs. This function owns the bitmap. The data of the bitmap is autoreleased in this
+        // pool.
         unsafe {
             let number: isize = msg_send![ns_window, windowNumber];
             let null_rect = CGRect::new(
@@ -201,13 +199,13 @@ pub fn capture(ns_window: &AnyObject, path: &str) -> Result<(usize, usize), Stri
     })
 }
 
-/// The window's frame, in screen points from the bottom left.
+/// In screen points, from the bottom left.
 pub fn frame(ns_window: &AnyObject) -> CGRect {
     // SAFETY: `ns_window` is a live NSWindow.
     unsafe { msg_send![ns_window, frame] }
 }
 
-/// Moves and resizes the window. AppKit tells GPUI of the change before this returns, so it runs outside any update.
+/// AppKit tells GPUI about the change before this function returns. So call it outside any update.
 pub fn set_frame(ns_window: &AnyObject, frame: CGRect) {
     // SAFETY: `ns_window` is a live NSWindow, and this runs on the main thread.
     unsafe {
@@ -215,7 +213,7 @@ pub fn set_frame(ns_window: &AnyObject, frame: CGRect) {
     }
 }
 
-/// The height of the window's content view, in points.
+/// In points.
 unsafe fn content_height(ns_window: &AnyObject) -> f64 {
     // SAFETY: `ns_window` is a live NSWindow, which always has a content view.
     unsafe {
@@ -225,7 +223,6 @@ unsafe fn content_height(ns_window: &AnyObject) -> f64 {
     }
 }
 
-/// Adds the event to the end of the application's queue.
 unsafe fn post(event: *mut AnyObject) {
     // SAFETY: `event` is a live NSEvent, and this runs on the main thread.
     unsafe {

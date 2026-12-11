@@ -1,6 +1,4 @@
-//! Tests of the browser window's interface, which drive it with input as the user would and with the events that the
-//! engine sends, on GPUI's test platform. The engine is one that records the commands it is given, so a test checks
-//! both what the window shows and what it asked the engine to do. Nothing is read from or saved to the profile.
+//! These tests do not read or write the profile. `Hub::init_for_test` makes sure of this.
 
 mod bookmarks_bar;
 mod bubbles;
@@ -24,7 +22,6 @@ use crate::{
     hub::Hub,
 };
 
-/// A browser window on an engine that is ready, with the tabs it opened.
 pub(super) struct BrowserTest {
     cx: VisualTestContext,
     window: WindowHandle<Browser>,
@@ -32,7 +29,7 @@ pub(super) struct BrowserTest {
 }
 
 impl BrowserTest {
-    /// Opens a browser window with a tab for each URL, which have loaded their pages. The last one is active.
+    /// The engine is ready, and each tab has loaded its page. The last tab is active.
     pub fn new(cx: &mut TestAppContext, urls: &[&str]) -> Self {
         let (engine, recorder) = Engine::recording();
         let urls: Vec<String> = urls.iter().map(|url| url.to_string()).collect();
@@ -52,7 +49,8 @@ impl BrowserTest {
         };
         test.send(EngineEvent::Ready(Ok(())));
 
-        // The engine tells the window each tab's page, as it does once it loads them.
+        // The real engine sends these events when it loads a page. The recording engine does not. So the test sends
+        // them.
         let tabs: Vec<(TabId, String)> = test
             .commands()
             .into_iter()
@@ -64,7 +62,7 @@ impl BrowserTest {
         for (tab, url) in tabs {
             test.load(tab, &url, "Page");
         }
-        // The first tabs open in the background, and the last one shows.
+        // The window makes the first tab active, but the tests expect the last tab to be active.
         if let Some(last) = test.tabs().last().copied() {
             test.update(|browser, window, cx| browser.activate_tab(last, window, cx));
         }
@@ -72,20 +70,19 @@ impl BrowserTest {
         test
     }
 
-    /// Has the engine say that the tab shows the page.
     pub fn load(&mut self, tab: TabId, url: &str, title: &str) {
         self.send(EngineEvent::UrlChanged(tab, url.into()));
         self.send(EngineEvent::TitleChanged(tab, title.into()));
         self.send(EngineEvent::LoadingChanged(tab, false));
     }
 
-    /// Hands the window an event of the engine, as the hub does, and lets the window take it in.
     pub fn send(&mut self, event: EngineEvent) {
         self.cx.cx.update(|cx| Hub::dispatch(event, cx));
         self.cx.run_until_parked();
     }
 
-    /// The commands that the window gave the engine since the last time this was called.
+    /// Takes the commands that the window gave the engine since the last call. So each call returns only newer
+    /// commands.
     pub fn commands(&self) -> Vec<Command> {
         self.recorder.take()
     }
@@ -109,7 +106,6 @@ impl BrowserTest {
         result
     }
 
-    /// The window's tabs, in order.
     pub fn tabs(&mut self) -> Vec<TabId> {
         self.read(|browser, _| browser.tabs.iter().map(|tab| tab.id).collect())
     }
@@ -119,9 +115,9 @@ impl BrowserTest {
             .expect("a tab is active")
     }
 
-    /// Where the element with the debug selector was last drawn, if it was.
+    /// Returns `None` when the window draws no element with the debug selector.
     pub fn find(&mut self, selector: &str) -> Option<Bounds<Pixels>> {
-        // NB: GPUI looks a selector up by a static string, and a test asks for few.
+        // GPUI needs a static string for the selector. A test asks for few selectors, so the leak is small.
         let selector: &'static str = Box::leak(selector.to_owned().into_boxed_str());
         self.cx.update(|window, _| window.refresh());
         self.cx.run_until_parked();
@@ -138,7 +134,6 @@ impl BrowserTest {
             .center()
     }
 
-    /// Clicks the middle of the element, as the user would.
     pub fn click(&mut self, selector: &str) {
         let position = self.center_of(selector);
         self.cx
@@ -147,7 +142,7 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
-    /// Clicks the element at its vertical middle, a fraction of its width from its left edge, as on a slider.
+    /// `fraction` is the part of the width from the left edge, from 0 to 1. The click is at the vertical middle.
     pub fn click_across(&mut self, selector: &str, fraction: f32) {
         let bounds = self
             .find(selector)
@@ -162,7 +157,6 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
-    /// Presses the left button at one point, moves to the other in steps, and lets go there, as the user drags.
     pub fn drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
         self.cx.simulate_mouse_move(from, None, Modifiers::none());
         self.cx
@@ -190,26 +184,25 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
-    /// Presses keys as GPUI writes them, as `cmd-alt-u escape`.
+    /// `keystrokes` uses the keystroke format of GPUI, for example `cmd-alt-u escape`.
     pub fn keys(&mut self, keystrokes: &str) {
         self.cx.simulate_keystrokes(keystrokes);
         self.cx.run_until_parked();
     }
 
-    /// Types the text into what has the keyboard.
     pub fn type_text(&mut self, text: &str) {
         self.cx.simulate_input(text);
         self.cx.run_until_parked();
     }
 
-    /// Lets time pass, for what waits on a timer.
+    /// Advances the test clock, so timers fire. No real time passes.
     pub fn wait(&mut self, duration: Duration) {
         self.cx.executor().advance_clock(duration);
         self.cx.run_until_parked();
     }
 
-    /// The items of the menu that is open, each with whether it can be picked, the items of submenus after their
-    /// submenu's name, as "Developer > View Page Source".
+    /// The `bool` is whether the user can pick the item. An item of a submenu has the name of the submenu in front, for
+    /// example "Developer > View Page Source".
     pub fn menu_items(&mut self) -> Vec<(String, bool)> {
         fn collect(entries: &[Entry], prefix: &str, items: &mut Vec<(String, bool)>) {
             for entry in entries {
@@ -240,7 +233,8 @@ impl BrowserTest {
             .collect()
     }
 
-    /// Picks the item of the open menu, as clicking it does, which closes the menu.
+    /// `path` has the same form as in [`Self::menu_items`]. This closes the menu before it runs the item, as a click
+    /// does.
     pub fn choose_menu_item(&mut self, path: &str) {
         fn find(entries: &[Entry], prefix: &str, path: &str) -> Option<Entry> {
             entries.iter().find_map(|entry| match entry {

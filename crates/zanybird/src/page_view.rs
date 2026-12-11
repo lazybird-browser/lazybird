@@ -1,10 +1,9 @@
-//! The page area as a native view, on macOS. Its layer hosts the CoreAnimation context that Ladybird's Compositor
-//! commits the active tab's frames into, so the frames go from the Compositor to the screen without passing through
-//! this process. GPUI composites the view into the window like any other element.
+//! On macOS, the page area is a native view. Its layer hosts a CoreAnimation context. Ladybird's Compositor commits the
+//! active tab's frames into that context. So the frames go to the screen without passing through this process.
 //!
-//! The view sends the mouse input over the page to the engine itself. It leaves keys to GPUI, which dispatches them from
-//! the view's element, where the page area sends them on, so key bindings work as they do anywhere else in the window.
-//! Only key releases, which GPUI never hears of, go from the view to the engine.
+//! The view sends the mouse input over the page to the engine itself. The view does not send key presses. GPUI
+//! dispatches them from the view's element, and the page area sends them to the engine. So key bindings work as they do
+//! in the rest of the window. GPUI never gets key releases. So the view sends key releases to the engine.
 
 use std::{
     cell::{Cell, RefCell},
@@ -31,7 +30,7 @@ use objc2_quartz_core::{CAAutoresizingMask, CALayer, CATransaction};
 
 use crate::engine::{Engine, KeyEventKind, TabId};
 
-/// How far a line of a mouse wheel scrolls, in CSS pixels, as Ladybird's other frontends scroll.
+/// In CSS pixels. Ladybird's other frontends use the same value.
 const PIXELS_PER_WHEEL_LINE: f64 = 40.;
 
 // NSTrackingAreaOptions
@@ -52,7 +51,7 @@ const PHASE_MAY_BEGIN: usize = 1 << 5;
 const SWIPE_TRACKING_LOCK_DIRECTION: usize = 1 << 0;
 const SWIPE_TRACKING_CLAMP_GESTURE_AMOUNT: usize = 1 << 1;
 
-/// How far, as AppKit measures a swipe, the fingers move for the swipe to navigate once they lift.
+/// In AppKit's units of a swipe's gesture amount. The swipe navigates when the fingers lift after they moved this far.
 const GESTURE_AMOUNT_TO_NAVIGATE: f64 = 0.3;
 
 // NSEventModifierFlags
@@ -61,28 +60,30 @@ const MODIFIER_CONTROL: usize = 1 << 18;
 const MODIFIER_OPTION: usize = 1 << 19;
 const MODIFIER_COMMAND: usize = 1 << 20;
 
-/// What the view's methods reach, found by the view's address.
 struct State {
     engine: Engine,
     tab: Cell<Option<TabId>>,
     cursor: Cell<CursorStyle>,
     pressed_buttons: Cell<u32>,
-    /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
+    /// The primary button went down with Control held. Until the button goes up, the page gets it as the secondary
+    /// button.
     control_click: Cell<bool>,
     hovered: Cell<bool>,
-    /// Whether something GPUI draws over the view, such as a screenshot's still, keeps the pointer from the page while
-    /// it is over the view. AppKit hands the view the moves its tracking area sees whatever is in front of it.
+    /// Something that GPUI draws over the view covers the pointer, for example a screenshot's still image. AppKit sends
+    /// the view the moves in its tracking area, even when something is in front of the view.
     covered: Cell<bool>,
-    /// The touchpad gestures are numbered, so that the engine's answer about one does not take over the next one.
+    /// The number of the current touchpad gesture. With the number, the engine's answer about one gesture does not
+    /// apply to the next gesture.
     gesture: Cell<u64>,
-    /// The last scroll event of the current gesture while the fingers are on the touchpad, which is the one AppKit can
-    /// track a swipe from.
+    /// The last scroll event of the current gesture while the fingers are on the touchpad. AppKit can track a swipe
+    /// only from such an event.
     latest_finger_event: RefCell<Option<Retained<AnyObject>>>,
-    /// Whether the page has heard a step of the pinch the fingers are making, which the next steps continue.
+    /// The page got a step of the current pinch. So the next steps continue the same gesture.
     pinching: Cell<bool>,
 }
 
-/// How far a swipe through the history has gone, from 0 to 1, as the fingers move; and once they lift, whether it goes.
+/// `progress` goes from 0 to 1 as the fingers move. `finished` is `None` while the fingers are on the touchpad. When
+/// they lift, `finished` tells whether the swipe navigates.
 #[derive(Clone, Copy, Debug)]
 pub struct SwipeUpdate {
     pub progress: f64,
@@ -109,16 +110,17 @@ pub struct PageView {
 impl PageView {
     pub fn new(engine: Engine, window: &mut Window, cx: &mut App) -> Result<Self> {
         let root_layer = CALayer::layer();
-        // The page paints its own background, but has nothing to show until its first frame.
+        // The page paints its own background. But the page has nothing to show until its first frame comes.
         root_layer.setBackgroundColor(Some(&CGColor::new_srgb(1., 1., 1., 1.)));
-        // A frame laid out for a larger page area shows only as much as fits, while the window shrinks.
+        // While the window shrinks, a frame can be larger than the page area. Show only the part that fits.
         root_layer.setMasksToBounds(true);
 
-        // SAFETY: The class is a subclass of NSView, and windows are created on the main thread.
+        // SAFETY: The class is a subclass of NSView. Windows exist only on the main thread, so this code runs there.
         let view: Retained<AnyObject> = unsafe {
             let view: Allocated<AnyObject> = msg_send![page_view_class(), alloc];
             let view: Retained<AnyObject> = msg_send![view, initWithFrame: CGRect::ZERO];
-            // A layer-hosting view, whose layer tree is the view's own to manage.
+            // `setLayer:` before `setWantsLayer:` makes a layer-hosting view. AppKit then leaves the layer tree to the
+            // view.
             let _: () = msg_send![&*view, setLayer: &*root_layer];
             let _: () = msg_send![&*view, setWantsLayer: true];
 
@@ -154,7 +156,7 @@ impl PageView {
             states.insert(Retained::as_ptr(&view).addr(), state.clone());
         });
 
-        // SAFETY: `view` is a live NSView in no view hierarchy, which GPUI retains from here on.
+        // SAFETY: `view` is a live NSView that is in no view hierarchy. GPUI retains it from here on.
         let native_view = unsafe { NativeView::new(NonNull::from(&*view).cast(), window, cx)? };
         native_view.set_background(gpui::white(), cx);
 
@@ -175,13 +177,13 @@ impl PageView {
         self.native_view.focus_handle(cx)
     }
 
-    /// Shows the CoreAnimation context with this ID, or nothing.
+    /// `None` shows nothing.
     pub fn set_remote_layer(&self, context_id: Option<NonZeroU32>) {
         let mut layer_host = self.layer_host.borrow_mut();
         if let Some(context_id) = context_id
             && let Some(host) = layer_host.as_ref()
         {
-            // SAFETY: The layer is a CALayerHost, which has a contextId.
+            // SAFETY: The layer is a CALayerHost. `layer_host_class` checked that the class has `contextId`.
             let current: u32 = unsafe { msg_send![&**host, contextId] };
             if current == context_id.get() {
                 return;
@@ -196,8 +198,8 @@ impl PageView {
         if let Some(context_id) = context_id {
             match layer_host_class() {
                 Some(class) => {
-                    // SAFETY: The class is a CALayer subclass that responds to setContextId:, as checked when it was
-                    // looked up.
+                    // SAFETY: `layer_host_class` checked that the class is a CALayer subclass and that it has
+                    // `setContextId:`.
                     let host: Retained<CALayer> = unsafe {
                         let host: Allocated<CALayer> = msg_send![class, alloc];
                         let host: Retained<CALayer> = msg_send![host, init];
@@ -219,7 +221,7 @@ impl PageView {
         CATransaction::commit();
     }
 
-    /// Sends the input over the view to this tab.
+    /// The view sends its input to this tab. The tab does not change what the view shows.
     pub fn set_tab(&self, tab: Option<TabId>) {
         if self.state.tab.replace(tab) != tab {
             self.state.pressed_buttons.set(0);
@@ -227,9 +229,9 @@ impl PageView {
         }
     }
 
-    /// Tracks the rest of the touchpad gesture as a swipe through the history, while its fingers are still on the
-    /// touchpad, telling `on_update` how far it goes. Returns whether it does, which it does not for an earlier gesture,
-    /// or when the user turned swiping between pages off.
+    /// Tracks the rest of the touchpad gesture as a swipe through the history. `on_update` gets the progress of the
+    /// swipe. Returns `false` for an earlier gesture, when the fingers are not on the touchpad, or when the user turned
+    /// off swiping between pages.
     pub fn track_swipe(
         &self,
         gesture: u64,
@@ -242,16 +244,17 @@ impl PageView {
         let Some(event) = self.state.latest_finger_event.borrow().clone() else {
             return false;
         };
-        // SAFETY: NSEvent's class method reads a system preference.
+        // SAFETY: This NSEvent class method only reads a system preference.
         let enabled: bool =
             unsafe { msg_send![class!(NSEvent), isSwipeTrackingFromScrollEventsEnabled] };
         if !enabled {
             return false;
         }
 
-        // The swipe goes if the fingers lift with the indicator all the way in, rather than when AppKit finds that it
-        // succeeded, which it does for a quick flick however short it is and not for a slow swipe that went far enough.
-        // The indicator follows how far the fingers moved either way since, so it goes back out as soon as they turn.
+        // The swipe navigates when the fingers lift with the indicator all the way in. It does not use AppKit's
+        // decision that the swipe succeeded. AppKit accepts a quick flick of any length. AppKit rejects a slow swipe
+        // that went far enough. The indicator follows how far the fingers moved in either direction. So it goes back
+        // out when the fingers turn.
         let progress = Cell::new(0.);
         let last_amount = Cell::new(0.);
         let lifted = Cell::new(false);
@@ -274,7 +277,7 @@ impl PageView {
             },
         );
         let (minimum, maximum): (f64, f64) = if back { (0., 1.) } else { (-1., 0.) };
-        // SAFETY: The event is a scroll event of fingers still on the touchpad, and AppKit copies the handler.
+        // SAFETY: The event is a scroll event, and the fingers are still on the touchpad. AppKit copies the handler.
         unsafe {
             let _: () = msg_send![
                 &*event,
@@ -302,8 +305,8 @@ impl Drop for PageView {
     }
 }
 
-/// CALayerHost shows the layer tree that another process commits into a CoreAnimation context, given the context's ID.
-/// It is not public API, so the class is looked up and checked before use, as Ladybird's own frontends do.
+/// CALayerHost shows the layer tree that another process commits into a CoreAnimation context. It is not public API.
+/// So this function looks up the class and checks it before use. Ladybird's own frontends do the same.
 fn layer_host_class() -> Option<&'static AnyClass> {
     static CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
     *CLASS.get_or_init(|| {
@@ -370,10 +373,10 @@ extern "C" fn yes_for_event(_: &AnyObject, _: Sel, _: *mut AnyObject) -> Bool {
 }
 
 extern "C" fn set_frame_size(this: &AnyObject, _: Sel, size: CGSize) {
-    // SAFETY: `this` is a live view, and its layer and sublayers are live while it is.
+    // SAFETY: `this` is a live view. Its layer and sublayers stay live while the view is live.
     unsafe {
         let _: () = msg_send![super(this, class!(NSView)), setFrameSize: size];
-        // Geometry follows the view at once rather than sliding into place.
+        // Without this, the sublayers slide into place and do not follow the view at once.
         CATransaction::begin();
         CATransaction::setDisableActions(true);
         let layer: Option<Retained<CALayer>> = msg_send![this, layer];
@@ -387,7 +390,6 @@ extern "C" fn set_frame_size(this: &AnyObject, _: Sel, size: CGSize) {
     }
 }
 
-/// The parts of a mouse event that every kind of one has.
 struct MouseInput {
     state: Rc<State>,
     tab: TabId,
@@ -399,11 +401,11 @@ struct MouseInput {
 
 /// # Safety
 ///
-/// `this` must be a page view and `event` a live NSEvent.
+/// `this` must be a page view. `event` must be a live NSEvent.
 unsafe fn mouse_input(this: &AnyObject, event: &AnyObject) -> Option<MouseInput> {
     let state = state_of(this)?;
     let tab = state.tab.get()?;
-    // SAFETY: The caller guarantees that `this` is a view and `event` an event.
+    // SAFETY: The caller makes sure that `this` is a view and `event` is an event.
     unsafe {
         let in_window: CGPoint = msg_send![event, locationInWindow];
         let position: CGPoint =
@@ -429,7 +431,7 @@ unsafe fn mouse_input(this: &AnyObject, event: &AnyObject) -> Option<MouseInput>
 ///
 /// `event` must be a live NSEvent.
 unsafe fn modifier_bits(event: &AnyObject) -> u32 {
-    // SAFETY: The caller guarantees that `event` is an event.
+    // SAFETY: The caller makes sure that `event` is an event.
     let flags: usize = unsafe { msg_send![event, modifierFlags] };
     let mut bits = 0;
     if flags & MODIFIER_SHIFT != 0 {
@@ -451,7 +453,7 @@ unsafe fn modifier_bits(event: &AnyObject) -> u32 {
 ///
 /// `event` must be a live mouse NSEvent.
 unsafe fn button_bit(event: &AnyObject) -> Option<u32> {
-    // SAFETY: The caller guarantees that `event` is a mouse event.
+    // SAFETY: The caller makes sure that `event` is a mouse event.
     let button: isize = unsafe { msg_send![event, buttonNumber] };
     match button {
         0 => Some(sys::ZB_BUTTON_PRIMARY),
@@ -505,7 +507,8 @@ extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
     if button == sys::ZB_BUTTON_PRIMARY && input.state.control_click.replace(false) {
         button = sys::ZB_BUTTON_SECONDARY;
     }
-    // Only a button that went down over the page goes up there, wherever the pointer went meanwhile.
+    // The page gets a button up only for a button that went down over the page. The pointer can be anywhere when the
+    // button goes up.
     let pressed = input.state.pressed_buttons.get();
     if pressed & button == 0 {
         return;
@@ -529,14 +532,15 @@ extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
     );
 }
 
-/// Whether a mouse event at this place reaches the view, rather than something that GPUI draws in front of it.
+/// Returns `false` when something that GPUI draws in front of the view takes the mouse event.
 ///
 /// # Safety
 ///
-/// `this` must be a view and `event` a live NSEvent.
+/// `this` must be a view. `event` must be a live NSEvent.
 unsafe fn reaches_view(this: &AnyObject, event: &AnyObject) -> bool {
-    // SAFETY: The caller guarantees that `this` is a view and `event` an event. GPUI's view answers a hit test with
-    // the native view under GPUI's content where nothing GPUI draws takes the mouse, as for a press.
+    // SAFETY: The caller makes sure that `this` is a view and `event` is an event. GPUI's view answers a hit test with
+    // the native view below GPUI's content, where nothing that GPUI draws takes the mouse. A press gets the same
+    // answer.
     unsafe {
         let window: *mut AnyObject = msg_send![this, window];
         if window.is_null() {
@@ -546,7 +550,7 @@ unsafe fn reaches_view(this: &AnyObject, event: &AnyObject) -> bool {
         if content_view.is_null() {
             return false;
         }
-        // The view around the content view has no superview, so it is asked in the window's coordinates.
+        // The frame view around the content view has no superview. So its `hitTest:` takes the window's coordinates.
         let frame_view: *mut AnyObject = msg_send![content_view, superview];
         let root_view = if frame_view.is_null() {
             content_view
@@ -568,8 +572,8 @@ extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
-    // A drag that started on the page follows the pointer wherever it goes. Otherwise the page hears of the pointer only
-    // where nothing covers it, and leaves the cursor to what does.
+    // A drag that started on the page continues to send moves wherever the pointer goes. Without a drag, the page gets
+    // the pointer only where nothing covers the view. Where something covers the view, that thing sets the cursor.
     // SAFETY: As above.
     let covered = input.state.pressed_buttons.get() == 0 && !unsafe { reaches_view(this, event) };
     if input.state.covered.replace(covered) != covered && covered {
@@ -623,7 +627,7 @@ extern "C" fn mouse_exited(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
-    // A drag that started on the page follows the pointer out of it.
+    // A drag that started on the page continues when the pointer leaves the page. So the page gets no leave event.
     if input.state.pressed_buttons.get() != 0 {
         return;
     }
@@ -654,15 +658,15 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
         (is_precise, delta_x, delta_y, phase, momentum_phase)
     };
 
-    // The steps of a touchpad gesture say whether the fingers are still on the touchpad, which only a gesture whose
-    // fingers are can be tracked as a swipe from.
+    // The phase of a touchpad gesture tells whether the fingers are still on the touchpad. AppKit can track a swipe
+    // only while the fingers are on the touchpad.
     let state = &input.state;
     if phase & PHASE_BEGAN != 0 {
         state.gesture.set(state.gesture.get() + 1);
     }
     let fingers_on_touchpad = phase & (PHASE_BEGAN | PHASE_CHANGED) != 0;
     *state.latest_finger_event.borrow_mut() = fingers_on_touchpad.then(|| {
-        // SAFETY: The event is live for the call, and retaining it keeps it so.
+        // SAFETY: The event is live during the call. Retaining it keeps it live after the call.
         unsafe { Retained::retain(ptr::from_ref(event).cast_mut()) }.expect("the event is not null")
     });
     let wheel_phase = if phase & (PHASE_BEGAN | PHASE_CHANGED | PHASE_STATIONARY) != 0 {
@@ -676,12 +680,12 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
     } else {
         sys::ZB_WHEEL_PHASE_NONE
     };
-    // A gesture that may begin has not moved yet.
+    // In the may-begin phase, the fingers have not moved yet.
     if phase & PHASE_MAY_BEGIN != 0 {
         return;
     }
-    // AppKit's deltas move the content, the page's move the viewport, so they point the other way. Precise deltas are
-    // in points, the others in lines.
+    // An AppKit delta moves the content. A page delta moves the viewport. So their signs are opposite. Precise deltas
+    // are in points. Other deltas are in lines.
     let to_device = if is_precise {
         -input.scale
     } else {
@@ -709,7 +713,6 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
     );
 }
 
-/// A touchpad pinch over the page, which zooms it.
 extern "C" fn magnify(this: &AnyObject, _: Sel, event: &AnyObject) {
     // SAFETY: AppKit sends a page view its gesture events.
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
@@ -758,7 +761,7 @@ extern "C" fn key_up(this: &AnyObject, _: Sel, event: &AnyObject) {
     }
 }
 
-/// The key as GPUI names it, which is how the engine is told of keys.
+/// Returns the key's name as GPUI names it. The engine gets keys by their GPUI names.
 ///
 /// # Safety
 ///
@@ -798,7 +801,7 @@ unsafe fn key_name(event: &AnyObject) -> Option<String> {
     if !named.is_empty() {
         return Some(named.into());
     }
-    // SAFETY: As above. The string lives as long as the event, which outlives this call.
+    // SAFETY: As above. The string lives as long as the event, and the event outlives this call.
     unsafe {
         let characters: *mut AnyObject = msg_send![event, charactersIgnoringModifiers];
         if characters.is_null() {

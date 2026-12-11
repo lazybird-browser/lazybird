@@ -1,12 +1,10 @@
-//! The bookmarks bar, which follows Ladybird's settings.
-
 use serde_json::json;
 
 use crate::support::{Browser, Pages};
 
 const PAGE: &str = "<!doctype html><title>page</title><p>Hello</p>";
 
-/// Has the settings page say when the bookmarks bar shows, as choosing in its menu does.
+/// A change to `value` from a script sends no `change` event. So the script sends one, as a choice by the user does.
 fn choose_in_settings(browser: &mut Browser, show: &str) {
     browser.eval(&format!(
         "(() => {{ const select = document.querySelector('#show-bookmarks-bar'); select.value = '{show}'; select.dispatchEvent(new Event('change')); return select.value; }})()"
@@ -17,7 +15,7 @@ fn choose_in_settings(browser: &mut Browser, show: &str) {
 #[ignore = "needs the Ladybird build and a window session"]
 fn the_settings_page_shows_and_hides_the_bookmarks_bar() {
     let mut browser = Browser::start(&["about:settings".to_owned()]);
-    // NB: A new profile starts with the bar hidden, as Ladybird's does.
+    // A new profile starts with the bar hidden. This is the default of Ladybird.
     browser.wait_for("the bar to be hidden", |state| {
         state["bookmarks_bar"] == false
     });

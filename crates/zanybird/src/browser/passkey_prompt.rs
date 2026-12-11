@@ -1,7 +1,5 @@
-//! The steps of a WebAuthn ceremony, as signing in to a site with a passkey: choosing an account or where to keep a
-//! new passkey, touching a security key or scanning a QR code with a phone, entering a PIN, and why a ceremony can't go
-//! on. They share one card at the top of the page area, where a permission prompt goes, and each step takes the place
-//! of the one before it. Each ceremony belongs to its tab, and shows while the tab does.
+//! All steps of a WebAuthn ceremony share one card at the top of the page area, where a permission prompt goes. Each
+//! step replaces the step before it. Each ceremony belongs to its tab and shows only while the tab shows.
 
 use gpui::{
     AnyElement, Bounds, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, MouseButton,
@@ -25,19 +23,18 @@ use crate::{
 };
 
 const CARD_WIDTH: f32 = 352.;
-/// How many options show before the list scrolls, which leaves the next one cut off to say that there are more.
+/// The list also shows half of the next option. So the user sees that the list scrolls.
 const OPTIONS_SHOWN_AT_ONCE: usize = 6;
 const OPTION_ROW_HEIGHT: f32 = 34.;
-/// The side of the QR code, with the light border around it that a reader needs.
+/// The side of the QR code, including the light border that a reader needs.
 const QR_CODE_SIDE: f32 = 208.;
 const QR_CODE_QUIET_ZONE: usize = 4;
 
-/// The step of a ceremony that a tab shows, and what the user typed into it.
 pub(super) struct PasskeyState {
     prompt: PasskeyPrompt,
     phone_state: PhoneState,
     pin: Option<Entity<InputState>>,
-    /// A new PIN is typed twice, as one mistyped would cost the user the passkeys that it keeps.
+    /// The user types a new PIN twice. A mistyped PIN would cost the user the passkeys that it keeps.
     pin_again: Option<Entity<InputState>>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -55,7 +52,7 @@ impl PasskeyState {
         }
     }
 
-    /// Whether the step leaves the keyboard to the page, as for a form field that the user goes on typing in.
+    /// While this step shows, the user can go on typing in the page's form field.
     fn leaves_keyboard_to_page(&self) -> bool {
         matches!(
             self.prompt.step,
@@ -71,7 +68,8 @@ impl PasskeyState {
             return false;
         };
         let pin = pin.read(cx).value();
-        // NB: Ladybird and security keys count the PIN's code points, which a composed form has fewest of.
+        // Ladybird and security keys count the code points of the PIN. The composed form of a PIN has the fewest code
+        // points.
         if pin.chars().count() < reason.shortest_pin() {
             return false;
         }
@@ -146,8 +144,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Takes away the step that the ceremony went on without, unless it is a message, which stays until the user closes
-    /// it.
+    /// The ceremony went on without the current step. A message step stays until the user closes it.
     pub(super) fn dismiss_passkey_prompt(
         &mut self,
         tab: TabId,
@@ -200,7 +197,6 @@ impl Browser {
         self.answer_passkey_prompt(tab, PasskeyAnswer::Pin(pin), window, cx);
     }
 
-    /// Gives the keyboard back to the page, if the step that went away had it.
     fn focus_page_after_passkey(
         &self,
         tab: TabId,
@@ -296,7 +292,8 @@ impl Browser {
                         } else {
                             IconName::User
                         };
-                        // The security key is another way to sign in than the passkeys above it.
+                        // The security key is a different way to sign in from the passkeys above it. So a line
+                        // separates it.
                         let separated = icon == IconName::Usb && !creating && !other_ways;
                         div()
                             .when(separated, |this| {
@@ -370,7 +367,8 @@ impl Browser {
                         PhoneState::WaitingForUser => Some("Continue on your phone."),
                     };
                     let picture = match (qr_code, phone_status) {
-                        // NB: A phone that scanned the code has no more use for it, and no other phone can use it.
+                        // After a phone scans the code, it does not need the code again. No other phone can use the
+                        // code. So show the status in place of the code.
                         (Some(_), Some(status)) => div()
                             .py_2()
                             .text_center()
@@ -528,7 +526,6 @@ impl Browser {
             .font_family(".SystemUIFont")
             .text_size(px(13.))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            // A step that leaves the keyboard to the page goes away when the user clicks elsewhere.
             .when(leaves_keyboard_to_page, |this| {
                 this.on_mouse_down_out(cx.listener(move |this, _, window, cx| {
                     this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx)
@@ -537,7 +534,7 @@ impl Browser {
             .on_action(cx.listener(move |this, _: &input::Escape, window, cx| {
                 this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx)
             }))
-            // Tab goes between the two fields of a new PIN, which nothing else moves the keyboard between.
+            // Nothing else moves the keyboard between the two fields of a new PIN. So Tab moves it here.
             .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key != "tab" {
                     return;
@@ -621,7 +618,7 @@ impl Browser {
     }
 }
 
-/// A QR code, dark on white whatever the theme, with the light border around it that a reader needs.
+/// A reader needs dark modules on white, with a light border, whatever the theme.
 fn render_qr_code(qr_code: QrCode) -> AnyElement {
     div()
         .size(px(QR_CODE_SIDE))
@@ -634,8 +631,8 @@ fn render_qr_code(qr_code: QrCode) -> AnyElement {
                     let scale = window.scale_factor();
                     let modules_across = (qr_code.size + 2 * QR_CODE_QUIET_ZONE) as f32;
                     let unit = bounds.size.width.as_f32() / modules_across;
-                    // NB: Each module ends on the device pixel where the next one starts, so no light line shows
-                    //     between two dark modules.
+                    // Each module ends on the device pixel where the next module starts. So no light line shows
+                    // between two dark modules.
                     let edge = |index: usize| {
                         ((index + QR_CODE_QUIET_ZONE) as f32 * unit * scale).round() / scale
                     };

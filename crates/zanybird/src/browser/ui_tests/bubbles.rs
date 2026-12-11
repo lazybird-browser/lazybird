@@ -1,5 +1,3 @@
-//! Tooltips and the messages of form controls.
-
 use std::time::Duration;
 
 use gpui::TestAppContext;

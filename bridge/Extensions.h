@@ -16,9 +16,9 @@ namespace Zanybird {
 class Engine;
 class View;
 
-// The popup of an extension's toolbar button, which the shell shows under the button in a native view of its own.
-// The popup's view is in the popup page host of the owner's window, whose remote layer that native view shows. It takes no input
-// until the shell says that it shows it.
+// The shell shows the popup under the toolbar button, in a native view of its own. That native view shows the remote
+// layer of the popup page host of the owner's window. The popup takes no input until the shell reports that it shows
+// the popup.
 class ExtensionPopupInShell final : public WebView::ExtensionPopup {
 public:
     AK_ALLOC_WITH_KMALLOC;
@@ -36,7 +36,6 @@ private:
     Engine& m_engine;
     NonnullOwnPtr<View> m_view;
     ZbTabId m_owner_tab { 0 };
-    // The window of the owner's tab, whose popup page host shows the popup.
     ZbWindowId m_window { 0 };
 };
 

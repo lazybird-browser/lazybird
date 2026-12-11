@@ -1,6 +1,3 @@
-//! The tab sidebar: the tabs and tab groups in a list, or, while collapsed, their icons in a narrow rail that expands
-//! over the page while the pointer rests on it.
-
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
@@ -21,28 +18,24 @@ use crate::{
     theme::Theme,
 };
 
-/// The width of the collapsed sidebar, which shows the tabs' icons only.
 pub const RAIL_WIDTH: f32 = 52.;
-/// How long the pointer rests on the rail before the sidebar expands over the page.
+/// The pointer must rest on the rail for this time before the sidebar expands over the page.
 const PEEK_DELAY: Duration = Duration::from_millis(150);
 const TAB_HEIGHT: f32 = 32.;
-/// The width of a pinned tab's tile in the list, so that the default width holds five a row.
+/// The default sidebar width holds five tiles in a row.
 const PINNED_TILE_WIDTH: f32 = 40.;
-/// How long the sidebar takes to slide between the list and the rail.
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
-/// The height of the row of buttons at the bottom of the sidebar, when it holds the toolbar.
+/// The sidebar has a footer only when it holds the toolbar.
 pub(super) const FOOTER_HEIGHT: f32 = 40.;
 
-/// Where a tab dropped on another goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum DropPlace {
     Before,
-    /// Into a group with the other.
+    /// The dropped tab and the target tab go into one group.
     Into,
     After,
 }
 
-/// The edge of the sidebar, being dragged to resize it.
 pub struct DraggedSidebarEdge;
 
 impl Render for DraggedSidebarEdge {
@@ -51,7 +44,6 @@ impl Render for DraggedSidebarEdge {
     }
 }
 
-/// A tab being dragged in the sidebar.
 pub struct DraggedTab {
     pub(super) tab: TabId,
     pub(super) title: SharedString,
@@ -92,7 +84,7 @@ impl Render for DraggedTab {
     }
 }
 
-/// A run of the tab list: a tab of no group, or a group with its tabs, which are always next to each other.
+/// The tabs of a group are always next to each other in the list.
 pub(super) enum Segment<'a> {
     Tab(&'a Tab),
     Group(&'a TabGroup, Vec<&'a Tab>),
@@ -121,7 +113,7 @@ impl Browser {
         segments
     }
 
-    /// Moves a tab to `index` of the list without it.
+    /// `index` gets the list without the moved tab, and returns a position in that list.
     pub(super) fn move_tab(&mut self, tab: TabId, index: impl FnOnce(&[Tab]) -> usize) {
         let Some(from) = self.tab_index(tab) else {
             return;
@@ -131,7 +123,6 @@ impl Browser {
         self.tabs.insert(to, moved);
     }
 
-    /// Forgets the groups that have no tabs left.
     pub(super) fn prune_groups(&mut self) {
         let tabs = &self.tabs;
         self.groups
@@ -143,7 +134,6 @@ impl Browser {
         }
     }
 
-    /// A pinned tab dragged in among the others is pinned no longer.
     pub(super) fn unpin_dragged_tab(&mut self, dragged: TabId, cx: &mut Context<Self>) {
         if let Some(tab) = self.tab_mut(dragged)
             && std::mem::take(&mut tab.pinned)
@@ -152,7 +142,6 @@ impl Browser {
         }
     }
 
-    /// Dropping a tab on a pinned one pins it, after that one.
     pub(super) fn drop_tab_on_pinned_tab(
         &mut self,
         dragged: TabId,
@@ -175,7 +164,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Dropping a tab on another puts the two in a group: the target's, or a new one.
     fn drop_tab_on_tab(
         &mut self,
         dragged: TabId,
@@ -220,7 +208,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Dropping a tab on a group's header puts it at the end of the group.
     pub(super) fn drop_tab_on_group(
         &mut self,
         dragged: TabId,
@@ -240,7 +227,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Dropping a tab below the list takes it out of its group, to the end of the list.
     pub(super) fn drop_tab_at_end(&mut self, dragged: TabId, cx: &mut Context<Self>) {
         self.unpin_dragged_tab(dragged, cx);
         if let Some(tab) = self.tab_mut(dragged) {
@@ -254,8 +240,8 @@ impl Browser {
     pub(super) fn create_group(&mut self) -> GroupId {
         let id = GroupId(self.next_group_id);
         self.next_group_id += 1;
-        // Each new group takes the next color, so that groups next to each other look apart. Grey is left for the user
-        // to choose.
+        // Each new group takes the next color, so that groups next to each other look different. The slice leaves out
+        // grey, so that only the user picks grey.
         let colors = &GroupColor::ALL[1..];
         let color = colors[self.groups.len() % colors.len()];
         self.groups.push(TabGroup {
@@ -301,7 +287,8 @@ impl Browser {
         );
         window.focus(&name_field.focus_handle(cx), cx);
         name_field.update(cx, |field, cx| field.select_all(window, cx));
-        // The editor opens where the pointer is: on the group's menu button, or where a tab was dropped to make it.
+        // The editor opens at the pointer. The pointer is on the menu button of the group, or where the user dropped a
+        // tab to make the group.
         let position = window.mouse_position() + point(px(-12.), px(14.));
         self.group_editor = Some(GroupEditor {
             group: id,
@@ -387,7 +374,7 @@ impl Browser {
     }
 
     fn end_peek(&mut self, cx: &mut Context<Self>) {
-        // The group editor floats beside the sidebar, which stays while it is open.
+        // The group editor floats beside the sidebar. So the sidebar stays while the editor is open.
         if !self.sidebar_peek || self.group_editor.is_some() {
             return;
         }
@@ -396,7 +383,8 @@ impl Browser {
         cx.notify();
     }
 
-    /// Follows the edge of the sidebar as the user drags it. The row under the toolbar starts at the window's left edge.
+    /// `event.bounds` are the bounds of the row under the toolbar. The sidebar starts at the edge of that row. So the
+    /// distance from the pointer to that edge is the new width.
     pub(super) fn resize_sidebar(
         &mut self,
         event: &DragMoveEvent<DraggedSidebarEdge>,
@@ -417,8 +405,6 @@ impl Browser {
         }
     }
 
-    /// The sidebar in the row under the toolbar: the full list, or the rail. Switching between them slides its edge from
-    /// one width to the other.
     pub(super) fn render_sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let on_right = self.sidebar_on_right();
         let (content, from, to) = if self.sidebar_expanded {
@@ -451,7 +437,7 @@ impl Browser {
             .when(!on_right, |this| this.border_r_1())
             .border_color(theme.border)
             .child(content);
-        // The first frame shows the sidebar as it is, without sliding.
+        // Before the first toggle, the sidebar shows at its width, without a slide.
         if self.sidebar_toggles == 0 {
             return container.w(px(to)).into_any_element();
         }
@@ -464,8 +450,6 @@ impl Browser {
             .into_any_element()
     }
 
-    /// The top of the open sidebar, when it holds the toolbar: the window's title bar, with the buttons that navigate, and
-    /// the location bar under them.
     fn render_sidebar_header(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("sidebar-header")
@@ -485,7 +469,8 @@ impl Browser {
                     .flex()
                     .items_center()
                     .overflow_hidden()
-                    // The footer has the button that collapses the sidebar, and the extensions' and downloads'.
+                    // The footer has the button that collapses the sidebar, the buttons of the extensions, and the
+                    // downloads button. So the header does not show them.
                     .child(self.render_nav_buttons(theme, false, cx))
                     .child(div().flex_1())
                     .children(self.render_app_menu_button(theme, cx)),
@@ -493,9 +478,8 @@ impl Browser {
             .child(div().px_2().flex().child(self.location_bar.clone()))
     }
 
-    /// The bottom of the open sidebar, when it holds the toolbar: the buttons that collapse it and list the bookmarks,
-    /// which have no bar, and the extensions' buttons, with the downloads' while there is a download the user has not
-    /// looked at.
+    /// When the sidebar holds the toolbar, there is no bookmarks bar. So the footer has a button that lists the
+    /// bookmarks.
     fn render_sidebar_footer(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let tooltip = |text: &'static str| {
             move |window: &mut Window, cx: &mut gpui::App| {
@@ -536,7 +520,7 @@ impl Browser {
             )
             .child(div().flex_1())
             .child(self.render_screenshot_button(theme, cx))
-            // NB: Extensions do not run in private windows.
+            // Extensions do not run in private windows.
             .when(self.privacy == Privacy::Normal, |this| {
                 this.children(self.render_extension_toolbar_buttons(theme, cx))
             })
@@ -545,7 +529,6 @@ impl Browser {
             })
     }
 
-    /// The strip along the sidebar's inner edge that resizes it, or sets it back to its first width on a double click.
     fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let on_right = self.sidebar_on_right();
         div()
@@ -570,8 +553,8 @@ impl Browser {
             }))
     }
 
-    /// The full list floating over the page, while the pointer rests on the rail. Covering the page lets GPUI see the
-    /// pointer leave, which it does not over the page's native view.
+    /// GPUI gets no mouse events over the native view of the page. So a scrim covers the page, to find when the pointer
+    /// leaves the list.
     pub(super) fn render_sidebar_peek(
         &self,
         theme: Theme,
@@ -617,7 +600,6 @@ impl Browser {
                         .w(px(self.sidebar_width))
                         .flex_none(),
                 )
-                // The list slides out from the rail.
                 .with_animation(
                     ("sidebar-peek", self.peek_count),
                     Animation::new(SIDEBAR_SLIDE).with_easing(ease_out_quint()),
@@ -695,7 +677,8 @@ impl Browser {
                 }))
                 .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
         )
-        // The rest of the sidebar takes a tab out of its group too, and moves the window, as the toolbar does.
+        // A drop on the empty rest of the sidebar also takes the tab out of its group. A press there moves the window,
+        // as on the toolbar.
         .child(
             div()
                 .id("sidebar-end")
@@ -724,7 +707,7 @@ impl Browser {
             .group_editor
             .as_ref()
             .is_some_and(|editor| editor.group == id);
-        // A collapsed group still shows its tab that is active.
+        // A collapsed group still shows its active tab.
         let shown_tabs: Vec<&Tab> = tabs
             .iter()
             .copied()
@@ -882,7 +865,7 @@ impl Browser {
                         .on_mouse_down_out(
                             cx.listener(|this, _, window, cx| this.close_group_editor(window, cx)),
                         )
-                        // Clicks in the editor are not clicks on the group's header.
+                        // A click in the editor must not count as a click on the header of the group.
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
                             this.close_group_editor(window, cx)
@@ -977,7 +960,6 @@ impl Browser {
                     width: dragged.width,
                 })
             })
-            // The top and bottom of a tab put the dragged tab before or after it; the middle groups the two.
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
                     let position = event.event.position;
@@ -1046,7 +1028,6 @@ impl Browser {
                     .child(title),
             )
             .children(self.render_tab_indicators(tab, theme, cx))
-            // The two tabs of a split are marked as such.
             .when(self.is_split(id), |this| {
                 this.child(
                     gpui_component::Icon::new(gpui_kit_assets::IconName::Columns2)
@@ -1096,7 +1077,6 @@ impl Browser {
             .into_any_element()
     }
 
-    /// A pinned tab: its icon on a tile, which a tab dropped on pins after it.
     pub(super) fn render_pinned_tab(
         &self,
         tab: &Tab,
@@ -1165,7 +1145,6 @@ impl Browser {
             .into_any_element()
     }
 
-    /// The collapsed sidebar: each tab's icon, with each group marked in its color.
     fn render_rail(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let mut rail = div()
             .id("sidebar-rail")
@@ -1234,7 +1213,7 @@ impl Browser {
                 .child("+")
                 .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
         )
-        // The rest of the rail moves the window, as the toolbar does.
+        // A press on the empty rest of the rail moves the window, as on the toolbar.
         .child(
             div()
                 .id("rail-end")
@@ -1290,7 +1269,6 @@ impl Browser {
             .into_any_element()
     }
 
-    /// The icon of a tab that shows only its icon, with a mark for what its page does.
     pub(super) fn render_badged_tab_icon(
         &self,
         tab: &Tab,

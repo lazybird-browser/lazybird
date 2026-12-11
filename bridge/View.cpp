@@ -35,7 +35,7 @@ namespace Zanybird {
 using Web::UIEvents::KeyCode;
 using Web::UIEvents::KeyModifier;
 
-// The touchpad gesture that a wheel event is a step of, which the shell tracks a swipe from.
+// The ID of the touchpad gesture that a wheel event is part of. The shell uses it to track a swipe.
 struct ShellGestureData : Web::BrowserInputData {
     explicit ShellGestureData(u64 gesture)
         : gesture(gesture)
@@ -48,11 +48,11 @@ struct ShellGestureData : Web::BrowserInputData {
 ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, WebView::IsPrivate is_private, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
 {
     auto view = adopt_own(*new View(engine, tab_id, is_private, viewport_size, device_pixel_ratio));
-    // A tab starts hidden, and is shown once the shell makes it the active one.
+    // A tab stays hidden until the shell makes it the active tab.
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Hidden, traversable));
     view->set_current_tab_of_window(false);
-    // Without a remote layer the shell paints the frames itself, so the Compositor has to leave them where the CPU can
-    // read them.
+    // Without a remote layer, the shell paints the frames itself. So the Compositor must keep the frames in memory that
+    // the CPU can read.
     view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
     view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
     return view;
@@ -61,7 +61,7 @@ ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, ZbTabId tab_id, WebVie
 ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, ZbTabId tab_id, WebView::ViewImplementation& owner_view)
 {
     auto device_pixel_ratio = owner_view.device_pixel_ratio();
-    // NB: The page is laid out at the popup's least size until it asks for another.
+    // The page uses the minimum size of the popup until it asks for another size.
     auto size = (WebView::ExtensionPopup::minimum_size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
     auto view = adopt_own(*new View(engine, tab_id, owner_view.is_private(), size, device_pixel_ratio));
     view->m_is_extension_popup = true;
@@ -115,12 +115,12 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
     on_finish_handling_mouse_event = [this, &callbacks](Web::MouseEvent const& event, Web::EventResult result) {
         if (result != Web::EventResult::NothingToScroll || !event.browser_data)
             return;
-        // The step the page answered for says which way the swipe goes, as the fingers may have turned around since.
+        // Use the direction of the step that the page answered for. The fingers can change direction after that step.
         bool back = event.wheel_delta_x < 0;
         if (back ? !can_navigate_back() : !can_navigate_forward())
             return;
-        // The shell keeps the rest of the gesture's events once it tracks the swipe, so nothing else ends the gesture
-        // for the compositor.
+        // When the shell tracks the swipe, it keeps the remaining events of the gesture. So this event must end the
+        // gesture for the compositor.
         auto gesture_end = event.clone_without_browser_data();
         gesture_end.wheel_delta_x = 0;
         gesture_end.wheel_delta_y = 0;
@@ -220,10 +220,10 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         callbacks.link_hovered(callbacks.context, m_tab_id, nullptr, 0);
     };
 
-    // The page closed itself with window.close(), or finished closing after close() asked it to.
+    // Ladybird calls this when the page closes itself with window.close(), or when it finishes closing after close().
     on_close = [this] { m_engine.tab_did_close(*this); };
 
-    // A page opened a window of its own, which gets a tab here.
+    // A window that a page opens becomes a tab.
     on_new_web_view = [this](Web::HTML::ActivateTab activate_tab, auto, WebView::CanonicalTraversable& traversable) -> String {
         auto view = View::create(m_engine, zb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
         if (view.is_error()) {
@@ -233,7 +233,7 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
         return m_engine.adopt_tab(view.release_value(), m_tab_id, activate_tab == Web::HTML::ActivateTab::Yes).handle();
     };
 
-    // The size of a tab is the size the shell gives its page, whatever the page asks for.
+    // The shell sets the size of a tab. So ignore the requests of the page to move or resize its window.
     on_resize_window = [](auto) { };
     on_reposition_window = [](auto) { };
     on_maximize_window = [] { };
@@ -316,7 +316,7 @@ View::View(Engine& engine, ZbTabId tab_id, WebView::IsPrivate private_session, W
     install_passkey_hooks();
 
     on_request_external_url_confirmation = [this, &callbacks](URL::URL const& url, URL::Origin const& initiator_origin, WebView::ExternalURLHandler const& handler, Function<void(bool)> on_complete) {
-        // NB: A question that the shell left unanswered is answered no before the next one.
+        // The view keeps one question at a time. If the shell did not answer the previous question, answer it with no.
         if (m_external_url_question.has_value())
             m_external_url_question.release_value().callback(false);
         auto id = m_next_question_id++;
@@ -400,7 +400,7 @@ void View::send_permission_prompt(WebView::PermissionPromptRequest const& reques
     auto id = m_next_permission_prompt_id++;
     m_permission_prompts.append({ .id = id, .request = request, .callback = move(callback) });
 
-    // NB: Who asks is named as Ladybird's own prompt names them.
+    // Name the requester in the same way as Ladybird's own prompt.
     ByteString requester;
     if (request.is_file)
         requester = "This file"sv;
@@ -469,7 +469,7 @@ void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString cons
         break;
     }
     bool allowed = prompt_outcome == Web::Permissions::PromptOutcome::AllowAlways || prompt_outcome == Web::Permissions::PromptOutcome::AllowOnce;
-    // The device is said ahead of the answer, which uses it.
+    // The answer uses the chosen device. So report the device before the answer.
     if (allowed && !device_id.is_empty())
         did_choose_permission_prompt_device(pending.request, device_id);
     if (open_system_settings) {
@@ -491,7 +491,7 @@ void View::install_dialog_hooks()
         send_dialog(ZB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
     };
     on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
-        // NB: A tab that is closing goes anyway, as the user already asked to close it.
+        // The user already asked to close the tab, so do not ask the page for permission again.
         if (m_closing) {
             on_complete(true);
             return;
@@ -541,7 +541,7 @@ void View::set_active(bool active)
     set_current_tab_of_window(active);
     set_system_visibility_state(active ? Web::HTML::VisibilityState::Visible : Web::HTML::VisibilityState::Hidden);
     if (active) {
-        // The shell drops the frames of the tabs it does not show, so it needs this tab's frame again.
+        // The shell drops the frames of the tabs that it does not show. So send the frame of this tab again.
         send_frame();
         send_navigation_state();
     }
@@ -553,7 +553,7 @@ void View::close()
         return;
     m_closing = true;
     request_close();
-    // A page that does not answer is closed anyway.
+    // The tab must close also when the page does not answer.
     schedule_forced_close();
 }
 
@@ -596,7 +596,7 @@ void View::send_frame()
         return;
     }
 
-    // A page's frames are opaque, whatever their format says, as the page paints its canvas color under them.
+    // The page paints its canvas color under its content. So the frames are opaque, even when their format has alpha.
     auto const& callbacks = m_engine.callbacks();
     callbacks.frame(callbacks.context, m_tab_id, width, height, bitmap->pitch(), bitmap->scanline_u8(0), true, frame->device_pixel_ratio);
 }
@@ -745,11 +745,12 @@ void View::install_passkey_hooks()
     };
 
     on_dismiss_passkey_prompt = [this, &callbacks] {
-        // NB: A message stays until the user closes it.
+        // A message stays until the user closes it.
         if (!m_passkey_step.has_value() || m_passkey_step->step == ZB_PASSKEY_STEP_MESSAGE)
             return;
         auto step = m_passkey_step.release_value();
-        // The prompt for the touch of a security key answers only when the user cancels it, which the user did not.
+        // Do not call on_cancel. The security key prompt calls it only when the user cancels the prompt, and the user
+        // did not.
         if (step.on_choice)
             step.on_choice({});
         if (step.on_pin)
@@ -798,7 +799,7 @@ void View::answer_passkey_prompt(u64 request_id, bool answered, u32 choice, Opti
 {
     if (!m_passkey_step.has_value() || m_passkey_step->id != request_id)
         return;
-    // NB: An answer can start the next step at once, which takes the place of this one.
+    // An answer can start the next step at once. So remove this step before its callback runs.
     auto step = m_passkey_step.release_value();
     switch (step.step) {
     case ZB_PASSKEY_STEP_CHOICE:
@@ -858,7 +859,7 @@ void View::send_tab_indicators()
 void View::did_change_state()
 {
     HeadlessWebView::did_change_state();
-    // NB: An extension may mute the tab, which tells the view of nothing else.
+    // An extension can mute the tab. The view learns about it only here.
     send_tab_indicators();
 }
 
@@ -898,8 +899,7 @@ void View::watch_site_settings(bool watch)
         send_site_settings();
 }
 
-// NB: The settings are those of the site that the page is from now, as in Ladybird's panel, which reads them again for
-//     each change.
+// Send the settings of the site that the page is from now. Ladybird's panel also reads them again for each change.
 void View::send_site_settings()
 {
     auto const& callbacks = m_engine.callbacks();
@@ -932,7 +932,7 @@ void View::send_site_settings()
         });
     }
 
-    // NB: A permission the user never decided and the page never asked for has no row, as in Ladybird's panel.
+    // Ladybird's panel shows no row for a permission that the user did not decide and the page did not ask for.
     Vector<ZbSitePermission> permissions;
     bool has_decided_permissions = false;
     for (auto const& row : site_permission_rows()) {
@@ -953,7 +953,7 @@ void View::send_site_settings()
     ZbSiteSettings settings {
         .has_site = true,
         .host = { host.characters(), host.length() },
-        // NB: Loopback hosts are potentially trustworthy even over plain HTTP, as in the location bar.
+        // A loopback host is potentially trustworthy also over plain HTTP. The location bar does the same.
         .insecure = origin.scheme() != "https"sv && !origin.host().is_loopback_or_localhost(),
         .autoplay = static_cast<uint32_t>(site_autoplay.value_or(autoplay.policy)),
         .default_autoplay = static_cast<uint32_t>(autoplay.policy),
@@ -1006,7 +1006,7 @@ void View::set_site_permission(Web::Permissions::PermissionName name, Optional<W
     if (origin.is_opaque())
         return;
     ViewImplementation::set_site_permission(origin, name, decision);
-    // NB: A permission is kept apart from the settings, which tell the view of no change to it.
+    // Ladybird keeps permissions apart from the settings. The settings do not report a change to a permission.
     if (m_watches_site_settings)
         send_site_settings();
 }
@@ -1066,7 +1066,7 @@ static ZbString zb_string(Optional<ByteString> const& string)
 
 void View::did_request_context_menu(WebView::ContextMenuRequest request)
 {
-    // NB: The strings that the shell reads are kept here for the duration of the call.
+    // These variables keep the strings that the shell reads alive during the call.
     Optional<ByteString> selected_text;
     Optional<ByteString> selected_url;
     Optional<ByteString> search_label;
@@ -1169,7 +1169,6 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
     auto const& request = *m_context_menu;
 
     auto const* link = request.link_navigation.has_value() ? &*request.link_navigation : nullptr;
-    // The image's navigation, or the media's, which the page made for its URL.
     auto const* source = request.navigation.has_value() ? &*request.navigation : nullptr;
     Optional<URL::URL> source_url;
     if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value())
@@ -1205,7 +1204,7 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
             download_url(link->url, PromptForPath::Yes);
         break;
     case ZB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB:
-        // NB: The page controls the URL of its image or media, so it's opened only as a navigation from the page.
+        // The page controls the URL of its image or media. So open the URL only as a navigation from the page.
         if (source)
             open_in_background_tab([&] { open_navigation_in_new_tab(*source, Web::HTML::ActivateTab::No); });
         break;
@@ -1274,8 +1273,8 @@ void View::do_context_menu_action(ZbContextMenuAction action, u32 argument)
 
 void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const& items)
 {
-    // NB: The strings that the shell reads are kept here for the duration of the call. A ByteString keeps its
-    //     characters where they are when the vector grows.
+    // These variables keep the strings that the shell reads alive during the call. A ByteString keeps its characters in
+    // place when the vector grows.
     Vector<ByteString> strings;
     Vector<ZbSelectItem> shell_items;
 
@@ -1321,8 +1320,7 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
         shell_items.data(), shell_items.size());
 }
 
-// How wide a preview is at most, in pixels. A frame is shrunk by a whole factor, each pixel the mean of the ones it
-// stands for.
+// In pixels of the frame.
 static constexpr int MAXIMUM_PREVIEW_WIDTH = 480;
 
 void View::request_preview()
@@ -1359,7 +1357,7 @@ void View::request_preview()
                 auto* out = pixels.data() + (static_cast<size_t>(y) * width + x) * 4;
                 for (int channel = 0; channel < 3; ++channel)
                     out[channel] = static_cast<u8>(sums[channel] / area);
-                // A page's frames are opaque, whatever their format says.
+                // The frames are opaque, even when their format has alpha.
                 out[3] = 255;
             }
         }
@@ -1370,7 +1368,8 @@ void View::request_preview()
 void View::capture_screenshot(u64 request_id, bool full_page)
 {
     if (!full_page) {
-        // What the Compositor last showed, so that the screenshot is what the user sees, even of a page that changes.
+        // Use the frame that the Compositor showed last. So the screenshot shows what the user sees, also when the page
+        // changes.
         take_frame_snapshot([this, weak_this = make_weak_ptr<View>(), request_id](Optional<Gfx::ShareableBitmap> snapshot) {
             if (!weak_this)
                 return;
@@ -1385,7 +1384,7 @@ void View::capture_screenshot(u64 request_id, bool full_page)
 
 void View::did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const& screenshot)
 {
-    // NB: Ladybird's own screenshots, which it saves itself, come here too.
+    // Ladybird's own screenshots also come here. Ladybird saves those itself.
     auto request_id = exchange(m_pending_full_page_screenshot, {});
     if (!request_id.has_value()) {
         ViewImplementation::did_receive_screenshot(Badge<View> {}, screenshot);
@@ -1418,8 +1417,8 @@ void View::evaluate(u64 request_id, ByteString const& script)
 
 void View::handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture)
 {
-    // The pinch zooms the visual viewport, as on a phone, rather than the zoom level that ⌘= sets. A page that zooms
-    // itself, as a map does, cancels the wheel event that the pinch dispatches, and the viewport stays as it is.
+    // The pinch zooms the visual viewport, as on a phone. It does not change the zoom level that ⌘= sets. A page that
+    // zooms itself, such as a map, cancels the wheel event of the pinch. Then the viewport does not change.
     Web::PinchEvent event {};
     event.position = Gfx::IntPoint { static_cast<int>(roundf(x)), static_cast<int>(roundf(y)) }.to_type<Web::DevicePixels>();
     event.modifiers = static_cast<KeyModifier>(modifiers & KeyModifier::Mod_Mask);
@@ -1517,7 +1516,7 @@ static KeyCode key_code_for_named_key(StringView key)
     return KeyCode::Key_Invalid;
 }
 
-// The character that a key carries without the modifiers, as the terminal view and the Qt UI give it.
+// The character of a key without the modifiers. Ladybird's terminal view and Qt UI give the same characters.
 static u32 code_point_for_named_key(KeyCode key_code)
 {
     switch (key_code) {
@@ -1579,7 +1578,7 @@ void View::handle_key_event(ZbKeyEvent const& shell_event)
     event.should_insert_text = event.type == Web::KeyEvent::Type::KeyDown && types_text;
     enqueue_input_event(move(event));
 
-    // Text that takes more than one character to type, as from a dead key, goes in as an input method would put it.
+    // A key can type more than one character, for example after a dead key. Commit that text as an input method does.
     if (shell_event.type == ZB_KEY_DOWN && text_length > 1 && !has_shortcut_modifier)
         commit_text_from_input_method(Utf16String::from_utf8(text));
 }

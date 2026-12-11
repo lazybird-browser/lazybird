@@ -34,8 +34,8 @@ Places::Places(ZbCallbacks const& callbacks)
     auto const& data_directory = WebView::Application::profile().paths().data;
     auto uses_sql_database = WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No;
 
-    // NB: As the Qt frontend does: the History database holds the favicons and the history, and the omnibox reads it
-    //     on a thread of its own, with a connection of its own.
+    // This follows the Qt frontend. The History database holds the favicons and the history. The omnibox reads the
+    // database on its own thread, with its own connection.
     auto created = [&]() -> ErrorOr<bool> {
         if (!uses_sql_database)
             return false;
@@ -95,7 +95,8 @@ void Places::resolve_external_url_handler(URL::URL const& url, WebView::External
     WebView::Application::the().resolve_external_url_handler(url, move(callback));
 }
 
-// NB: As the Hub does for the Qt frontend: the request goes to the engine's suggestions URL, with the browser's user agent.
+// This follows the Hub of the Qt frontend. The request goes to the suggestions URL of the search engine, with the
+// browser's user agent.
 Function<void()> Places::fetch_remote_suggestions(WebView::SearchEngine const& engine, String const& query, WebView::IsPrivate is_private, Function<void(RemoteResponse)> on_response)
 {
     auto url = engine.suggestions_url_for_query(query);
@@ -125,7 +126,7 @@ Function<void()> Places::fetch_remote_suggestions(WebView::SearchEngine const& e
                 .content_type = move(content_type),
                 .body = body.is_error() ? ByteBuffer {} : body.release_value(),
             });
-            // NB: A request cannot be destroyed from inside its own callback.
+            // Do not destroy a request from inside its own callback. So remove it later.
             Core::deferred_invoke([this, request_id] { m_suggestion_requests.remove(request_id); });
         });
     m_suggestion_requests.set(request_id, request.release_nonnull());
@@ -200,7 +201,7 @@ static u32 suggestion_kind(WebView::AutocompleteSuggestionSource source)
 
 void Places::send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const& suggestions, WebView::AutocompleteResultKind kind)
 {
-    // NB: The strings live in this vector until the shell is done with them, so it must not grow meanwhile.
+    // The shell reads the strings in this vector until the call returns. So the vector must not grow meanwhile.
     Vector<ByteString> strings;
     strings.ensure_capacity(suggestions.size() * 4);
     auto keep = [&](String const& string) {
@@ -223,10 +224,10 @@ void Places::send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggesti
 
 static Optional<String> site_key_for_entry(WebView::HistoryEntry const& entry);
 
-// The page of each site the user visits most, most visited first, leaving out the browser's own pages.
 void Places::send_top_sites(u64 request_id, size_t limit)
 {
-    // NB: The history lists pages by their last visit, so a long enough stretch of it holds the sites visited most.
+    // The history lists pages by their last visit. This code assumes that the latest 500 pages hold the sites that the
+    // user visits most.
     auto entries = m_history_store->list_entries({}, 0, 500);
     quick_sort(entries, [](auto const& a, auto const& b) {
         if (a.visit_count != b.visit_count)
@@ -293,7 +294,7 @@ static JsonObject serialize_history_entry(WebView::HistoryEntry const& entry)
     return serialized;
 }
 
-// NB: The same messages as the Qt frontend's history page answers, which about:history sends.
+// about:history sends these messages. The history page of the Qt frontend answers the same messages.
 void Places::history_page_received_message(u64 web_ui_id, String const& name, JsonValue const& data)
 {
     if (!data.is_object())

@@ -1,5 +1,3 @@
-//! Tabs, with the engine's real events.
-
 use serde_json::json;
 
 use crate::support::{Browser, Pages};

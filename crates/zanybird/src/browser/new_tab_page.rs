@@ -1,6 +1,5 @@
-//! The new tab page, which GPUI draws in place of Ladybird's about:newtab: a gradient in the theme's colors with a glow
-//! that follows the pointer, the time, and the sites the user visits most, which come in one after another. Its
-//! background is as opaque as the user sets it; what is behind the window shows through the rest, blurred.
+//! GPUI draws the new tab page in place of Ladybird's about:newtab. The user sets the opacity of the page's background.
+//! Where the background is not opaque, the window shows what is behind it, blurred.
 
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
@@ -14,7 +13,6 @@ use gpui_component::slider::{Slider, SliderEvent, SliderState};
 use super::{Browser, EngineState, page_popups::Entry, tabs::on_browser};
 use crate::{engine::HistoryPage, theme::Theme};
 
-/// How many sites the page offers.
 const TOP_SITE_COUNT: usize = 8;
 const GLOW_SIZE: f32 = 8.;
 
@@ -27,14 +25,14 @@ pub(super) struct TopSite {
 #[derive(Default)]
 pub(super) struct NewTabPage {
     top_sites: Vec<TopSite>,
-    /// Where the pointer is over the page, in the page's own coordinates.
+    /// The pointer position, relative to the page's origin.
     pointer: Option<Point<Pixels>>,
-    /// Where the page is in the window, as last painted.
+    /// The page's bounds in the window at the last paint.
     bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// Counts the times the page was shown, which starts its tiles' entrance over.
+    /// The number of times the page was shown. A new number starts the entrance animation of the tiles again.
     shown: usize,
     _clock: Option<Task<()>>,
-    /// Takes the changes of the opacity slider in the page's menu while the menu is open.
+
     _opacity_slider: Option<Subscription>,
 }
 
@@ -44,7 +42,6 @@ impl Browser {
             .is_some_and(|tab| is_new_tab_page(&tab.url))
     }
 
-    /// Whether the window shows the new tab page, alone, with what is behind the window showing through it.
     pub(super) fn shows_frosted_new_tab_page(&self) -> bool {
         matches!(self.engine_state, EngineState::Running)
             && self.engine.is_some()
@@ -53,7 +50,6 @@ impl Browser {
             && self.ui_state.borrow().new_tab_page_opacity() < 1.
     }
 
-    /// Readies the new tab page as it is shown: asks for the sites to offer and starts the clock.
     pub(super) fn new_tab_page_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(engine) = &self.engine {
             engine.query_top_sites(TOP_SITE_COUNT);
@@ -84,7 +80,8 @@ impl Browser {
         self.new_tab_page.top_sites = pages
             .into_iter()
             .map(|page| TopSite {
-                // A site is named by its host, which a page's title, such as that of a search, often is not.
+                // A page's title is often not the name of the site, for example the title of a search. So name the
+                // site by its host.
                 title: host_of(&page.url).into(),
                 url: page.url.into(),
                 favicon: page
@@ -106,8 +103,7 @@ impl Browser {
         let date = now.strftime("%A, %B %-d").to_string();
 
         let opacity = self.ui_state.borrow().new_tab_page_opacity();
-        // The theme's accent, as a wash from one corner, fading to a hint of it in the other.
-        // NB: The far corner ends on the chrome's color, not the darker sidebar's, which reads as a shadow there.
+        // The far corner ends on the chrome's color. The darker color of the sidebar looks like a shadow there.
         let (start, end) = if theme.is_dark {
             (
                 theme.accent.opacity(0.32),
@@ -199,7 +195,6 @@ impl Browser {
                         }
                     }),
                 )
-                // The tiles rise into place one after another.
                 .with_animation(
                     ("top-site-entrance", shown * 100 + index),
                     Animation::new(Duration::from_millis(420 + index as u64 * 45))
@@ -213,11 +208,11 @@ impl Browser {
             .relative()
             .size_full()
             .overflow_hidden()
-            // NB: The page paints the window's background under its gradient itself, as the window paints none while
-            // the page shows the blur through.
+            // The window paints no background while the page shows the blur through. So the page paints the window's
+            // background under its gradient.
             .bg(theme.chrome.opacity(opacity))
-            // NB: The gradient runs from corner to corner. Where one ends short of the corner, the eye sees a dark line
-            //     where its slope stops.
+            // The gradient must run from corner to corner. If it ends before a corner, the eye sees a dark line where
+            // its slope stops.
             .child(
                 div().absolute().size_full().bg(linear_gradient(
                     135.,
@@ -364,7 +359,6 @@ impl Browser {
     }
 }
 
-/// The slider that sets how opaque the new tab page's background is, with its label and the level it is at.
 fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyElement {
     let percent = slider.read(cx).value().start().round() as i64;
     div()
@@ -375,7 +369,7 @@ fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyE
         .flex_col()
         .gap_1p5()
         .py_1()
-        // A click or a drag on the slider leaves the menu open, to move it again.
+        // A click or a drag on the slider must not close the menu. So the user can move the slider again.
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(
             div()
@@ -396,7 +390,6 @@ fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyE
         .into_any_element()
 }
 
-/// Whether the page is the new tab page, which GPUI draws in its place.
 pub(super) fn is_new_tab_page(url: &str) -> bool {
     url.is_empty() || url == "about:newtab"
 }

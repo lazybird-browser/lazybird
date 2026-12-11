@@ -1,5 +1,5 @@
-//! The system's open panel for a page's file input, on macOS, which offers only the files the input accepts. GPUI's
-//! own open panel has no way to say which files those are.
+//! GPUI's own open panel cannot limit the files to the types that a page's file input accepts. So this module shows the
+//! system's open panel itself.
 
 use std::{cell::RefCell, ffi::CStr, path::PathBuf};
 
@@ -13,16 +13,15 @@ use objc2::{
 #[link(name = "UniformTypeIdentifiers", kind = "framework")]
 unsafe extern "C" {}
 
-/// `NSModalResponseOK`.
+/// The value of AppKit's `NSModalResponseOK`.
 const RESPONSE_OK: isize = 1;
 
-/// Asks the user for files to give the page, of the types that `accept` names: MIME types such as `image/*` or
-/// `application/pdf`, or extensions such as `.png`. Any file goes when `accept` names none, or one the system does not
-/// know. Returns the files the user chose, or none when they cancelled.
+/// `accept` holds MIME types such as `image/*` or `application/pdf`, or extensions such as `.png`. If `accept` is empty
+/// or names a type that the system does not know, the panel allows any file. Returns no files when the user cancels.
 pub async fn choose_files(allow_multiple: bool, accept: Vec<String>) -> Vec<PathBuf> {
     let (sender, receiver) = oneshot::channel();
-    // SAFETY: The panel is made and shown on the main thread, which runs this task. Its completion handler, which AppKit
-    // copies, runs there too, once.
+    // SAFETY: This task runs on the main thread. So the code makes and shows the panel on the main thread. AppKit
+    // copies the completion handler and calls it once, on the main thread.
     unsafe {
         let panel: *mut AnyObject = msg_send![class!(NSOpenPanel), openPanel];
         let Some(panel) = Retained::retain(panel) else {
@@ -56,16 +55,16 @@ pub async fn choose_files(allow_multiple: bool, accept: Vec<String>) -> Vec<Path
     receiver.await.unwrap_or_default()
 }
 
-/// The `UTType`s of what `accept` names, unless it names nothing, or something the system does not know.
+/// Returns `None` when `accept` is empty or names a type that the system does not know.
 ///
 /// # Safety
 ///
-/// Must be called on the main thread.
+/// The caller must be on the main thread.
 unsafe fn content_types(accept: &[String]) -> Option<Retained<AnyObject>> {
     if accept.is_empty() {
         return None;
     }
-    // SAFETY: Making an array and the types has no requirements beyond the main thread, which the caller is on.
+    // SAFETY: The caller is on the main thread. Making the array and the types needs nothing else.
     unsafe {
         let types: *mut AnyObject = msg_send![class!(NSMutableArray), array];
         let types = Retained::retain(types)?;
@@ -98,7 +97,7 @@ unsafe fn content_types(accept: &[String]) -> Option<Retained<AnyObject>> {
 ///
 /// `panel` must be an `NSOpenPanel` that the user just closed with its default button.
 unsafe fn chosen_paths(panel: &AnyObject) -> Vec<PathBuf> {
-    // SAFETY: The caller passes an open panel, whose URLs are file URLs.
+    // SAFETY: The caller passes an open panel. The URLs of an open panel are file URLs.
     unsafe {
         let urls: *mut AnyObject = msg_send![panel, URLs];
         if urls.is_null() {
@@ -123,7 +122,7 @@ unsafe fn chosen_paths(panel: &AnyObject) -> Vec<PathBuf> {
 
 fn ns_string(text: &str) -> Retained<AnyObject> {
     let text = std::ffi::CString::new(text).unwrap_or_default();
-    // SAFETY: NSString copies the C string, and returns an object that the caller owns.
+    // SAFETY: NSString copies the C string and returns an object that the caller owns.
     unsafe {
         let string: *mut AnyObject = msg_send![class!(NSString), alloc];
         let string: *mut AnyObject = msg_send![string, initWithUTF8String: text.as_ptr()];

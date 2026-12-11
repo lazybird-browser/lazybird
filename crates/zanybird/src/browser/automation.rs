@@ -1,51 +1,54 @@
-//! A channel through which a program drives the running browser, for the end-to-end tests in `crates/zanybird/tests/`
-//! and for a person who drives it by hand. It is off unless `ZANYBIRD_AUTOMATION_SOCKET` names a Unix socket, which
-//! the browser listens on.
+//! The channel is off unless `ZANYBIRD_AUTOMATION_SOCKET` names a Unix socket. The browser then listens on that socket.
 //!
-//! Each request is a JSON object on a line of its own, with an `id`, which the reply on its line repeats. A reply has
-//! `ok` and the request's result, or `error`. Requests go to the window that the user works in.
+//! Each request is a JSON object on its own line, with an `id`. The reply is on its own line and has the same `id`. A
+//! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in.
 //!
-//! - `{"op": "state"}` describes the window: its tabs, what shows over the page, and where the page is in the window.
-//! - `{"op": "events"}` returns the names of the engine's events since the last time it was asked, for waiting on one.
-//! - `{"op": "action", "name": "zanybird::ViewSource"}` dispatches an action, as its key binding would.
-//! - `{"op": "eval", "script": "document.title"}` runs a script in the active tab's page and returns what it came to.
-//! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the active tab's page, with the
-//!   mouse events that a click over the page sends the engine.
-//! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the active tab's.
-//! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers what the page asks, as its buttons do.
-//! - `{"op": "site_settings"}` opens the panel of the active tab's site settings, as its button does, and with
-//!   `"menu": "autoplay"` opens the panel's autoplay menu too, as the panel's button does.
-//! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar's button does.
-//!   `"visible"` and `"full_page"` save all of what shows or the whole page, and `"copy"`, `"download"` and `"cancel"`
-//!   do what the buttons of the selection or the picture do. `state` says what the screenshot shows under
-//!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in points of the page.
+//! - `{"op": "state"}` returns the state of the window: the tabs, what shows over the page, and the position of the
+//!   page in the window.
+//! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
+//!   an event.
+//! - `{"op": "action", "name": "zanybird::ViewSource"}` dispatches an action, as its key binding does.
+//! - `{"op": "eval", "script": "document.title"}` runs a script in the page of the active tab and returns the result.
+//! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the page of the active tab. It
+//!   sends the engine the same mouse events as a click on the page.
+//! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
+//!   active tab.
+//! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
+//! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
+//!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
+//! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
+//!   `"visible"` saves the visible part of the page, and `"full_page"` saves the whole page. `"copy"`, `"download"` and
+//!   `"cancel"` do what the buttons of the selection or the picture do. `state` shows the screenshot under
+//!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in page points.
 //!
-//! These give the window input as a user would, at positions of the window's content in points from its top left:
+//! These requests give the window input as a user does. Positions are in points, from the top left of the window's
+//! content.
 //!
-//! - `{"op": "mouse", "action": "click", "x": 10, "y": 20}` posts a mouse button's events to the window, which AppKit
-//!   delivers as it delivers a user's. `action` is `click`, `down`, `up`, `drag` or `move`; `button` is `left` or
-//!   `right`; `count` makes a click a double click; `modifiers` lists the keys held, of `shift`, `control`, `alt` and
-//!   `command`. AppKit hands a view only the moves that its tracking areas see the pointer make, so a move goes to
-//!   GPUI's window, as AppKit's would.
+//! - `{"op": "mouse", "action": "click", "x": 10, "y": 20}` posts mouse button events to the window. AppKit delivers
+//!   them as it delivers events from the user. `action` is `click`, `down`, `up`, `drag` or `move`. `button` is `left`
+//!   or `right`. `count` makes a click a double click. `modifiers` lists the keys held: `shift`, `control`, `alt` and
+//!   `command`. AppKit sends a view only the moves that its tracking areas see the real pointer make. So a `move` goes
+//!   to the GPUI window, as a move from AppKit does.
 //!
-//! These go to GPUI's window as AppKit's events would, since AppKit can't be given them. Each moves the pointer to
-//! where it happens first, as a touchpad's gesture happens where the pointer is:
+//! AppKit cannot take the next requests as posted events. So they go to the GPUI window, as events from AppKit do. A
+//! touchpad gesture happens where the pointer is. So each of these requests first moves the pointer to its position.
 //!
-//! - `{"op": "scroll", "x": 10, "y": 20, "dy": -100, "steps": 1}` scrolls by pixels, as a touchpad does, by `dx`
-//!   and `dy` each step. Negative deltas move the content up and left, as fingers moving that way do.
-//! - `{"op": "pinch", "x": 10, "y": 20, "steps": 5, "delta": 0.1}` pinches, each step by `delta`, which grows
-//!   when positive.
-//! - `{"op": "key", "keys": "cmd-l"}` presses the keystrokes, which are separated by spaces, and
+//! - `{"op": "scroll", "x": 10, "y": 20, "dy": -100, "steps": 1}` scrolls in pixels, as a touchpad does. Each step
+//!   scrolls by `dx` and `dy`. A negative delta moves the content up or left, as fingers that move that way do.
+//! - `{"op": "pinch", "x": 10, "y": 20, "steps": 5, "delta": 0.1}` pinches by `delta` at each step. A positive `delta`
+//!   makes the content larger.
+//! - `{"op": "key", "keys": "cmd-l"}` presses the keystrokes. Spaces separate the keystrokes.
 //!   `{"op": "type", "text": "hello"}` types the text.
 //!
-//! An input request answers once the window has drawn what it changed, or after a second when the window doesn't draw.
+//! An input request answers after the window draws the change. If the window does not draw, the request answers after
+//! one second.
 //!
-//! - `{"op": "resize", "width": 900, "height": 600, "steps": 10}` resizes the window in steps, a frame apart, as a
-//!   drag of its corner would, keeping its top left where it is.
+//! - `{"op": "resize", "width": 900, "height": 600, "steps": 10}` resizes the window in steps, one frame apart, as a
+//!   drag of its corner does. The top left of the window stays where it is.
 //! - `{"op": "activate"}` brings the window to the front.
 //! - `{"op": "screenshot", "path": "/tmp/a.png"}` writes a PNG of the window as the screen shows it. The remote
-//!   layers that show the pages show blank in it, so the browser has to run with `ZANYBIRD_COPY_FRAMES=1` for it to
-//!   show the page. A window that isn't on screen may show a frame from before it went off.
+//!   layers that show the pages are blank in the PNG. So run the browser with `ZANYBIRD_COPY_FRAMES=1` to see the
+//!   page in it. A window that is not on the screen can show a frame from before it went off the screen.
 
 use std::{
     io::{BufRead as _, BufReader, Write as _},
@@ -72,13 +75,12 @@ use crate::{
 
 mod appkit;
 
-/// The names of the engine's events, oldest first, which `events` hands out.
 #[derive(Default)]
 pub struct EventLog(Mutex<Vec<String>>);
 
 impl EventLog {
     fn record(&self, event: &EngineEvent) {
-        // NB: Frames come too often to keep, and say nothing that a test checks.
+        // Frames come too often to keep. A test checks nothing in them.
         if matches!(event, EngineEvent::FrameReady(_)) {
             return;
         }
@@ -92,10 +94,10 @@ impl EventLog {
     }
 }
 
-/// The channel, while it runs.
+/// This global exists only while the channel runs.
 pub struct Automation {
     events: Arc<EventLog>,
-    /// The scripts that `eval` waits on, by the request number that their result comes with.
+    /// The engine sends the result of a script with the request number of the script.
     scripts: Mutex<Vec<(u64, futures::channel::oneshot::Sender<Option<String>>)>>,
 }
 
@@ -107,7 +109,6 @@ struct Request {
 }
 
 impl Automation {
-    /// Listens on the socket that `ZANYBIRD_AUTOMATION_SOCKET` names, if it names one.
     pub fn start(cx: &mut App) {
         let Some(path) = std::env::var_os("ZANYBIRD_AUTOMATION_SOCKET") else {
             return;
@@ -126,7 +127,7 @@ impl Automation {
             scripts: Mutex::default(),
         });
 
-        // NB: The socket blocks, so a thread of its own reads it and hands each request to the foreground.
+        // The socket blocks. So a dedicated thread reads it and sends each request to the foreground.
         let (sender, mut requests) = mpsc::unbounded::<Request>();
         cx.background_executor()
             .dedicated()
@@ -147,14 +148,13 @@ impl Automation {
         .detach();
     }
 
-    /// Notes the engine's event, if the channel runs.
     pub fn record(event: &EngineEvent, cx: &App) {
         if let Some(automation) = cx.try_global::<Self>() {
             automation.events.record(event);
         }
     }
 
-    /// Hands a script's result to the `eval` that waits on it, which takes it from the browser.
+    /// Returns `true` when a request of the channel waits for this result. Then the browser must not handle the result.
     pub fn take_script_result(request: u64, text: &Option<String>, cx: &App) -> bool {
         let Some(automation) = cx.try_global::<Self>() else {
             return false;
@@ -169,7 +169,6 @@ impl Automation {
     }
 }
 
-/// Reads the requests of one connection, and writes their replies, in order.
 fn serve(stream: UnixStream, requests: mpsc::UnboundedSender<Request>) {
     let Ok(mut writer) = stream.try_clone() else {
         return;
@@ -199,8 +198,8 @@ async fn handle(line: &str, cx: &mut AsyncApp) -> String {
         Some("resize") => resize(&request, cx).await,
         Some("mouse" | "scroll" | "pinch" | "key" | "type" | "activate") => {
             let result = cx.update(|cx| on_browser(&request, cx));
-            // NB: What the input changed shows, and takes the next input, once the window has drawn it: a field that
-            // takes the keyboard takes typing once it has painted.
+            // The change from an input shows only after the window draws it. The window takes the next input correctly
+            // only after that. For example, a field that gets the keyboard focus takes typing only after it paints.
             if result.is_ok() {
                 next_frame(cx).await;
             }
@@ -219,7 +218,6 @@ async fn handle(line: &str, cx: &mut AsyncApp) -> String {
     reply.to_string()
 }
 
-/// Does a request to the browser of the window that the user works in.
 fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
     let op = request["op"].as_str().unwrap_or_default();
     if op == "events" {
@@ -232,7 +230,8 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
     let handle = Hub::global(cx)
         .focused_window()
         .ok_or("no browser window is open")?;
-    // NB: Input reaches the browser through the window, which updates it, so the browser isn't updated meanwhile.
+    // The window updates the browser when it dispatches input. So dispatch input from `update_window`, not from an
+    // update of the browser.
     if let Some(result) = cx
         .update_window(handle.into(), |_, window, cx| {
             on_window(op, request, window, cx)
@@ -279,7 +278,7 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
         .map_err(|error| format!("{error:#}"))?
 }
 
-/// Does a request that gives the window input, or returns `None` for a request that isn't one.
+/// Returns `None` for a request that does not give the window input.
 fn on_window(
     op: &str,
     request: &Value,
@@ -373,7 +372,7 @@ fn on_window(
     Some(result)
 }
 
-/// Moves the pointer to the position, as the scroll and pinch of a touchpad find it there.
+/// A scroll or a pinch of a touchpad happens where the pointer is. So move the pointer there before the gesture.
 fn move_pointer(position: CGPoint, modifiers: gpui::Modifiers, window: &mut Window, cx: &mut App) {
     window.dispatch_event(
         PlatformInput::MouseMove(gpui::MouseMoveEvent {
@@ -385,7 +384,7 @@ fn move_pointer(position: CGPoint, modifiers: gpui::Modifiers, window: &mut Wind
     );
 }
 
-/// The request's position in the window's content, in points from its top left.
+/// In points, from the top left of the window's content.
 fn position(request: &Value) -> Result<CGPoint, String> {
     match (request["x"].as_f64(), request["y"].as_f64()) {
         (Some(x), Some(y)) => Ok(CGPoint::new(x, y)),
@@ -404,8 +403,8 @@ fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Valu
     };
     let action = request["action"].as_str().unwrap_or("click");
     if action == "move" {
-        // NB: AppKit hands a view only the moves that its tracking areas see the pointer make, so a move goes to GPUI's
-        // window, as AppKit's would.
+        // AppKit sends a view only the moves that its tracking areas see the real pointer make. So send a move to the
+        // GPUI window, as a move from AppKit does.
         let mut modifiers = gpui::Modifiers::default();
         for name in modifier_names() {
             match name {
@@ -450,8 +449,7 @@ fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Valu
     Ok(Value::Null)
 }
 
-/// Waits until the window that the user works in draws its next frame, or briefly when it doesn't draw, as when it's
-/// hidden.
+/// A window that is hidden does not draw. So this waits for one second at most.
 async fn next_frame(cx: &mut AsyncApp) {
     let (sender, receiver) = futures::channel::oneshot::channel();
     let scheduled = cx.update(|cx| {
@@ -471,7 +469,6 @@ async fn next_frame(cx: &mut AsyncApp) {
     futures::future::select(receiver, std::pin::pin!(timeout)).await;
 }
 
-/// Resizes the window in steps, a frame apart, and answers once it has its new size.
 async fn resize(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
     let (Some(width), Some(height)) = (request["width"].as_f64(), request["height"].as_f64())
     else {
@@ -501,7 +498,6 @@ async fn resize(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
     Ok(Value::Null)
 }
 
-/// Runs a script in the active tab's page, and waits for what it came to.
 async fn eval(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
     let script = request["script"]
         .as_str()
@@ -620,7 +616,6 @@ impl Browser {
         })
     }
 
-    /// What the panel of the site's settings shows, if it shows.
     fn automation_site_settings(&self) -> Value {
         let Some(panel) = &self.site_settings else {
             return Value::Null;
@@ -641,7 +636,6 @@ impl Browser {
         }
     }
 
-    /// Clicks the middle of the element that the selector picks in the active tab's page.
     fn automation_click_page(
         &mut self,
         request: &Value,
@@ -655,7 +649,8 @@ impl Browser {
         let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
             return Err("no tab is active".into());
         };
-        // NB: The page says where the element is in CSS pixels of the viewport, which a click sends in device pixels.
+        // The page gives the position of the element in CSS pixels of the viewport. A mouse event to the engine takes
+        // device pixels.
         let selector_json = serde_json::to_string(selector).unwrap_or_default();
         let script = format!(
             "(() => {{ const e = document.querySelector({selector_json}); if (!e) return null; e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio]); }})()"
@@ -730,7 +725,7 @@ impl Browser {
             return Err(format!("the menu item {path:?} can't be picked"));
         }
         self.close_page_popup(cx);
-        // NB: The item updates the browser itself, as it does from the menu, so it runs once this update is over.
+        // The item updates the browser itself, as it does from the menu. So run it after this update ends.
         let handle = window.window_handle();
         cx.defer(move |cx| {
             handle.update(cx, |_, window, cx| on_click(window, cx)).ok();
@@ -738,7 +733,6 @@ impl Browser {
         Ok(Value::Null)
     }
 
-    /// Answers what the active tab's page asks, as the prompt's buttons do.
     fn automation_answer(
         &mut self,
         request: &Value,
@@ -806,8 +800,8 @@ fn find_item(entries: &[Entry], prefix: &str, path: &str) -> Option<Entry> {
     })
 }
 
-/// What a script came to, which the engine hands back only when it is a string: the JSON that the string holds, as a
-/// script that returns `JSON.stringify(...)` gives, or else the string itself.
+/// The engine returns the result of a script only when the result is a string. So a script returns
+/// `JSON.stringify(...)` for other values. This function parses that JSON, or else returns the string.
 fn script_value(text: &str) -> Option<Value> {
     Some(serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned())))
 }

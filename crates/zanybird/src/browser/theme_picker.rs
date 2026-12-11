@@ -1,6 +1,6 @@
-//! The theme picker, as Zed's theme selector: a list of every theme to filter by typing, which shows the chrome in the
-//! theme under the selection as the user moves through them. Enter keeps it, for the appearance the chrome is in;
-//! Escape goes back to the theme that was chosen before.
+//! The picker works like Zed's theme selector. The chrome shows the selected theme while the user moves through the
+//! list. Enter keeps the theme only for the appearance that the chrome is in. Escape goes back to the theme from
+//! before.
 
 use gpui::{
     AnyElement, Context, Entity, Focusable as _, ScrollHandle, SharedString, Subscription, Window,
@@ -20,9 +20,9 @@ const ROW_HEIGHT: f32 = 30.;
 
 pub(super) struct ThemePicker {
     query: Entity<InputState>,
-    /// The index, among the themes that match the query, of the one under the selection.
+    /// An index into the themes that match the query, not into all themes.
     selected: usize,
-    /// The theme that was chosen when the picker opened, which Escape goes back to.
+    /// Escape goes back to this theme.
     original: SharedString,
     scroll: ScrollHandle,
     _subscription: Subscription,
@@ -75,7 +75,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// The themes whose name or family hold every word of the query.
     fn matching_themes(&self, query: &str) -> Vec<&ThemeEntry> {
         let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
         self.themes
@@ -120,8 +119,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Closes the picker, keeping the theme under the selection for the chrome's appearance, or going back to the one
-    /// that was chosen before.
     fn close_theme_picker(&mut self, keep: bool, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = if keep { self.selected_theme(cx) } else { None };
         let Some(picker) = self.theme_picker.take() else {
@@ -137,7 +134,8 @@ impl Browser {
                 self.ui_state.borrow_mut().light_theme = Some(name);
             }
             self.save_ui_state(cx);
-            // The other windows take the theme too.
+            // The other windows take the theme too. This window is in an update, so defer the update of the other
+            // windows.
             cx.defer(crate::hub::Hub::update_themes);
         }
         self.update_theme(window, cx);

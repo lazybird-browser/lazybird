@@ -1,6 +1,5 @@
-//! Swiping two fingers left or right on the touchpad to go back or forward. The engine says when a gesture is one that
-//! the page cannot scroll by; the page view then has AppKit track the rest of it as a swipe, while an arrow slides in
-//! from the side it goes to. The swipe goes once the arrow is all the way in when the fingers lift.
+//! The engine reports when the page cannot scroll by a gesture. Then the page view has AppKit track the rest of the
+//! gesture as a swipe. The swipe goes back or forward only if the arrow is all the way in when the fingers lift.
 
 use std::time::Duration;
 
@@ -16,16 +15,16 @@ use super::Browser;
 use crate::{engine::TabId, page_view::SwipeUpdate, theme::Theme};
 
 const INDICATOR_SIZE: f32 = 44.;
-/// How far into the page the indicator goes once the swipe would go.
+
 const INDICATOR_TRAVEL: f32 = 72.;
-/// How long the indicator takes to leave once the fingers lift.
+
 const INDICATOR_EXIT: Duration = Duration::from_millis(220);
 
 pub(super) struct Swipe {
     tab: TabId,
     back: bool,
     progress: f32,
-    /// Whether the fingers lifted, and whether the swipe went then.
+    /// `None` while the fingers are down. After they lift, `true` when the swipe goes back or forward.
     finished: Option<bool>,
     _task: Task<()>,
 }
@@ -51,8 +50,8 @@ impl Browser {
             return;
         };
         let (updates, mut received) = futures::channel::mpsc::unbounded::<SwipeUpdate>();
-        // AppKit calls the handler while it dispatches the gesture's events, so the browser hears of each update once
-        // it is done.
+        // AppKit calls the handler while it dispatches the gesture's events. So the handler only queues each update,
+        // and the browser reads it after AppKit is done.
         let tracks = page_view.track_swipe(gesture, back, move |update| {
             updates.unbounded_send(update).ok();
         });
@@ -90,8 +89,7 @@ impl Browser {
         });
     }
 
-    /// Follows the swipe, which goes back or forward once the fingers lift if it went far enough. Returns whether the
-    /// fingers lifted.
+    /// Returns true when the fingers lifted or the swipe is gone.
     fn swipe_updated(&mut self, update: SwipeUpdate, cx: &mut Context<Self>) -> bool {
         let Some(swipe) = &mut self.swipe else {
             return true;
@@ -112,7 +110,6 @@ impl Browser {
         true
     }
 
-    /// The arrow at the side of the page that the swipe goes to.
     pub(super) fn render_swipe_indicator(&self, theme: Theme) -> Option<AnyElement> {
         let swipe = self.swipe.as_ref()?;
         if self.active_tab != Some(swipe.tab) {
@@ -149,7 +146,7 @@ impl Browser {
         };
         Some(match swipe.finished {
             None => indicator.into_any_element(),
-            // Once the fingers lift, the arrow fades.
+
             Some(_) => indicator
                 .with_animation(
                     ("swipe-exit", swipe.back as usize),
@@ -161,7 +158,6 @@ impl Browser {
     }
 }
 
-/// The indicator moves less the further the fingers go, as if against a spring.
 fn ease(progress: f32) -> f32 {
     1. - (1. - progress.clamp(0., 1.)).powi(2)
 }

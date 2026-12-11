@@ -1,17 +1,17 @@
-// Finds what the find bar asks for in the page, which the engine's own find cannot: matches of a regular expression or
-// of whole words, and where every match is down the page, for the marks on the scrollbar. Zanybird runs it as the page's
-// console would, with __OPTIONS__ replaced by the options as JSON, and reads back the JSON it returns:
-// { count, index, markers } or { error }.
+// The engine's own find cannot match regular expressions or whole words. It also does not report where the matches are
+// down the page, for the marks on the scrollbar. So the find bar runs this script in the page, as the page's console
+// would. Zanybird replaces __OPTIONS__ with the options as JSON. The script returns JSON: { count, index, markers } or
+// { error }.
 //
-// The matches are kept on the window between runs, so that "next" and "previous" move through the same ones. A match
-// may run across the text of several elements, as across a link in a sentence, but not from one block to the next. The
-// frames of the page that it can reach, those of its own origin, are searched too.
+// The script keeps the matches on the window between runs. So "next" and "previous" move through the same matches. A
+// match can cross the text of several elements, for example a link in a sentence. A match cannot cross from one block
+// to the next. The script also searches the frames of the page's own origin, because the page can reach them.
 (() => {
   const options = __OPTIONS__;
   const MAX_MATCHES = 2000;
   const state = (window.__zanybirdFind ??= { matches: [], index: 0 });
 
-  // The page's document and those of the frames in it that it can reach, in the order they show.
+  // Returns the page's document and the documents of the frames that it can reach, in the order that they show.
   const documents = () => {
     const found = [];
     const visit = (doc) => {
@@ -21,7 +21,7 @@
         try {
           inner = frame.contentDocument;
         } catch {
-          // A frame of another origin.
+          // The frame is of another origin.
         }
         if (inner?.documentElement) visit(inner);
       }
@@ -41,7 +41,8 @@
     }
   };
 
-  // Where a document's viewport is in the page's, which is where a frame shows it.
+  // Returns the position of a document's viewport in the page's viewport. For a frame, this is where the frame shows
+  // its document.
   const viewportOffset = (doc) => {
     let x = 0;
     let y = 0;
@@ -69,7 +70,6 @@
     return "";
   }
 
-  // Finds the matches in one document: its text runs together within each block, and stops at the block's end.
   const search = (doc, pattern) => {
     const root = doc.body ?? doc.documentElement;
     const view = doc.defaultView;
@@ -113,14 +113,14 @@
     });
     for (let node; (node = walker.nextNode());) {
       const block = blockOf(node.parentElement);
-      // A match does not run from one block into the next.
+      // A match must not cross from one block into the next.
       if (lastBlock !== null && block !== lastBlock) text += "\n";
       lastBlock = block;
       segments.push({ node, start: text.length, block });
       text += node.data;
     }
 
-    // The segment that holds the text at this place, if a text node does.
+    // Returns null when no text node holds the position, for example at the newline between two blocks.
     const segmentAt = (position) => {
       let low = 0;
       let high = segments.length - 1;
@@ -151,7 +151,7 @@
       const range = doc.createRange();
       range.setStart(first.node, match.index - first.start);
       range.setEnd(last.node, end - last.start);
-      // Only text that shows is found.
+      // A range with an empty rectangle does not show. The find does not count text that does not show.
       const rect = range.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) continue;
       state.matches.push({ doc, range });
@@ -186,7 +186,7 @@
       (state.index + step + state.matches.length) % state.matches.length;
   }
 
-  // Where each match is down the page, which a match in a frame is where the frame shows it.
+  // For a match in a frame, the marker is where the frame shows the match on the page.
   const height = Math.max(document.documentElement.scrollHeight, 1);
   const markers = state.matches.map(({ doc, range }) => {
     const offset = viewportOffset(doc);
@@ -195,8 +195,8 @@
 
   if (options.select && state.matches.length > 0) {
     const current = state.matches[state.index];
-    // The page shows every match, and the current one apart, where it can highlight text; otherwise it selects the
-    // current one.
+    // When the page supports the CSS Custom Highlight API, the script highlights every match and shows the current
+    // match in a different color. Otherwise, the script selects the current match.
     for (const doc of new Set(state.matches.map((match) => match.doc))) {
       const view = doc.defaultView;
       const ranges = state.matches
@@ -225,7 +225,6 @@
       }
     }
 
-    // The current match scrolls into its frame's view, and the frame into the page's.
     const frameView = current.doc.defaultView;
     if (frameView && frameView !== window) {
       const rect = current.range.getBoundingClientRect();

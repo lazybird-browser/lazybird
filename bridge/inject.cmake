@@ -1,14 +1,14 @@
-# Adds the bridge to Ladybird's build without changing Ladybird.
+# This file adds the bridge to Ladybird's build without a change to Ladybird.
 #
-# script/build-ladybird configures Ladybird with -DCMAKE_PROJECT_ladybird_INCLUDE=<this file>, which CMake includes at
-# the end of Ladybird's project() call. That is before Ladybird has defined any of its targets, so this defers defining
-# the bridge until the end of Ladybird's top-level CMakeLists.txt, when every target it links to exists.
+# script/build-ladybird configures Ladybird with -DCMAKE_PROJECT_ladybird_INCLUDE=<this file>. CMake includes this file
+# at the end of Ladybird's project() call. At that point, Ladybird has defined none of its targets. So this file defers
+# the bridge until the end of Ladybird's top-level CMakeLists.txt. Then all the targets that the bridge links to exist.
 #
-# NB: CMake creates no subdirectories during deferred calls, so bridge.cmake is included rather than added as one.
+# CMake creates no subdirectories during deferred calls. So include bridge.cmake, and do not add it as a subdirectory.
 
 set(ZANYBIRD_BRIDGE_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}")
 
-# NB: EVAL expands the path now, so that the deferred call does not depend on what the variable holds later.
+# EVAL expands the path now. So the deferred call does not depend on a later value of the variable.
 cmake_language(EVAL CODE "
     cmake_language(DEFER DIRECTORY [[${CMAKE_SOURCE_DIR}]] CALL include [[${ZANYBIRD_BRIDGE_SOURCE_DIR}/bridge.cmake]])
 ")

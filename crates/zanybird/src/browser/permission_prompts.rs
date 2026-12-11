@@ -1,5 +1,5 @@
-//! What a site asks to use, as the camera or the user's location: a card at the top of the page area that asks the user,
-//! one request at a time. Each request belongs to its tab and shows while the tab does, as Ladybird's own prompt does.
+//! The card shows one request at a time. Each request belongs to its tab and shows only while the tab shows. Ladybird's
+//! own prompt does the same.
 
 use gpui::{
     AnyElement, Context, SharedString, Window, anchored, deferred, div, point, prelude::*, px,
@@ -18,7 +18,6 @@ use crate::{
 
 const CARD_WIDTH: f32 = 340.;
 
-/// A permission request of a tab's page, and the device the user picked for it.
 pub(super) struct PendingPermission {
     prompt: PermissionPrompt,
     device: Option<String>,
@@ -30,7 +29,6 @@ impl PendingPermission {
     }
 }
 
-/// What the site would do, as the prompt says it.
 fn feature_text(permission: Permission) -> &'static str {
     match permission {
         Permission::Camera => "use your camera",
@@ -91,7 +89,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Tells the engine that the tab's first request shows, if the tab does and has one.
     pub(super) fn permission_prompt_shown(&self, tab: TabId) {
         if self.active_tab != Some(tab) {
             return;
@@ -260,7 +257,8 @@ impl Browser {
                     .into_any_element(),
             );
         } else {
-            // A notification grant has no one-time form, as it would lapse right when a notification is wanted.
+            // A notification grant has no one-time form. A one-time grant would end just when the site wants to send a
+            // notification.
             let one_time = prompt.permission != Permission::Notifications;
             buttons.push(
                 button(

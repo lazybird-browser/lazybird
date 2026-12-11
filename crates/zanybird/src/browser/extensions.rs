@@ -1,5 +1,5 @@
-//! Installing extensions: asking for the file of one, and asking the user before Ladybird installs it or gives it more
-//! permissions. about:extensions, which is Ladybird's own, lists and manages the installed ones.
+//! Ladybird's own about:extensions page lists and manages the installed extensions. This module only gets the file of
+//! an extension and asks the user before Ladybird installs it or gives it more permissions.
 
 use gpui::{
     AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, PathPromptOptions, Window,
@@ -20,7 +20,7 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // FIXME: Offer only .xpi and .zip files, which GPUI's open panel has no way to say.
+        // FIXME: Offer only .xpi and .zip files. GPUI's open panel cannot limit the file types.
         let paths = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -43,7 +43,8 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // One prompt shows at a time; a new one replaces one the user left unanswered.
+        // Only one prompt shows at a time. A new prompt replaces a prompt that the user did not answer, and the browser
+        // declines that prompt.
         if let Some(previous) = self.extension_prompt.take()
             && let Some(engine) = &self.engine
         {

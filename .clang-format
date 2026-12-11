@@ -1,4 +1,5 @@
-# Ladybird's style (third_party/ladybird/.clang-format), without the options that Xcode's clang-format does not know yet.
+# Ladybird's style from third_party/ladybird/.clang-format. Xcode's clang-format does not know some of its options yet,
+# so this copy leaves them out.
 # https://clang.llvm.org/docs/ClangFormatStyleOptions.html
 ---
 AlignAfterOpenBracket: false

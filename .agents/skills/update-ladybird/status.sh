@@ -1,6 +1,4 @@
 #!/bin/sh
-# Says where the Ladybird submodule is pinned, against Ladybird's newest release and its master branch, and how much of
-# what changed since is in the code the bridge builds on. Run it from anywhere in the Zanybird checkout.
 set -e
 cd "$(git rev-parse --show-toplevel)/third_party/ladybird"
 GIT_TERMINAL_PROMPT=0 git fetch -q --tags origin master '+refs/heads/release/*:refs/remotes/origin/release/*'
@@ -14,7 +12,7 @@ echo "Newest release: $release, $(git log -1 --format='%h %cd' --date=short "$re
 echo "master:         $(git log -1 --format='%h %cd' --date=short origin/master)"
 echo
 
-# The parts of Ladybird that the bridge and the build script use.
+# Keep this list in step with the parts of Ladybird that the bridge and the build script use.
 paths="Libraries/LibWebView Libraries/LibWebCommon Meta/ladybird.py Meta/CMake vcpkg.json rust-toolchain.toml"
 for target in "$release" origin/master; do
     ahead=$(git rev-list --count "$pin..$target")

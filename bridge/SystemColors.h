@@ -10,15 +10,15 @@
 
 namespace Zanybird {
 
-// The colors of the system's appearance that pages take on. AppKit is only asked on the main thread.
 struct SystemColors {
-    // The text selection color, which follows the user's highlight color, as it looks in each appearance.
+    // The system makes the selection color from the user's highlight color. The color is different in the light and the
+    // dark appearance.
     Gfx::Color light_selection { 128, 188, 254, 153 };
     Gfx::Color dark_selection { 63, 99, 139, 153 };
-    // The user's accent color.
     Gfx::Color accent { 10, 132, 255 };
 };
 
+// Call this function only on the main thread, because it asks AppKit.
 SystemColors read_system_colors();
 
 }

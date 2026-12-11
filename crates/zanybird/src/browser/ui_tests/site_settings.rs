@@ -1,5 +1,3 @@
-//! The panel of the site's settings, which hangs from the button at the start of the location bar.
-
 use gpui::TestAppContext;
 
 use super::BrowserTest;
@@ -33,7 +31,7 @@ fn settings() -> SiteSettings {
 }
 
 impl BrowserTest {
-    /// Opens the panel, as clicking its button does, and has the engine send the settings it watches for.
+    /// `None` means that the page has no site.
     fn open_site_settings(&mut self, settings: Option<SiteSettings>) {
         let tab = self.active_tab();
         self.click("site-settings-button");
@@ -64,7 +62,8 @@ fn the_panel_shows_the_sites_settings_and_changes_them(cx: &mut TestAppContext) 
         test.menu_labels(),
         ["Allow", "Block audio", "Block", "Default (Block audio)"]
     );
-    // NB: The click on the menu is the press outside the panel that would otherwise close it.
+    // The menu is outside the panel. A press outside the panel usually closes the panel. This click checks that a click
+    // on the menu does not.
     test.click_across("page-popup", 0.5);
     assert!(
         test.shows("site-settings-panel"),
@@ -95,7 +94,7 @@ fn the_panel_lists_what_was_blocked(cx: &mut TestAppContext) {
     test.click("site-settings-blocked");
     assert!(test.shows("site-settings-blocked-list"));
 
-    // Once content blocking is off, there is nothing to list.
+    // The settings still have blocked resources. The panel hides them because content blocking is off.
     let tab = test.active_tab();
     test.send(EngineEvent::SiteSettings(
         tab,

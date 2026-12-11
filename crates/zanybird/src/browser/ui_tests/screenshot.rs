@@ -1,6 +1,3 @@
-//! Screenshots of the page: the still that the user selects a part of, all of what shows or the whole page, and the
-//! picture that is copied or saved to the downloads folder.
-
 use gpui::{ClipboardEntry, Pixels, Point, TestAppContext, point, px};
 use serde_json::Value;
 
@@ -10,7 +7,8 @@ use crate::{
     hub::Hub,
 };
 
-/// A picture of `width` by `height` device pixels whose red is the column and green the row, each modulo 256.
+/// `width` and `height` are in device pixels. The red of a pixel is its column and the green is its row, modulo 256. So
+/// a test can find where a pixel came from by its color.
 fn frame(width: u32, height: u32) -> Frame {
     let mut bgra = Vec::with_capacity(width as usize * height as usize * 4);
     for y in 0..height {
@@ -26,7 +24,6 @@ fn frame(width: u32, height: u32) -> Frame {
     }
 }
 
-/// The width, the height and the RGB pixels of a PNG.
 fn decode(png: &[u8]) -> (u32, u32, Vec<u8>) {
     let mut reader = png::Decoder::new(std::io::Cursor::new(png))
         .read_info()
@@ -39,7 +36,7 @@ fn decode(png: &[u8]) -> (u32, u32, Vec<u8>) {
 }
 
 impl BrowserTest {
-    /// The screenshots that the window asked the engine for since the last time this was called.
+    /// This takes every recorded command, not only the screenshot requests. So a later call sees only newer commands.
     fn screenshot_requests(&mut self) -> Vec<(TabId, u64, bool)> {
         self.commands()
             .into_iter()
@@ -54,8 +51,8 @@ impl BrowserTest {
             .collect()
     }
 
-    /// Starts a screenshot with the toolbar's button, and has the engine send a still of the page at twice the size the
-    /// page shows at, as on a Retina display. Returns where the page is in the window.
+    /// The engine sends a still at twice the size of the page, as on a Retina display. Returns the bounds of the page
+    /// in the window, in points.
     fn start_screenshot(&mut self) -> gpui::Bounds<Pixels> {
         let tab = self.active_tab();
         self.click("screenshot-button");
@@ -125,7 +122,8 @@ fn the_selected_part_of_the_still_is_copied(cx: &mut TestAppContext) {
         "the screenshot is done once copied"
     );
     let (width, height, pixels) = decode(&test.clipboard_png());
-    // The selection is in the page's points, and the still in device pixels, twice as many.
+    // The selection is in points of the page. The still is in device pixels, two for each point. So the copy is twice
+    // the size of the selection.
     assert_eq!((width, height), (200, 100));
     assert_eq!(
         pixels[..3],
@@ -147,7 +145,6 @@ fn the_selection_moves_and_resizes(cx: &mut TestAppContext) {
         serde_json::json!([100.0, 100.0, 100.0, 60.0])
     );
 
-    // The corner's handle moves the corner, and the opposite one stays.
     let corner = test
         .find("screenshot-handle-bottom-right")
         .expect("the selection has handles")
@@ -158,7 +155,7 @@ fn the_selection_moves_and_resizes(cx: &mut TestAppContext) {
         serde_json::json!([100.0, 100.0, 150.0, 100.0])
     );
 
-    // The edge's handle moves only that edge, past the other one too.
+    // The left edge moves past the right edge. So the two edges change places.
     let left = test.find("screenshot-handle-left").unwrap().center();
     test.drag(left, left + point(px(200.), px(0.)));
     assert_eq!(
@@ -166,14 +163,15 @@ fn the_selection_moves_and_resizes(cx: &mut TestAppContext) {
         serde_json::json!([250.0, 100.0, 50.0, 100.0])
     );
 
-    // A press inside moves the selection, which stays within the page.
+    // The drag goes past the page, but the selection stays inside the page.
     test.drag(at(page, 270., 150.), at(page, -500., -500.));
     assert_eq!(
         test.screenshot_state()["selection"],
         serde_json::json!([0.0, 0.0, 50.0, 100.0])
     );
 
-    // A press outside starts the selection over, and a click selects nothing.
+    // A press outside the selection starts a new selection. This drag is shorter than the smallest selection. So
+    // nothing is selected.
     test.drag(at(page, 300., 300.), at(page, 301., 301.));
     assert_eq!(test.screenshot_state()["selection"], Value::Null);
     assert!(test.shows("screenshot-visible"));
@@ -232,7 +230,7 @@ fn the_whole_page_is_asked_for_and_shown(cx: &mut TestAppContext) {
     assert_eq!(requested_tab, tab);
     assert_eq!(test.screenshot_state()["stage"], "capturing_full_page");
 
-    // A screenshot asked for before is not the one waited for.
+    // The browser ignores the answer to an older request.
     test.send(EngineEvent::Screenshot {
         tab,
         request: request - 1,
@@ -268,13 +266,11 @@ fn the_screenshot_is_given_up(cx: &mut TestAppContext) {
         unreachable!();
     };
 
-    // With Escape.
     test.start_screenshot();
     test.keys("escape");
     assert!(!test.shows("screenshot"));
     assert_eq!(test.screenshot_state(), Value::Null);
 
-    // With the button that started it, or the key binding.
     test.start_screenshot();
     test.click("screenshot-button");
     assert!(!test.shows("screenshot"));
@@ -284,12 +280,11 @@ fn the_screenshot_is_given_up(cx: &mut TestAppContext) {
     test.keys("cmd-shift-s");
     assert!(!test.shows("screenshot"));
 
-    // When another tab shows.
     test.start_screenshot();
     test.update(|browser, window, cx| browser.activate_tab(first, window, cx));
     assert!(!test.shows("screenshot"));
 
-    // When the page goes elsewhere, but not when it says again where it is.
+    // The engine can send the same URL again. That does not close the screenshot. A new URL does.
     test.start_screenshot();
     test.send(EngineEvent::UrlChanged(
         first,
@@ -302,7 +297,6 @@ fn the_screenshot_is_given_up(cx: &mut TestAppContext) {
     ));
     assert!(!test.shows("screenshot"));
 
-    // When the engine has none to give.
     test.click("screenshot-button");
     let [(_, request, false)] = test.screenshot_requests()[..] else {
         panic!("the button asks for a screenshot");

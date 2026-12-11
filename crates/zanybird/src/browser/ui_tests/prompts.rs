@@ -1,5 +1,3 @@
-//! What a page asks the user: passkeys, opening other applications, reading the clipboard, permissions and dialogs.
-
 use std::time::Duration;
 
 use gpui::TestAppContext;
@@ -22,7 +20,6 @@ fn passkey(tab: TabId, request: u64, step: PasskeyStep) -> EngineEvent {
     )
 }
 
-/// The answers to the passkey prompts among the commands.
 fn passkey_answers(commands: Vec<Command>) -> Vec<(u64, PasskeyAnswer)> {
     commands
         .into_iter()

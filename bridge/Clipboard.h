@@ -12,7 +12,7 @@
 
 namespace Zanybird {
 
-// The system clipboard's text, which the engine's thread reads and writes directly.
+// The engine's thread calls these functions directly.
 ByteString read_text_from_system_clipboard();
 void write_text_to_system_clipboard(StringView);
 void write_png_to_system_clipboard(ReadonlyBytes);

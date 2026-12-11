@@ -1,11 +1,9 @@
-//! Input as a user gives it, from the window to the engine, and screenshots of what the window shows.
-
 use serde_json::json;
 
 use crate::support::{Browser, Frames, Pages};
 
-// NB: The pages listen to the mouse and the wheel. Without a listener the engine now and then drops a drag or a scroll
-// in the first second after the page loads; with one, it hands them to the page, which then never misses them.
+// The pages listen to the mouse and the wheel. Without a listener, the engine sometimes drops a drag or a scroll in the
+// first second after the page loads. With a listener, the engine gives every one of them to the page.
 const PAGE: &str = r#"<!doctype html><title>input</title>
 <style>body { margin: 0; height: 3000px } #press { position: absolute; left: 80px; top: 80px; width: 160px; height: 60px }
 #text { position: absolute; left: 80px; top: 200px; margin: 0; font-size: 40px }</style>
@@ -20,7 +18,7 @@ const TALL: &str = r#"<!doctype html><title>tall</title><style>body { margin: 0;
 const RED: &str =
     "<!doctype html><title>red</title><style>html { background: rgb(255, 0, 0) }</style>";
 
-/// Whether the color is red, give or take what the display's color profile makes of it.
+/// The color profile of the display changes the color a little. So the check accepts a range of reds.
 fn is_red([red, green, blue]: [u8; 3]) -> bool {
     red > 180 && green < 120 && blue < 120
 }
@@ -78,7 +76,8 @@ fn dragging_across_text_selects_it() {
     browser.mouse("drag", (text.x + text.width / 2., middle), json!({}));
     browser.mouse("drag", (text.x + text.width - 2., middle), json!({}));
     browser.mouse("up", (text.x + text.width - 2., middle), json!({}));
-    // NB: Where in the last letter the drag ends decides whether the letter is selected.
+    // The drag ends inside the last letter. The exact point decides whether the engine selects that letter. So the
+    // check ignores the end of the text.
     browser.wait_for_eval(
         "String(getSelection()).startsWith('select me plea') ? 'selected' : String(getSelection())",
         json!("selected"),
@@ -176,8 +175,8 @@ fn a_double_click_on_the_empty_sidebar_zooms_the_window() {
     let pages = Pages::serve(&[("/page.html", PAGE)]);
     let mut browser = Browser::start(&[pages.url("/page.html")]);
     let size = browser.state()["size"].clone();
-    // NB: With one tab, the sidebar is empty under its New Tab row. A drag there moves the window, which AppKit does
-    // only with the real pointer, so the test zooms the window with a double click, as on a title bar.
+    // With one tab, the sidebar is empty below its New Tab row. A drag there moves the window. AppKit moves the window
+    // only for the real pointer. So the test zooms the window with a double click, as on a title bar.
     browser.mouse("click", (100., 500.), json!({ "count": 2 }));
     browser.wait_for("the window to zoom", |state| state["size"] != size);
     browser.mouse("click", (100., 500.), json!({ "count": 2 }));

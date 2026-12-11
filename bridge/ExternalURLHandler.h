@@ -11,8 +11,8 @@
 
 namespace Zanybird {
 
-// Finds the application that the system opens the URL with, as a mailto: link with Mail, or none. Called on the engine's
-// thread, which the handler's launch also calls back on.
+// Call this function on the engine's thread. The handler's launch() calls back on the same thread. The callback gets
+// null when no application opens the URL.
 void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback);
 
 }

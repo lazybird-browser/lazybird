@@ -1,6 +1,5 @@
-//! The element that shows a tab's page where there is no remote layer: it paints copies of the page's frames, tells the
-//! engine when the page's size changes, and sends it the mouse input over the page. Where there is a remote layer,
-//! [`crate::page_view`] shows the page instead.
+//! This element shows the page only when there is no remote layer. When there is a remote layer, [`crate::page_view`]
+//! shows the page.
 
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -17,23 +16,22 @@ use crate::{
     resize_sync::ResizeSync,
 };
 
-/// How far a line of a mouse wheel scrolls, in CSS pixels, as Ladybird's other frontends scroll.
+/// In CSS pixels. Ladybird's other frontends use the same value.
 const PIXELS_PER_WHEEL_LINE: f32 = 40.;
 
-/// What the page element keeps from one frame to the next.
 #[derive(Default)]
 pub struct PageState {
-    /// The size the engine was last told of, for which tab.
+    /// The tab, the size and the scale factor that the engine got last.
     reported: Option<(TabId, DeviceSize, f32)>,
-    /// The size the page was last painted at, which new tabs start out with.
+    /// The size and the scale factor of the last paint. New tabs start at this size.
     last_size: Option<(DeviceSize, f32)>,
-    /// Where the page was last painted, in the window.
     origin: Option<Point<Pixels>>,
     pressed_buttons: u32,
-    /// Whether the primary button went down with Control held, which makes it the secondary button until it goes up.
+    /// The primary button went down with Control held. Until the button goes up, the page gets it as the secondary
+    /// button.
     control_click: bool,
     hovered: bool,
-    /// Whether the page has heard a step of the pinch the fingers are making, which the next steps continue.
+    /// The page got a step of the current pinch. So the next steps continue the same gesture.
     pinching: bool,
 }
 
@@ -42,19 +40,19 @@ impl PageState {
         self.last_size
     }
 
-    /// Where the page was last painted, in the window.
+    /// The origin of the last paint, in window coordinates.
     pub fn origin(&self) -> Option<Point<Pixels>> {
         self.origin
     }
 
-    /// Where a position of the page, in device pixels, is in the window.
+    /// Converts a position in the page, in device pixels, to window coordinates.
     pub fn to_window(&self, x: f32, y: f32) -> Option<Point<Pixels>> {
         let origin = self.origin?;
         let (_, scale_factor) = self.last_size?;
         Some(origin + gpui::point(px(x / scale_factor), px(y / scale_factor)))
     }
 
-    /// Has the next paint tell the engine the page's size, as when another tab is shown.
+    /// The next paint then tells the engine the page's size. Call this when the page area shows another tab.
     pub fn forget_reported_size(&mut self) {
         self.reported = None;
         self.pressed_buttons = 0;
@@ -82,10 +80,11 @@ pub fn page(
             let scale_factor = window.scale_factor();
             report_size(&engine, tab, bounds, scale_factor, &state, None);
 
-            // The page paints its own background, but has nothing to show until its first frame.
+            // The page paints its own background. But the page has nothing to show until its first frame comes.
             window.paint_quad(fill(bounds, white()));
             if let Some(frame) = frame {
-                // A frame laid out for another size is shown at its own size until the page catches up.
+                // A frame can have a size that is not the page area's size, until the page lays out again. Paint the
+                // frame at its own size.
                 let image_size = frame.image.size(0);
                 let image_bounds = Bounds::new(
                     bounds.origin,
@@ -165,7 +164,8 @@ pub fn page(
                     let Some(mut button) = button_bit(event.button) else {
                         return;
                     };
-                    // Only a button that went down over the page goes up there, wherever the pointer went meanwhile.
+                    // The page gets a button up only for a button that went down over the page. The pointer can be
+                    // anywhere when the button goes up.
                     let buttons = {
                         let mut state = state.borrow_mut();
                         if button == sys::ZB_BUTTON_PRIMARY
@@ -212,7 +212,7 @@ pub fn page(
                     };
                     let (x, y) = to_device(event.position);
                     let modifiers = modifier_bits(&event.modifiers);
-                    // A drag that started on the page follows the pointer out of it.
+                    // A drag that started on the page continues to send moves when the pointer leaves the page.
                     if is_hovered || buttons != 0 {
                         engine.mouse_event(
                             tab,
@@ -277,7 +277,7 @@ pub fn page(
                     if phase != DispatchPhase::Bubble || !hitbox.should_handle_scroll(window) {
                         return;
                     }
-                    // GPUI's deltas move the content, the page's move the viewport, so they point the other way.
+                    // A GPUI delta moves the content. A page delta moves the viewport. So their signs are opposite.
                     let (delta, is_precise) = match event.delta {
                         ScrollDelta::Pixels(delta) => {
                             ((-delta.x.as_f32(), -delta.y.as_f32()), true)
@@ -312,8 +312,7 @@ pub fn page(
     .size_full()
 }
 
-/// An element that paints nothing and takes no input, which tells the engine the size of the page, as the page's native
-/// view does not.
+/// The page's native view does not tell the engine the page's size. So this element does it.
 pub fn page_size_tracker(
     engine: Engine,
     tab: TabId,
@@ -331,7 +330,7 @@ pub fn page_size_tracker(
     .size_full()
 }
 
-/// A [`page_size_tracker`] that resizes the page together with the window, where the page shows in a remote layer.
+/// Use this only where the page shows in a remote layer.
 pub fn synchronized_page_size_tracker(
     engine: Engine,
     tab: TabId,
@@ -374,7 +373,7 @@ fn report_size(
     state.origin = Some(bounds.origin);
     let reported = Some((tab, device_size, scale_factor));
     if state.reported != reported {
-        // The same tab at another size is a resize of the page area, unlike a tab that shows for the first time.
+        // A new size for the same tab is a resize of the page area. A tab that shows for the first time is not.
         let resized = state
             .reported
             .is_some_and(|(reported_tab, _, reported_scale)| {

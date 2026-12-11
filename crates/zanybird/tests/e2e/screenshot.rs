@@ -1,18 +1,14 @@
-//! Screenshots of the page, which Ladybird takes of what it shows and of the whole page.
-
 use std::path::Path;
 
 use serde_json::json;
 
 use crate::support::{Browser, Frames, Pages};
 
-/// A page taller than the window: blue in its top left corner, red elsewhere, and green along its bottom.
 const PAGE: &str = "<!doctype html><title>Colors</title>\
     <style>html, body { margin: 0; background: #ff0000 } div { position: absolute; left: 0 }</style>\
     <div style='top: 0; width: 100px; height: 100px; background: #0000ff'></div>\
     <div style='top: 2900px; width: 100%; height: 100px; background: #00ff00'></div>";
 
-/// The width, the height and the RGB pixels of a PNG.
 fn decode(path: &Path) -> (usize, usize, Vec<u8>) {
     let file = std::fs::File::open(path).expect("the screenshot");
     let mut reader = png::Decoder::new(std::io::BufReader::new(file))
@@ -30,7 +26,6 @@ fn color(pixels: &[u8], width: usize, (x, y): (usize, usize)) -> [u8; 3] {
     [pixels[index], pixels[index + 1], pixels[index + 2]]
 }
 
-/// Saves the picture that the screenshot shows, and returns where it went.
 fn download(browser: &mut Browser) -> std::path::PathBuf {
     let before = browser.state()["notice"].clone();
     browser.request(json!({ "op": "page_screenshot", "action": "download" }));
@@ -75,7 +70,7 @@ fn what_the_page_shows_and_the_whole_page_are_saved() {
     assert_eq!(color(&pixels, width, at(50., 50.)), [0, 0, 255]);
     assert_eq!(color(&pixels, width, at(150., 150.)), [255, 0, 0]);
 
-    // The whole page is from its top, wherever it is scrolled to.
+    // The test scrolls the page first. A screenshot of the whole page must still start at the top of the page.
     browser.eval("scrollTo(0, 1000)");
     browser.wait_for_eval("JSON.stringify(scrollY)", json!(1000));
     browser.request(json!({ "op": "page_screenshot", "action": "start" }));

@@ -1,6 +1,3 @@
-//! The browser's menu, behind the button at the end of the toolbar: new windows, the downloads, the extensions, finding
-//! in the page, the page's zoom and the settings.
-
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
@@ -17,16 +14,16 @@ use super::{
 };
 use crate::{engine::Zoom, theme::Theme};
 
-/// How wide the menu is, which leaves room for the zoom row's controls and the shortcuts.
+/// The width leaves room for the controls of the zoom row and for the shortcuts.
 const MENU_WIDTH: f32 = 260.;
 
 #[derive(Default)]
 pub(super) struct AppMenu {
-    /// Where the button is, as last painted, which the menu hangs from.
+    /// The button's bounds at the last paint. The menu hangs from them.
     button_bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// The menu, while it is open.
+
     menu: Option<WeakEntity<PopupMenu>>,
-    /// The press on the button closed the open menu, so the click that it starts does not open the menu again.
+    /// The press on the button closed the open menu. So the click that the press starts must not open the menu again.
     closed_by_press: bool,
 }
 
@@ -38,7 +35,6 @@ impl Browser {
         open.downgrade() == *menu
     }
 
-    /// The button at the end of the toolbar that opens the browser's menu, after the mark of a private window.
     pub(super) fn render_app_menu_button(
         &self,
         theme: Theme,
@@ -187,7 +183,6 @@ impl Browser {
             .shortcut(OpenSettings),
         ];
 
-        // The menu hangs from the button's bottom right corner, along the window's edge.
         let button = self.app_menu.button_bounds.get();
         let position = point(button.right(), button.bottom() + px(4.));
         let menu = self.show_chrome_menu_anchored(
@@ -202,7 +197,6 @@ impl Browser {
     }
 }
 
-/// The zoom of the active tab's page, with the buttons that change it. Clicking the level sets it back to 100%.
 fn zoom_row(browser: &WeakEntity<Browser>, theme: Theme, cx: &mut App) -> AnyElement {
     let zoom = browser
         .upgrade()
@@ -226,7 +220,7 @@ fn zoom_row(browser: &WeakEntity<Browser>, theme: Theme, cx: &mut App) -> AnyEle
             .when(!enabled, |this| this.opacity(0.5))
             .child(child)
             .on_click(move |_, _, cx| {
-                // The menu stays open, to zoom again.
+                // The menu stays open. So the user can zoom again.
                 cx.stop_propagation();
                 browser
                     .update(cx, |this, cx| {
@@ -242,7 +236,7 @@ fn zoom_row(browser: &WeakEntity<Browser>, theme: Theme, cx: &mut App) -> AnyEle
         .flex()
         .items_center()
         .gap_1()
-        // A click beside the buttons leaves the menu open, as one between them would.
+        // A click beside the buttons must not close the menu either.
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(div().flex_1().child("Zoom"))
         .child(button(

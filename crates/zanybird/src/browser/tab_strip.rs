@@ -1,7 +1,3 @@
-//! The tabs along the top of the window, when the settings put them there rather than in the sidebar: the pinned tabs'
-//! icons, then the tabs and their groups' labels, and a button for a new tab after the last one. The row is the window's
-//! title bar, which moves the window when dragged where it has no tab.
-
 use gpui::{AnyElement, Context, MouseButton, SharedString, div, prelude::*, px};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
@@ -22,7 +18,6 @@ const MAX_TAB_WIDTH: f32 = 240.;
 const PINNED_TAB_WIDTH: f32 = 40.;
 
 impl Browser {
-    /// Dropping a tab on a tab of the strip puts it before that one, in that one's group.
     pub(super) fn drop_tab_before(
         &mut self,
         dragged: TabId,
@@ -32,7 +27,6 @@ impl Browser {
         self.drop_tab_beside(dragged, target, false, cx);
     }
 
-    /// Puts the dragged tab just before or after the target, in the target's group, pinned if the target is.
     pub(super) fn drop_tab_beside(
         &mut self,
         dragged: TabId,
@@ -137,7 +131,7 @@ impl Browser {
             .pl(px(TRAFFIC_LIGHTS_WIDTH))
             .pr_2()
             .bg(theme.sidebar)
-            // The strip stands in for the title bar, as the toolbar does without it.
+            // The strip is the window's title bar. Without the strip, the toolbar is the title bar.
             .on_mouse_down(MouseButton::Left, super::move_window)
             .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
             .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {

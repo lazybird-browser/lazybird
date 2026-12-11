@@ -1,6 +1,5 @@
-//! Text from the system's input methods into the page: what an input method composes, as for Japanese or Chinese, and
-//! the accents of dead keys. While the page has the keyboard, the page area takes the window's text input, and hands the
-//! page's focused field what the input method marks and commits. Keys that type text themselves go to the page as keys.
+//! While the page has the keyboard, the page area takes the window's text input. It gives the page's focused field the
+//! text that the input method marks and commits. Keys that type text themselves go to the page as keys.
 
 use std::ops::Range;
 
@@ -10,7 +9,6 @@ use super::Browser;
 use crate::engine::{InputMethodState, TabId};
 
 impl Browser {
-    /// The tab whose focused field takes text from an input method, if the page has the keyboard.
     fn input_method_tab(&self, window: &Window, cx: &App) -> Option<TabId> {
         let tab = self.active_tab()?;
         (tab.input_method.enabled && self.active_pane_focus(cx).is_focused(window))
@@ -21,7 +19,7 @@ impl Browser {
         if let Some(tab) = self.tab_mut(tab) {
             tab.input_method = state;
         }
-        // A field that no longer takes text ends what was composed in it.
+        // When a field stops taking text, the composition in it ends.
         if !state.enabled
             && self
                 .marked_text
@@ -32,12 +30,12 @@ impl Browser {
         }
     }
 
-    /// Whether an input method composes text, which has the keys until it settles.
+    /// While an input method composes text, it gets the keys until the text settles.
     pub(super) fn is_composing(&self) -> bool {
         self.marked_text.is_some()
     }
 
-    /// Ends what an input method composed, keeping it, as when the user switches to another tab.
+    /// The page keeps the composed text. Call this, for example, when the user switches to another tab.
     pub(super) fn end_composition(&mut self) {
         if let (Some((tab, _)), Some(engine)) = (self.marked_text.take(), &self.engine) {
             engine.unmark_text(tab);
@@ -45,8 +43,8 @@ impl Browser {
     }
 }
 
-/// Whether what GPUI says a key types is a dead key's accent, which types nothing until the next key. GPUI has the
-/// keyboard layout follow a dead key with a space for it, which a dead key held with Option leaves after the accent.
+/// A dead key's accent types nothing until the next key. GPUI has the keyboard layout follow a dead key with a space. A
+/// dead key held with Option leaves that space after the accent.
 pub(super) fn is_dead_key_text(text: &str) -> bool {
     text.chars().count() > 1 && text.ends_with(['\u{a0}', ' '])
 }
@@ -78,7 +76,7 @@ impl EntityInputHandler for Browser {
         cx: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
         self.input_method_tab(window, cx)?;
-        // Ladybird does not say what the field holds, only what is composed, after which the caret is.
+        // Ladybird reports only the composed text, not the content of the field. The caret is after the composed text.
         let end = self
             .marked_text
             .as_ref()
@@ -143,7 +141,7 @@ impl EntityInputHandler for Browser {
         _: &mut Window,
         _: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        // The input method's candidates go next to the caret.
+        // The input method shows its candidates next to these bounds. So return the bounds of the caret.
         let [x, y, width, height] = self.active_tab()?.input_method.caret?;
         let state = self.page_state.borrow();
         let origin = state.to_window(x as f32, y as f32)?;

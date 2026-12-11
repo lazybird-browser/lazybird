@@ -1,8 +1,3 @@
-//! The bookmarks bar under the toolbar: its bookmarks and folders, their menus, and the dialog that adds or edits one.
-//!
-//! A folder on the bar opens as a menu, with its folders as submenus. Dragging a bookmark onto a folder puts it in the
-//! folder, and onto another bookmark puts it before that one.
-
 use std::rc::Rc;
 
 use gpui::{
@@ -25,7 +20,6 @@ use crate::{
 
 pub const BOOKMARKS_BAR_HEIGHT: f32 = 30.;
 
-/// What the bookmark dialog does once saved.
 #[derive(Clone, Copy)]
 enum EditorKind {
     Edit(BookmarkId),
@@ -33,17 +27,15 @@ enum EditorKind {
     NewFolder { parent: Option<BookmarkId> },
 }
 
-/// The dialog that adds a bookmark or a folder, or renames one and changes a bookmark's URL.
 pub(super) struct BookmarkEditor {
     kind: EditorKind,
     name: Entity<InputState>,
-    /// The URL field, which a folder has none of.
+    /// `None` for a folder.
     url: Option<Entity<InputState>>,
     error: Option<SharedString>,
     _subscriptions: Vec<Subscription>,
 }
 
-/// A bookmark or folder being dragged along the bar.
 pub struct DraggedBookmark {
     id: BookmarkId,
     title: SharedString,
@@ -72,7 +64,6 @@ impl Render for DraggedBookmark {
 }
 
 impl Browser {
-    /// Bookmarks the active tab's page, or removes its bookmark.
     pub(super) fn toggle_bookmark(
         &mut self,
         _: &ToggleBookmark,
@@ -130,7 +121,8 @@ impl Browser {
         }
     }
 
-    /// The end of every menu of the bar: adding to it, and when it shows.
+    /// Every menu of the bar ends with these entries. `show_bookmarks_menu` drops the entries from the "Show Bookmarks
+    /// Bar" submenu on. So that submenu must stay after the other entries.
     fn bar_menu_entries(&self, folder: Option<BookmarkId>, cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let can_add = self
@@ -177,7 +169,6 @@ impl Browser {
         ]
     }
 
-    /// A menu that moves the item to the bar, or into one of the folders it is not itself.
     fn move_to_entries(&self, id: BookmarkId, cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let move_into = |folder: Option<BookmarkId>| {
@@ -193,7 +184,8 @@ impl Browser {
         }
         let mut inside_moved: Option<usize> = None;
         for folder in folders {
-            // A folder does not go into itself, nor into the folders in it.
+            // A folder cannot move into itself or into a folder inside it. This check needs the depth-first order of
+            // `folders`.
             if inside_moved.is_some_and(|depth| folder.depth > depth) {
                 continue;
             }
@@ -297,7 +289,7 @@ impl Browser {
         self.show_chrome_menu(entries, window, cx);
     }
 
-    /// Every bookmark, in a menu with the folders as submenus, as for the sidebar's footer, where there is no bar.
+    /// For the sidebar's footer, where there is no bar.
     pub(super) fn show_bookmarks_menu(
         &mut self,
         position: Point<Pixels>,
@@ -311,7 +303,7 @@ impl Browser {
         } else {
             self.folder_entries(&items, cx)
         };
-        // The bar's own menu, without when the bar shows, which it does not here.
+        // Leave out the "Show Bookmarks Bar" submenu, because there is no bar here.
         entries.extend(
             self.bar_menu_entries(None, cx)
                 .into_iter()
@@ -325,7 +317,6 @@ impl Browser {
         self.show_chrome_menu(entries, window, cx);
     }
 
-    /// The items of a folder, as the menu that opens from it on the bar lists them.
     fn folder_entries(&self, children: &[BookmarkNode], cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let mut entries: Vec<Entry> = children
@@ -498,9 +489,7 @@ impl Browser {
         }
     }
 
-    /// Whether the bookmarks bar shows, as the settings say, when there are bookmarks to show in it.
-    /// Whether the settings say to show the bookmarks bar now. It shows when there are no bookmarks too, as Ladybird's
-    /// does, with a hint of what it is for.
+    /// As in Ladybird, the bar also shows when there are no bookmarks. Then it shows a hint about what it is for.
     pub(super) fn shows_bookmarks_bar(&self) -> bool {
         match self.appearance_settings.show_bookmarks_bar {
             ShowBookmarksBar::Always => true,
@@ -510,14 +499,14 @@ impl Browser {
         }
     }
 
-    /// Changes when the bookmarks bar shows, in the settings, which tell the browser back.
+    /// The engine saves the setting and sends the new settings back. The bar changes only then.
     pub(super) fn set_show_bookmarks_bar(&mut self, show: ShowBookmarksBar) {
         if let Some(engine) = &self.engine {
             engine.set_show_bookmarks_bar(show);
         }
     }
 
-    /// Takes away the bookmarks bar that floats over the page, unless a menu that opened from it keeps it.
+    /// The bar stays while a menu is open, because the menu can be a menu that opened from the bar.
     pub(super) fn end_bookmarks_bar_hover(&mut self, cx: &mut Context<Self>) {
         if !self.bookmarks_bar_hovered || self.page_popup_is_open() {
             return;
@@ -526,9 +515,8 @@ impl Browser {
         cx.notify();
     }
 
-    /// The bookmarks bar floating over the page while the pointer is over the toolbar or the bar, when the settings say to
-    /// show it on hover. The rest of the page under it notices the pointer leave, which GPUI does not hear over the page's
-    /// native view.
+    /// GPUI gets no mouse events over the native view of the page. So a scrim over the rest of the page finds when the
+    /// pointer leaves the bar.
     pub(super) fn render_hovered_bookmarks_bar(
         &self,
         theme: Theme,
@@ -581,7 +569,7 @@ impl Browser {
                 .text_color(theme.muted_text)
                 .into_any_element(),
             BookmarkNode::Bookmark { url, .. } => {
-                // The bookmark shows the favicon of a tab that has its page open.
+                // Bookmarks do not keep favicons. So the bookmark uses the favicon of a tab that has its page open.
                 let favicon = self
                     .tabs
                     .iter()
@@ -673,7 +661,6 @@ impl Browser {
                 move |this, event: &gpui::ClickEvent, window, cx| match &url {
                     Some(url) => this.open_bookmark(url, event.modifiers().platform, window, cx),
                     None => {
-                        // The folder's menu opens under it, at the bottom of the bar.
                         let x = window.mouse_position().x - px(12.);
                         let y = this.bookmarks_bar_bounds.get().bottom();
                         this.open_folder(id, point(x, y), window, cx)
@@ -697,7 +684,7 @@ impl Browser {
             .into_any_element()
     }
 
-    /// The bookmarks bar, while it shows.
+    /// `None` while the bar is hidden.
     pub(super) fn render_bookmarks_bar(
         &self,
         theme: Theme,
@@ -749,7 +736,7 @@ impl Browser {
                         .child("Bookmarks you add with \u{2606} in the location bar show here"),
                 )
             })
-            // The rest of the bar takes a bookmark to the end of it.
+            // A drop on the empty rest of the bar moves the bookmark to the end of the bar.
             .child(
                 div()
                     .id("bookmarks-bar-end")
@@ -770,7 +757,6 @@ impl Browser {
         Some(bar.into_any_element())
     }
 
-    /// The dialog that adds or edits a bookmark or folder, over a scrim that dims the window.
     pub(super) fn render_bookmark_editor(
         &self,
         theme: Theme,

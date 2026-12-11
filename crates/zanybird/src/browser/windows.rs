@@ -1,12 +1,9 @@
-//! What a browser window has to do with the others: what it opens with, moving tabs between windows, the session that
-//! it is part of, and the tabs and windows that the user closed and opens again.
+//! The engine does not open a tab of a restored session until the tab shows for the first time. So a long session does
+//! not start a process for each of its tabs at once.
 //!
-//! The tabs of a restored session wait until they are first shown before the engine opens them, so that a long session
-//! does not start a process for each of its tabs at once.
-//!
-//! A private window's tabs are in the engine's private session, which keeps no history, and forgets its cookies, its
-//! storage and its downloads once the last private window closes. A private window is in no session, and its tabs move
-//! only to other private windows.
+//! The tabs of a private window are in the engine's private session. The private session keeps no history. It forgets
+//! its cookies, its storage, and its downloads when the last private window closes. A private window is in no session.
+//! Its tabs move only to other private windows.
 
 use std::collections::HashMap;
 
@@ -23,23 +20,21 @@ use crate::{
     tab_groups::{GroupColor, GroupId, TabGroup},
 };
 
-/// What a browser window opens with, once the engine is ready.
+/// The window opens its contents only after the engine is ready.
 pub enum WindowContents {
-    /// What the browser opens when it starts: the last session, or the pinned tabs, and the pages it was asked to open.
+    /// The last session or the pinned tabs, and also the pages that the browser must open when it starts.
     Startup,
     NewTabPage,
     Session(SessionWindow),
     Urls(Vec<String>),
-    /// A tab that moves from another window.
     Tab(Box<MovedTab>),
-    /// A tab that the engine opened in no window, as no window was as private as the tab.
+    /// The engine opened the tab in no window, because no window had the same privacy as the tab.
     OpenedTab {
         tab: TabId,
         activate: bool,
     },
 }
 
-/// Whether a window's tabs are in the private session.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Privacy {
     #[default]
@@ -61,11 +56,10 @@ impl Privacy {
     }
 }
 
-/// A tab on its way from one window to another, with what its old window knew of it.
 pub struct MovedTab(Tab);
 
 impl Browser {
-    /// Whether the tab is one of this window's, or its extension popup, whose events come as a tab's do.
+    /// The extension popup of the window also counts, because its events come as the events of a tab.
     pub fn has_tab(&self, tab: TabId) -> bool {
         self.tab_index(tab).is_some() || self.extension_popup_tab() == Some(tab)
     }
@@ -74,7 +68,6 @@ impl Browser {
         self.privacy
     }
 
-    /// What the window shows, as its title says.
     pub fn window_title(&self) -> SharedString {
         let title = self
             .active_tab()
@@ -91,8 +84,8 @@ impl Browser {
         }
     }
 
-    /// The window's tabs and groups, for the session, unless the window has not opened what it opens with yet. A
-    /// private window leaves nothing to the session.
+    /// `None` until the window opens its contents. Always `None` for a private window, because it leaves nothing to the
+    /// session.
     pub fn session_window(&self) -> Option<SessionWindow> {
         if self.pending_contents.is_some() || self.privacy.is_private() {
             return None;
@@ -113,8 +106,8 @@ impl Browser {
         })
     }
 
-    /// The engine runs, which it did before the window opened: the window takes the settings that it missed, and opens
-    /// what it opens with.
+    /// The engine started before this window opened. So the window missed the settings events, and it gets the settings
+    /// from the hub here.
     pub(super) fn engine_started(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let hub = Hub::global(cx);
         let appearance_settings = hub.appearance_settings();
@@ -136,7 +129,7 @@ impl Browser {
         self.open_pending_contents(window, cx);
     }
 
-    /// Opens what the window opens with, unless it did already.
+    /// This does nothing after the first call.
     pub(super) fn open_pending_contents(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(contents) = self.pending_contents.take() else {
             return;
@@ -184,7 +177,6 @@ impl Browser {
         }
     }
 
-    /// Opens the tabs and groups of a window of a session. Only the active tab loads until the others are shown.
     fn restore_session_window(
         &mut self,
         session: SessionWindow,
@@ -247,7 +239,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Has the engine open a tab of a restored session, which it had not yet. Returns whether it did.
+    /// The engine opens the tab only when the tab has not loaded yet. Returns whether this asked the engine to open it.
     pub(super) fn load_tab(&mut self, tab: TabId, active: bool, window: &Window) -> bool {
         let Some(engine) = self.engine.clone() else {
             return false;
@@ -273,7 +265,6 @@ impl Browser {
         true
     }
 
-    /// Takes the tab out of this window, for another one to show.
     fn detach_tab(
         &mut self,
         tab: TabId,
@@ -282,7 +273,7 @@ impl Browser {
     ) -> Option<MovedTab> {
         let index = self.tab_index(tab)?;
         let source = &mut self.tabs[index];
-        // What the page asked would be lost on the way.
+        // A page dialog does not move with the tab. So this window cancels the dialog, and the engine gets an answer.
         let had_dialog = source.dialog.take().is_some();
         let favicon = source.favicon.take();
         let mut moved = Tab::new(tab);
@@ -299,7 +290,7 @@ impl Browser {
         if had_dialog && let Some(engine) = &self.engine {
             engine.dialog_closed(tab, false, None);
         }
-        // The icon is a texture of this window's, which the other window makes its own.
+        // The icon is a texture of this window. The other window makes its own texture, so this window drops its own.
         if let Some(favicon) = favicon {
             cx.drop_image(favicon, Some(window));
         }
@@ -307,7 +298,6 @@ impl Browser {
         Some(MovedTab(moved))
     }
 
-    /// Shows a tab that moved from another window, as the active one.
     pub fn adopt_moved_tab(
         &mut self,
         moved: MovedTab,
@@ -357,7 +347,6 @@ impl Browser {
         }
     }
 
-    /// The tab menu's entries that move the tab to a new window, or to one of the others.
     pub(super) fn move_to_window_entries(&self, tab: TabId, cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let mut entries = vec![
@@ -367,10 +356,10 @@ impl Browser {
                     this.move_tab_to_new_window(tab, window, cx)
                 }),
             )
-            // The window's only tab would leave it empty.
+            // Moving the only tab would leave this window empty.
             .enabled(self.tabs.len() > 1),
         ];
-        // A tab stays in the session it is in.
+        // A tab cannot leave its session. So the menu lists only the windows with the same privacy.
         let others = Hub::other_windows(self.window_id, self.privacy, cx);
         if !others.is_empty() {
             entries.push(Entry::Submenu(
@@ -391,7 +380,6 @@ impl Browser {
         entries
     }
 
-    /// Remembers a tab that the user closes, to open it again.
     pub(super) fn remember_closed_tab(&self, tab: TabId, cx: &mut App) {
         let Some(index) = self.tab_index(tab) else {
             return;
@@ -423,7 +411,7 @@ impl Browser {
         });
     }
 
-    /// Opens the tab or the window that the user closed last.
+    /// The last item that the user closed can also be a window.
     pub(super) fn reopen_closed_tab(
         &mut self,
         _: &ReopenClosedTab,
@@ -440,7 +428,7 @@ impl Browser {
             {
                 self.reopen_tab(index, tab, window, cx)
             }
-            // A tab of a window that closed opens again in a window of its own rather than in a private one.
+            // The tab's window closed, and this window is private. So the tab opens in a new normal window.
             Some(Closed::Tab {
                 window: owner, tab, ..
             }) if !Hub::global(cx).has_window(owner) => {
@@ -463,7 +451,7 @@ impl Browser {
         }
     }
 
-    /// Opens a closed tab again where it was, in its group if that is still there around it.
+    /// The tab goes back into its group only when a tab next to it is still in that group.
     fn reopen_tab(
         &mut self,
         index: usize,
@@ -496,7 +484,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// The window closed: its tabs close with it, and it can open again.
     pub(super) fn released(&mut self, cx: &mut App) {
         let contents = self.session_window();
         if !Hub::global(cx).is_quitting()

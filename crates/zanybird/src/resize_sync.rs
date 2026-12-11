@@ -1,15 +1,14 @@
-//! Resizing the page together with its window, on macOS, so that the window never shows a page laid out for its old
-//! size, or white where the page has not grown into it yet.
+//! On macOS, a resize commits the window's new size before the page has a frame of that size. Then the window shows a
+//! page laid out for the old size, or white where the page has not grown yet. So the commit must wait for the page.
 //!
-//! A resize commits the window's new size before the page has a frame of that size, unless the commit waits for it.
-//! Before the page area tells the active tab its new size, it has the Compositor hold its layer's changes. Before the
-//! window's CoreAnimation transaction commits, it waits for a frame that the page laid out at the new size; after the
-//! commit, the Compositor lets its changes go, so the window server shows the two together. This is how Ladybird's own
-//! macOS window does it.
+//! Before the page area tells the active tab its new size, Ladybird's Compositor starts to hold the changes to the
+//! page's layer. Before the window's CoreAnimation transaction commits, the shell waits for a frame at the new size.
+//! After the commit, the Compositor releases its changes. So the window server shows the window and the page together.
+//! Ladybird's own macOS window uses the same method.
 //!
-//! The commit waits no longer than a frame of the display, as the window could not resize any faster than the page lays
-//! out otherwise. A page that misses that frame is not waited for again until the resizing pauses, and lags behind it
-//! until then, as it would without the wait.
+//! The commit waits for one display frame at most. A longer wait would let the window resize only as fast as the page
+//! lays out. When the page misses that frame, the commit does not wait for the page again until the resize pauses.
+//! Until then, the page lags behind the window, as it does without the wait.
 
 use std::{
     cell::RefCell,
@@ -22,27 +21,26 @@ use objc2::{class, msg_send, runtime::Bool, sel};
 
 use crate::engine::{DeviceSize, WindowId};
 
-/// How long the commit waits for the page's frame: a frame of a 60 Hz display.
+/// One frame of a 60 Hz display.
 const FRAME_WAIT: Duration = Duration::from_millis(17);
-/// How long the Compositor's changes may take to go, once the commit lets them.
+/// After the commit, the shell waits this long at most for the Compositor to release its changes.
 const RELEASE_WAIT: Duration = Duration::from_millis(50);
-/// How long without a resize ends one, after which a page that lagged is waited for again.
+/// A resize ends after this long without a new size. Then the commit waits again for a page that lagged.
 const RESIZE_PAUSE: Duration = Duration::from_millis(67);
 
-/// The phases of a CoreAnimation transaction, as `+[CATransaction addCommitHandler:forPhase:]` numbers them.
+/// The numbers that `+[CATransaction addCommitHandler:forPhase:]` uses for the phases of a transaction.
 const PHASE_PRE_COMMIT: i32 = 1;
 const PHASE_POST_COMMIT: i32 = 2;
 
 #[derive(Default)]
 struct State {
-    /// A synchronized resize waits for the transaction's commit.
+    /// A synchronized resize added its commit handlers, and the transaction has not committed yet.
     pending: bool,
     last_resize: Option<Instant>,
-    /// The page missed the last frame it was waited for.
+    /// The page missed the last frame that the commit waited for.
     lags: bool,
 }
 
-/// The synchronized resizes of one window's page area.
 pub struct ResizeSync {
     window: WindowId,
     state: RefCell<State>,
@@ -56,8 +54,8 @@ impl ResizeSync {
         })
     }
 
-    /// The page area is about to tell its tab this new size, as the window resizes. Called while GPUI paints the window,
-    /// in the transaction that commits its new size.
+    /// Call this before the page area tells its tab the new size. Call it while GPUI paints the window, in the
+    /// transaction that commits the window's new size.
     pub fn will_resize(self: &Rc<Self>, size: DeviceSize) {
         {
             let mut state = self.state.borrow_mut();
@@ -77,7 +75,7 @@ impl ResizeSync {
             }
         }
 
-        // SAFETY: Asking a class whether it responds to a selector has no requirements.
+        // SAFETY: `respondsToSelector:` has no requirements on its caller.
         let can_hook_commit: Bool = unsafe {
             msg_send![
                 class!(CATransaction),
@@ -99,8 +97,8 @@ impl ResizeSync {
         let before_commit = block2::RcBlock::new(move || this.await_frame(token, size));
         let this = self.clone();
         let after_commit = block2::RcBlock::new(move || this.release(token));
-        // SAFETY: The handlers run on this thread, in the transaction that is open while the window paints, and
-        // CoreAnimation copies them.
+        // SAFETY: CoreAnimation copies the handlers. It runs them on this thread, in the transaction that is open while
+        // the window paints.
         unsafe {
             let _: Bool = msg_send![
                 class!(CATransaction),

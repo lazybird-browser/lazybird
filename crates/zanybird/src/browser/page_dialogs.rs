@@ -1,6 +1,4 @@
-//! What a page asks of the user over itself: alert, confirm and prompt dialogs, whether to leave the page, and the date,
-//! time and color pickers of its inputs. Each belongs to its tab, and shows while the tab does. The file picker is the
-//! system's open panel.
+//! Each dialog belongs to its tab, and shows only while its tab shows. The file picker is the open panel of the system.
 
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, MouseButton, Rgba,
@@ -19,7 +17,6 @@ use crate::{
     theme::Theme,
 };
 
-/// Colors to pick from at once, as a native color panel's palette offers.
 const SWATCHES: [u32; 24] = [
     0x000000, 0x434343, 0x7f7f7f, 0xb7b7b7, 0xd9d9d9, 0xffffff, 0xe6194b, 0xf58231, 0xffe119,
     0xbfef45, 0x3cb44b, 0x42d4f4, 0x4363d8, 0x911eb4, 0xf032e6, 0xfabed4, 0xffd8b1, 0xfffac8,
@@ -27,11 +24,10 @@ const SWATCHES: [u32; 24] = [
 ];
 
 pub(super) enum PageDialog {
-    /// An alert, a confirm, a prompt, or whether to leave the page.
     Message {
         kind: DialogKind,
         message: SharedString,
-        /// A prompt's field.
+        /// `Some` only for a prompt.
         input: Option<Entity<InputState>>,
         focus: FocusHandle,
         _subscription: Option<Subscription>,
@@ -39,7 +35,7 @@ pub(super) enum PageDialog {
     Date {
         input_type: String,
         calendar: Option<Entity<CalendarState>>,
-        /// The time, for a time or datetime-local input.
+        /// `Some` only for a time or datetime-local input.
         time: Option<Entity<InputState>>,
         error: Option<SharedString>,
         focus: FocusHandle,
@@ -52,7 +48,7 @@ pub(super) enum PageDialog {
         focus: FocusHandle,
         _subscription: Subscription,
     },
-    /// Whether the page may open a link with another application, as a mailto: link with Mail.
+
     ExternalUrl {
         request: u64,
         url: SharedString,
@@ -107,7 +103,7 @@ impl Browser {
                 },
             )
         });
-        // What the page suggests is selected, so that typing replaces it.
+        // Select the default text of the page, so that the user's typing replaces it.
         if let Some(input) = &input {
             input.update(cx, |input, cx| input.select_all(window, cx));
         }
@@ -144,7 +140,8 @@ impl Browser {
             initiator,
             application,
         } = request;
-        // NB: The page's own dialog goes first, as in Ladybird's UI, and the link stays closed.
+        // As in Ladybird's UI, a dialog that the page already shows has priority. So the engine gets a refusal for the
+        // link.
         let busy = self
             .tabs
             .iter()
@@ -181,8 +178,8 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // NB: The panel opens from a task of its own, outside of any update, as AppKit runs the app's events while it
-        //     shows.
+        // AppKit runs the events of the app while the panel shows. So the panel opens from its own task, outside of any
+        // update.
         cx.spawn_in(window, async move |_, _| {
             let paths = crate::open_panel::choose_files(allow_multiple, accept).await;
             engine.file_picker_closed(tab, &paths);
@@ -234,7 +231,7 @@ impl Browser {
 
         let mut subscriptions = Vec::new();
         if let Some(calendar) = &calendar {
-            // A date alone is picked as soon as the user clicks a day.
+            // When the input has no time, a click on a day picks the date.
             subscriptions.push(cx.subscribe_in(
                 calendar,
                 window,
@@ -311,7 +308,7 @@ impl Browser {
         );
     }
 
-    /// Where the dialog of the tab's page goes: the tab's, or the extension popup's when the tab is the popup's page.
+    /// When `tab` is the page of the extension popup, the dialog goes over the popup.
     fn dialog_slot(&mut self, tab: TabId) -> Option<&mut Option<PageDialog>> {
         if self.extension_popup_tab() == Some(tab) {
             return Some(&mut self.extension_buttons.popup_dialog);
@@ -339,7 +336,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Gives the keyboard to the active tab's dialog, if it has one, as when the user switches to the tab.
+    /// Returns false when the active tab has no dialog.
     pub(super) fn focus_page_dialog(
         &mut self,
         window: &mut Window,
@@ -384,7 +381,7 @@ impl Browser {
         self.preview_color(tab, color, cx);
     }
 
-    /// Closes the tab's dialog, accepting it or not, and tells the page.
+    /// This also gives the answer to the page.
     pub(super) fn close_page_dialog(
         &mut self,
         tab: TabId,
@@ -416,7 +413,7 @@ impl Browser {
                     match picked_value(input_type, calendar.as_ref(), time.as_ref(), cx) {
                         Ok(value) => Some(value),
                         Err(error) => {
-                            // The dialog stays until the user picks something the input takes, or cancels.
+                            // The dialog stays open until the user picks a value that the input accepts, or cancels.
                             let mut dialog = dialog;
                             if let PageDialog::Date { error: slot, .. } = &mut dialog {
                                 *slot = Some(error.into());
@@ -450,7 +447,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Gives the keyboard back to the page whose dialog closed.
     fn focus_after_dialog(&self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.extension_popup_tab() == Some(tab) {
             if let Some(view) = &self.extension_buttons.popup_view {
@@ -484,7 +480,6 @@ impl Browser {
         )
     }
 
-    /// The dialog of an extension's popup, which shows over the popup.
     pub(super) fn render_extension_popup_dialog(
         &self,
         theme: Theme,
@@ -606,7 +601,7 @@ impl Browser {
                             .label("Clear")
                             .ghost()
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                // An empty value clears the input.
+                                // An empty value tells the engine to clear the input.
                                 if let Some(engine) = &this.engine {
                                     engine.date_picker_closed(tab_id, Some(""));
                                 }
@@ -763,7 +758,8 @@ impl Browser {
                     (Some(title), body, buttons)
                 }
             };
-        // Enter doesn't open another application, which a key press meant for the page could otherwise do.
+        // Enter does not accept a request to open another application. A key press that the user meant for the page
+        // could otherwise open it.
         let enter_accepts = !matches!(dialog, PageDialog::ExternalUrl { .. });
 
         let focus = match dialog {
@@ -825,7 +821,7 @@ fn host_of(url: &str) -> String {
         .unwrap_or_default()
 }
 
-/// A date as an input of this type holds it.
+/// `value` is in the format that an input of `input_type` uses.
 fn parse_date(input_type: &str, value: &str) -> Option<civil::Date> {
     match input_type {
         "month" => format!("{value}-01").parse().ok(),
@@ -843,7 +839,7 @@ fn parse_date(input_type: &str, value: &str) -> Option<civil::Date> {
     }
 }
 
-/// What the user picked, in the format of the input.
+/// The value is in the format that the input uses. An `Err` holds a message for the user.
 fn picked_value(
     input_type: &str,
     calendar: Option<&Entity<CalendarState>>,
@@ -882,8 +878,8 @@ fn picked_value(
     })
 }
 
-/// A time as the user may type it, such as `9:30`, `14:05:30` or `2:05 pm`, as an input holds it: `HH:MM`, or
-/// `HH:MM:SS` with seconds.
+/// The user can type a time such as `9:30`, `14:05:30`, or `2:05 pm`. The result is in the format of an input: `HH:MM`,
+/// or `HH:MM:SS` with seconds.
 fn parse_time(text: &str) -> Option<String> {
     let text = text.trim().to_lowercase();
     let (text, afternoon) = if let Some(rest) = text.strip_suffix("pm") {

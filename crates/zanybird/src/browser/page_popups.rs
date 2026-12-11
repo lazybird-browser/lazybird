@@ -1,6 +1,3 @@
-//! What a page has the browser show over it: context menus, the options of `<select>`s and the suggestions of text
-//! fields, drawn as GPUI popup menus, and notices about downloads.
-
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
@@ -22,22 +19,19 @@ use crate::{
     theme::Theme,
 };
 
-/// How long a notice stays before it goes away by itself.
 const NOTICE_DURATION: Duration = Duration::from_secs(6);
-/// How long after the last key what the user types in a `<select>` starts over, as in a native picker.
+/// After this pause, the typed text in a `<select>` starts again, as in a native picker.
 const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 
-/// A menu shown over the page, for the tab that asked for it.
 pub(super) struct PagePopup {
     kind: PagePopupKind,
     menu: Entity<PopupMenu>,
-    /// Where the menu's `anchor` corner is, in the window.
+    /// The position of the `anchor` corner of the menu, in window coordinates.
     position: Point<Pixels>,
     anchor: Anchor,
-    /// What the user typed to find an option, and when they typed it last.
     typed: String,
     typed_at: Option<Instant>,
-    /// What the menu holds, which tests and the automation channel read and pick from.
+    /// Tests and the automation channel read these entries and pick from them.
     entries: Rc<Vec<Entry>>,
     _subscription: Subscription,
 }
@@ -45,17 +39,15 @@ pub(super) struct PagePopup {
 #[derive(Clone, Copy, Debug)]
 enum PagePopupKind {
     ContextMenu,
-    /// The options of a `<select>`, or the suggestions of a text field, which the page hears the user's pick of.
+    /// Also the suggestions of a text field. The page must get the user's pick, or no pick, for `request`.
     Select {
         tab: TabId,
         request: u64,
     },
 }
 
-/// A short message at the bottom of the page area, as when a download finishes.
 pub(super) struct Notice {
     message: SharedString,
-    /// The file the notice is about, which it can show in the Finder.
     path: Option<PathBuf>,
     _dismiss: Task<()>,
 }
@@ -63,19 +55,20 @@ pub(super) struct Notice {
 pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 pub(super) type RenderRow = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
-/// An entry of a menu, before the separators that end up next to each other, or at either end, are left out.
+/// Callers can add separators freely. `build_menu` leaves out the separators at either end and the separators next to
+/// each other.
 pub(super) enum Entry {
     Item {
         label: SharedString,
         enabled: bool,
         checked: bool,
-        /// The action whose key binding the item shows. The item does what `on_click` says rather than dispatch it.
+        /// The item shows the key binding of this action. A click runs `on_click` and does not dispatch the action.
         shortcut: Option<Box<dyn gpui::Action>>,
         on_click: Handler,
     },
     Submenu(SharedString, Vec<Entry>),
     Label(SharedString),
-    /// A row that draws itself, with controls of its own, as the zoom row of the browser's menu.
+
     Custom(RenderRow),
     Separator,
 }
@@ -129,7 +122,6 @@ impl Entry {
         self
     }
 
-    /// Shows the key binding of the action beside the item.
     pub(super) fn shortcut(mut self, action: impl gpui::Action) -> Self {
         if let Self::Item { shortcut, .. } = &mut self {
             *shortcut = Some(Box::new(action));
@@ -145,12 +137,11 @@ impl PagePopup {
 }
 
 impl Browser {
-    /// The message of the notice that shows, if one does.
     pub(super) fn notice_message(&self) -> Option<&str> {
         self.notice.as_ref().map(|notice| notice.message.as_ref())
     }
 
-    /// The tab whose `<select>` the open menu shows the options of, if it does.
+    /// `None` when no menu is open, or when the menu is not the options of a page.
     pub(super) fn page_popup_tab(&self) -> Option<TabId> {
         match self.page_popup.as_ref()?.kind {
             PagePopupKind::Select { tab, .. } => Some(tab),
@@ -195,7 +186,7 @@ impl Browser {
         );
     }
 
-    /// Shows a menu of the browser's own, such as a bookmark's, where the pointer is.
+    /// The menu opens at the pointer.
     pub(super) fn show_chrome_menu(
         &mut self,
         entries: Vec<Entry>,
@@ -206,7 +197,7 @@ impl Browser {
         self.show_chrome_menu_at(entries, position, window, cx);
     }
 
-    /// Shows a menu of the browser's own with its top left corner here, as a folder's menu under the folder.
+    /// `position` is the top left corner of the menu, in window coordinates.
     pub(super) fn show_chrome_menu_at(
         &mut self,
         entries: Vec<Entry>,
@@ -226,7 +217,7 @@ impl Browser {
         );
     }
 
-    /// Shows a menu of the browser's own with this corner here, as the browser's menu hangs from its button.
+    /// The `anchor` corner of the menu is at `position`, in window coordinates.
     pub(super) fn show_chrome_menu_anchored(
         &mut self,
         entries: Vec<Entry>,
@@ -252,7 +243,6 @@ impl Browser {
             .expect("the menu was just shown")
     }
 
-    /// The menu that is open over the page or the chrome, if any.
     pub(super) fn open_page_popup_menu(&self) -> Option<&Entity<PopupMenu>> {
         self.page_popup.as_ref().map(|popup| &popup.menu)
     }
@@ -322,7 +312,8 @@ impl Browser {
             })
             .collect();
 
-        // The user goes on typing in a text field while its suggestions show, so they leave it the keyboard.
+        // The user continues to type in the text field while its suggestions show. So the suggestions do not take the
+        // focus.
         let takes_focus = !dropdown.is_suggestions();
         self.show_page_popup(
             PagePopupKind::Select { tab, request },
@@ -348,8 +339,8 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A new request replaces the menu that is open. A page that asks for its options again has its old request
-        // closed already, and one that asks for a context menu is done with the options.
+        // A new request replaces the open menu. If the same tab asks for options again, its page already closed the old
+        // request. So the old request gets no answer. In other cases, the old request gets an answer with no pick.
         if let Some(previous) = self.page_popup.take()
             && let PagePopupKind::Select { tab, request } = previous.kind
             && !matches!(kind, PagePopupKind::Select { tab: new_tab, .. } if new_tab == tab)
@@ -367,7 +358,7 @@ impl Browser {
                 menu = menu.min_w(min_width);
             }
             let menu = build_menu(menu, entries, window, cx);
-            // A picker opens on its chosen option; a context menu opens with nothing highlighted.
+            // A picker opens with its chosen option highlighted. A context menu opens with nothing highlighted.
             if is_select {
                 menu.select_checked_item()
             } else {
@@ -417,7 +408,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Closes the menu over the page, which tells a page that asked for its options that the user picked none.
+    /// If the menu shows the options of a page, the page gets an answer with no pick.
     pub(super) fn close_page_popup(&mut self, cx: &mut Context<Self>) {
         let Some(popup) = self.page_popup.take() else {
             return;
@@ -428,7 +419,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Closes the options of the tab's page, at the page's own request, which hears nothing more of them.
+    /// The page closed its own request. So the page gets no answer.
     pub(super) fn page_closed_select_dropdown(&mut self, tab: TabId, cx: &mut Context<Self>) {
         if self
             .page_popup
@@ -440,8 +431,6 @@ impl Browser {
         }
     }
 
-    /// Moves the selection of a `<select>`'s options to the one that starts with what the user types. Typing one letter
-    /// over and over goes through the options that start with it.
     pub(super) fn handle_popup_typeahead(
         &mut self,
         event: &KeyDownEvent,
@@ -466,7 +455,8 @@ impl Browser {
         else {
             return;
         };
-        // A space while typing is part of the text; on its own, it picks the option, as a native picker's does.
+        // A space after other typed text is part of the text. A space on its own picks the option, as in a native
+        // picker.
         if text == " " && popup.typed.is_empty() {
             return;
         }
@@ -481,7 +471,7 @@ impl Browser {
         popup.typed_at = Some(now);
         popup.typed.push_str(text);
 
-        // The same letter again moves on to the next option that starts with it.
+        // When the user types the same letter again, the selection moves to the next option that starts with it.
         let mut chars = popup.typed.chars();
         let first = chars.next();
         let repeats_one_letter = first.is_some() && chars.all(|c| Some(c) == first);
@@ -496,7 +486,6 @@ impl Browser {
         cx.stop_propagation();
     }
 
-    /// Whether a menu over the page has the keyboard, which the page gets back once it closes.
     pub(super) fn page_popup_is_open(&self) -> bool {
         self.page_popup.is_some()
     }
@@ -644,7 +633,8 @@ fn build_menu(
 ) -> PopupMenu {
     let mut pending_separator = false;
     for entry in entries {
-        // `separator` leaves out one at the start, so only the ones at the end are left to drop.
+        // `PopupMenu::separator` leaves out a separator at the start and a separator after another. So this code only
+        // has to drop the separators at the end.
         if !matches!(entry, Entry::Separator) && std::mem::take(&mut pending_separator) {
             menu = menu.separator();
         }
@@ -680,7 +670,7 @@ fn build_menu(
     menu
 }
 
-/// The items of a context menu, as Ladybird's own frontends offer them.
+/// The items follow the context menus of Ladybird's other frontends.
 fn context_menu_entries(
     menu: &ContextMenu,
     can_go_back: bool,
@@ -780,7 +770,7 @@ fn context_menu_entries(
                 ));
                 entries.push(Entry::Separator);
             }
-            // The page's own items are left out where the menu is about the text.
+            // When the menu is about editable or selected text, it leaves out the items for the page.
             if !menu.is_editable && !has_selection {
                 entries.push(Entry::item("Back", run(Engine::go_back)).enabled(can_go_back));
                 entries

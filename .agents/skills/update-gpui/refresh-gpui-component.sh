@@ -1,10 +1,4 @@
 #!/bin/sh
-# Replaces third_party/gpui-component with another release of gpui-component from crates.io, and applies Zanybird's
-# changes to its source again: refresh-gpui-component.sh <version>.
-#
-# Zanybird's changes are taken as the difference between the copy's src/ and the release it came from. Changes that no
-# longer apply are left in *.rej files next to their files. Cargo.toml is not patched: its `ZANYBIRD:` sections are
-# printed, to add to the new Cargo.toml by hand.
 set -e
 version="$1"
 [ -n "$version" ] || { echo "usage: $0 <version>" >&2; exit 2; }
@@ -21,7 +15,7 @@ fetch "$old"
 fetch "$version"
 
 mkdir -p "$work/zanybird" && cp -R "$copy/src" "$work/zanybird/src"
-# NB: diff exits with 1 when the trees differ, which they do.
+# diff exits with 1 when the trees differ. Here they always differ.
 (cd "$work" && diff -ruN "gpui-component-$old/src" zanybird/src > changes.patch) || true
 echo "Zanybird's changes to gpui-component $old: $(grep -c '^+++ ' "$work/changes.patch") files"
 cp "$work/changes.patch" "$copy.patch"

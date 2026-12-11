@@ -1,7 +1,3 @@
-//! What the browser's windows share: the engine, whose events go to the window they are for, the downloads, the
-//! bookmarks, what the browser remembers of its interface, the tabs and windows the user closed, and the session, which
-//! opens again when the browser starts.
-
 use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
 
 use futures::StreamExt as _;
@@ -22,16 +18,12 @@ use crate::{
     ui_state::UiState,
 };
 
-/// How many closed tabs and windows the browser remembers, to open again.
 const MAX_CLOSED: usize = 25;
-/// How often the browser saves the session, when it changed.
 const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(2);
 
-/// A tab or a window that the user closed, which they can open again.
 pub enum Closed {
     Tab {
         window: WindowId,
-        /// Where the tab was in its window's list.
         index: usize,
         tab: SessionTab,
     },
@@ -45,33 +37,31 @@ struct BrowserWindow {
 
 pub struct Hub {
     engine: Option<Engine>,
-    /// Why the engine did not start, if it did not.
     engine_failure: Option<SharedString>,
     running: bool,
     quitting: bool,
-    /// The browser windows, in the order they opened.
+    /// In the order that the windows opened.
     windows: Vec<BrowserWindow>,
-    /// The window that the user works in, which the engine's events for no window in particular go to.
+    /// The window that the user works in. The engine's events for no particular window go to this window.
     focused: Option<WindowId>,
     next_window_id: WindowId,
     downloads: Entity<Downloads>,
     downloads_window: Option<WindowHandle<DownloadsWindow>>,
     bookmarks: Rc<RefCell<Bookmarks>>,
     ui_state: Rc<RefCell<UiState>>,
-    /// The latest settings and toolbar buttons, which windows that open later start with.
+    /// The latest settings and toolbar buttons. A window that opens later starts with them.
     appearance_settings: Option<AppearanceSettings>,
     tab_settings: Option<TabSettings>,
     extension_actions: Option<(Vec<ExtensionAction>, bool)>,
-    /// The port that the developer tools' server listens on, while it runs.
+    /// `None` when the developer tools server does not run.
     devtools_port: Option<u16>,
     closed: Vec<Closed>,
-    /// The session as it was saved last.
+    /// The JSON of the last saved session. The hub does not save the same session again.
     saved_session: Option<String>,
-    /// What the browser was asked to open when it started.
     startup_urls: Vec<String>,
-    /// Whether the session is read from the profile and saved to it, which a test's is not.
+    /// Whether the hub reads the session from the profile and saves it there. A test hub does neither.
     persist: bool,
-    /// Where screenshots are saved: the downloads folder, as Ladybird finds it. A test has none, unless it sets one.
+    /// The downloads folder, as Ladybird finds it. A test has no folder unless it sets one.
     screenshots_directory: Option<PathBuf>,
     _tasks: Vec<Task<()>>,
 }
@@ -79,7 +69,6 @@ pub struct Hub {
 impl Global for Hub {}
 
 impl Hub {
-    /// Starts the engine and opens the first window.
     pub fn init(startup_urls: Vec<String>, cx: &mut App) {
         let (engine, engine_failure, events) = match Engine::start(&startup_urls, cx) {
             Ok((engine, events)) => (Some(engine), None, Some(events)),
@@ -114,8 +103,8 @@ impl Hub {
         Self::open_window(WindowContents::Startup, cx);
     }
 
-    /// Starts a hub for a test, with an engine that records what it is told, and nothing read from or saved to the
-    /// profile. The test opens the windows, and hands the hub the engine's events with [`Hub::dispatch`].
+    /// The engine records the commands that it gets. The hub reads and saves nothing in the profile. The test opens the
+    /// windows and sends the engine's events with [`Hub::dispatch`].
     #[cfg(test)]
     pub fn init_for_test(engine: Engine, cx: &mut App) {
         Self::set_global(
@@ -224,17 +213,14 @@ impl Hub {
         self.windows.len()
     }
 
-    /// Opens a browser window with these tabs.
     pub fn open_window(contents: WindowContents, cx: &mut App) {
         Self::open_window_with(contents, Privacy::Normal, true, cx);
     }
 
-    /// Opens a browser window with these tabs, which are private if the window is.
     pub fn open_window_with_privacy(contents: WindowContents, privacy: Privacy, cx: &mut App) {
         Self::open_window_with(contents, privacy, true, cx);
     }
 
-    /// Opens a browser window behind the one that the user works in, as the other windows of a restored session.
     pub fn open_background_window(contents: WindowContents, cx: &mut App) {
         Self::open_window_with(contents, Privacy::Normal, false, cx);
     }
@@ -246,7 +232,8 @@ impl Hub {
             (id, hub.windows.len())
         });
         let mut bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
-        // Each window opens a little below and right of the last, so that it does not hide it exactly.
+        // Each window opens a little below and to the right of the last window. So a new window does not hide the last
+        // window exactly.
         let offset = 24. * (count % 8) as f32;
         bounds.origin += point(px(offset), px(offset));
         let options = WindowOptions {
@@ -261,7 +248,7 @@ impl Hub {
                 log::error!("Unable to open a window: {error:#}");
                 return;
             }
-            // The window that the user works in stays in front.
+            // Activate the window that the user works in again, so that it stays in front.
             if !focus && let Some(handle) = cx.update(|cx| Self::global(cx).focused_handle()) {
                 handle
                     .update(cx, |_, window, _| window.activate_window())
@@ -271,7 +258,7 @@ impl Hub {
         .detach();
     }
 
-    /// A browser window opened, as the browser it shows says once it starts.
+    /// The browser of the window calls this when it starts.
     pub fn register_window(id: WindowId, handle: WindowHandle<Browser>, cx: &mut App) {
         cx.update_global(|hub: &mut Self, _| {
             hub.windows.push(BrowserWindow { id, handle });
@@ -279,7 +266,6 @@ impl Hub {
         });
     }
 
-    /// The user works in this window now.
     pub fn window_activated(id: WindowId, cx: &mut App) {
         cx.update_global(|hub: &mut Self, _| {
             if hub.focused == Some(id) {
@@ -292,7 +278,7 @@ impl Hub {
         });
     }
 
-    /// The window closed. What it showed can open again, unless it was the last window, which the session keeps.
+    /// The session keeps the last window. So the last window does not go to the list of closed windows.
     pub fn window_closed(id: WindowId, contents: Option<SessionWindow>, cx: &mut App) {
         cx.update_global(|hub: &mut Self, _| {
             hub.windows.retain(|window| window.id != id);
@@ -322,7 +308,6 @@ impl Hub {
         }
     }
 
-    /// The tab or window that the user closed last, which they open again.
     pub fn pop_closed(cx: &mut App) -> Option<Closed> {
         cx.update_global(|hub: &mut Self, _| hub.closed.pop())
     }
@@ -331,7 +316,6 @@ impl Hub {
         self.windows.iter().any(|window| window.id == id)
     }
 
-    /// The other browser windows as private as `privacy` says, with what each shows, for moving a tab to one of them.
     pub fn other_windows(
         except: WindowId,
         privacy: Privacy,
@@ -348,7 +332,7 @@ impl Hub {
             .collect()
     }
 
-    /// Does `f` to the browser of the window, and brings the window to the front.
+    /// Also brings the window to the front.
     pub fn with_browser(
         id: WindowId,
         cx: &mut App,
@@ -365,7 +349,6 @@ impl Hub {
             .ok();
     }
 
-    /// Shows the chrome of every window in the theme chosen for it, as after the user picks one.
     pub fn update_themes(cx: &mut App) {
         for handle in Self::global(cx).handles() {
             handle
@@ -374,8 +357,7 @@ impl Hub {
         }
     }
 
-    /// What the first window opens: the last session if the settings say to restore it, or else its pinned tabs, and
-    /// the pages that the browser was asked to open. The session's other windows come after it.
+    /// Returns the tabs of the first window, and the other windows of the session.
     pub fn take_startup(cx: &mut App) -> (SessionWindow, Vec<SessionWindow>) {
         cx.update_global(|hub: &mut Self, _| {
             let urls = std::mem::take(&mut hub.startup_urls);
@@ -384,13 +366,13 @@ impl Hub {
                 .is_some_and(|settings| settings.restore_previous_session);
             let session = if hub.persist { Session::load() } else { None };
             let (mut first, rest) = match session {
-                // The window that the user worked in last is the last one, which the first window takes.
+                // The window that the user worked in last is last in the session. The first window takes it.
                 Some(mut session) if restore && !session.windows.is_empty() => {
                     let first = session.windows.pop().unwrap_or_default();
                     (first, session.windows)
                 }
                 Some(session) => (SessionWindow::of_tabs(session.pinned_tabs()), Vec::new()),
-                // The browser kept only the pages of its pinned tabs before it kept sessions.
+                // Before the browser kept sessions, it kept only the pages of its pinned tabs.
                 None => {
                     let pinned = hub.ui_state.borrow().pinned_tabs.clone();
                     let tabs = pinned
@@ -406,7 +388,7 @@ impl Hub {
             };
             let restored_unpinned = first.tabs.iter().any(|tab| !tab.pinned);
             if urls.is_empty() && !restored_unpinned {
-                // Pinned tabs alone leave the new tab page to start from.
+                // When only pinned tabs open, add the new tab page to start from.
                 first.tabs.push(SessionTab::default());
                 first.active = Some(first.tabs.len() - 1);
             }
@@ -421,7 +403,6 @@ impl Hub {
         })
     }
 
-    /// Brings the downloads window to the front, opening it if it is not open.
     pub fn show_downloads(cx: &mut App) {
         let (existing, downloads) = {
             let hub = Self::global(cx);
@@ -441,7 +422,7 @@ impl Hub {
         .detach();
     }
 
-    /// The browser is about to quit: saves the session as it is, with every window in it.
+    /// Call this before the windows close. So the saved session keeps every window.
     pub fn quit(cx: &mut App) {
         Self::save_session(true, cx);
         cx.update_global(|hub: &mut Self, _| hub.quitting = true);
@@ -451,14 +432,14 @@ impl Hub {
         self.quitting
     }
 
-    /// Saves the session if it changed, in the background unless `now`. A session of no windows is not saved: the last
-    /// window to close stays in it, to open again with the browser.
+    /// When `now` is `false`, the save runs in the background. The hub does not save a session with no windows. So the
+    /// last window to close stays in the saved session, and it opens again with the browser.
     fn save_session(now: bool, cx: &mut App) {
         let hub = Self::global(cx);
         if !hub.running || hub.quitting || !hub.persist {
             return;
         }
-        // The window that the user works in goes last, to be in front once restored.
+        // The window that the user works in goes last. So it is in front after a restore.
         let mut windows: Vec<&BrowserWindow> = hub.windows.iter().collect();
         windows.sort_by_key(|window| Some(window.id) == hub.focused);
         let windows: Vec<SessionWindow> = windows
@@ -488,12 +469,11 @@ impl Hub {
             .map(|window| window.handle)
     }
 
-    /// The browser windows, in the order they opened.
+    /// In the order that the windows opened.
     pub fn handles(&self) -> Vec<WindowHandle<Browser>> {
         self.windows.iter().map(|window| window.handle).collect()
     }
 
-    /// The browser window that the user works in.
     pub fn focused_window(&self) -> Option<WindowHandle<Browser>> {
         self.focused_handle()
     }
@@ -504,7 +484,7 @@ impl Hub {
             .or_else(|| self.windows.last().map(|window| window.handle))
     }
 
-    /// The window whose browser has the tab, or the extension popup that is a tab.
+    /// The tab can also be an extension popup of the browser.
     fn owner_of(tab: TabId, cx: &App) -> Option<WindowHandle<Browser>> {
         Self::global(cx)
             .windows
@@ -540,7 +520,8 @@ impl Hub {
         match Self::owner_of(tab, cx) {
             Some(handle) => Self::send(Some(handle), event, cx),
             None => {
-                // The tab is gone, or moving to another window. A frame waits in its slot until it is taken.
+                // The tab is gone, or it moves to another window. The engine keeps a frame in its slot until the shell
+                // takes it. So take the frame here.
                 if let (EngineEvent::FrameReady(tab), Some(engine)) =
                     (&event, &Self::global(cx).engine)
                 {
@@ -571,7 +552,8 @@ impl Hub {
         match event {
             EngineEvent::Ready(result) => {
                 if let Err(error) = &result {
-                    // Another Zanybird has the profile, and opened the pages this one was asked to.
+                    // Another Zanybird has the profile. It opened the pages that this one was asked to open. So this
+                    // one quits.
                     if error.starts_with("Zanybird is already running") {
                         log::info!("{error}");
                         cx.quit();
@@ -598,7 +580,7 @@ impl Hub {
                 window: Some(window),
                 ..
             } => Self::send_to_window(window, event, cx),
-            // No window is as private as the tab, which gets one of its own.
+            // No window has the same privacy as the tab. So the tab gets a window of its own.
             EngineEvent::TabOpened {
                 window: None,
                 tab,
@@ -704,8 +686,8 @@ impl Hub {
         }
     }
 
-    /// Ladybird does not restore the previous session unless its settings say to, which Zanybird says once, as it did
-    /// before the settings had a say.
+    /// Ladybird restores the previous session only when its settings say so. Zanybird restored the session before the
+    /// settings had this option. So Zanybird turns the setting on once.
     fn migrate_tab_settings(mut settings: TabSettings, cx: &mut App) -> TabSettings {
         let hub = Self::global(cx);
         if hub.ui_state.borrow().session_restore_migrated {
@@ -731,14 +713,14 @@ fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
             appears_transparent: true,
             traffic_light_position: Some(point(px(14.), px(14.))),
         }),
-        // The toolbar stands in for the title bar, and moves the window itself.
+        // The toolbar replaces the title bar, and the toolbar moves the window itself.
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(640.), px(400.))),
         ..Default::default()
     }
 }
 
-/// The downloads folder, as Ladybird finds it: what `XDG_DOWNLOAD_DIR` names, or else the one in the home folder.
+/// Ladybird finds the downloads folder the same way.
 fn downloads_directory() -> Option<PathBuf> {
     std::env::var_os("XDG_DOWNLOAD_DIR")
         .filter(|directory| !directory.is_empty())

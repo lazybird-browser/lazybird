@@ -26,7 +26,8 @@ ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View>
     , m_window(window)
 {
     attach_to_view();
-    // NB: The shell shows the popup's dialogs over it, which attach_to_view() closes at once otherwise.
+    // attach_to_view() sets dialog hooks that close the popup's dialogs at once. The shell shows the dialogs over the
+    // popup instead, so install the shell's hooks again.
     m_view->install_dialog_hooks();
     m_view->set_accepts_input(false);
     m_engine.show_extension_popup_view(*m_view, m_window);
@@ -59,7 +60,6 @@ void ExtensionPopupInShell::send(ZbExtensionPopupEvent event) const
     callbacks.extension_popup(callbacks.context, event, m_view->tab_id(), m_owner_tab, { id.characters_without_null_termination(), id.length() }, size().width(), size().height());
 }
 
-// The pixels of an icon as BGRA, which the shell takes.
 static Vector<u8> bgra_pixels_of(Gfx::Bitmap const& bitmap)
 {
     Vector<u8> pixels;
@@ -96,7 +96,7 @@ void Engine::send_extension_actions()
     if (!m_toolbar_icons)
         m_toolbar_icons = make<WebView::ExtensionToolbarIcons>([this] { send_extension_actions(); });
 
-    // The buttons show what the extensions set for the active tab, or for every tab.
+    // Without an active tab, the buttons show the state that the extensions set for every tab.
     Optional<u64> tab_view_id;
     if (auto active_tab = active_tab_of_focused_window(); active_tab.has_value()) {
         if (auto* view = find_tab(*active_tab))
@@ -145,7 +145,8 @@ void Engine::send_extension_actions()
             .icon_height = 0,
             .icon = {},
         };
-        // The icon that the extension set is RGBA; that of the manifest is decoded once, in a process of its own.
+        // An icon that the extension set is RGBA, so swap red and blue for the shell. ExtensionToolbarIcons decodes the
+        // icon of the manifest once, in a separate process.
         if (state->icon_serial != 0 && state->icon_rgba.size() == static_cast<size_t>(state->icon_width) * state->icon_height * 4) {
             button.icon_width = state->icon_width;
             button.icon_height = state->icon_height;

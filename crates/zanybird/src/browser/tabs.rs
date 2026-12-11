@@ -1,8 +1,5 @@
-//! What the user does to a tab other than show it: its context menu, pinning, duplicating, and closing the tabs around
-//! it.
-//!
-//! Pinned tabs come first in the list of tabs, in no group. They show only their icons, and only unpinning one lets it
-//! be closed. The browser remembers them from one run to the next.
+//! Pinned tabs come first in the tab list and are in no group. They show only their icons. The user must unpin a tab
+//! before closing it. The browser keeps pinned tabs from one run to the next.
 
 use std::rc::Rc;
 
@@ -16,10 +13,9 @@ use super::{
 };
 use crate::{engine::TabId, theme::Theme};
 
-/// The color of what tells the user that a page records them, as the system's own indicators are.
+/// The same red as the system's own recording indicators.
 const RECORDING_COLOR: u32 = 0xe5484d;
 
-/// A menu item that does `f` to the browser.
 pub(super) fn on_browser(
     browser: &WeakEntity<Browser>,
     f: impl Fn(&mut Browser, &mut Window, &mut Context<Browser>) + 'static,
@@ -39,7 +35,7 @@ impl Browser {
             .any(|candidate| candidate.id == tab && candidate.pinned)
     }
 
-    /// How many tabs are pinned, which are the first ones of the list.
+    /// Pinned tabs are always the first tabs in the list.
     pub(super) fn pinned_count(&self) -> usize {
         self.tabs.iter().take_while(|tab| tab.pinned).count()
     }
@@ -96,7 +92,7 @@ impl Browser {
                 if muted { "Unmute Tab" } else { "Mute Tab" },
                 on_browser(&browser, move |this, _, cx| this.toggle_tab_muted(tab, cx)),
             )
-            // A tab that hasn't loaded has no page to mute yet.
+            // A tab that has not loaded has no page to mute yet.
             .enabled(!unloaded),
             if in_group {
                 Entry::item(
@@ -167,7 +163,7 @@ impl Browser {
             )
             .enabled(has_below),
         ];
-        // Moving the tab to another window goes after the split's entries.
+        // The entries that move the tab to another window go after the split's entries.
         let at = entries
             .iter()
             .position(|entry| matches!(entry, Entry::Separator))
@@ -183,7 +179,7 @@ impl Browser {
         if state.unloaded {
             return;
         }
-        // The tab shows the new state at once, which the engine then confirms.
+        // The tab shows the new state at once. The engine confirms it later.
         state.muted = !state.muted;
         let muted = state.muted;
         if let Some(engine) = &self.engine {
@@ -192,9 +188,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// The icons that say what the tab's page does: that it uses the camera, the microphone or the user's location,
-    /// and a button that mutes or unmutes its sound while it plays sound or is muted. A muted tab keeps its button, as
-    /// that is where it is unmuted.
+    /// A muted tab keeps its sound button, because the user unmutes the tab with it.
     pub(super) fn render_tab_indicators(
         &self,
         tab: &Tab,
@@ -271,8 +265,6 @@ impl Browser {
         )
     }
 
-    /// A small mark on a tab's icon, for the tabs that show only their icons, saying that the page plays sound, is
-    /// muted, or records the user. Clicking the sound's mark mutes or unmutes the tab.
     pub(super) fn render_tab_icon_badge(
         &self,
         tab: &Tab,
@@ -331,7 +323,6 @@ impl Browser {
         )
     }
 
-    /// Closes the tabs that are not pinned and that `should_close` picks.
     fn close_tabs_where(
         &mut self,
         should_close: impl Fn(&super::Tab) -> bool,
@@ -349,7 +340,6 @@ impl Browser {
         }
     }
 
-    /// Opens the tab's page again in a tab next to it, in its group.
     fn duplicate_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let Some(original) = self.tabs.iter().find(|candidate| candidate.id == tab) else {
             return;
@@ -383,7 +373,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Takes the tab out of its group, to just after the group's other tabs, so that they stay next to each other.
+    /// The tab moves to just after the other tabs of its group. So the tabs of the group stay next to each other.
     fn remove_tab_from_group(&mut self, tab: TabId, cx: &mut Context<Self>) {
         let Some(group) = self
             .tabs
@@ -405,7 +395,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Pins a tab to the end of the pinned tabs, or unpins it to the start of the others.
     pub(super) fn set_tab_pinned(&mut self, tab: TabId, pinned: bool, cx: &mut Context<Self>) {
         let Some(index) = self.tab_index(tab) else {
             return;

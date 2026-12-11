@@ -1,5 +1,3 @@
-//! The menus of the page and of the browser, and their key bindings.
-
 use gpui::TestAppContext;
 
 use super::BrowserTest;

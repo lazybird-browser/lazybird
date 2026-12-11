@@ -28,7 +28,8 @@ namespace {
 
 Atomic<u64> s_next_tab_id { 1 };
 
-// What the other threads queue the engine's work with, while it runs.
+// Other threads queue work for the engine through these. They are null while the engine does not run. Then
+// run_on_engine() drops the work.
 Mutex s_engine_lock;
 Zanybird::Engine* s_engine { nullptr };
 RefPtr<Core::WeakEventLoopReference> s_engine_event_loop;
@@ -70,8 +71,8 @@ Web::DevicePixelSize device_pixel_size(uint32_t width, uint32_t height)
 
 namespace {
 
-// The tokens of the synchronized resizes whose frames the page hosts held or let go, which the shell waits for on its
-// own thread.
+// A page host adds the token of a synchronized resize when it holds the frame or lets it go. The shell waits for the
+// tokens on its own thread.
 std::mutex s_resize_mutex;
 std::condition_variable s_resize_condition;
 HashTable<u64> s_held_resize_tokens;
@@ -115,7 +116,7 @@ extern "C" {
 
 int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
 {
-    // A helper process that goes away leaves a socket that fails to write, which must not end this process.
+    // A write to the socket of a helper process that exited fails with SIGPIPE. That signal must not stop this process.
     signal(SIGPIPE, SIG_IGN);
 
     auto report_failure = [&](StringView message) {
@@ -123,7 +124,7 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
         return 1;
     };
 
-    // NB: The application keeps the arguments for as long as it lives, so they live as long as this does.
+    // The application keeps the arguments for its whole life. So the storage must live as long as the application.
     Vector<ByteString> argument_storage;
     argument_storage.append("zanybird"sv);
     argument_storage.append("--profile-path"sv);
@@ -152,7 +153,7 @@ int zb_engine_run(ZbConfig const* config, ZbCallbacks const* callbacks)
     }
     OwnPtr<Zanybird::Engine> engine = engine_or_error.release_value();
 
-    // NB: Another Zanybird has the profile, and opened what this one was asked to open.
+    // Another Zanybird owns the profile. It opened the URLs that this one got.
     if (engine->should_exit_after_profile_coordination())
         return report_failure("Zanybird is already running with this profile, which opened the pages instead."sv);
 
@@ -535,7 +536,7 @@ void zb_tab_mouse_event(ZbTabId tab_id, ZbMouseEvent const* event)
 void zb_tab_key_event(ZbTabId tab_id, ZbKeyEvent const* event)
 {
     run_on_tab(tab_id, [copy = *event, key = copy_string(event->key, event->key_length), text = copy_string(event->text, event->text_length)](Zanybird::View& view) mutable {
-        // NB: The strings of the event are only good for the call that passed them, so it gets the copies.
+        // The strings of the event are valid only during the call that passed them. So the event points to the copies.
         copy.key = key.characters();
         copy.key_length = key.length();
         copy.text = text.characters();

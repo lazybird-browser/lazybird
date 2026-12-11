@@ -1,6 +1,5 @@
-//! Previews of tabs: resting the pointer on a tab shows a card with a picture of its page, as the Compositor last showed
-//! it, its title and its site. The picture of a tab is taken when another one replaces it, and again when the card
-//! opens, so a tab that was never shown has none.
+//! The picture in a preview shows the page as the Compositor last showed it. A tab gets a new picture when another tab
+//! replaces it, and again when the card opens. So a tab that never showed has no picture.
 
 use std::{sync::Arc, time::Duration};
 
@@ -12,13 +11,12 @@ use gpui::{
 use super::{Browser, TabLayout, sidebar::RAIL_WIDTH, tab_strip::TAB_STRIP_HEIGHT};
 use crate::{engine::TabId, theme::Theme};
 
-/// How long the pointer rests on a tab before its card shows.
 const PREVIEW_DELAY: Duration = Duration::from_millis(500);
 const CARD_WIDTH: f32 = 280.;
 
 pub(super) struct HoveredTab {
     tab: TabId,
-    /// Where the card goes, once it shows.
+    /// `None` until the card shows.
     position: Option<Point<Pixels>>,
     _show: Task<()>,
 }
@@ -30,7 +28,6 @@ impl HoveredTab {
 }
 
 impl Browser {
-    /// Shows a preview of the tab while the pointer rests on it.
     pub(super) fn tab_hovered(
         &mut self,
         tab: TabId,
@@ -65,7 +62,7 @@ impl Browser {
 
     fn show_tab_preview(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let pointer = window.mouse_position();
-        // The card goes beside the sidebar, at the tab's height, or under the tab strip.
+
         let position = match self.tab_layout() {
             TabLayout::Horizontal => {
                 point(pointer.x - px(CARD_WIDTH / 2.), px(TAB_STRIP_HEIGHT + 4.))
@@ -91,7 +88,8 @@ impl Browser {
             return;
         }
         hovered.position = Some(position);
-        // A tab that shows its page has a fresh picture of it; another one has what it showed last.
+        // A tab that shows its page has a fresh picture of it. Another tab has only the picture of what it showed
+        // last. So ask the engine for a new picture.
         if let Some(engine) = &self.engine
             && !self.tab_is_shown(tab)
         {
@@ -100,7 +98,7 @@ impl Browser {
         cx.notify();
     }
 
-    /// Whether the page area shows the tab now, which leaves its preview nothing to add.
+    /// When the page area shows the tab, a preview of the tab adds nothing.
     fn tab_is_shown(&self, tab: TabId) -> bool {
         self.active_tab == Some(tab) || self.is_split(tab)
     }
@@ -205,7 +203,6 @@ impl Browser {
                                         )
                                     }),
                             )
-                            // The card fades in.
                             .with_animation(
                                 ("tab-preview", hovered.tab as usize),
                                 Animation::new(Duration::from_millis(160))

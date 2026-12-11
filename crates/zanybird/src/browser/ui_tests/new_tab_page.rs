@@ -1,5 +1,3 @@
-//! The new tab page, which the window's blur shows through as far as the user sets.
-
 use gpui::{TestAppContext, WindowBackgroundAppearance};
 
 use super::BrowserTest;
@@ -44,7 +42,7 @@ fn the_slider_in_the_new_tab_pages_menu_sets_its_opacity(cx: &mut TestAppContext
         "the menu stays open, to move the slider again"
     );
 
-    // A page that is wholly opaque has nothing to show through, so the window draws no blur.
+    // At full opacity, nothing shows through the page. So the window draws no blur.
     test.click_across("new-tab-page-opacity-slider", 0.99);
     assert_eq!(test.new_tab_page_opacity(), 1.);
     assert_eq!(test.background(), WindowBackgroundAppearance::Opaque);

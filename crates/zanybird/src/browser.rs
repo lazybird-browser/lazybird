@@ -1,6 +1,3 @@
-//! The browser window: a toolbar across the top, the bookmarks bar under it, the tabs in a sidebar on the left, and the
-//! active tab's page.
-
 mod app_menu;
 mod automation;
 mod bookmarks_bar;
@@ -115,14 +112,11 @@ const DEFAULT_SIDEBAR_WIDTH: f32 = 240.;
 const MIN_SIDEBAR_WIDTH: f32 = 160.;
 const MAX_SIDEBAR_WIDTH: f32 = 480.;
 const TOOLBAR_HEIGHT: f32 = 44.;
-/// The least room between the toolbar's buttons and the location bar, and after the location bar, which moves the
-/// window when dragged.
+/// The smallest gap on each side of the location bar. The user drags these gaps to move the window.
 const TOOLBAR_DRAG_GAP: f32 = 28.;
-/// The widest the location bar gets.
 const MAX_LOCATION_BAR_WIDTH: f32 = 1400.;
-/// Room for the window's traffic lights at the start of the toolbar.
 const TRAFFIC_LIGHTS_WIDTH: f32 = 78.;
-/// The page size that tabs start with before the page area is first laid out.
+/// Tabs start at this size until the page area is laid out for the first time.
 const DEFAULT_PAGE_SIZE: DeviceSize = DeviceSize {
     width: 1200,
     height: 800,
@@ -135,43 +129,41 @@ struct Tab {
     is_loading: bool,
     can_go_back: bool,
     can_go_forward: bool,
-    /// The newest frame, which only the active tab keeps.
+    /// Only the active tab keeps its newest frame.
     frame: Option<(Arc<RenderImage>, f32)>,
     favicon: Option<Arc<RenderImage>>,
-    /// A picture of the page as it last showed, for the tab's preview.
     preview: Option<Arc<RenderImage>>,
     cursor: CursorStyle,
     hovered_link: Option<SharedString>,
     group: Option<GroupId>,
-    /// Pinned tabs come first, in no group, and only close once unpinned.
+    /// Pinned tabs come first in the list and are in no group. A pinned tab closes only after the user unpins it.
     pinned: bool,
-    /// What the page asks of the user, which shows while the tab does.
+    /// The dialog shows only while the tab shows.
     dialog: Option<page_dialogs::PageDialog>,
-    /// A tab of a restored session that the engine has not opened yet, which it does once the tab is shown.
+    /// The tab comes from a restored session, and the engine has not opened it yet. The engine opens it when the tab
+    /// shows.
     unloaded: bool,
-    /// What the page asks to use, oldest first, of which the first shows while the tab does.
+    /// Oldest first. Only the first prompt shows, and only while the tab shows.
     permission_prompts: Vec<permission_prompts::PendingPermission>,
-    /// What the page's focused field tells an input method.
     input_method: crate::engine::InputMethodState,
-    /// How much the page is zoomed, as a factor of its size.
+    /// A factor of the page's normal size.
     zoom: f64,
-    /// What the tab shows that its page does, as play sound or use the camera.
     indicators: crate::engine::TabIndicators,
-    /// Whether the tab's sound is muted, as it shows, which changes as soon as the user mutes the tab.
+    /// The muted state that the tab shows. It changes as soon as the user mutes the tab.
     muted: bool,
-    /// Whether the engine said last that the tab's sound is muted.
+    /// The muted state that the engine reported last.
     engine_muted: bool,
-    /// The step of a WebAuthn ceremony of the page, as signing in with a passkey, which shows while the tab does.
+    /// The current step of the page's WebAuthn ceremony, for example a sign-in with a passkey. It shows only while the
+    /// tab shows.
     passkey: Option<passkey_prompt::PasskeyState>,
 }
 
-/// Where a new tab goes, and how it starts.
 #[derive(Clone, Copy, Default)]
 struct OpenTab {
-    /// The tab to put it after, rather than at the end of the list.
+    /// `None` puts the new tab at the end of the list.
     after: Option<TabId>,
     pinned: bool,
-    /// Whether it opens behind the active tab, rather than becoming it.
+    /// The new tab opens behind the active tab and does not become active.
     background: bool,
 }
 
@@ -204,14 +196,12 @@ impl Tab {
     }
 }
 
-/// Where the tabs are, as the Tabs section of the settings says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TabLayout {
-    /// Along the top of the window.
     Horizontal,
     /// In a sidebar, under the toolbar.
     Vertical,
-    /// In a sidebar that also holds the toolbar while it is open.
+    /// In a sidebar. While the sidebar is open, it also holds the toolbar.
     Sidebar,
 }
 
@@ -223,37 +213,32 @@ enum EngineState {
 }
 
 pub struct Browser {
-    /// The window's name for the engine, whose tabs it shows.
     window_id: WindowId,
-    /// Whether the window's tabs are in the private session.
     privacy: Privacy,
-    /// What the window opens once the engine is ready.
+    /// The window opens these contents when the engine is ready.
     pending_contents: Option<WindowContents>,
     engine: Option<Engine>,
     engine_state: EngineState,
     tabs: Vec<Tab>,
     active_tab: Option<TabId>,
-    /// The groups of the tabs, in no particular order. The tabs of a group are next to each other in `tabs`.
+    /// The groups are in no particular order. The tabs of a group are next to each other in `tabs`.
     groups: Vec<TabGroup>,
     next_group_id: u64,
     group_editor: Option<GroupEditor>,
-    /// Whether the sidebar shows the full list, rather than the rail of icons.
+    /// `true` shows the full list. `false` shows the rail of icons.
     sidebar_expanded: bool,
-    /// How wide the full list is, which the user sets by dragging its edge.
     sidebar_width: f32,
-    /// Whether the full list floats over the page, while the pointer rests on the rail.
+    /// The full list floats over the page while the pointer rests on the rail.
     sidebar_peek: bool,
     peek_task: Option<Task<()>>,
-    /// Counts the times the sidebar was switched, and the times the list slid out over the page, which start their
-    /// slides over.
+    /// These counters are part of the IDs of the slide animations. So each change starts its slide again.
     sidebar_toggles: usize,
     peek_count: usize,
-    /// The bookmarks, which every window shares.
+    /// Every window shares the bookmarks.
     bookmarks: Rc<RefCell<Bookmarks>>,
-    /// Whether the pointer is over the toolbar or the bookmarks bar, which shows the bar when the settings say to show it
-    /// on hover.
+    /// The pointer is over the toolbar or the bookmarks bar. With the on-hover setting, this shows the bookmarks bar.
     bookmarks_bar_hovered: bool,
-    /// Where the bookmarks bar is in the window, as last painted, which the menus of its folders open under.
+    /// The bounds of the last paint, in window coordinates. The menus of the bar's folders open below these bounds.
     bookmarks_bar_bounds: Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     location_bar: Entity<LocationBar>,
     theme: Theme,
@@ -262,64 +247,53 @@ pub struct Browser {
     bookmark_editor: Option<bookmarks_bar::BookmarkEditor>,
     new_tab_page: new_tab_page::NewTabPage,
     extension_prompt: Option<extensions::ExtensionPromptState>,
-    /// The Appearance section of the settings, which the chrome follows.
     appearance_settings: AppearanceSettings,
-    /// The Tabs section of the settings, which say where the tabs are. The sidebar's width and whether it is open are
-    /// kept there too.
+    /// The settings also keep the sidebar's width and whether the sidebar is open.
     tab_settings: TabSettings,
     system_accent: gpui::Hsla,
-    /// The native view that shows the active tab's page from the Compositor's remote layer.
     page_view: Option<PageView>,
-    /// The CoreAnimation context the page view shows, if any. Without one, the page area paints copies of the frames.
+    /// The CoreAnimation context that the page view shows. With `None`, the page area paints copies of the frames.
     remote_layer: Option<NonZeroU32>,
-    /// Focused while keys go to the page. It belongs to the page view when there is one.
+    /// This handle has focus while keys go to the page. When there is a page view, the handle belongs to the page view.
     page_focus: FocusHandle,
-    /// A context menu, or the options of a `<select>`, over the page.
+    /// A context menu or the options of a `<select>` element.
     page_popup: Option<page_popups::PagePopup>,
     site_settings: Option<site_settings::SiteSettingsPanel>,
-    /// The screenshot that the user takes of the active tab's page.
     screenshot: Option<screenshot::Screenshot>,
-    /// What the window was last told to draw behind its contents: the blur that the new tab page shows through.
+    /// The value that the window got last. The new tab page shows the window's blur through the page.
     background_appearance: WindowBackgroundAppearance,
     notice: Option<page_popups::Notice>,
-    /// The title of the element that the pointer rests on, and the message of a form control that did not take what
-    /// the user entered.
     tooltip: Option<page_bubbles::PageBubble>,
     validation_message: Option<page_bubbles::PageBubble>,
-    /// The Paste button of a page that asks to read the clipboard.
     paste_prompt: Option<page_bubbles::PastePrompt>,
-    /// A swipe through the active tab's history, while the user makes it.
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
     split: Option<split::Split>,
     split_pane: Option<split::SplitPane>,
     hovered_tab: Option<tab_previews::HoveredTab>,
-    /// Where the tab being dragged in the sidebar would go, which the tab under the pointer says.
+    /// The tab under the pointer, and the place next to it where the dragged tab would go.
     tab_drop_hint: Option<(TabId, sidebar::DropPlace)>,
     extension_buttons: extension_buttons::ExtensionButtons,
     app_menu: app_menu::AppMenu,
-    /// The tabs that were active before, the latest last, which a split shows beside the active one.
+    /// The latest is last. A split shows the latest beside the active tab.
     previous_active_tabs: Vec<TabId>,
     downloads: Entity<crate::downloads::Downloads>,
-    /// What the find bar looked for last, which it starts with when it opens again.
+    /// The find bar starts with this query when it opens again.
     last_find_query: Option<String>,
-    /// What an input method composes, in which tab's page.
     marked_text: Option<(TabId, String)>,
-    /// Numbers the scripts run in pages, whose results come back with the number.
+    /// The engine sends the result of a script back with the script's number.
     next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
-    /// Resizes the page together with the window.
     resize_sync: Rc<crate::resize_sync::ResizeSync>,
-    /// What the browser remembers of its interface, which every window shares.
+    /// Every window shares this state.
     ui_state: Rc<RefCell<UiState>>,
     save_ui_state: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
-/// The popover that names, colors, ungroups or closes a tab group.
 struct GroupEditor {
     group: GroupId,
-    /// Where the editor's top left corner is, in the window.
+    /// The top left corner, in window coordinates.
     position: gpui::Point<gpui::Pixels>,
     name_field: Entity<InputState>,
     _subscription: Subscription,
@@ -352,13 +326,14 @@ impl Browser {
         if let Some(handle) = window.window_handle().downcast::<Self>() {
             Hub::register_window(window_id, handle, cx);
         }
-        // A window that opens once the engine runs starts with the settings that it would have been told.
+        // A window that opens after the engine started did not get the settings that the engine sent at the start. So
+        // call `engine_started` now.
         if engine_is_running {
             cx.defer_in(window, |this, window, cx| this.engine_started(window, cx));
         }
 
-        // NB: A test has no Compositor to show pages, and builds no AppKit views off the main thread, so its pages are
-        //     the copies of their frames.
+        // A test has no Compositor to show pages. A test also must not make AppKit views, because it does not run on
+        // the main thread. So a test's pages show copies of their frames.
         let page_view = engine.clone().filter(|_| !cx.is_test()).and_then(|engine| {
             PageView::new(engine, window, cx)
                 .inspect_err(|error| log::error!("Unable to create the page view: {error:#}"))
@@ -372,7 +347,8 @@ impl Browser {
         let mut subscriptions = vec![
             cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
             cx.on_focus(&page_focus, window, |this, window, cx| {
-                // Clicking into the left pane of a split makes its tab the active one.
+                // The page focus belongs to the left pane of a split. So a click into the left pane makes the left tab
+                // active.
                 if let Some(split) = &this.split
                     && this.active_tab == Some(split.right)
                 {
@@ -384,7 +360,8 @@ impl Browser {
                 }
             }),
             cx.on_blur(&page_focus, window, |this, _, _| {
-                // A menu that the page opened has the keyboard for the page, which would close the menu on losing it.
+                // A menu that the page opened takes the keyboard for the page. If the page loses the focus, the page
+                // closes the menu. So do not tell the engine.
                 if this.page_popup_is_open() {
                     return;
                 }
@@ -398,7 +375,8 @@ impl Browser {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     Hub::window_activated(this.window_id, cx);
-                    // The menus and fields take their colors from the window the user works in, which may be private.
+                    // gpui-component's theme is global. The menus and fields take their colors from the active window,
+                    // and that window can be private.
                     this.theme.apply_to_components(cx);
                     cx.refresh_windows();
                 }
@@ -443,7 +421,7 @@ impl Browser {
             new_tab_page: Default::default(),
             extension_prompt: None,
             appearance_settings: AppearanceSettings::default(),
-            // Until the engine says otherwise, the tabs are where they were last time.
+            // The tabs stay where they were last time until the engine sends the settings.
             tab_settings: TabSettings {
                 vertical_tabs: true,
                 vertical_tabs_expanded: !sidebar_collapsed,
@@ -492,7 +470,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Frames come too often to log, and scripts' results can be long.
+        // Do not log frames or script results. Frames come too often, and script results can be long.
         if !matches!(
             event,
             EngineEvent::FrameReady(_) | EngineEvent::ScriptResult { .. }
@@ -503,7 +481,7 @@ impl Browser {
             EngineEvent::Ready(Ok(())) => {
                 self.engine_state = EngineState::Running;
                 if let Some(engine) = &self.engine {
-                    // The engine did not hear of the window before it ran.
+                    // The engine drops the commands that come before it runs. So tell it about the window again.
                     engine.open_window(self.window_id, self.privacy.is_private());
                     engine.set_system_appearance(window_is_dark(window));
                     engine.send_downloads();
@@ -515,8 +493,9 @@ impl Browser {
             }
             EngineEvent::Stopped(exit_code) => {
                 log::info!("The engine stopped with exit code {exit_code}");
-                // An engine that ran stops when the app quits, or when the process is asked to end, as by SIGTERM,
-                // which the engine handles. The browser has nothing to show without it either way.
+                // An engine that ran stops when the app quits. It also stops when the process gets a request to end,
+                // for example SIGTERM, because the engine handles that signal. In both cases, the browser has nothing
+                // to show without the engine. So the app quits.
                 if matches!(self.engine_state, EngineState::Running) {
                     cx.quit();
                 }
@@ -543,7 +522,6 @@ impl Browser {
                     .and_then(|opener| self.tab_index(opener))
                     .map_or(self.tabs.len(), |index| index + 1)
                     .max(self.pinned_count());
-                // A tab that a page opens joins the group of the page's tab, next to it.
                 let mut new_tab = Tab::new(tab);
                 new_tab.group = opener
                     .and_then(|opener| self.tabs.iter().find(|tab| tab.id == opener))
@@ -560,7 +538,8 @@ impl Browser {
                 }
             }
             EngineEvent::UrlChanged(tab, url) => {
-                // The still of a page that another took the place of is of nothing there now.
+                // A new URL replaces the page. So a screenshot's still image of the old page shows nothing that is
+                // there now.
                 if self
                     .tabs
                     .iter()
@@ -590,7 +569,7 @@ impl Browser {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.is_loading = is_loading;
                 }
-                // A page that loaded has other matches.
+                // When a page finishes loading, the find matches can change.
                 if !is_loading {
                     self.refresh_find(tab, cx);
                 }
@@ -616,7 +595,7 @@ impl Browser {
                 if self.shows_remote_layer() {
                     return;
                 }
-                // Only the active tab is shown, and the engine sends a tab its frame again when it becomes active.
+                // Only the active tab shows. When a tab becomes active, the engine sends its frame again.
                 if self.active_tab != Some(tab) {
                     return;
                 }
@@ -632,7 +611,7 @@ impl Browser {
                 let previous = self
                     .tab_mut(tab)
                     .and_then(|tab| tab.frame.replace((image, scale_factor)));
-                // Each frame is a texture of its own, which has to go once the next frame replaces it.
+                // Each frame is a separate texture. So drop the old texture when the next frame replaces it.
                 if let Some((previous, _)) = previous {
                     cx.drop_image(previous, Some(window));
                 }
@@ -673,7 +652,7 @@ impl Browser {
                         None => "copies of the frames".into(),
                     }
                 );
-                // The engine sends the frames again once it has no remote layer.
+                // When the remote layer goes away, the engine sends the frames again. So the copies are not necessary.
                 if self.shows_remote_layer() {
                     self.drop_frames(window, cx);
                 }
@@ -863,7 +842,7 @@ impl Browser {
     }
 
     fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The user may have changed the accent color along with the appearance.
+        // The user can change the accent color together with the appearance.
         self.system_accent = system_accent_color();
         if let Some(engine) = &self.engine {
             engine.set_system_appearance(window_is_dark(window));
@@ -871,7 +850,6 @@ impl Browser {
         self.update_theme(window, cx);
     }
 
-    /// Whether the chrome takes the dark appearance, as the settings and the system say.
     fn chrome_is_dark(&self, window: &Window) -> bool {
         appearance_is_dark(
             self.appearance_settings.interface_theme,
@@ -879,7 +857,6 @@ impl Browser {
         )
     }
 
-    /// The name of the theme chosen for the appearance the chrome takes.
     pub(super) fn chosen_theme_name(&self, window: &Window) -> SharedString {
         let ui_state = self.ui_state.borrow();
         if self.chrome_is_dark(window) {
@@ -897,7 +874,7 @@ impl Browser {
         }
     }
 
-    /// The colors of the theme with this name, or of Ladybird's own theme for the chrome's appearance.
+    /// When no theme has this name, or the theme has no colors, returns Ladybird's own theme.
     pub(super) fn theme_named(&self, name: &str, window: &Window) -> Theme {
         let is_dark = self.chrome_is_dark(window);
         let entry = self.themes.find(name);
@@ -911,16 +888,16 @@ impl Browser {
         }
     }
 
-    /// Shows the chrome in the theme chosen for its appearance.
     pub fn update_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = self.chosen_theme_name(window);
         let theme = self.theme_named(&name, window);
         self.set_theme(theme, cx);
     }
 
-    /// Shows the chrome in these colors, as the theme picker does while the user moves through the themes.
+    /// The theme picker calls this while the user moves through the themes.
     pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
-        // A private window is violet whatever the theme, as Ladybird's are, and leaves the downloads window be.
+        // A private window is always violet, as Ladybird's private windows are. A private window does not change the
+        // theme of the downloads window.
         let theme = match self.privacy {
             Privacy::Normal => {
                 self.downloads
@@ -936,7 +913,6 @@ impl Browser {
         cx.notify();
     }
 
-    /// Tells the location bar whether the active tab's page can be bookmarked, and whether it is.
     pub(super) fn sync_location_bar(&mut self, cx: &mut Context<Self>) {
         let state = BookmarkState {
             can_bookmark: self.active_tab().is_some_and(|tab| can_bookmark(&tab.url)),
@@ -979,19 +955,19 @@ impl Browser {
         }
     }
 
-    /// Whether the open sidebar holds the toolbar, which leaves no toolbar row.
+    /// When this is true, the window has no toolbar row.
     fn toolbar_in_sidebar(&self) -> bool {
         self.tab_layout() == TabLayout::Sidebar && self.sidebar_expanded
     }
 
-    /// Whether the sidebar is on the right of the page. With the toolbar in it, it is always on the left.
+    /// A sidebar that holds the toolbar is always on the left.
     fn sidebar_on_right(&self) -> bool {
         self.tab_layout() == TabLayout::Vertical && self.tab_settings.vertical_tabs_on_right
     }
 
     fn tab_settings_changed(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
-        // Zanybird kept the sidebar's state itself before the settings did, and showed its tabs in the sidebar, which the
-        // settings now say once.
+        // Before the settings kept the sidebar's state, Zanybird kept it and always showed the tabs in the sidebar. So
+        // copy that state into the settings once.
         let migrated =
             std::mem::replace(&mut self.ui_state.borrow_mut().tab_settings_migrated, true);
         if !migrated {
@@ -1083,7 +1059,7 @@ impl Browser {
             None if options.pinned => pinned_count,
             None => self.tabs.len(),
         };
-        // The pinned tabs stay first.
+        // Pinned tabs must stay before the other tabs.
         let index = if options.pinned {
             index.min(pinned_count)
         } else {
@@ -1096,7 +1072,7 @@ impl Browser {
         }
         self.activate_tab(tab, window, cx);
 
-        // A new tab is for typing where to go, unless it was opened somewhere already.
+        // A new tab without a location is for typing a location.
         if text.is_empty() {
             self.focus_location_bar(window, cx);
         } else {
@@ -1109,13 +1085,13 @@ impl Browser {
         if self.active_tab == Some(tab) {
             return;
         }
-        // The panel of a site's settings, and a screenshot, are of the tab that was active.
+        // The site settings panel and the screenshot belong to the tab that was active.
         self.close_site_settings(cx);
         self.close_screenshot(window, cx);
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // A tab outside the split ends it.
+        // Activating a tab outside the split ends the split.
         if self
             .split
             .as_ref()
@@ -1133,11 +1109,11 @@ impl Browser {
         self.hovered_tab = None;
         let main_pane_tab = self.main_pane_tab();
         if let Some(previous) = self.active_tab.take() {
-            // The tab's preview shows what it showed last.
+            // The tab's preview then shows the page as the tab showed it last.
             engine.request_preview(previous);
             self.previous_active_tabs.retain(|other| *other != previous);
             self.previous_active_tabs.push(previous);
-            // The two tabs of a split both stay shown.
+            // Both tabs of a split stay shown.
             if !self.is_split(previous) {
                 engine.set_tab_active(previous, false);
                 let frame = self.tab_mut(previous).and_then(|tab| tab.frame.take());
@@ -1151,7 +1127,7 @@ impl Browser {
         if !self.load_tab(tab, true, window) {
             engine.set_tab_active(tab, true);
         }
-        // The main page view shows the left tab of a split, whichever of the two is active.
+        // The main page view shows the left tab of a split, also when the right tab is active.
         if self.main_pane_tab() != main_pane_tab || main_pane_tab.is_none() {
             let cursor = self
                 .tabs
@@ -1188,7 +1164,7 @@ impl Browser {
         if let Some(engine) = &self.engine {
             engine.close_tab(tab);
         }
-        // The engine confirms with TabClosed, which finds the tab gone already.
+        // The engine answers with `TabClosed`. Then `remove_tab` does not find the tab and does nothing.
         self.remove_tab(tab, window, cx);
     }
 
@@ -1207,7 +1183,7 @@ impl Browser {
         let removed = self.tabs.remove(index);
         self.prune_groups();
         self.previous_active_tabs.retain(|other| *other != tab);
-        // A split ends with either of its tabs. The other one stays shown if it was the active one.
+        // Closing either tab of a split ends the split. The other tab stays shown if it was the active tab.
         if self.split.as_ref().is_some_and(|split| split.contains(tab)) {
             self.split = None;
             if let Some(engine) = &self.engine {
@@ -1251,7 +1227,7 @@ impl Browser {
         if self.active_tab == Some(tab) {
             self.close_page_popup(cx);
             self.active_tab = None;
-            // The tab below the closed one takes its place, or the one above it at the end of the list.
+            // The tab below the closed tab becomes active. At the end of the list, the tab above it becomes active.
             let next = self
                 .tabs
                 .get(index)
@@ -1268,14 +1244,14 @@ impl Browser {
                 }
             }
         }
-        // A window whose last tab went closes, unless it is the only one.
+        // A window closes when its last tab closes, unless it is the only window.
         if self.tabs.is_empty() && Hub::global(cx).window_count() > 1 {
             window.remove_window();
         }
         cx.notify();
     }
 
-    /// Gives the keyboard to the active tab: to the dialog its page asked for, if any, or to the page.
+    /// When the page shows a dialog, the dialog gets the keyboard.
     pub(super) fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus_page_dialog(window, cx) {
             let focus = self.active_pane_focus(cx);
@@ -1296,13 +1272,12 @@ impl Browser {
         }
     }
 
-    /// Carries out an edit from the Edit menu in the page, or in the field that has the keyboard.
     fn edit(&mut self, command: EditCommand, window: &mut Window, cx: &mut Context<Self>) {
         if self.page_focus.is_focused(window) {
             self.with_active_tab(|engine, tab| engine.edit(tab, command));
             return;
         }
-        // NB: gpui-component's `has_focused_input` needs its root view, which this window has none of.
+        // gpui-component's `has_focused_input` needs gpui-component's `Root` view. This window does not use `Root`.
         crate::location_bar::edit_focused_input(command, window, cx);
     }
 
@@ -1322,14 +1297,14 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // The keys of the fields over the page, as the find bar's, are theirs. An input method that composes text has
-        // the keys until it settles.
+        // Fields over the page, for example the find bar, handle their own keys. While an input method composes text,
+        // it gets the keys.
         if !self.active_pane_focus(cx).is_focused(window) || self.is_composing() {
             return;
         }
         let keystroke = &event.keystroke;
-        // A key that types text types it in the page itself. The input method gets the others, as dead keys, which
-        // type nothing until the next key.
+        // The page types the text of a key itself, so the key must not reach the input method. The input method gets
+        // the other keys, for example dead keys. A dead key types nothing until the next key.
         let dead_key = keystroke
             .key_char
             .as_deref()
@@ -1381,7 +1356,6 @@ impl Browser {
         });
     }
 
-    /// The buttons at the start of the toolbar: the sidebar's, if there is a sidebar, and the ones that navigate.
     fn render_nav_buttons(
         &self,
         theme: Theme,
@@ -1436,7 +1410,6 @@ impl Browser {
             )
     }
 
-    /// The toolbar across the top of the window, which starts after the traffic lights unless a tab strip is above it.
     fn render_toolbar(
         &self,
         theme: Theme,
@@ -1454,14 +1427,14 @@ impl Browser {
             .bg(theme.chrome)
             .border_b_1()
             .border_color(theme.border)
-            // The toolbar stands in for the title bar, so it moves the window, as a title bar would.
+            // The toolbar takes the place of the title bar. So a drag on the toolbar moves the window.
             .on_mouse_down(MouseButton::Left, move_window)
-            // The location bar stays where it is whether the sidebar shows the list or the rail.
+            // The location bar stays in the same place when the sidebar shows the list and when it shows the rail.
             .child(
                 self.render_nav_buttons(theme, !under_tab_strip, cx)
                     .when(!under_tab_strip, |this| this.pl(px(TRAFFIC_LIGHTS_WIDTH))),
             )
-            // The gaps either side of the location bar are left empty, for moving the window.
+            // Keep the gaps on each side of the location bar empty. The user drags them to move the window.
             .child(div().flex_none().w(px(TOOLBAR_DRAG_GAP)))
             .child(
                 div()
@@ -1483,9 +1456,8 @@ impl Browser {
             )
     }
 
-    /// The buttons at the end of the toolbar: the extensions', the downloads' and the browser menu's.
     fn render_extension_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        // NB: Extensions do not run in private windows.
+        // Extensions do not run in private windows.
         let mut buttons = match self.privacy {
             Privacy::Normal => self.render_extension_toolbar_buttons(theme, cx),
             Privacy::Private => Vec::new(),
@@ -1498,7 +1470,6 @@ impl Browser {
         buttons
     }
 
-    /// The button that shows the downloads, with the progress of those that run.
     fn render_downloads_button(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let progress = self.downloads.read(cx).active_progress();
         toolbar_button("downloads", IconName::Download, true, theme)
@@ -1529,12 +1500,11 @@ impl Browser {
             .into_any_element()
     }
 
-    /// Brings the downloads window to the front, opening it if it is not open.
     fn show_downloads(&mut self, _: &ShowDownloads, _: &mut Window, cx: &mut Context<Self>) {
         cx.defer(Hub::show_downloads);
     }
 
-    /// The page, with the bookmarks bar over it, which spans the page rather than the window, as in Ladybird's own UI.
+    /// The bookmarks bar spans the page column, not the window, as in Ladybird's own UI.
     fn render_page_column(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let shows_bookmarks_bar = !self.toolbar_in_sidebar();
         let floats = self.appearance_settings.show_bookmarks_bar == ShowBookmarksBar::OnHover;
@@ -1545,7 +1515,7 @@ impl Browser {
             .flex_col()
             .flex_1()
             .min_w_0()
-            // A bar that shows on hover floats over the page, rather than pushing it down.
+            // A bookmarks bar that shows on hover floats over the page. It does not push the page down.
             .when(shows_bookmarks_bar && !floats, |this| {
                 this.children(self.render_bookmarks_bar(theme, cx))
             })
@@ -1556,7 +1526,7 @@ impl Browser {
     }
 
     fn render_page_area(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        // The page view tracks the page's focus itself where it is shown, and the page area does everywhere else.
+        // Where the page view shows, it tracks the page's focus itself. Elsewhere, the page area tracks the focus.
         let mut shows_page_view = false;
         let content: AnyElement = match (&self.engine_state, &self.engine, self.active_tab()) {
             (EngineState::Running, Some(_), Some(_)) if self.split.is_some() => {
@@ -1672,7 +1642,8 @@ impl Browser {
             .on_key_up(cx.listener(Self::handle_page_key_up))
             .child(content)
             .child({
-                // The page takes the window's text input from the system's input methods while it has the keyboard.
+                // While the page has the keyboard, the page gets the window's text input from the system's input
+                // methods.
                 let browser = cx.entity();
                 let focus = self.active_pane_focus(cx);
                 gpui::canvas(
@@ -1696,7 +1667,7 @@ impl Browser {
 
     fn close_active_tab(&mut self, _: &CloseTab, window: &mut Window, cx: &mut Context<Self>) {
         match self.active_tab {
-            // A pinned tab closes only once unpinned.
+            // A pinned tab closes only after the user unpins it.
             Some(tab) if self.tab_is_pinned(tab) => {}
             Some(tab) => self.close_tab(tab, window, cx),
             None => window.remove_window(),
@@ -1735,7 +1706,7 @@ impl Browser {
         self.with_active_tab(|engine, tab| engine.zoom(tab, Zoom::Reset));
     }
 
-    /// Shows the tab at this place in the list, counting from 0, or the last one.
+    /// `index` counts from 0. `None` selects the last tab.
     fn select_tab_at(&mut self, index: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
         let tab = match index {
             Some(index) => self.tabs.get(index),
@@ -1755,7 +1726,6 @@ impl Browser {
         self.cycle_tabs(-1, window, cx);
     }
 
-    /// Switches the sidebar between the full list and the rail of icons.
     fn toggle_sidebar(&mut self, _: &ToggleSidebar, _: &mut Window, cx: &mut Context<Self>) {
         self.sidebar_expanded = !self.sidebar_expanded;
         self.sidebar_toggles += 1;
@@ -1765,8 +1735,8 @@ impl Browser {
         cx.notify();
     }
 
-    /// Saves what the browser remembers of its interface, once it has stopped changing for a moment, as while the user
-    /// drags the sidebar's edge.
+    /// Saves only after the state stops changing for a moment. For example, the state changes all the time while the
+    /// user drags the sidebar's edge.
     pub(super) fn save_ui_state(&mut self, cx: &mut Context<Self>) {
         let state = {
             let mut ui_state = self.ui_state.borrow_mut();
@@ -1778,7 +1748,7 @@ impl Browser {
             cx.background_executor()
                 .timer(Duration::from_millis(500))
                 .await;
-            // The settings keep the sidebar's state too, and tell the browser back.
+            // The settings also keep the sidebar's state. The engine then sends the changed settings back.
             this.update(cx, |this, _| {
                 let settings = TabSettings {
                     vertical_tabs_expanded: this.sidebar_expanded,
@@ -1822,12 +1792,10 @@ impl Browser {
         self.open_tab("https://ladybird.org", window, cx);
     }
 
-    /// Shows the settings in a tab, switching to the tab that has them open already.
     fn open_settings(&mut self, _: &OpenSettings, window: &mut Window, cx: &mut Context<Self>) {
         self.show_browser_page("about:settings", window, cx);
     }
 
-    /// Opens the source of the active tab's page in a new tab.
     fn view_source(&mut self, _: &ViewSource, _: &mut Window, _: &mut Context<Self>) {
         self.with_active_tab(|engine, tab| engine.view_source(tab));
     }
@@ -1852,7 +1820,7 @@ impl Browser {
         self.show_browser_page("about:extensions", window, cx);
     }
 
-    /// Shows one of the browser's own pages, switching to the tab that has it open already.
+    /// When a tab already shows the page, this function activates that tab.
     fn show_browser_page(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let existing = self
             .tabs
@@ -1868,7 +1836,6 @@ impl Browser {
         }
     }
 
-    /// Puts the native menus in step with the settings they show.
     fn update_menus(&self, cx: &mut Context<Self>) {
         let state = crate::MenuState {
             show_bookmarks_bar: self.appearance_settings.show_bookmarks_bar,
@@ -1897,8 +1864,8 @@ impl Render for Browser {
             Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),
         }
 
-        // NB: The window draws the system's blur behind it only while the new tab page shows through to it, since a
-        // window that isn't opaque costs more to draw.
+        // The window draws the system's blur behind it only while the new tab page shows through. A window that is not
+        // opaque costs more to draw.
         let frosted = self.shows_frosted_new_tab_page();
         let background_appearance = if frosted {
             WindowBackgroundAppearance::Blurred
@@ -2056,7 +2023,7 @@ impl Render for Browser {
                             this.resize_sidebar(event, cx)
                         },
                     ))
-                    // The pointer that leaves the floating bookmarks bar for the sidebar takes it away.
+                    // The floating bookmarks bar hides when the pointer leaves it for the sidebar.
                     .when(self.bookmarks_bar_hovered, |this| {
                         this.on_mouse_move(cx.listener(
                             |this, event: &gpui::MouseMoveEvent, _, cx| {
@@ -2088,8 +2055,8 @@ impl Render for Browser {
     }
 }
 
-/// Ladybird's icon for extensions, as its about:extensions page has for a favicon, so that the toolbar's button looks
-/// like the page it leads to. GPUI tints it as it does Lucide's icons.
+/// The favicon of Ladybird's about:extensions page. So the toolbar button looks like the page that it opens. GPUI tints
+/// this icon as it tints Lucide's icons.
 pub(super) const EXTENSIONS_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h3a1.5 1.5 0 1 1 3 0h3v3a1.5 1.5 0 1 1 0 3v3h-9z"/></svg>"#;
 
 fn toolbar_button(
@@ -2119,7 +2086,6 @@ fn toolbar_button(
         .child(Icon::new(icon).size(px(16.)))
 }
 
-/// Moves the window from a press on empty space of its own, as a title bar does, or zooms it on a double click.
 fn move_window(event: &gpui::MouseDownEvent, window: &mut Window, _: &mut gpui::App) {
     if event.click_count == 2 {
         window.titlebar_double_click();
@@ -2135,7 +2101,6 @@ fn window_is_dark(window: &Window) -> bool {
     )
 }
 
-/// Whether a page can be bookmarked: not the new tab page, nor a tab with nothing in it yet.
 fn can_bookmark(url: &str) -> bool {
     !url.is_empty() && url != "about:newtab" && url != "about:blank"
 }

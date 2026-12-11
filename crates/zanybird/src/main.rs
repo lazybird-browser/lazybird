@@ -1,5 +1,3 @@
-//! Zanybird: a web browser with a GPUI shell around the Ladybird engine.
-
 mod bookmarks;
 mod browser;
 mod downloads;
@@ -33,12 +31,12 @@ use crate::{
 actions!(zanybird, [Quit, About]);
 
 fn main() {
-    // SAFETY: Nothing else has started a thread yet.
+    // SAFETY: No other thread has started yet.
     unsafe { engine::add_firefox_editions_to_path() };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     engine::migrate_profile_from_former_names();
 
-    // What to open in the first window: URLs, or searches.
+    // Each argument is a URL or a search.
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();
 
     gpui_platform::application()
@@ -48,7 +46,7 @@ fn main() {
             browser::Automation::start(cx);
             hub::Hub::init(startup_urls, cx);
 
-            // The app ends with the last browser window, whatever other windows are open.
+            // The app quits when the last browser window closes, even when other windows are open.
             cx.on_window_closed(|cx, _| {
                 if cx
                     .windows()
@@ -59,7 +57,7 @@ fn main() {
                 }
             })
             .detach();
-            // Stopping the engine ends its helper processes.
+            // When the engine stops, its helper processes also stop.
             cx.on_app_quit(|cx| {
                 hub::Hub::quit(cx);
                 engine::quit();
@@ -71,10 +69,9 @@ fn main() {
         });
 }
 
-/// What the app sets up before its windows open, as a test does too: the components, the actions that belong to no
-/// window, the key bindings and the menus.
+/// The UI tests also call this function.
 fn init_app(cx: &mut App) {
-    // The components' themes and key bindings. Zanybird's own bindings come after, so they take precedence.
+    // GPUI gives precedence to the key bindings that come last. So Zanybird binds its keys after the components do.
     gpui_component::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
     cx.on_action(|_: &About, _| {
@@ -138,11 +135,9 @@ fn bind_keys(cx: &mut App) {
     ]);
 }
 
-/// What the native menus show of the browser's state.
 #[derive(Default)]
 pub struct MenuState {
     pub show_bookmarks_bar: ShowBookmarksBar,
-    /// Whether the developer tools' server runs, which the Develop menu can stop.
     pub devtools_running: bool,
 }
 

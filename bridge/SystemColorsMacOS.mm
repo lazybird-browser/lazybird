@@ -31,7 +31,7 @@ static Optional<Gfx::Color> color_in_appearance(NSColor* color, NSAppearanceName
 SystemColors read_system_colors()
 {
     SystemColors colors;
-    // NB: LibWeb makes the selection color translucent itself.
+    // LibWeb makes the selection color translucent itself.
     if (auto color = color_in_appearance([NSColor selectedTextBackgroundColor], NSAppearanceNameAqua); color.has_value())
         colors.light_selection = *color;
     if (auto color = color_in_appearance([NSColor selectedTextBackgroundColor], NSAppearanceNameDarkAqua); color.has_value())

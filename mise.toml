@@ -1,19 +1,17 @@
-# Tools and tasks for working on Zanybird. `mise install` installs the tools, and `mise tasks` lists the tasks.
-#
-# Homebrew still provides the rest of Ladybird's build tools, which mise has no builds of: script/build-ladybird names
-# the ones that are missing.
+# mise has no builds of some of Ladybird's build tools. Homebrew provides those tools. script/build-ladybird names the
+# tools that are missing.
 
 min_version = "2026.4.0"
 
 [tools]
-# GPUI's toolchain, which mise installs through rustup. mise sets RUSTUP_TOOLCHAIN to it here, over any Rust that a
-# global mise config pins. Ladybird's build pins a toolchain of its own, which script/build-ladybird and the bridge's
-# build script leave it to.
+# The toolchain of GPUI. mise installs it through rustup and sets RUSTUP_TOOLCHAIN to it. This setting overrides a Rust
+# version that a global mise config pins. Ladybird's build pins its own toolchain. script/build-ladybird and the
+# bridge's build script let Ladybird's build use that toolchain.
 rust = { version = "1.100.0", profile = "minimal", components = "rustfmt,clippy" }
-# script/build-ladybird and Ladybird's own build scripts.
+# script/build-ladybird and Ladybird's own build scripts need Python.
 python = "3.13"
-# Ladybird needs CMake 3.30 or newer. vcpkg hashes the CMake version into every dependency it builds, so a change here
-# rebuilds all of Ladybird's dependencies, which takes a long time.
+# Ladybird needs CMake 3.30 or newer. vcpkg hashes the CMake version into each dependency that it builds. So a change
+# here rebuilds all of Ladybird's dependencies, and that takes a long time.
 cmake = "4.4.5"
 ninja = "1.13"
 

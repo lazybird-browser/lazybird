@@ -1,12 +1,12 @@
-//! Bindings to bridge/zanybird_bridge.h, the C interface of Zanybird's bridge to the Ladybird engine. See that header
-//! for what each of these does; this crate only declares them.
+//! The declarations of `bridge/zanybird_bridge.h`, written by hand. The header documents each item. The declarations
+//! must match the header exactly: the order and the types of every struct field and function parameter.
 
 #![allow(non_camel_case_types)]
 
 use std::ffi::{c_char, c_int, c_void};
 
-/// The `Contents/MacOS` directory of the Ladybird.app that the bridge was built with, which holds the helper
-/// processes the engine starts, with the engine's resources in `../Resources`.
+/// The `Contents/MacOS` directory of the Ladybird.app that the bridge was built with. Give it to the engine as
+/// [`ZbConfig::ladybird_app_directory`].
 pub const LADYBIRD_APP_DIRECTORY: &str = env!("ZANYBIRD_LADYBIRD_APP_DIR");
 
 pub type ZbTabId = u64;
