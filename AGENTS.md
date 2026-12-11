@@ -5,7 +5,8 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 
 - Code that only macOS can run sits behind `cfg(target_os = "macos")`, with a stand-in of the same
   interface elsewhere. A macOS build doesn't compile the Linux side: check a change there with a
-  Linux build, and the bridge with Ladybird's Linux build.
+  Linux build, and the bridge with Ladybird's Linux build. `mise run test:linux` does both in a
+  container.
 
 ## Commands
 
@@ -13,7 +14,7 @@ Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   Without mise, set `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run dev` runs it. `mise run dev:copy` paints copies of the frames, which screenshots and
   screen recordings can see; the remote layers show blank in them.
-- Before each commit, run `mise run fmt`, `mise run lint` and `mise run test`, and fix what they
+- Before each commit, run `mise run fmt` and `mise run check` (`lint` and `test`), and fix what they
   report. After a change to the bridge or to how the browser handles the engine's events, also run
   `mise run test:e2e`, which starts the real browser and shows its windows.
 - `mise run bundle` makes `target/release/Zanybird.app` on macOS (`script/bundle-macos`). Check a

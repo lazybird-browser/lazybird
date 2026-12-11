@@ -91,8 +91,20 @@ script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks
 | `bundle`    | Makes `Zanybird.app`, with Ladybird inside, in `target/release` (macOS)  |
 | `fmt`       | Formats the Rust and the bridge's C++                                    |
 | `lint`      | Checks formatting and runs Clippy                                        |
+| `test`      | Runs the unit tests and the UI tests                                     |
+| `test:e2e`  | Runs the end-to-end tests, which show the real browser's windows         |
+| `check`     | `lint` and `test`, as before a commit                                    |
+| `test:linux`| Builds and tests for Linux in a Fedora container (`script/test-linux`)   |
 
 `cargo test -p zanybird` runs the tests.
+
+`mise run test:linux` checks the Linux build from any machine with Podman or Docker. It builds the
+image in `script/linux/Containerfile` (Fedora 45, with Ladybird's and GPUI's packages, Xvfb and a
+software Vulkan driver), copies the source into a volume, and runs `mise run ladybird`, `lint`,
+`test` and `test:e2e` there under Xvfb. The volume keeps the build, so the first run takes an hour or
+more and later runs rebuild only what changed. `script/test-linux --shell` opens a shell in the
+container instead, `--skip-e2e` leaves out the end-to-end tests, and `--clean` removes the image and
+the volume. A CI job would run the same container and tasks.
 
 Notes:
 

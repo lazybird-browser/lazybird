@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+
+"""
+Builds Zanybird for Linux and tests it, in a Fedora 45 container, from macOS or Linux.
+
+The container runs the same tasks as a Linux machine would: `mise run ladybird`, `mise run lint`, `mise run test`, and
+`mise run test:e2e` under Xvfb. The build lives in a volume, so that a second run rebuilds only what changed: the first
+run builds all of Ladybird, which takes an hour or more and about 50 GB of the volume's disk.
+
+Usage:
+  script/test-linux                 Build and run every check
+  script/test-linux --skip-e2e      Leave out the end-to-end tests
+  script/test-linux --shell         Open a shell in the container, with the source synced and Xvfb running
+  script/test-linux --clean         Remove the image and the volume
+
+Set ZANYBIRD_CONTAINER_ENGINE to `podman` or `docker` to choose the engine; it is the first of them on the PATH
+otherwise.
+"""
+
+import argparse
+import os
+import shutil
+import subprocess
+import sys
+
+from pathlib import Path
+
+ZANYBIRD_ROOT = Path(__file__).resolve().parent.parent
+CONTAINERFILE = ZANYBIRD_ROOT / "script/linux/Containerfile"
+IMAGE = "zanybird-linux"
+VOLUME = "zanybird-linux"
+SOURCE_IN_CONTAINER = "/source"
+WORK_IN_CONTAINER = "/work"
+
+# The copy leaves out what each side builds for itself: the Mac's Ladybird build would be taken for the container's.
+SYNC_EXCLUDES = ["/target/", "/third_party/ladybird/Build/", ".git", "__pycache__/"]
+
+# Before anything else, the tasks need mise to trust the config, and the tests need a display with text on its
+# clipboard. GPUI reads an empty WAYLAND_DISPLAY as a Wayland session and finds no display, so it must be unset, not
+# empty. xclip waits for Xvfb, and then stays in the background to hold the clipboard.
+PRELUDE = """
+set -e
+unset WAYLAND_DISPLAY
+if ! pgrep -x Xvfb >/dev/null; then
+    Xvfb :99 -screen 0 1920x1200x24 >/dev/null 2>&1 &
+    until printf 'Zanybird' | xclip -selection clipboard 2>/dev/null; do
+        sleep 0.1
+    done
+fi
+mise trust --quiet
+mise install --quiet
+"""
+
+
+def container_engine():
+    if engine := os.environ.get("ZANYBIRD_CONTAINER_ENGINE"):
+        return engine
+    for engine in ["podman", "docker"]:
+        if shutil.which(engine):
+            return engine
+    sys.exit("Testing on Linux needs Podman or Docker.")
+
+
+def run(engine, *arguments, check=True):
+    return subprocess.run([engine, *map(str, arguments)], check=check)
+
+
+def run_in_container(engine, script, interactive=False):
+    arguments = ["run", "--rm", "--init"]
+    if interactive:
+        arguments.append("-it")
+    arguments += [
+        "-v", f"{ZANYBIRD_ROOT}:{SOURCE_IN_CONTAINER}:ro",
+        "-v", f"{VOLUME}:{WORK_IN_CONTAINER}",
+        IMAGE, "sh", "-c", script,
+    ]
+    return run(engine, *arguments, check=False).returncode
+
+
+def build_image(engine):
+    print("Building the container image...")
+    arguments = ["build", "-t", IMAGE, "-f", CONTAINERFILE, CONTAINERFILE.parent]
+    # Docker's BuildKit keeps an image it builds in its own store unless told to load it.
+    if Path(engine).name == "docker":
+        arguments.insert(1, "--load")
+    run(engine, *arguments)
+
+
+def sync_script():
+    excludes = " ".join(f"--exclude '{pattern}'" for pattern in SYNC_EXCLUDES)
+    # --checksum, without the Mac's file times: Ninja would take a file with an older time for one it already built.
+    return (
+        f"mkdir -p {WORK_IN_CONTAINER}/zanybird {WORK_IN_CONTAINER}/home && "
+        f"rsync -rlpD --checksum --delete {excludes} {SOURCE_IN_CONTAINER}/ {WORK_IN_CONTAINER}/zanybird/"
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--jobs", "-j", type=int, help="the jobs that the Ladybird build runs at once")
+    parser.add_argument("--skip-e2e", action="store_true", help="leave out the end-to-end tests")
+    parser.add_argument("--shell", action="store_true", help="open a shell in the container instead of checking")
+    parser.add_argument("--clean", action="store_true", help="remove the image and the volume, and stop")
+    args = parser.parse_args()
+    engine = container_engine()
+
+    if args.clean:
+        run(engine, "volume", "rm", "-f", VOLUME, check=False)
+        run(engine, "image", "rm", "-f", IMAGE, check=False)
+        return
+
+    build_image(engine)
+    run(engine, "volume", "create", VOLUME, check=False)
+
+    if args.shell:
+        sys.exit(run_in_container(engine, f"{sync_script()} && cd {WORK_IN_CONTAINER}/zanybird && {PRELUDE} exec bash", interactive=True))
+
+    ladybird = "mise run ladybird" + (f" --jobs {args.jobs}" if args.jobs else "")
+    steps = [ladybird, "mise run lint", "mise run test"]
+    if not args.skip_e2e:
+        steps.append("mise run test:e2e")
+    checks = " && ".join(f"echo '==> {step}' && {step}" for step in steps)
+    status = run_in_container(engine, f"{sync_script()} && cd {WORK_IN_CONTAINER}/zanybird && {PRELUDE} {checks}")
+    print("Linux: every check passed" if status == 0 else "Linux: a check failed")
+    sys.exit(status)
+
+
+if __name__ == "__main__":
+    main()

@@ -12,6 +12,9 @@ python = "3.13"
 cmake = "4.4.5"
 ninja = "1.13"
 ccache = "4.14"
+# The bridge is formatted with clang-format 21, which matches Xcode's. Newer versions, such as the one in Fedora 45,
+# format it differently.
+"pipx:clang-format" = "21.1.8"
 # mise's registry has no builds of Ladybird's other build tools. On macOS, conda-forge has them. On Linux, the
 # distribution's packages provide them, as Ladybird's build instructions say. There, conda's pkg-config would also hide
 # the distribution's libraries.
@@ -65,20 +68,28 @@ run = "cargo run --"
 description = "Format the Rust and the bridge's C++"
 run = [
     "cargo fmt --all",
-    "xcrun clang-format -i bridge/*.cpp bridge/*.h bridge/*.mm",
+    "clang-format -i bridge/*.cpp bridge/*.h bridge/*.mm",
 ]
 
 [tasks.lint]
 description = "Check formatting and run Clippy"
 run = [
     "cargo fmt --all --check",
-    "xcrun clang-format --dry-run -Werror bridge/*.cpp bridge/*.h bridge/*.mm",
-    "cargo clippy --workspace -- -D warnings",
+    "clang-format --dry-run -Werror bridge/*.cpp bridge/*.h bridge/*.mm",
+    "cargo clippy --workspace --all-targets -- -D warnings",
 ]
+
+[tasks.check]
+description = "Check formatting, run Clippy and run the tests, as before a commit"
+run = [{ task = "lint" }, { task = "test" }]
 
 [tasks.test]
 description = "Run the unit tests and the tests of the browser window's interface"
 run = "cargo test -p zanybird --bins"
+
+[tasks."test:linux"]
+description = "Build and test Zanybird for Linux in a Fedora container (Podman or Docker)"
+run = "script/test-linux"
 
 [tasks."test:e2e"]
 description = "Run the end-to-end tests, which start the browser with the Ladybird engine and show its windows"
