@@ -4,6 +4,7 @@ mod bookmarks_bar;
 mod bubbles;
 mod clipboard;
 mod downloads;
+mod extension_windows;
 mod extensions;
 mod location_bar;
 mod menus;

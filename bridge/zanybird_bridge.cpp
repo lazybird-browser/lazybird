@@ -263,6 +263,16 @@ void zb_window_report(ZbWindowId window, ZbWindowReport const* report)
     });
 }
 
+void zb_window_request_done(uint64_t request_id, char const* error, size_t error_length, ZbWindowId new_window)
+{
+    Optional<ByteString> error_string;
+    if (error)
+        error_string = copy_string(error, error_length);
+    run_on_engine([request_id, error = move(error_string), new_window](Zanybird::Engine& engine) mutable {
+        engine.window_request_done(request_id, move(error), new_window != 0 ? Optional<ZbWindowId> { new_window } : Optional<ZbWindowId> {});
+    });
+}
+
 void zb_tab_create(ZbTabId tab_id, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
 {
     run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zanybird::Engine& engine) {

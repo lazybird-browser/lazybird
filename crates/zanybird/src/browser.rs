@@ -3,6 +3,7 @@ mod automation;
 mod bookmarks_bar;
 mod downloads_panel;
 mod extension_buttons;
+mod extension_windows;
 mod extensions;
 mod find_bar;
 mod new_tab_page;
@@ -24,6 +25,7 @@ mod theme_picker;
 mod windows;
 
 pub use automation::Automation;
+pub use extension_windows::{apply_requested_bounds, do_window_request, set_window_state};
 pub use windows::{Privacy, WindowContents};
 
 use std::{
@@ -317,6 +319,10 @@ pub struct Browser {
     window_report: Option<crate::engine::WindowReport>,
     /// The tab that the user moved since the last report.
     moved_tab: Option<TabId>,
+    /// The extension's request that opened the window. The window answers it with its first report.
+    open_request: Option<u64>,
+    /// The extensions' requests to close the window. The window answers them as it closes.
+    close_requests: Vec<u64>,
     downloads: Entity<crate::downloads::Downloads>,
     downloads_panel: Option<downloads_panel::DownloadsPanel>,
     /// The bounds of the downloads button at the last paint. The downloads panel hangs from these bounds.
@@ -510,6 +516,8 @@ impl Browser {
             previous_active_tabs: Vec::new(),
             window_report: None,
             moved_tab: None,
+            open_request: None,
+            close_requests: Vec::new(),
             downloads,
             downloads_panel: None,
             downloads_button: Rc::default(),
@@ -920,8 +928,11 @@ impl Browser {
             EngineEvent::DownloadRemoved(id) => self
                 .downloads
                 .update(cx, |downloads, cx| downloads.remove(id, cx)),
-            // The clipboard belongs to the app, so the hub reads and writes it.
-            EngineEvent::ReadClipboard(_) | EngineEvent::WriteClipboard(_) => {}
+            // The clipboard belongs to the app, so the hub reads and writes it. The hub also does the requests of
+            // extensions for the windows.
+            EngineEvent::ReadClipboard(_)
+            | EngineEvent::WriteClipboard(_)
+            | EngineEvent::WindowRequest(_) => {}
         }
         self.sync_location_bar(cx);
         cx.notify();

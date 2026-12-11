@@ -13,7 +13,7 @@ use crate::{
     downloads::Downloads,
     engine::{
         AppearanceSettings, ClipboardContent, Engine, EngineEvent, ExtensionAction, TabId,
-        TabSettings, WindowId, profile_directory,
+        TabSettings, WindowChange, WindowId, profile_directory,
     },
     session::{Session, SessionTab, SessionWindow},
     ui_state::UiState,
@@ -215,18 +215,42 @@ impl Hub {
     }
 
     pub fn open_window(contents: WindowContents, cx: &mut App) {
-        Self::open_window_with(contents, Privacy::Normal, true, cx);
+        Self::open_window_with(contents, privacy_and_focus(Privacy::Normal, true), cx);
     }
 
     pub fn open_window_with_privacy(contents: WindowContents, privacy: Privacy, cx: &mut App) {
-        Self::open_window_with(contents, privacy, true, cx);
+        Self::open_window_with(contents, privacy_and_focus(privacy, true), cx);
     }
 
     pub fn open_background_window(contents: WindowContents, cx: &mut App) {
-        Self::open_window_with(contents, Privacy::Normal, false, cx);
+        Self::open_window_with(contents, privacy_and_focus(Privacy::Normal, false), cx);
     }
 
-    fn open_window_with(contents: WindowContents, privacy: Privacy, focus: bool, cx: &mut App) {
+    /// Opens the window that an extension asked for. The window answers the request once extensions can see it.
+    pub fn open_window_for_request(
+        contents: WindowContents,
+        privacy: Privacy,
+        request: WindowForRequest,
+        cx: &mut App,
+    ) {
+        let focus = request.change.focused != Some(false);
+        Self::open_window_with(
+            contents,
+            NewWindow {
+                privacy,
+                focus,
+                request: Some(request),
+            },
+            cx,
+        );
+    }
+
+    fn open_window_with(contents: WindowContents, new_window: NewWindow, cx: &mut App) {
+        let NewWindow {
+            privacy,
+            focus,
+            request,
+        } = new_window;
         let (id, count) = cx.update_global(|hub: &mut Self, _| {
             let id = hub.next_window_id;
             hub.next_window_id += 1;
@@ -237,17 +261,48 @@ impl Hub {
         // window exactly.
         let offset = 24. * (count % 8) as f32;
         bounds.origin += point(px(offset), px(offset));
+        if let Some(request) = &request {
+            crate::browser::apply_requested_bounds(&mut bounds, &request.change);
+        }
         let options = WindowOptions {
             focus,
             ..window_options(bounds)
         };
+        let request_id = request.as_ref().map(|request| request.id);
         let opened = cx.open_window(options, move |window, cx| {
-            cx.new(|cx| Browser::new(id, contents, privacy, window, cx))
+            cx.new(|cx| {
+                let mut browser = Browser::new(id, contents, privacy, window, cx);
+                browser.answer_with_first_report(request_id);
+                browser
+            })
         });
         cx.spawn(async move |cx| {
-            if let Err(error) = opened.await {
-                log::error!("Unable to open a window: {error:#}");
-                return;
+            let opened = opened.await;
+            if let Some(emptied) = request.as_ref().and_then(|request| request.emptied) {
+                emptied
+                    .update(cx, |_, window, _| window.remove_window())
+                    .ok();
+            }
+            let handle = match opened {
+                Ok(handle) => handle,
+                Err(error) => {
+                    log::error!("Unable to open a window: {error:#}");
+                    if let Some(request) = request {
+                        cx.update(|cx| {
+                            if let Some(engine) = Self::global(cx).engine() {
+                                engine.window_request_done(request.id, Err(format!("{error:#}")));
+                            }
+                        });
+                    }
+                    return;
+                }
+            };
+            if let Some(state) = request.and_then(|request| request.change.state) {
+                handle
+                    .update(cx, |_, window, _| {
+                        crate::browser::set_window_state(window, state)
+                    })
+                    .ok();
             }
             // Activate the window that the user works in again, so that it stays in front.
             if !focus && let Some(handle) = cx.update(|cx| Self::global(cx).focused_handle()) {
@@ -740,6 +795,7 @@ impl Hub {
             | EngineEvent::PasskeyPromptDismissed(tab)
             | EngineEvent::SiteSettings(tab, _)
             | EngineEvent::Screenshot { tab, .. } => Self::send_to_owner(tab, event, cx),
+            EngineEvent::WindowRequest(request) => crate::browser::do_window_request(request, cx),
         }
     }
 
@@ -759,6 +815,30 @@ impl Hub {
         let state = ui_state.borrow().clone();
         cx.background_spawn(async move { state.save() }).detach();
         settings
+    }
+}
+
+struct NewWindow {
+    privacy: Privacy,
+    focus: bool,
+    request: Option<WindowForRequest>,
+}
+
+/// An extension's request that opens a window.
+pub struct WindowForRequest {
+    pub id: u64,
+    /// How the window opens.
+    pub change: WindowChange,
+    /// The window whose only tab moved to the new window. It closes once the new window opened, so that the app does not
+    /// quit in between, as it does when its last window closes.
+    pub emptied: Option<WindowHandle<Browser>>,
+}
+
+fn privacy_and_focus(privacy: Privacy, focus: bool) -> NewWindow {
+    NewWindow {
+        privacy,
+        focus,
+        request: None,
     }
 }
 

@@ -307,4 +307,102 @@ void Engine::close_extension_popup_of(ZbTabId owner_tab)
         close_extension_popup(view->view_id());
 }
 
+void Engine::window_requested(WebView::WindowRequest const& request)
+{
+    // Extensions name only the tabs that the engine showed them, which are the tabs with a page.
+    auto tab_gone = [&] { WebView::ExtensionTabs::window_request_done(request.id, "The tab is gone"_string, {}); };
+    Vector<ZbTabMove> moves;
+    moves.ensure_capacity(request.moves.size());
+    for (auto const& tab_move : request.moves) {
+        auto tab = tab_of_view(tab_move.view_id);
+        if (!tab.has_value()) {
+            tab_gone();
+            return;
+        }
+        moves.unchecked_append({ .tab = *tab, .window = tab_move.window_key, .index = tab_move.index });
+    }
+    ZbTabId tab = 0;
+    if (request.view_id.has_value()) {
+        auto found = tab_of_view(*request.view_id);
+        if (!found.has_value()) {
+            tab_gone();
+            return;
+        }
+        tab = *found;
+    }
+    if (request.kind == WebView::WindowRequest::Kind::RemoveWindow)
+        m_window_removals.set(request.id, request.window_key);
+    Vector<ByteString> urls;
+    Vector<ZbString> zb_urls;
+    for (auto const& url : request.urls)
+        urls.append(url.serialize().to_byte_string());
+    for (auto const& url : urls)
+        zb_urls.append({ url.characters(), url.length() });
+
+    ZbWindowRequest zb_request {
+        .id = request.id,
+        .kind = to_underlying(request.kind),
+        .moves = moves.data(),
+        .move_count = moves.size(),
+        .tab = tab,
+        .window = request.window_key,
+        .pinned = request.pinned,
+        .urls = zb_urls.data(),
+        .url_count = zb_urls.size(),
+        .has_focused = request.focused.has_value(),
+        .focused = request.focused.value_or(false),
+        .has_state = request.state.has_value(),
+        .state = to_underlying(request.state.value_or(WebView::WindowState::Normal)),
+        .has_left = request.left.has_value(),
+        .left = request.left.value_or(0),
+        .has_top = request.top.has_value(),
+        .top = request.top.value_or(0),
+        .has_width = request.width.has_value(),
+        .width = request.width.value_or(0),
+        .has_height = request.height.has_value(),
+        .height = request.height.value_or(0),
+        .draw_attention = request.draw_attention,
+        .is_private = request.is_private,
+    };
+    m_callbacks.window_request(m_callbacks.context, &zb_request);
+}
+
+void Engine::window_request_done(u64 request_id, Optional<ByteString> error, Optional<ZbWindowId> new_window)
+{
+    if (auto window = m_window_removals.take(request_id); window.has_value() && !error.has_value() && window_has_tabs(*window)) {
+        m_closing_windows.set(request_id, *window);
+        return;
+    }
+    Optional<String> error_string;
+    if (error.has_value())
+        error_string = String::from_utf8_with_replacement_character(*error);
+    WebView::ExtensionTabs::window_request_done(request_id, move(error_string), new_window);
+}
+
+bool Engine::window_has_tabs(ZbWindowId window) const
+{
+    for (auto const& [_, tab_window] : m_tab_windows) {
+        if (tab_window == window)
+            return true;
+    }
+    for (auto const& [_, tab_window] : m_closing_tab_windows) {
+        if (tab_window == window)
+            return true;
+    }
+    return false;
+}
+
+void Engine::answer_window_removals()
+{
+    Vector<u64> answered;
+    for (auto const& [request_id, window] : m_closing_windows) {
+        if (!window_has_tabs(window))
+            answered.append(request_id);
+    }
+    for (auto request_id : answered) {
+        m_closing_windows.remove(request_id);
+        WebView::ExtensionTabs::window_request_done(request_id, {}, {});
+    }
+}
+
 }

@@ -149,6 +149,100 @@ fn extensions_see_the_tabs_in_their_windows() {
     });
 }
 
+/// A click on the button opens a tab before the clicked tab, moves the clicked tab to the front, opens a window with
+/// the tab's page, moves the tab to the end of that window, and then says on the badge how many tabs each window has. A
+/// second click closes the new window.
+const ARRANGING_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Arranging Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "arranging-test@zanybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Arranging Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"let opened;
+let step = "";
+const say = text => browser.browserAction.setBadgeText({ text });
+const expect = (what, actual, expected) => {
+  if (actual !== expected) throw new Error(what + " is " + actual);
+};
+browser.browserAction.onClicked.addListener(async tab => {
+  try {
+    if (opened) {
+      step = "r";
+      await browser.windows.remove(opened.id);
+      const windows = await browser.windows.getAll();
+      say("closed:" + windows.length);
+      return;
+    }
+    step = "c";
+    const created = await browser.tabs.create({ url: tab.url.replace("one", "two"), index: 0 });
+    expect("the new tab's index", created.index, 0);
+    step = "m";
+    const [moved] = await browser.tabs.move(tab.id, { index: 0 });
+    expect("the moved tab's index", moved.index, 0);
+    step = "w";
+    opened = await browser.windows.create({ url: tab.url });
+    step = "M";
+    await browser.tabs.move(tab.id, { windowId: opened.id, index: -1 });
+    const windows = await browser.windows.getAll({ populate: true });
+    say("done:" + windows.map(window => window.tabs.length).join(""));
+  } catch (error) {
+    // The badge shows a few letters only.
+    say(step + "!" + String(error).replace(/^\w*Error: /, ""));
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn extensions_move_tabs_and_open_and_close_windows() {
+    let extension = extension_directory(ARRANGING_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    let state = browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "arranging-test@zanybird.org"
+            && state["tabs"][0]["title"] == "one"
+    });
+    let first = state["window"].clone();
+    let one = state["tabs"][0]["id"].clone();
+
+    browser
+        .request(json!({ "op": "extension_button", "extension": "arranging-test@zanybird.org" }));
+    let state = browser.wait_for_in(&first, "the extension to finish", |state| {
+        badge(state).as_str().is_some_and(|text| !text.is_empty())
+    });
+    assert_eq!(badge(&state), "done:12", "{:#}", state["extensions"]);
+    let windows = state["windows"].as_array().expect("the windows").clone();
+    assert_eq!(windows.len(), 2);
+    let first_state = browser.wait_for_in(&first, "the new tab's page", |state| {
+        state["tabs"][0]["title"] == "two"
+    });
+    assert_eq!(
+        first_state["tabs"].as_array().map(Vec::len),
+        Some(1),
+        "the clicked tab left the window"
+    );
+    let second = windows[1].clone();
+    let second_state = browser.wait_for_in(&second, "both tabs in the new window", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+    });
+    assert_eq!(second_state["tabs"][1]["id"], one, "the moved tab is last");
+
+    browser.request(json!({ "op": "extension_button", "extension": "arranging-test@zanybird.org", "window": first }));
+    let state = browser.wait_for_in(&first, "the new window to close", |state| {
+        badge(state) == "closed:1"
+    });
+    assert_eq!(state["windows"], json!([first]));
+}
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn extensions_see_no_page_in_an_unloaded_tab() {

@@ -78,6 +78,49 @@ pub const ZB_WINDOW_STATE_MINIMIZED: u32 = 1;
 pub const ZB_WINDOW_STATE_MAXIMIZED: u32 = 2;
 pub const ZB_WINDOW_STATE_FULLSCREEN: u32 = 3;
 
+pub const ZB_WINDOW_REQUEST_MOVE_TABS: u32 = 0;
+pub const ZB_WINDOW_REQUEST_ACTIVATE_TAB: u32 = 1;
+pub const ZB_WINDOW_REQUEST_SET_TAB_PINNED: u32 = 2;
+pub const ZB_WINDOW_REQUEST_OPEN_WINDOW: u32 = 3;
+pub const ZB_WINDOW_REQUEST_CHANGE_WINDOW: u32 = 4;
+pub const ZB_WINDOW_REQUEST_REMOVE_WINDOW: u32 = 5;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbTabMove {
+    pub tab: ZbTabId,
+    pub window: ZbWindowId,
+    pub index: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct ZbWindowRequest {
+    pub id: u64,
+    pub kind: u32,
+    pub moves: *const ZbTabMove,
+    pub move_count: usize,
+    pub tab: ZbTabId,
+    pub window: ZbWindowId,
+    pub pinned: bool,
+    pub urls: *const ZbString,
+    pub url_count: usize,
+    pub has_focused: bool,
+    pub focused: bool,
+    pub has_state: bool,
+    pub state: u32,
+    pub has_left: bool,
+    pub left: i32,
+    pub has_top: bool,
+    pub top: i32,
+    pub has_width: bool,
+    pub width: i32,
+    pub has_height: bool,
+    pub height: i32,
+    pub draw_attention: bool,
+    pub is_private: bool,
+}
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct ZbWindowReport {
@@ -494,6 +537,7 @@ pub struct ZbCallbacks {
         hotspot_x: i32,
         hotspot_y: i32,
     ),
+    pub window_request: unsafe extern "C" fn(context: *mut c_void, request: *const ZbWindowRequest),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -804,6 +848,12 @@ unsafe extern "C" {
         active: bool,
     );
     pub fn zb_window_report(window: ZbWindowId, report: *const ZbWindowReport);
+    pub fn zb_window_request_done(
+        request_id: u64,
+        error: *const c_char,
+        error_length: usize,
+        new_window: ZbWindowId,
+    );
     pub safe fn zb_tab_move_to_window(tab: ZbTabId, window: ZbWindowId);
     pub safe fn zb_tab_close(tab: ZbTabId, keep_history: bool);
     pub safe fn zb_tab_set_history_key(tab: ZbTabId, key: u64);

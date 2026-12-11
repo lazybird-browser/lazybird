@@ -319,7 +319,7 @@ impl Browser {
         cx.notify();
     }
 
-    fn detach_tab(
+    pub(super) fn detach_tab(
         &mut self,
         tab: TabId,
         window: &mut Window,
@@ -359,6 +359,16 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let id = moved.0.id;
+        self.insert_moved_tab(moved, None);
+        self.activate_tab(id, window, cx);
+        self.focus_page(window, cx);
+        cx.notify();
+    }
+
+    /// Puts the tab where it ends up at `index`, or else after the other tabs. A pinned tab stays among the pinned tabs,
+    /// and another tab after them.
+    pub(super) fn insert_moved_tab(&mut self, moved: MovedTab, index: Option<usize>) {
         let MovedTab(tab) = moved;
         let id = tab.id;
         if !tab.unloaded
@@ -366,15 +376,15 @@ impl Browser {
         {
             engine.move_tab_to_window(id, self.window_id);
         }
-        let at = if tab.pinned {
-            self.pinned_count()
-        } else {
-            self.tabs.len()
+        let pinned_count = self.pinned_count();
+        let at = match (tab.pinned, index) {
+            (true, None) => pinned_count,
+            (false, None) => self.tabs.len(),
+            (true, Some(index)) => index.min(pinned_count),
+            (false, Some(index)) => index.clamp(pinned_count, self.tabs.len()),
         };
         self.tabs.insert(at, tab);
-        self.activate_tab(id, window, cx);
-        self.focus_page(window, cx);
-        cx.notify();
+        self.moved_tab = Some(id);
     }
 
     fn move_tab_to_new_window(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
@@ -604,6 +614,10 @@ impl Browser {
         }
         engine.report_window(self.window_id, report);
         self.window_report = Some(kept);
+        // An extension waits for the window that it opened until extensions can see the window.
+        if let Some(request) = self.open_request.take() {
+            engine.window_request_done(request, Ok(Some(self.window_id)));
+        }
     }
 
     /// Gives the tab the key of its kept history: `key`, or a new key. A tab of a private window keeps nothing, so it has
@@ -645,6 +659,14 @@ impl Browser {
                 engine.close_tab(tab.id, history);
             }
             engine.close_window(self.window_id);
+        }
+        if let Some(engine) = &self.engine {
+            if let Some(request) = self.open_request.take() {
+                engine.window_request_done(request, Err("The window closed as it opened".into()));
+            }
+            for request in self.close_requests.drain(..) {
+                engine.window_request_done(request, Ok(None));
+            }
         }
         Hub::window_closed(self.window_id, contents, cx);
     }

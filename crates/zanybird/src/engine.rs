@@ -207,6 +207,76 @@ pub enum EngineEvent {
         request: u64,
         image: Option<Frame>,
     },
+    /// An extension asks to change the windows or their tabs. The shell does it, and then answers with
+    /// [`Engine::window_request_done`].
+    WindowRequest(WindowRequest),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowRequest {
+    pub id: u64,
+    pub kind: WindowRequestKind,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum WindowRequestKind {
+    /// The moves, in order.
+    MoveTabs(Vec<TabMove>),
+    ActivateTab(TabId),
+    SetTabPinned {
+        tab: TabId,
+        pinned: bool,
+    },
+    /// Opens a window with the tab moved to it, or else with the pages, or else with a new tab page.
+    OpenWindow {
+        tab: Option<TabId>,
+        urls: Vec<String>,
+        change: WindowChange,
+        private: bool,
+    },
+    ChangeWindow {
+        window: WindowId,
+        change: WindowChange,
+        draw_attention: bool,
+    },
+    /// Closes the window as the user does.
+    RemoveWindow(WindowId),
+}
+
+/// A move of a tab to the window, which may be the tab's own window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TabMove {
+    pub tab: TabId,
+    pub window: WindowId,
+    /// Where the tab ends up in the window's tabs.
+    pub index: usize,
+}
+
+/// What a request changes of a window. What it leaves `None` stays as it is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WindowChange {
+    pub focused: Option<bool>,
+    pub state: Option<RequestedWindowState>,
+    /// In points of the screen, as [`WindowReport::bounds`] has them.
+    pub left: Option<i32>,
+    pub top: Option<i32>,
+    pub width: Option<i32>,
+    pub height: Option<i32>,
+}
+
+impl WindowChange {
+    pub fn has_bounds(&self) -> bool {
+        self.left.is_some() || self.top.is_some() || self.width.is_some() || self.height.is_some()
+    }
+}
+
+/// Unlike [`WindowState`], a request can minimize a window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RequestedWindowState {
+    Normal,
+    Minimized,
+    Maximized,
+    Fullscreen,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -943,6 +1013,10 @@ pub enum Command {
         window: WindowId,
         report: WindowReport,
     },
+    WindowRequestDone {
+        request: u64,
+        result: Result<Option<WindowId>, String>,
+    },
     MoveTabToWindow {
         tab: TabId,
         window: WindowId,
@@ -1436,6 +1510,12 @@ impl Engine {
     /// Extensions see the window as the report says.
     pub fn report_window(&self, window: WindowId, report: WindowReport) {
         self.send(Command::ReportWindow { window, report });
+    }
+
+    /// Answers the [`EngineEvent::WindowRequest`] after the reports of the windows that it changed. A request that opened
+    /// a window answers with the window, after the window's first report.
+    pub fn window_request_done(&self, request: u64, result: Result<Option<WindowId>, String>) {
+        self.send(Command::WindowRequestDone { request, result });
     }
 
     /// The tab stays hidden until the other window shows it.
@@ -1961,6 +2041,17 @@ fn run(shared: &Shared, command: Command) {
             };
             // SAFETY: The report and its tabs are valid for the call. The call copies them.
             unsafe { sys::zb_window_report(window, &sys_report) };
+        }
+        Command::WindowRequestDone { request, result } => {
+            let (error, new_window) = match &result {
+                Ok(new_window) => (None, new_window.unwrap_or_default()),
+                Err(error) => (Some(error.as_str()), 0),
+            };
+            let (characters, length) = error.map_or((std::ptr::null(), 0), |error| {
+                (error.as_ptr().cast(), error.len())
+            });
+            // SAFETY: The error is valid for the call. The call copies it.
+            unsafe { sys::zb_window_request_done(request, characters, length, new_window) };
         }
         Command::MoveTabToWindow { tab, window } => sys::zb_tab_move_to_window(tab, window),
         Command::CreateTab {
@@ -2622,6 +2713,86 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
+        window_request: on_window_request,
+    }
+}
+
+unsafe extern "C" fn on_window_request(context: *mut c_void, request: *const sys::ZbWindowRequest) {
+    // SAFETY: The engine calls back with its context and a request whose moves and URLs are valid for the call.
+    let (shared, request) = unsafe { (shared(context), &*request) };
+    // SAFETY: As above.
+    let moves = unsafe { slice_or_empty(request.moves, request.move_count) };
+    // SAFETY: As above.
+    let urls = unsafe { slice_or_empty(request.urls, request.url_count) }
+        .iter()
+        // SAFETY: As above.
+        .filter_map(|url| unsafe { zb_string(*url) })
+        .collect();
+    let change = WindowChange {
+        focused: request.has_focused.then_some(request.focused),
+        state: request.has_state.then_some(match request.state {
+            sys::ZB_WINDOW_STATE_MINIMIZED => RequestedWindowState::Minimized,
+            sys::ZB_WINDOW_STATE_MAXIMIZED => RequestedWindowState::Maximized,
+            sys::ZB_WINDOW_STATE_FULLSCREEN => RequestedWindowState::Fullscreen,
+            _ => RequestedWindowState::Normal,
+        }),
+        left: request.has_left.then_some(request.left),
+        top: request.has_top.then_some(request.top),
+        width: request.has_width.then_some(request.width),
+        height: request.has_height.then_some(request.height),
+    };
+    let kind = match request.kind {
+        sys::ZB_WINDOW_REQUEST_MOVE_TABS => WindowRequestKind::MoveTabs(
+            moves
+                .iter()
+                .map(|tab_move| TabMove {
+                    tab: tab_move.tab,
+                    window: tab_move.window,
+                    index: tab_move.index as usize,
+                })
+                .collect(),
+        ),
+        sys::ZB_WINDOW_REQUEST_ACTIVATE_TAB => WindowRequestKind::ActivateTab(request.tab),
+        sys::ZB_WINDOW_REQUEST_SET_TAB_PINNED => WindowRequestKind::SetTabPinned {
+            tab: request.tab,
+            pinned: request.pinned,
+        },
+        sys::ZB_WINDOW_REQUEST_OPEN_WINDOW => WindowRequestKind::OpenWindow {
+            tab: (request.tab != 0).then_some(request.tab),
+            urls,
+            change,
+            private: request.is_private,
+        },
+        sys::ZB_WINDOW_REQUEST_CHANGE_WINDOW => WindowRequestKind::ChangeWindow {
+            window: request.window,
+            change,
+            draw_attention: request.draw_attention,
+        },
+        sys::ZB_WINDOW_REQUEST_REMOVE_WINDOW => WindowRequestKind::RemoveWindow(request.window),
+        kind => {
+            let error = format!("The browser cannot do request {kind}");
+            // SAFETY: The error is valid for the call. The call copies it.
+            unsafe {
+                sys::zb_window_request_done(request.id, error.as_ptr().cast(), error.len(), 0)
+            };
+            return;
+        }
+    };
+    shared.send(EngineEvent::WindowRequest(WindowRequest {
+        id: request.id,
+        kind,
+    }));
+}
+
+/// # Safety
+///
+/// When `items` is not null, it points to `count` valid items.
+unsafe fn slice_or_empty<'a, T>(items: *const T, count: usize) -> &'a [T] {
+    if items.is_null() || count == 0 {
+        &[]
+    } else {
+        // SAFETY: The caller passes valid items.
+        unsafe { slice::from_raw_parts(items, count) }
     }
 }
 

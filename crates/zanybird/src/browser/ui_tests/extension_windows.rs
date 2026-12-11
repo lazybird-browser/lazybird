@@ -1,0 +1,428 @@
+use gpui::{TestAppContext, WindowHandle};
+
+use super::BrowserTest;
+use crate::{
+    browser::{Browser, Privacy, WindowContents},
+    engine::{
+        Command, EngineEvent, TabId, TabMove, WindowChange, WindowId, WindowRequest,
+        WindowRequestKind,
+    },
+    hub::Hub,
+};
+
+impl BrowserTest {
+    fn request(&mut self, id: u64, kind: WindowRequestKind) {
+        self.send(EngineEvent::WindowRequest(WindowRequest { id, kind }));
+    }
+
+    fn window_id(&mut self) -> WindowId {
+        self.read(|browser, _| browser.window_id)
+    }
+
+    fn windows(&mut self) -> Vec<(WindowId, WindowHandle<Browser>)> {
+        self.cx.cx.read(|cx| {
+            let hub = Hub::global(cx);
+            hub.window_ids()
+                .into_iter()
+                .filter_map(|id| Some((id, hub.window(id)?)))
+                .collect()
+        })
+    }
+
+    fn tabs_of(&mut self, window: WindowId) -> Vec<TabId> {
+        let (_, handle) = self
+            .windows()
+            .into_iter()
+            .find(|(id, _)| *id == window)
+            .expect("the window is open");
+        self.cx.cx.read(|cx| {
+            let browser = handle.read(cx).expect("the window is open");
+            browser.tabs.iter().map(|tab| tab.id).collect()
+        })
+    }
+
+    fn active_tab_of(&mut self, window: WindowId) -> Option<TabId> {
+        let (_, handle) = self
+            .windows()
+            .into_iter()
+            .find(|(id, _)| *id == window)
+            .expect("the window is open");
+        self.cx
+            .cx
+            .read(|cx| handle.read(cx).expect("the window is open").active_tab)
+    }
+
+    /// Opens another window with a loaded tab for the URL, and returns the window.
+    fn open_other_window(&mut self, url: &str, privacy: Privacy) -> WindowId {
+        let before: Vec<WindowId> = self.windows().into_iter().map(|(id, _)| id).collect();
+        let urls = vec![url.to_owned()];
+        self.cx
+            .cx
+            .update(|cx| Hub::open_window_with_privacy(WindowContents::Urls(urls), privacy, cx));
+        self.cx.run_until_parked();
+        let window = self
+            .windows()
+            .into_iter()
+            .map(|(id, _)| id)
+            .find(|id| !before.contains(id))
+            .expect("the window opened");
+        for tab in self.tabs_of(window) {
+            self.load(tab, url, "Other");
+        }
+        self.commands();
+        window
+    }
+}
+
+type Answer = (u64, Result<Option<WindowId>, String>);
+
+fn answers(commands: &[Command]) -> Vec<Answer> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::WindowRequestDone { request, result } => Some((*request, result.clone())),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The position of the last report of the window in the commands.
+fn last_report_of(commands: &[Command], window: WindowId) -> Option<usize> {
+    commands.iter().rposition(
+        |command| matches!(command, Command::ReportWindow { window: reported, .. } if *reported == window),
+    )
+}
+
+fn answer_position(commands: &[Command], request: u64) -> usize {
+    commands
+        .iter()
+        .position(|command| matches!(command, Command::WindowRequestDone { request: answered, .. } if *answered == request))
+        .expect("the request is answered")
+}
+
+#[gpui::test]
+fn an_extension_moves_a_tab_within_the_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://example.com",
+            "https://example.org",
+            "https://example.net",
+        ],
+    );
+    let window = test.window_id();
+    let [first, second, third] = test.tabs()[..] else {
+        panic!("three tabs opened");
+    };
+    test.request(
+        1,
+        WindowRequestKind::MoveTabs(vec![TabMove {
+            tab: third,
+            window,
+            index: 0,
+        }]),
+    );
+    assert_eq!(test.tabs(), [third, first, second]);
+    let commands = test.commands();
+    assert_eq!(answers(&commands), [(1, Ok(None))]);
+    let report = last_report_of(&commands, window).expect("the window reports the move");
+    assert!(
+        report < answer_position(&commands, 1),
+        "the answer comes after the report: {commands:#?}"
+    );
+    assert!(matches!(
+        &commands[report],
+        Command::ReportWindow { report, .. } if report.moved_tab == Some(third)
+    ));
+}
+
+#[gpui::test]
+fn an_unpinned_tab_stays_after_the_pinned_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let window = test.window_id();
+    let [first, second] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    test.request(
+        1,
+        WindowRequestKind::SetTabPinned {
+            tab: first,
+            pinned: true,
+        },
+    );
+    test.request(
+        2,
+        WindowRequestKind::MoveTabs(vec![TabMove {
+            tab: second,
+            window,
+            index: 0,
+        }]),
+    );
+    assert_eq!(test.tabs(), [first, second]);
+    assert!(test.read(|browser, _| browser.tab_is_pinned(first)));
+    assert_eq!(answers(&test.commands()), [(1, Ok(None)), (2, Ok(None))]);
+}
+
+#[gpui::test]
+fn a_tab_that_lands_inside_a_group_joins_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://example.com",
+            "https://example.org",
+            "https://example.net",
+            "https://example.edu",
+        ],
+    );
+    let window = test.window_id();
+    let [first, second, third, fourth] = test.tabs()[..] else {
+        panic!("four tabs opened");
+    };
+    let group = test.update(|browser, _, _| {
+        let group = browser.create_group();
+        for tab in [first, second] {
+            browser.tab_mut(tab).expect("the tab is open").group = Some(group);
+        }
+        group
+    });
+    let group_of = |test: &mut BrowserTest, tab| {
+        test.read(|browser, _| browser.tabs[browser.tab_index(tab).expect("open")].group)
+    };
+    test.request(
+        1,
+        WindowRequestKind::MoveTabs(vec![TabMove {
+            tab: third,
+            window,
+            index: 1,
+        }]),
+    );
+    assert_eq!(test.tabs(), [first, third, second, fourth]);
+    assert_eq!(group_of(&mut test, third), Some(group));
+
+    // At the edge of its group, a tab stays in it. Past another tab, it leaves the group.
+    test.request(
+        2,
+        WindowRequestKind::MoveTabs(vec![TabMove {
+            tab: second,
+            window,
+            index: 0,
+        }]),
+    );
+    assert_eq!(group_of(&mut test, second), Some(group));
+    test.request(
+        3,
+        WindowRequestKind::MoveTabs(vec![TabMove {
+            tab: first,
+            window,
+            index: 3,
+        }]),
+    );
+    assert_eq!(test.tabs(), [second, third, fourth, first]);
+    assert_eq!(group_of(&mut test, first), None);
+}
+
+#[gpui::test]
+fn an_extension_moves_a_tab_to_another_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let window = test.window_id();
+    let [first, second] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    let other = test.open_other_window("https://example.net", Privacy::Normal);
+    let [other_tab] = test.tabs_of(other)[..] else {
+        panic!("the other window has one tab");
+    };
+    test.request(
+        1,
+        WindowRequestKind::MoveTabs(vec![TabMove {
+            tab: second,
+            window: other,
+            index: 0,
+        }]),
+    );
+    assert_eq!(test.tabs(), [first]);
+    assert_eq!(test.active_tab(), first);
+    assert_eq!(test.tabs_of(other), [second, other_tab]);
+    assert_eq!(
+        test.active_tab_of(other),
+        Some(other_tab),
+        "as in other browsers, the moved tab does not show"
+    );
+    let commands = test.commands();
+    assert!(commands.contains(&Command::MoveTabToWindow {
+        tab: second,
+        window: other
+    }));
+    let answer = answer_position(&commands, 1);
+    for reported in [window, other] {
+        assert!(
+            last_report_of(&commands, reported).is_some_and(|report| report < answer),
+            "window {reported} reports before the answer: {commands:#?}"
+        );
+    }
+}
+
+#[gpui::test]
+fn a_request_that_cannot_be_done_moves_nothing(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let window = test.window_id();
+    let [first, second] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    let private = test.open_other_window("https://example.net", Privacy::Private);
+    test.request(
+        1,
+        WindowRequestKind::MoveTabs(vec![
+            TabMove {
+                tab: second,
+                window,
+                index: 0,
+            },
+            TabMove {
+                tab: first,
+                window: private,
+                index: 0,
+            },
+        ]),
+    );
+    assert_eq!(test.tabs(), [first, second]);
+    assert_eq!(
+        answers(&test.commands()),
+        [(
+            1,
+            Err("Cannot move non-private tabs to private window".into())
+        )]
+    );
+}
+
+#[gpui::test]
+fn an_extension_opens_a_window_with_a_tab_of_another(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let [first, second] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    test.request(
+        1,
+        WindowRequestKind::OpenWindow {
+            tab: Some(second),
+            urls: Vec::new(),
+            change: WindowChange::default(),
+            private: false,
+        },
+    );
+    assert_eq!(test.tabs(), [first]);
+    let windows = test.windows();
+    let [_, (opened, _)] = windows[..] else {
+        panic!("a window opened");
+    };
+    assert_eq!(test.tabs_of(opened), [second]);
+    let commands = test.commands();
+    assert_eq!(answers(&commands), [(1, Ok(Some(opened)))]);
+    assert!(
+        last_report_of(&commands, opened)
+            .is_some_and(|report| report < answer_position(&commands, 1)),
+        "extensions can see the window before the answer: {commands:#?}"
+    );
+}
+
+#[gpui::test]
+fn a_window_that_gives_its_only_tab_to_a_new_window_closes(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let window = test.window_id();
+    let tab = test.active_tab();
+    test.request(
+        1,
+        WindowRequestKind::OpenWindow {
+            tab: Some(tab),
+            urls: Vec::new(),
+            change: WindowChange::default(),
+            private: false,
+        },
+    );
+    let windows = test.windows();
+    let [(opened, _)] = windows[..] else {
+        panic!("one window is open: {windows:?}");
+    };
+    assert_ne!(opened, window);
+    assert_eq!(test.tabs_of(opened), [tab]);
+    assert_eq!(answers(&test.commands()), [(1, Ok(Some(opened)))]);
+}
+
+#[gpui::test]
+fn an_extension_opens_a_window_with_pages(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.request(
+        1,
+        WindowRequestKind::OpenWindow {
+            tab: None,
+            urls: vec!["https://example.org/".into(), "https://example.net/".into()],
+            change: WindowChange {
+                width: Some(700),
+                height: Some(500),
+                ..Default::default()
+            },
+            private: false,
+        },
+    );
+    let windows = test.windows();
+    let [_, (opened, _)] = windows[..] else {
+        panic!("a window opened");
+    };
+    let commands = test.commands();
+    let pages: Vec<&str> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::CreateTab { window, text, .. } if *window == opened => Some(text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(pages, ["https://example.org/", "https://example.net/"]);
+    let report = commands
+        .iter()
+        .find_map(|command| match command {
+            Command::ReportWindow { window, report } if *window == opened => Some(report),
+            _ => None,
+        })
+        .expect("the window reports");
+    assert_eq!((report.bounds.2, report.bounds.3), (700, 500));
+    assert_eq!(answers(&commands), [(1, Ok(Some(opened)))]);
+}
+
+#[gpui::test]
+fn an_extension_closes_a_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let other = test.open_other_window("https://example.net", Privacy::Normal);
+    let [other_tab] = test.tabs_of(other)[..] else {
+        panic!("the other window has one tab");
+    };
+    test.request(1, WindowRequestKind::RemoveWindow(other));
+    assert_eq!(test.windows().len(), 1);
+    let commands = test.commands();
+    assert!(commands.contains(&Command::CloseTab {
+        tab: other_tab,
+        history: crate::engine::ClosedTabHistory::Keep
+    }));
+    let closing = commands
+        .iter()
+        .position(|command| {
+            matches!(command, Command::ReportWindow { window, report } if *window == other && report.closing)
+        })
+        .expect("the window reports that it closes");
+    assert!(closing < answer_position(&commands, 1));
+    assert_eq!(answers(&commands), [(1, Ok(None))]);
+}
+
+#[gpui::test]
+fn an_extension_shows_a_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let [first, _] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    test.request(1, WindowRequestKind::ActivateTab(first));
+    assert_eq!(test.active_tab(), first);
+    test.request(2, WindowRequestKind::ActivateTab(12345));
+    assert_eq!(
+        answers(&test.commands()),
+        [(1, Ok(None)), (2, Err("The tab is gone".into()))]
+    );
+}

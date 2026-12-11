@@ -236,6 +236,9 @@ under it. The extensions button (the puzzle piece) opens a panel of every extens
 as in Firefox: click one to open its popup, even when it isn't pinned to the toolbar; the pin next
 to it pins or unpins it, and its "…" menu has its options.
 
+Extensions can arrange your tabs and windows, as tab managers do: move, pin and show tabs, and open,
+resize and close windows.
+
 ## Your data
 
 Zanybird keeps your profile in `~/Library/Application Support/Zanybird/Profile` on macOS, and in

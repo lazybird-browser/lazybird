@@ -635,6 +635,59 @@ typedef struct {
     bool restore_previous_session;
 } ZbTabSettings;
 
+typedef enum {
+    ZB_WINDOW_REQUEST_MOVE_TABS = 0,
+    ZB_WINDOW_REQUEST_ACTIVATE_TAB = 1,
+    ZB_WINDOW_REQUEST_SET_TAB_PINNED = 2,
+    ZB_WINDOW_REQUEST_OPEN_WINDOW = 3,
+    ZB_WINDOW_REQUEST_CHANGE_WINDOW = 4,
+    ZB_WINDOW_REQUEST_REMOVE_WINDOW = 5,
+} ZbWindowRequestKind;
+
+// A move of a tab to the window, which may be the tab's own window. `index` is where the tab ends up in the window's
+// tabs.
+typedef struct {
+    ZbTabId tab;
+    ZbWindowId window;
+    uint32_t index;
+} ZbTabMove;
+
+// What an extension asks the shell to do with its windows and tabs, as with tabs.move() or windows.create(). The shell
+// does it, reports each window that changed, and then answers with zb_window_request_done().
+typedef struct {
+    uint64_t id;
+    uint32_t kind; // ZbWindowRequestKind
+    // The moves of ZB_WINDOW_REQUEST_MOVE_TABS, in order.
+    ZbTabMove const* moves;
+    size_t move_count;
+    // The tab that ZB_WINDOW_REQUEST_ACTIVATE_TAB shows, that ZB_WINDOW_REQUEST_SET_TAB_PINNED pins or unpins, and that
+    // ZB_WINDOW_REQUEST_OPEN_WINDOW moves to the new window. 0 for none.
+    ZbTabId tab;
+    // The window that ZB_WINDOW_REQUEST_CHANGE_WINDOW changes and ZB_WINDOW_REQUEST_REMOVE_WINDOW closes.
+    ZbWindowId window;
+    bool pinned;
+    // The pages that the new window opens. Without pages and a tab, it opens a new tab page.
+    ZbString const* urls;
+    size_t url_count;
+    // Whether the window gets the focus. With no value, a new window gets it.
+    bool has_focused;
+    bool focused;
+    bool has_state;
+    uint32_t state; // ZbWindowState
+    // The parts of the window's frame that the request gives, in points of the screen, as zb_window_report() has them.
+    bool has_left;
+    int32_t left;
+    bool has_top;
+    int32_t top;
+    bool has_width;
+    int32_t width;
+    bool has_height;
+    int32_t height;
+    bool draw_attention;
+    // Whether the new window is a private one.
+    bool is_private;
+} ZbWindowRequest;
+
 typedef struct {
     void* context;
 
@@ -779,6 +832,8 @@ typedef struct {
     // The page shows an image as the cursor over it, in place of the one `cursor_changed` gave: BGRA rows of
     // `width * 4` bytes, not premultiplied, one pixel to a point. The hot spot is in the same pixels.
     void (*image_cursor_changed)(void* context, ZbTabId tab, uint32_t width, uint32_t height, uint8_t const* bgra, int32_t hotspot_x, int32_t hotspot_y);
+    // An extension asks the shell to change its windows or tabs. The request and its strings are valid for the call.
+    void (*window_request)(void* context, ZbWindowRequest const* request);
 } ZbCallbacks;
 
 typedef struct {
@@ -841,6 +896,10 @@ typedef struct {
 // Extensions see the window as the report says, from then on. A tab that has no page in the engine, as a tab that it
 // unloaded, is in no window for them.
 ZB_API void zb_window_report(ZbWindowId window, ZbWindowReport const* report);
+
+// The shell did the request with this ID, or failed to, with `error`. `error` is null when it did. `new_window` is the
+// window that ZB_WINDOW_REQUEST_OPEN_WINDOW opened, after its first report, and 0 otherwise.
+ZB_API void zb_window_request_done(uint64_t request_id, char const* error, size_t error_length, ZbWindowId new_window);
 
 // These functions resize a pane of the page area together with the window, so that neither one shows before the other.
 // 1. Before the shell tells the pane's tab its new size, it calls zb_window_begin_synchronized_resize(). From then on,

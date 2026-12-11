@@ -259,7 +259,12 @@ Notes:
   engine gives Ladybird the report with the tabs' views, as `ExtensionTabs::window_did_report()`
   wants. A window reports that it closes before its tabs close, and again when a tab gets a page,
   since extensions see only the tabs with one. Without reports, Ladybird would make
-  each tab a window of its own after a second. The shell knows a popup only once it is ready to show, so the popup's `View`
+  each tab a window of its own after a second. Extensions' requests to change the windows, such as
+  `tabs.move()` and `windows.create()`, come as `EngineEvent::WindowRequest`, which
+  `browser/extension_windows.rs` carries out as the user would, and the shell answers with
+  `zb_window_request_done` after the windows that changed reported. A new window answers with its
+  first report. Ladybird forgets a closed window only once its tabs' views are gone, so the engine
+  holds the answer to `windows.remove()` until then. The shell knows a popup only once it is ready to show, so the popup's `View`
   holds a dialog until then. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with
   content, at a settled size), and only then does the shell hear of it; another click on the button
@@ -467,6 +472,8 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - On Linux, pages are copies of their frames, which cost a copy and an upload each frame, and the
   window's resizing isn't synchronized with the page. A Linux remote layer would need the Compositor
   to share its textures (dmabuf) and GPUI to show a texture of another process.
+- An extension's popup window (`windows.create({ type: "popup" })`) opens as a normal window. A
+  minimized window doesn't report that it is minimized, since GPUI can't tell.
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the defaults,
   swipes between pages don't exist, the automation channel can't take screenshots, and the pages'
   hidden and image cursors show as the arrow.

@@ -105,6 +105,8 @@ public:
     void set_focused_window(ZbWindowId);
     void set_window_display(ZbWindowId, Optional<u64> display_id, double refresh_rate);
     void report_window(ZbWindowId, ShellWindowReport const&);
+    // The shell did an extension's request for its windows, or failed to with the error.
+    void window_request_done(u64 request_id, Optional<ByteString> error, Optional<ZbWindowId> new_window);
 
     // A tab that the engine discarded comes back where the user left it, and a closed tab that the shell reopens comes
     // back with its history. Then `text` is not used.
@@ -127,6 +129,7 @@ public:
     void await_synchronized_resize_frame(ZbWindowId, ZbPane, u64 token, Gfx::IntSize);
     void commit_synchronized_resize(ZbWindowId, ZbPane, u64 token);
     View* find_tab(ZbTabId);
+    Optional<ZbTabId> tab_of_view(u64 view_id) const;
     Optional<ZbWindowId> window_of(ZbTabId) const;
     Optional<ZbTabId> active_tab_of_focused_window() const;
 
@@ -216,6 +219,9 @@ private:
     void update_theme();
     void send_appearance_settings() const;
     void open_urls_from_another_browser(Vector<URL::URL>);
+    void window_requested(WebView::WindowRequest const&);
+    bool window_has_tabs(ZbWindowId) const;
+    void answer_window_removals();
 
     void add_to_page_host(View&, ZbWindowId);
     WebView::IsPrivate window_is_private(ZbWindowId) const;
@@ -256,6 +262,13 @@ private:
     RefPtr<Core::Timer> m_history_save_timer;
     HashMap<ZbWindowId, WindowState> m_windows;
     HashMap<ZbTabId, ZbWindowId> m_tab_windows;
+    // The tabs that closed and whose views go away a moment later, with their windows.
+    HashMap<ZbTabId, ZbWindowId> m_closing_tab_windows;
+    // The extensions' requests to close a window, which the shell did not answer yet.
+    HashMap<u64, ZbWindowId> m_window_removals;
+    // The requests to close a window that the shell did. Extensions see a window until the views of its tabs are gone,
+    // so the engine answers them only then.
+    HashMap<u64, ZbWindowId> m_closing_windows;
     // 0 means that no window is open.
     ZbWindowId m_focused_window { 0 };
     // The shell sends input to the popup by its tab ID, as it does to a tab. The application owns the popup.

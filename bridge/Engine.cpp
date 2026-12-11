@@ -103,6 +103,7 @@ void DownloadObserver::download_updated(WebView::FileDownloader::Download const&
 
 Engine::~Engine()
 {
+    WebView::ExtensionTabs::set_ui_window_request_handler({});
     save_tab_histories();
     close_all_tabs();
 }
@@ -126,6 +127,15 @@ View* Engine::find_tab(ZbTabId tab_id)
         return nullptr;
     }
     return it->value.ptr();
+}
+
+Optional<ZbTabId> Engine::tab_of_view(u64 view_id) const
+{
+    for (auto const& [tab_id, view] : m_tabs) {
+        if (view->view_id() == view_id)
+            return tab_id;
+    }
+    return {};
 }
 
 Optional<ZbWindowId> Engine::window_of(ZbTabId tab_id) const
@@ -619,7 +629,8 @@ void Engine::tab_did_close(View& view)
                 page_host->show_view(nullptr);
         }
     }
-    m_tab_windows.remove(tab_id);
+    if (auto window_id = m_tab_windows.take(tab_id); window_id.has_value())
+        m_closing_tab_windows.set(tab_id, *window_id);
     // The profile keeps the history that the tab has as it closes. A discarded tab keeps its key for when it comes back.
     if (m_unsaved_histories.contains(tab_id))
         save_tab_histories();
@@ -636,6 +647,8 @@ void Engine::tab_did_close(View& view)
     // The view calls this function from its own code. So destroy the view later, after that call returns.
     Core::deferred_invoke([this, tab_id] {
         m_tabs.remove(tab_id);
+        m_closing_tab_windows.remove(tab_id);
+        answer_window_removals();
     });
 }
 
@@ -908,6 +921,7 @@ void Engine::did_start()
     send_appearance_settings();
     send_tab_settings();
     send_extension_actions();
+    WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request) { window_requested(request); });
 }
 
 void Engine::set_system_appearance(bool dark, SystemColors colors)
