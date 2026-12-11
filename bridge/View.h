@@ -88,6 +88,7 @@ private:
 
     // ^WebView::ViewImplementation
     virtual void update_zoom() override;
+    virtual void prepare_page_for_navigable(WebView::WebContentPage&) override;
     virtual void did_change_state() override;
     virtual void content_settings_changed() override;
     virtual void autoplay_settings_changed() override;

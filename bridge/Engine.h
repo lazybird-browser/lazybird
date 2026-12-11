@@ -85,6 +85,7 @@ public:
     void open_window(ZbWindowId, WebView::IsPrivate);
     void close_window(ZbWindowId);
     void set_focused_window(ZbWindowId);
+    void set_window_display(ZbWindowId, Optional<u64> display_id, double refresh_rate);
 
     // A tab that the engine discarded comes back where the user left it. Then `text` is not used.
     void create_tab(ZbTabId, ZbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
@@ -201,7 +202,10 @@ private:
         Optional<ZbTabId> split_tab;
         bool main_host_created { false };
         WebView::IsPrivate is_private { WebView::IsPrivate::No };
+        Optional<u64> display_id;
+        double refresh_rate { 60.0 };
     };
+    static void apply_window_display(View&, WindowState const&);
 
     // What a discarded tab needs to come back as the user left it. Ladybird keeps the rest, such as the sessionStorage of
     // the tab, under the state ID.

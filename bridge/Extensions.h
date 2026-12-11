@@ -29,6 +29,7 @@ public:
     virtual WebView::ViewImplementation& view() override;
     View& popup_view() { return *m_view; }
     bool is_ready_to_show() const { return m_is_ready_to_show; }
+    ZbWindowId window() const { return m_window; }
 
 private:
     virtual void did_resize(Gfx::IntSize) override;

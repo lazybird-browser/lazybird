@@ -259,3 +259,59 @@ fn the_page_sets_the_cursor_over_it() {
         });
     }
 }
+
+/// The page reports how many frames a second `requestAnimationFrame` ran at over its last 120 frames.
+const ANIMATION: &str = r#"<!doctype html><title>animation</title><div id=box style="width: 100px; height: 100px; background: red"></div>
+<script>const times = []; (function frame(time) { times.push(time); if (times.length > 121) times.shift();
+box.style.transform = `translateX(${times.length}px)`; requestAnimationFrame(frame); })(performance.now());
+window.framesPerSecond = () => times.length < 121 ? 0 : Math.round(120000 / (times[120] - times[0]));</script>"#;
+
+/// The rate of `requestAnimationFrame` once it has run for two seconds, which leaves out the frames of the page's load.
+fn frames_per_second(browser: &mut Browser) -> f64 {
+    browser.wait_for_eval(
+        "framesPerSecond() > 0 ? 'running' : 'not'",
+        json!("running"),
+    );
+    std::thread::sleep(std::time::Duration::from_secs(2));
+    let rate = browser.eval("String(framesPerSecond())");
+    rate.as_f64()
+        .or_else(|| rate.as_str().and_then(|rate| rate.parse().ok()))
+        .expect("a number")
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn pages_render_at_the_rate_of_the_display_after_going_to_another_site() {
+    let pages = Pages::serve(&[("/animation.html", ANIMATION)]);
+    let mut browser = Browser::start_with(&[pages.url("/animation.html")], Frames::Remote);
+    let display_rate = browser.state()["refresh_rate"]
+        .as_f64()
+        .expect("the display's refresh rate");
+    let near_the_display = |rate: f64| (rate - display_rate).abs() <= display_rate * 0.1;
+
+    let first = frames_per_second(&mut browser);
+    assert!(
+        near_the_display(first),
+        "the first page ran at {first} frames a second on a {display_rate} Hz display"
+    );
+
+    // The page of another site comes in another process, with a new page in the engine.
+    let other_site = pages
+        .url("/animation.html")
+        .replace("localhost", "127.0.0.1");
+    browser.eval(&format!(
+        "location.href = {}",
+        serde_json::to_string(&other_site).unwrap()
+    ));
+    browser.wait_for("the other site", |state| {
+        state["tabs"][0]["url"]
+            .as_str()
+            .is_some_and(|url| url.contains("127.0.0.1"))
+            && state["tabs"][0]["loading"] == false
+    });
+    let second = frames_per_second(&mut browser);
+    assert!(
+        near_the_display(second),
+        "the other site ran at {second} frames a second on a {display_rate} Hz display"
+    );
+}

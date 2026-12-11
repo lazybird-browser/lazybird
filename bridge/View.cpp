@@ -664,6 +664,15 @@ void View::send_frame()
     callbacks.frame(callbacks.context, m_tab_id, width, height, bitmap->pitch(), bitmap->scanline_u8(0), true, frame->device_pixel_ratio);
 }
 
+// FIXME: Ladybird sends the display's refresh rate to the Compositor only when the UI sets it, which a page that comes
+//        later, as after a navigation to another site, never gets. The Compositor then paces the page to 60 frames a
+//        second. Send it to each new page until Ladybird does.
+void View::prepare_page_for_navigable(WebView::WebContentPage& page)
+{
+    WebView::HeadlessWebView::prepare_page_for_navigable(page);
+    update_compositor_display_metadata(page);
+}
+
 bool View::send_image_cursor(Gfx::ImageCursor const& image_cursor) const
 {
     auto const* bitmap = image_cursor.bitmap.bitmap();

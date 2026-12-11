@@ -181,6 +181,11 @@ Notes:
   the page host of each pane that resizes holds the Compositor's changes, and the window's
   CoreAnimation commit waits up to a frame for the panes' frames at the new size. Both panes of a
   split do this, so the divider moves with the pages.
+- Each window tells the engine its display's refresh rate, and on macOS its `CGDirectDisplayID`,
+  whose display link the Compositor times the frames by (`zb_window_set_display`); it tells it again
+  when the window moves. Ladybird sends that to the Compositor only when the UI sets it, which a page
+  of a site that the tab goes to later never gets, and the Compositor then paces that page to 60
+  frames a second. So `View::prepare_page_for_navigable` sends it to each new page.
 - On macOS, the page view sets the page's cursor itself, as an `NSCursor`: the standard cursors, a
   transparent one for `cursor: none` and the page's own images, which the bridge sends through
   `image_cursor_changed`. GPUI has no hidden cursor and no cursor images, so the pages of copied
@@ -427,6 +432,3 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the defaults,
   swipes between pages don't exist, the automation channel can't take screenshots, and the pages'
   hidden and image cursors show as the arrow.
-- Pages render at most 60 frames a second, also on faster displays. Giving the views the display's
-  ID and refresh rate (`set_display_metadata`) did not change that, so the cap is elsewhere in
-  Ladybird.

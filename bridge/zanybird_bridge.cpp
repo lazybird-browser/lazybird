@@ -234,6 +234,13 @@ void zb_window_set_focused(ZbWindowId window)
     run_on_engine([window](Zanybird::Engine& engine) { engine.set_focused_window(window); });
 }
 
+void zb_window_set_display(ZbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate)
+{
+    run_on_engine([window, display_id = has_display_id ? Optional<u64> { display_id } : Optional<u64> {}, refresh_rate](Zanybird::Engine& engine) {
+        engine.set_window_display(window, display_id, refresh_rate);
+    });
+}
+
 void zb_tab_create(ZbTabId tab_id, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
 {
     run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Zanybird::Engine& engine) {

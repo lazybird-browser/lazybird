@@ -257,6 +257,8 @@ void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, ZbWindowId 
 {
     m_popup = &popup;
     auto& view = popup.popup_view();
+    if (auto window = m_windows.get(window_id); window.has_value())
+        apply_window_display(view, *window);
     auto host_id = page_host_id(window_id, ZB_PANE_EXTENSION_POPUP);
     if (!WebView::PageHost::find(host_id)) {
         WebView::PageHost::create(host_id,

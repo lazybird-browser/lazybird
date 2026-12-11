@@ -202,6 +202,28 @@ void Engine::set_focused_window(ZbWindowId window)
     send_extension_actions();
 }
 
+void Engine::set_window_display(ZbWindowId window_id, Optional<u64> display_id, double refresh_rate)
+{
+    auto& window = m_windows.ensure(window_id);
+    if (window.display_id == display_id && window.refresh_rate == refresh_rate)
+        return;
+    window.display_id = display_id;
+    window.refresh_rate = refresh_rate;
+    for (auto const& [tab_id, tab_window] : m_tab_windows) {
+        if (tab_window != window_id)
+            continue;
+        if (auto* view = find_tab(tab_id))
+            apply_window_display(*view, window);
+    }
+    if (m_popup && m_popup->window() == window_id)
+        apply_window_display(m_popup->popup_view(), window);
+}
+
+void Engine::apply_window_display(View& view, WindowState const& window)
+{
+    view.set_display_metadata(window.display_id, window.refresh_rate, {});
+}
+
 void Engine::create_tab(ZbTabId tab_id, ZbWindowId window, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
 {
     set_last_viewport(viewport_size, device_pixel_ratio);
@@ -427,6 +449,7 @@ u32 Engine::context_id_of(Compositing::RemoteLayerHostHandle host_handle)
 void Engine::add_to_page_host(View& view, ZbWindowId window_id)
 {
     auto& window = m_windows.ensure(window_id);
+    apply_window_display(view, window);
     auto host_id = page_host_id(window_id, ZB_PANE_MAIN);
     if (!window.main_host_created) {
         window.main_host_created = true;

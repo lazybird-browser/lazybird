@@ -46,7 +46,7 @@ use crate::{
     bookmarks::Bookmarks,
     engine::{
         AppearanceSettings, DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind,
-        PageCursor, Pane, ShowBookmarksBar, TabId, TabSettings, WindowId, Zoom,
+        PageCursor, Pane, ShowBookmarksBar, TabId, TabSettings, WindowDisplay, WindowId, Zoom,
         system_accent_color,
     },
     hub::Hub,
@@ -310,6 +310,8 @@ pub struct Browser {
     next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
     resize_sync: Rc<crate::resize_sync::ResizeSync>,
+    /// The display that the engine was last told the window is on.
+    display: Option<WindowDisplay>,
     /// Every window shares this state.
     ui_state: Rc<RefCell<UiState>>,
     save_ui_state: Option<Task<()>>,
@@ -399,6 +401,10 @@ impl Browser {
             }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 this.appearance_changed(window, cx);
+            }),
+            // A window that moves to another display changes its bounds.
+            cx.observe_window_bounds(window, |this, window, cx| {
+                this.send_display(window, cx);
             }),
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
@@ -490,11 +496,13 @@ impl Browser {
             next_script_request: 0,
             page_state: Rc::default(),
             resize_sync: crate::resize_sync::ResizeSync::new(window_id),
+            display: None,
             ui_state,
             save_ui_state: None,
             _subscriptions: subscriptions,
         };
         this.update_theme(window, cx);
+        this.send_display(window, cx);
         this
     }
 
@@ -520,6 +528,9 @@ impl Browser {
                     engine.set_system_appearance(window_is_dark(window));
                     engine.send_downloads();
                 }
+                // The engine drops the display that it got before it ran.
+                self.display = None;
+                self.send_display(window, cx);
                 self.open_pending_contents(window, cx);
             }
             EngineEvent::Ready(Err(error)) => {
@@ -895,6 +906,23 @@ impl Browser {
         }
         self.sync_location_bar(cx);
         cx.notify();
+    }
+
+    fn send_display(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        let Some(display) = window_display(window, cx) else {
+            return;
+        };
+        if self.display.replace(display) != Some(display) {
+            log::debug!("Window {} is on {display:?}", self.window_id);
+            engine.set_window_display(self.window_id, display);
+        }
+    }
+
+    pub(super) fn display(&self) -> Option<WindowDisplay> {
+        self.display
     }
 
     fn appearance_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -2159,6 +2187,18 @@ fn move_window(event: &gpui::MouseDownEvent, window: &mut Window, _: &mut gpui::
     } else {
         window.start_window_move();
     }
+}
+
+fn window_display(window: &Window, cx: &gpui::App) -> Option<WindowDisplay> {
+    let display = window.display(cx)?;
+    let refresh_rate = display
+        .refresh_interval()
+        .map_or(60., |interval| 1. / interval.as_secs_f64());
+    Some(WindowDisplay {
+        // Only on macOS is GPUI's display ID the one that the Compositor knows: the `CGDirectDisplayID`.
+        id: cfg!(target_os = "macos").then(|| u64::from(display.id())),
+        refresh_rate,
+    })
 }
 
 fn window_is_dark(window: &Window) -> bool {

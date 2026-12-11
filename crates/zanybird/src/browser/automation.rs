@@ -4,7 +4,7 @@
 //! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in.
 //!
 //! - `{"op": "state"}` returns the state of the window: the tabs with the cursor each page asked for, what shows over the
-//!   page, and the position of the page in the window.
+//!   page, the position of the page in the window, and the refresh rate of the window's display.
 //! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
 //!   an event.
 //! - `{"op": "action", "name": "zanybird::ViewSource"}` dispatches an action, as its key binding does.
@@ -632,6 +632,7 @@ impl Browser {
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "scale_factor": window.scale_factor(),
+            "refresh_rate": self.display().map(|display| display.refresh_rate),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
         })
     }

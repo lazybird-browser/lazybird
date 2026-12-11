@@ -723,6 +723,12 @@ unsafe extern "C" {
     pub safe fn zb_window_open(window: ZbWindowId, is_private: bool);
     pub safe fn zb_window_close(window: ZbWindowId);
     pub safe fn zb_window_set_focused(window: ZbWindowId);
+    pub safe fn zb_window_set_display(
+        window: ZbWindowId,
+        has_display_id: bool,
+        display_id: u64,
+        refresh_rate: f64,
+    );
     pub safe fn zb_window_begin_synchronized_resize(window: ZbWindowId, pane: u32) -> u64;
     pub safe fn zb_window_await_synchronized_resize_frame(
         window: ZbWindowId,

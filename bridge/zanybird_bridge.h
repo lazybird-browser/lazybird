@@ -773,6 +773,9 @@ ZB_API ZbTabId zb_allocate_tab_id(void);
 ZB_API void zb_window_open(ZbWindowId window, bool is_private);
 ZB_API void zb_window_close(ZbWindowId window);
 ZB_API void zb_window_set_focused(ZbWindowId window);
+// The pages of the window render at `refresh_rate` frames a second. On macOS, `display_id` is the CGDirectDisplayID of
+// the window's screen, whose display link times the frames.
+ZB_API void zb_window_set_display(ZbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate);
 
 // These functions resize a pane of the page area together with the window, so that neither one shows before the other.
 // 1. Before the shell tells the pane's tab its new size, it calls zb_window_begin_synchronized_resize(). From then on,

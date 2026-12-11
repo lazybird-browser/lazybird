@@ -890,6 +890,10 @@ pub enum Command {
     },
     CloseWindow(WindowId),
     SetFocusedWindow(WindowId),
+    SetWindowDisplay {
+        window: WindowId,
+        display: WindowDisplay,
+    },
     MoveTabToWindow {
         tab: TabId,
         window: WindowId,
@@ -1159,6 +1163,15 @@ pub struct DeviceSize {
     pub height: u32,
 }
 
+/// The display that a window is on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowDisplay {
+    /// The display's ID as the engine's Compositor knows it, which only macOS has: the `CGDirectDisplayID`, whose
+    /// display link times the frames.
+    pub id: Option<u64>,
+    pub refresh_rate: f64,
+}
+
 /// The cursor that a page shows over itself.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PageCursor {
@@ -1322,6 +1335,11 @@ impl Engine {
     /// The engine puts tabs that come from elsewhere in the focused window.
     pub fn set_focused_window(&self, window: WindowId) {
         self.send(Command::SetFocusedWindow(window));
+    }
+
+    /// The pages of the window render at the display's rate, in step with it where the engine can follow the display.
+    pub fn set_window_display(&self, window: WindowId, display: WindowDisplay) {
+        self.send(Command::SetWindowDisplay { window, display });
     }
 
     /// The tab stays hidden until the other window shows it.
@@ -1790,6 +1808,12 @@ fn run(shared: &Shared, command: Command) {
         Command::OpenWindow { window, is_private } => sys::zb_window_open(window, is_private),
         Command::CloseWindow(window) => sys::zb_window_close(window),
         Command::SetFocusedWindow(window) => sys::zb_window_set_focused(window),
+        Command::SetWindowDisplay { window, display } => sys::zb_window_set_display(
+            window,
+            display.id.is_some(),
+            display.id.unwrap_or_default(),
+            display.refresh_rate,
+        ),
         Command::MoveTabToWindow { tab, window } => sys::zb_tab_move_to_window(tab, window),
         Command::CreateTab {
             tab,
