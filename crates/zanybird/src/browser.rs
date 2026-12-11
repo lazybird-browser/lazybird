@@ -238,6 +238,12 @@ pub struct Browser {
     bookmarks: Rc<RefCell<Bookmarks>>,
     /// The pointer is over the toolbar or the bookmarks bar. With the on-hover setting, this shows the bookmarks bar.
     bookmarks_bar_hovered: bool,
+    /// The bar slides in or out. A bar that slides out still shows until the slide ends.
+    bookmarks_bar_slide: Option<bookmarks_bar::BarSlide>,
+    bookmarks_bar_slides: usize,
+    _bookmarks_bar_slide_end: Option<Task<()>>,
+    /// The first settings say whether the bar shows when the window opens. Only later changes slide the bar.
+    has_appearance_settings: bool,
     /// The bounds of the last paint, in window coordinates. The menus of the bar's folders open below these bounds.
     bookmarks_bar_bounds: Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     location_bar: Entity<LocationBar>,
@@ -412,6 +418,10 @@ impl Browser {
             peek_count: 0,
             bookmarks,
             bookmarks_bar_hovered: false,
+            bookmarks_bar_slide: None,
+            bookmarks_bar_slides: 0,
+            _bookmarks_bar_slide_end: None,
+            has_appearance_settings: false,
             bookmarks_bar_bounds: Rc::default(),
             location_bar,
             theme,
@@ -811,7 +821,11 @@ impl Browser {
                 })
             }
             EngineEvent::AppearanceSettings(settings) => {
+                let was_shown = self.shows_bookmarks_bar();
                 self.appearance_settings = settings;
+                if std::mem::replace(&mut self.has_appearance_settings, true) {
+                    self.slide_bookmarks_bar(was_shown, cx);
+                }
                 self.update_theme(window, cx);
                 self.update_menus(cx);
             }
@@ -1521,7 +1535,10 @@ impl Browser {
             .min_w_0()
             // A bookmarks bar that shows on hover floats over the page. It does not push the page down.
             .when(shows_bookmarks_bar && !floats, |this| {
-                this.children(self.render_bookmarks_bar(theme, cx))
+                this.children(
+                    self.render_bookmarks_bar(theme, cx)
+                        .map(|bar| self.slide(bar)),
+                )
             })
             .child(self.render_page_area(theme, cx))
             .when(shows_bookmarks_bar, |this| {
@@ -2003,6 +2020,7 @@ impl Render for Browser {
                                     == ShowBookmarksBar::OnHover
                             {
                                 this.bookmarks_bar_hovered = true;
+                                this.slide_bookmarks_bar(false, cx);
                                 cx.notify();
                             }
                         }))

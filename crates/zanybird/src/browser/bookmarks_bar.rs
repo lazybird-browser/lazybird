@@ -1,8 +1,9 @@
-use std::rc::Rc;
+use std::{rc::Rc, time::Duration};
 
 use gpui::{
-    AnyElement, Context, Entity, Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point,
-    SharedString, Subscription, Window, div, img, point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, Context, Entity, Focusable as _, MouseButton,
+    MouseMoveEvent, Pixels, Point, SharedString, Subscription, Window, div, ease_out_quint, img,
+    point, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -19,6 +20,13 @@ use crate::{
 };
 
 pub const BOOKMARKS_BAR_HEIGHT: f32 = 30.;
+const BAR_SLIDE: Duration = Duration::from_millis(180);
+
+#[derive(Clone, Copy)]
+pub(super) struct BarSlide {
+    id: usize,
+    shows: bool,
+}
 
 #[derive(Clone, Copy)]
 enum EditorKind {
@@ -512,7 +520,59 @@ impl Browser {
             return;
         }
         self.bookmarks_bar_hovered = false;
+        self.slide_bookmarks_bar(true, cx);
         cx.notify();
+    }
+
+    /// Slides the bar in or out when it starts or stops showing. A tab switch does not call this, as the page changes
+    /// at once with it.
+    pub(super) fn slide_bookmarks_bar(&mut self, was_shown: bool, cx: &mut Context<Self>) {
+        let shows = self.shows_bookmarks_bar();
+        if shows == was_shown {
+            return;
+        }
+        self.bookmarks_bar_slides += 1;
+        let id = self.bookmarks_bar_slides;
+        self.bookmarks_bar_slide = Some(BarSlide { id, shows });
+        self._bookmarks_bar_slide_end = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(BAR_SLIDE).await;
+            this.update(cx, |this, cx| {
+                if this.bookmarks_bar_slide.is_some_and(|slide| slide.id == id) {
+                    this.bookmarks_bar_slide = None;
+                    cx.notify();
+                }
+            })
+            .ok();
+        }));
+        cx.notify();
+    }
+
+    fn bookmarks_bar_slides_out(&self) -> bool {
+        self.bookmarks_bar_slide.is_some_and(|slide| !slide.shows)
+    }
+
+    /// The bar slides from under the toolbar, as its height grows from the top.
+    pub(super) fn slide(&self, bar: AnyElement) -> AnyElement {
+        let Some(BarSlide { id, shows }) = self.bookmarks_bar_slide else {
+            return bar;
+        };
+        div()
+            .debug_selector(|| "bookmarks-bar-slide".into())
+            .flex_none()
+            .flex()
+            .flex_col()
+            .justify_end()
+            .overflow_hidden()
+            .child(bar)
+            .with_animation(
+                ("bookmarks-bar-slide", id),
+                Animation::new(BAR_SLIDE).with_easing(ease_out_quint()),
+                move |this, delta| {
+                    let shown = if shows { delta } else { 1. - delta };
+                    this.h(px(BOOKMARKS_BAR_HEIGHT * shown))
+                },
+            )
+            .into_any_element()
     }
 
     /// GPUI gets no mouse events over the native view of the page. So a scrim over the rest of the page finds when the
@@ -531,6 +591,19 @@ impl Browser {
         let end_hover = cx.listener(|this: &mut Self, _: &MouseMoveEvent, _, cx| {
             this.end_bookmarks_bar_hover(cx)
         });
+        let floating = div()
+            .absolute()
+            .top_0()
+            .left_0()
+            .right_0()
+            .shadow_md()
+            .occlude()
+            .child(self.slide(bar))
+            .into_any_element();
+        // A bar that slides out leaves the page to the pointer.
+        if self.bookmarks_bar_slides_out() {
+            return vec![floating];
+        }
         vec![
             div()
                 .id("bookmarks-bar-scrim")
@@ -539,15 +612,7 @@ impl Browser {
                 .occlude()
                 .on_mouse_move(end_hover)
                 .into_any_element(),
-            div()
-                .absolute()
-                .top_0()
-                .left_0()
-                .right_0()
-                .shadow_md()
-                .occlude()
-                .child(bar)
-                .into_any_element(),
+            floating,
         ]
     }
 
@@ -690,7 +755,8 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !self.shows_bookmarks_bar() {
+        let shows = self.shows_bookmarks_bar();
+        if !shows && !self.bookmarks_bar_slides_out() {
             return None;
         }
         let nodes = self.bookmarks.borrow().items().to_vec();
@@ -702,7 +768,13 @@ impl Browser {
         let is_empty = items.is_empty();
         let bar = div()
             .id("bookmarks-bar")
-            .debug_selector(|| "bookmarks-bar".into())
+            .debug_selector(move || {
+                if shows {
+                    "bookmarks-bar".into()
+                } else {
+                    "bookmarks-bar-sliding-out".into()
+                }
+            })
             .relative()
             .h(px(BOOKMARKS_BAR_HEIGHT))
             .flex_none()
