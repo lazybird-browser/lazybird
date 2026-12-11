@@ -237,8 +237,9 @@ Notes:
   say Zanybird. It has no bundle identifier, since GPUI takes one to mean an app bundle.
 - **The application's icon.** `icons/zanybird.icon` is an Icon Composer document; edit it in Icon
   Composer, which comes with Xcode. Without an app bundle, macOS has no asset catalog to render it
-  from, so `crates/zanybird/build.rs` renders it at each size of an `.icns` with Xcode's `ictool`,
-  and `main.rs` gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup. The Dock shows
+  from, so `crates/zanybird/build.rs` renders it at each size of an `.icns` with Xcode's `ictool`.
+  `ictool` fills the whole canvas, so the build shrinks it to Apple's grid (an 824-pixel square in
+  1024 pixels) and adds the shadow that macOS draws under a bundle's icon. `main.rs` gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup. The Dock shows
   it while Zanybird runs, in the default appearance only: the dark and tinted icons need a bundle.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
