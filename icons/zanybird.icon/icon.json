@@ -1,12 +1,20 @@
 {
-  "fill" : {
-    "solid" : "display-p3:0.02068,0.02996,0.12027,1.00000"
-  },
+  "fill-specializations" : [
+    {
+      "value" : {
+        "solid" : "display-p3:0.11373,0.11373,0.11373,1.00000"
+      }
+    },
+    {
+      "appearance" : "dark",
+      "value" : "automatic"
+    }
+  ],
   "groups" : [
     {
       "layers" : [
         {
-          "glass" : true,
+          "glass" : false,
           "image-name" : "zanybird.svg",
           "name" : "zanybird",
           "position" : {
