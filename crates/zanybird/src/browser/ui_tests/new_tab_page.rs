@@ -1,6 +1,39 @@
 use gpui::{TestAppContext, WindowBackgroundAppearance};
 
 use super::BrowserTest;
+use crate::engine::{Command, EngineEvent, HistoryPage};
+
+fn pages(urls: &[&str]) -> EngineEvent {
+    EngineEvent::TopSites(
+        urls.iter()
+            .map(|url| HistoryPage {
+                url: url.to_string(),
+                title: String::new(),
+                favicon_png: None,
+            })
+            .collect(),
+    )
+}
+
+fn loads(commands: Vec<Command>) -> Vec<String> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::Load { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+fn top_site_queries(commands: Vec<Command>) -> Vec<usize> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::QueryTopSites { limit } => Some(limit),
+            _ => None,
+        })
+        .collect()
+}
 
 impl BrowserTest {
     fn background(&mut self) -> WindowBackgroundAppearance {
@@ -26,6 +59,62 @@ fn the_new_tab_page_shows_the_windows_blur_and_a_page_does_not(cx: &mut TestAppC
     test.keys("cmd-t");
     assert!(test.shows("new-tab-page-date"));
     assert_eq!(test.background(), WindowBackgroundAppearance::Blurred);
+}
+
+#[gpui::test]
+fn the_x_on_a_site_removes_it_and_the_next_site_takes_its_place(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    let sites = [
+        "https://www.a.com/",
+        "https://b.com/",
+        "https://c.com/",
+        "https://d.com/",
+        "https://e.com/",
+        "https://f.com/",
+        "https://g.com/",
+        "https://h.com/",
+        "https://i.com/",
+    ];
+    test.send(pages(&sites));
+    assert!(test.shows("top-site-7"));
+    assert!(!test.shows("top-site-8"), "the page shows eight sites");
+    test.commands();
+
+    test.click("remove-top-site-0");
+    let commands = test.commands();
+    assert_eq!(top_site_queries(commands.clone()), [9]);
+    assert_eq!(loads(commands), Vec::<String>::new(), "the X opens nothing");
+
+    // The engine still sends the removed site, and a page of its subdomain.
+    test.send(pages(&["https://a.com/", "https://news.a.com/"]));
+    assert!(!test.shows("top-site-0"));
+    test.send(pages(&sites));
+    assert!(test.shows("top-site-7"), "the ninth site fills the place");
+    test.click("top-site-0");
+    assert_eq!(loads(test.commands()), ["https://b.com/"]);
+}
+
+#[gpui::test]
+fn the_new_tab_pages_menu_shows_removed_sites_again(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&["https://a.com/", "https://b.com/"]));
+    test.click("new-tab-page-settings");
+    assert!(
+        test.menu_items()
+            .contains(&("Show Removed Sites Again".to_owned(), false))
+    );
+    test.update(|browser, _, cx| browser.close_page_popup(cx));
+
+    test.click("remove-top-site-0");
+    test.send(pages(&["https://a.com/", "https://b.com/"]));
+    assert!(!test.shows("top-site-1"));
+    test.commands();
+
+    test.click("new-tab-page-settings");
+    test.choose_menu_item("Show Removed Sites Again");
+    assert_eq!(top_site_queries(test.commands()), [8]);
+    test.send(pages(&["https://a.com/", "https://b.com/"]));
+    assert!(test.shows("top-site-1"));
 }
 
 #[gpui::test]

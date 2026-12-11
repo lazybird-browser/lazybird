@@ -51,9 +51,7 @@ impl Browser {
     }
 
     pub(super) fn new_tab_page_shown(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(engine) = &self.engine {
-            engine.query_top_sites(TOP_SITE_COUNT);
-        }
+        self.query_top_sites();
         self.new_tab_page.shown += 1;
         self.new_tab_page._clock = Some(cx.spawn_in(window, async move |this, cx| {
             loop {
@@ -76,9 +74,20 @@ impl Browser {
         }));
     }
 
+    fn query_top_sites(&self) {
+        // The engine does not know the removed sites. So it sends enough sites to fill their places.
+        let removed = self.ui_state.borrow().removed_top_sites.len();
+        if let Some(engine) = &self.engine {
+            engine.query_top_sites(TOP_SITE_COUNT + removed);
+        }
+    }
+
     pub(super) fn set_top_sites(&mut self, pages: Vec<HistoryPage>, cx: &mut Context<Self>) {
+        let removed = self.ui_state.borrow().removed_top_sites.clone();
         self.new_tab_page.top_sites = pages
             .into_iter()
+            .filter(|page| !is_removed(&host_of(&page.url), &removed))
+            .take(TOP_SITE_COUNT)
             .map(|page| TopSite {
                 // A page's title is often not the name of the site, for example the title of a search. So name the
                 // site by its host.
@@ -143,6 +152,9 @@ impl Browser {
                 .into();
             div()
                 .id(("top-site", index))
+                .debug_selector(move || format!("top-site-{index}"))
+                .group("top-site")
+                .relative()
                 .w(px(112.))
                 .p_3()
                 .flex()
@@ -183,6 +195,34 @@ impl Browser {
                         .whitespace_nowrap()
                         .text_ellipsis()
                         .child(site.title.clone()),
+                )
+                .child(
+                    div()
+                        .id(("remove-top-site", index))
+                        .debug_selector(move || format!("remove-top-site-{index}"))
+                        .absolute()
+                        .top(px(4.))
+                        .right(px(4.))
+                        .size(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .text_color(theme.muted_text)
+                        .invisible()
+                        .group_hover("top-site", |this| this.visible())
+                        .hover(|this| this.bg(theme.text.opacity(0.1)).text_color(theme.text))
+                        .child(
+                            gpui_component::Icon::new(gpui_kit_assets::IconName::X).size(px(12.)),
+                        )
+                        .tooltip(|window, cx| {
+                            gpui_component::tooltip::Tooltip::new("Remove").build(window, cx)
+                        })
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            // The tile under the button would open the site.
+                            cx.stop_propagation();
+                            this.remove_top_site(index, cx);
+                        })),
                 )
                 .on_click(
                     cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
@@ -311,9 +351,13 @@ impl Browser {
 
     fn show_new_tab_page_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let browser = cx.entity().downgrade();
-        let (shows_top_sites, opacity) = {
+        let (shows_top_sites, has_removed_sites, opacity) = {
             let ui_state = self.ui_state.borrow();
-            (!ui_state.hide_top_sites, ui_state.new_tab_page_opacity())
+            (
+                !ui_state.hide_top_sites,
+                !ui_state.removed_top_sites.is_empty(),
+                ui_state.new_tab_page_opacity(),
+            )
         };
         let slider = cx.new(|_| {
             SliderState::new()
@@ -340,6 +384,15 @@ impl Browser {
                 }),
             )
             .checked(shows_top_sites),
+            Entry::item(
+                "Show Removed Sites Again",
+                on_browser(&browser, |this, _, cx| {
+                    this.ui_state.borrow_mut().removed_top_sites.clear();
+                    this.save_ui_state(cx);
+                    this.query_top_sites();
+                }),
+            )
+            .enabled(has_removed_sites),
             Entry::Separator,
             Entry::item(
                 "Change Theme\u{2026}",
@@ -350,6 +403,20 @@ impl Browser {
             .shortcut(super::SelectTheme),
         ];
         self.show_chrome_menu(entries, window, cx);
+    }
+
+    fn remove_top_site(&mut self, index: usize, cx: &mut Context<Self>) {
+        if index >= self.new_tab_page.top_sites.len() {
+            return;
+        }
+        let site = self.new_tab_page.top_sites.remove(index);
+        self.ui_state
+            .borrow_mut()
+            .removed_top_sites
+            .push(site.title.to_string());
+        self.save_ui_state(cx);
+        self.query_top_sites();
+        cx.notify();
     }
 
     pub(super) fn set_new_tab_page_opacity(&mut self, opacity: f32, cx: &mut Context<Self>) {
@@ -392,6 +459,16 @@ fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyE
 
 pub(super) fn is_new_tab_page(url: &str) -> bool {
     url.is_empty() || url == "about:newtab"
+}
+
+/// Removing a site also removes its subdomains, which Ladybird would offer in its place.
+fn is_removed(host: &str, removed: &[String]) -> bool {
+    removed.iter().any(|site| {
+        host == site
+            || host
+                .strip_suffix(site.as_str())
+                .is_some_and(|rest| rest.ends_with('.'))
+    })
 }
 
 fn host_of(url: &str) -> String {

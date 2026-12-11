@@ -151,7 +151,8 @@ about the build.
 - The new tab page shows the time, the date and the sites you visit most, over a gradient in the
   theme's color. It's frosted glass: what's behind the window shows through, blurred. Its
   settings button has a Background Opacity slider, from clear glass to solid, and can hide the
-  sites.
+  sites. The × on a site removes it from the page, and the next site takes its place. Your history
+  keeps it, and Show Removed Sites Again in the settings button's menu brings the sites back.
 
 ## Finding, downloads and gestures
 

@@ -16,6 +16,8 @@ pub struct UiState {
     pub pinned_tabs: Vec<String>,
 
     pub hide_top_sites: bool,
+    /// The hosts of the sites that the user removed from the new tab page. Their history stays.
+    pub removed_top_sites: Vec<String>,
     /// From 0 to 1. `None` means [`DEFAULT_NEW_TAB_PAGE_OPACITY`].
     pub new_tab_page_opacity: Option<f32>,
     /// This file kept the sidebar's state before the settings did. The flag is true after the state moved to the
