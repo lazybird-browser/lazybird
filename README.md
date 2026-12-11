@@ -1,5 +1,7 @@
 # Zanybird
 
+<img src="icons/zanybird.svg" alt="The Zanybird logo: a red bird in a blue top hat" width="128">
+
 A web browser for macOS built on the [Ladybird](https://ladybird.org) engine, with an interface
 made in [GPUI](https://github.com/zed-industries/gpui), the UI framework of the Zed editor. Tabs go
 in a sidebar or along the top, and Zanybird can use your Zed themes.

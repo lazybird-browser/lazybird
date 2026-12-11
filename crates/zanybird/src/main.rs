@@ -42,6 +42,7 @@ fn main() {
     gpui_platform::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
+            show_app_icon();
             init_app(cx);
             browser::Automation::start(cx);
             hub::Hub::init(startup_urls, cx);
@@ -67,6 +68,34 @@ fn main() {
 
             cx.activate(true);
         });
+}
+
+/// macOS shows the icon of an app bundle by itself. Zanybird runs without one, so it gives AppKit its icon at startup.
+fn show_app_icon() {
+    use objc2::{
+        class, msg_send,
+        rc::{Allocated, Retained},
+        runtime::AnyObject,
+    };
+
+    static ICNS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/zanybird.icns"));
+    // SAFETY: NSData copies the bytes. AppKit retains the image, and this runs on the main thread, after AppKit
+    // started.
+    unsafe {
+        let data: Retained<AnyObject> = msg_send![
+            class!(NSData),
+            dataWithBytes: ICNS.as_ptr().cast::<std::ffi::c_void>(),
+            length: ICNS.len()
+        ];
+        let image: Allocated<AnyObject> = msg_send![class!(NSImage), alloc];
+        let image: Option<Retained<AnyObject>> = msg_send![image, initWithData: &*data];
+        let Some(image) = image else {
+            log::error!("AppKit could not read the app icon");
+            return;
+        };
+        let app: Retained<AnyObject> = msg_send![class!(NSApplication), sharedApplication];
+        let _: () = msg_send![&*app, setApplicationIconImage: &*image];
+    }
 }
 
 /// The UI tests also call this function.

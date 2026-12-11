@@ -235,6 +235,11 @@ Notes:
   as `zanybird`, unless the executable carries an Info.plist. `crates/zanybird/build.rs` links
   `crates/zanybird/Info.plist` into its `__TEXT,__info_plist` section, so the menu bar and the Dock
   say Zanybird. It has no bundle identifier, since GPUI takes one to mean an app bundle.
+- **The application's icon.** `icons/zanybird.icon` is an Icon Composer document; edit it in Icon
+  Composer, which comes with Xcode. Without an app bundle, macOS has no asset catalog to render it
+  from, so `crates/zanybird/build.rs` renders it at each size of an `.icns` with Xcode's `ictool`,
+  and `main.rs` gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup. The Dock shows
+  it while Zanybird runs, in the default appearance only: the dark and tinted icons need a bundle.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
   while the active tab shows the new tab page at less than full opacity, the window draws the blur,
