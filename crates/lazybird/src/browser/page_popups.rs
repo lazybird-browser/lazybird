@@ -1,6 +1,7 @@
 use std::{
     path::{Path, PathBuf},
     rc::Rc,
+    sync::atomic::{AtomicU64, Ordering},
     time::{Duration, Instant},
 };
 
@@ -16,6 +17,7 @@ use crate::{
         ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, Engine, ExtensionMenuItem,
         ExtensionMenuItemKind, MediaToggle, SelectDropdown, SelectItem, TabId,
     },
+    native_menu::{MenuItem, NativeMenu},
     theme::Theme,
 };
 
@@ -25,9 +27,12 @@ const PLAYBACK_RATES: [u32; 5] = [50, 100, 125, 150, 200];
 /// After this pause, the typed text in a `<select>` starts again, as in a native picker.
 const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 
+static NEXT_POPUP_ID: AtomicU64 = AtomicU64::new(0);
+
 pub(super) struct PagePopup {
+    id: u64,
     kind: PagePopupKind,
-    menu: Entity<PopupMenu>,
+    presentation: Presentation,
     /// The position of the `anchor` corner of the menu, in window coordinates.
     position: Point<Pixels>,
     anchor: Anchor,
@@ -35,7 +40,27 @@ pub(super) struct PagePopup {
     typed_at: Option<Instant>,
     /// Tests and the automation channel read these entries and pick from them.
     entries: Rc<Vec<Entry>>,
-    _subscription: Subscription,
+}
+
+enum Presentation {
+    Drawn {
+        menu: Entity<PopupMenu>,
+        _dismissed: Subscription,
+    },
+    /// The system's menu, which closes when this is dropped.
+    Native { _menu: NativeMenu },
+}
+
+/// Where the menu shows.
+#[derive(Clone, Copy, PartialEq)]
+enum Placement {
+    /// At the pointer, as the system's menus open. On macOS, such a menu is the system's menu.
+    Pointer,
+    /// Next to the control that opened it.
+    Anchored {
+        anchor: Anchor,
+        min_width: Option<Pixels>,
+    },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -180,8 +205,7 @@ impl Browser {
             PagePopupKind::ContextMenu,
             entries,
             position,
-            Anchor::TopLeft,
-            None,
+            Placement::Pointer,
             true,
             window,
             cx,
@@ -196,7 +220,15 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         let position = window.mouse_position();
-        self.show_chrome_menu_at(entries, position, window, cx);
+        self.show_page_popup(
+            PagePopupKind::ContextMenu,
+            entries,
+            position,
+            Placement::Pointer,
+            true,
+            window,
+            cx,
+        );
     }
 
     /// `position` is the top left corner of the menu, in window coordinates.
@@ -211,8 +243,10 @@ impl Browser {
             PagePopupKind::ContextMenu,
             entries,
             position,
-            Anchor::TopLeft,
-            None,
+            Placement::Anchored {
+                anchor: Anchor::TopLeft,
+                min_width: None,
+            },
             true,
             window,
             cx,
@@ -233,20 +267,25 @@ impl Browser {
             PagePopupKind::ContextMenu,
             entries,
             position,
-            anchor,
-            Some(min_width),
+            Placement::Anchored {
+                anchor,
+                min_width: Some(min_width),
+            },
             true,
             window,
             cx,
         );
-        self.page_popup
-            .as_ref()
-            .map(|popup| popup.menu.clone())
-            .expect("the menu was just shown")
+        self.open_page_popup_menu()
+            .cloned()
+            .expect("an anchored menu is drawn, and it was just shown")
     }
 
+    /// `None` also when the open menu is the system's menu.
     pub(super) fn open_page_popup_menu(&self) -> Option<&Entity<PopupMenu>> {
-        self.page_popup.as_ref().map(|popup| &popup.menu)
+        match &self.page_popup.as_ref()?.presentation {
+            Presentation::Drawn { menu, .. } => Some(menu),
+            Presentation::Native { .. } => None,
+        }
     }
 
     pub(super) fn show_select_dropdown(
@@ -321,8 +360,10 @@ impl Browser {
             PagePopupKind::Select { tab, request },
             entries,
             position,
-            Anchor::TopLeft,
-            Some(px(width / scale_factor)),
+            Placement::Anchored {
+                anchor: Anchor::TopLeft,
+                min_width: Some(px(width / scale_factor)),
+            },
             takes_focus,
             window,
             cx,
@@ -335,8 +376,7 @@ impl Browser {
         kind: PagePopupKind,
         entries: Vec<Entry>,
         position: Point<Pixels>,
-        anchor: Anchor,
-        min_width: Option<Pixels>,
+        placement: Placement,
         takes_focus: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -351,45 +391,95 @@ impl Browser {
             engine.select_dropdown_closed(tab, request, None);
         }
 
+        let id = NEXT_POPUP_ID.fetch_add(1, Ordering::Relaxed);
         let kept_entries = Rc::new(entries.clone());
-        let page_focus = self.page_focus.clone();
-        let is_select = matches!(kind, PagePopupKind::Select { .. });
-        let menu = PopupMenu::build(window, cx, move |mut menu, window, cx| {
-            menu = menu.action_context(page_focus);
-            if let Some(min_width) = min_width {
-                menu = menu.min_w(min_width);
+        let (anchor, min_width) = match placement {
+            Placement::Pointer => (Anchor::TopLeft, None),
+            Placement::Anchored { anchor, min_width } => (anchor, min_width),
+        };
+        let native = (placement == Placement::Pointer && !cx.is_test())
+            .then(|| self.show_native_menu(id, &entries, position, window, cx))
+            .flatten();
+        let presentation = match native {
+            Some(menu) => Presentation::Native { _menu: menu },
+            None => {
+                let page_focus = self.page_focus.clone();
+                let is_select = matches!(kind, PagePopupKind::Select { .. });
+                let menu = PopupMenu::build(window, cx, move |mut menu, window, cx| {
+                    menu = menu.action_context(page_focus);
+                    if let Some(min_width) = min_width {
+                        menu = menu.min_w(min_width);
+                    }
+                    let menu = build_menu(menu, entries, window, cx);
+                    // A picker opens with its chosen option highlighted. A context menu opens with nothing highlighted.
+                    if is_select {
+                        menu.select_checked_item()
+                    } else {
+                        menu
+                    }
+                });
+                let dismissed =
+                    cx.subscribe_in(&menu, window, move |this, _, _: &DismissEvent, _, cx| {
+                        if this.page_popup.as_ref().is_some_and(|popup| popup.id == id) {
+                            this.close_page_popup(cx);
+                        }
+                    });
+                if takes_focus {
+                    window.focus(&menu.focus_handle(cx), cx);
+                }
+                Presentation::Drawn {
+                    menu,
+                    _dismissed: dismissed,
+                }
             }
-            let menu = build_menu(menu, entries, window, cx);
-            // A picker opens with its chosen option highlighted. A context menu opens with nothing highlighted.
-            if is_select {
-                menu.select_checked_item()
-            } else {
-                menu
-            }
-        });
-        let subscription = cx.subscribe_in(&menu, window, |this, menu, _: &DismissEvent, _, cx| {
-            if this
-                .page_popup
-                .as_ref()
-                .is_some_and(|popup| popup.menu == *menu)
-            {
-                this.close_page_popup(cx);
-            }
-        });
-        if takes_focus {
-            window.focus(&menu.focus_handle(cx), cx);
-        }
+        };
         self.page_popup = Some(PagePopup {
+            id,
             kind,
-            menu,
+            presentation,
             position,
             anchor,
             typed: String::new(),
             typed_at: None,
             entries: kept_entries,
-            _subscription: subscription,
         });
         cx.notify();
+    }
+
+    /// Returns `None` where the system's menu cannot show the entries, for example a slider, or where there is no
+    /// system's menu.
+    fn show_native_menu(
+        &mut self,
+        id: u64,
+        entries: &[Entry],
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<NativeMenu> {
+        let mut handlers = Vec::new();
+        let items = native_items(entries, &mut handlers)?;
+        let (menu, chosen) = NativeMenu::show(window, &items, position, self.theme.is_dark)?;
+        cx.spawn_in(window, async move |this, cx| {
+            let chosen = chosen.await.ok().flatten();
+            let is_open = this
+                .update_in(cx, |this, window, cx| {
+                    this.release_buttons_taken_by_menu(window);
+                    // The menu can close because the window closed it, for example for another menu.
+                    if this.page_popup.as_ref().is_none_or(|popup| popup.id != id) {
+                        return false;
+                    }
+                    this.page_popup = None;
+                    cx.notify();
+                    true
+                })
+                .unwrap_or(false);
+            let handler = chosen.and_then(|index| handlers.get(index).cloned());
+            if let (true, Some(handler)) = (is_open, handler) {
+                cx.update(|window, cx| handler(window, cx)).ok();
+            }
+        })
+        .detach();
+        Some(menu)
     }
 
     fn pick_select_item(&mut self, request: u64, id: u32, cx: &mut Context<Self>) {
@@ -482,9 +572,11 @@ impl Browser {
         } else {
             (popup.typed.clone(), false)
         };
-        popup.menu.update(cx, |menu, cx| {
-            menu.select_item_starting_with(&prefix, after_selected, cx);
-        });
+        if let Presentation::Drawn { menu, .. } = &popup.presentation {
+            menu.update(cx, |menu, cx| {
+                menu.select_item_starting_with(&prefix, after_selected, cx);
+            });
+        }
         cx.stop_propagation();
     }
 
@@ -552,6 +644,9 @@ impl Browser {
 
     pub(super) fn render_page_popup(&self) -> Option<AnyElement> {
         let popup = self.page_popup.as_ref()?;
+        let Presentation::Drawn { menu, .. } = &popup.presentation else {
+            return None;
+        };
         Some(
             deferred(
                 anchored()
@@ -561,7 +656,7 @@ impl Browser {
                     .child(
                         div()
                             .debug_selector(|| "page-popup".into())
-                            .child(popup.menu.clone()),
+                            .child(menu.clone()),
                     ),
             )
             .with_priority(2)
@@ -670,6 +765,48 @@ fn build_menu(
         }
     }
     menu
+}
+
+/// Returns `None` when an entry is something that only GPUI can draw. Each item's `index` is its handler's index in
+/// `handlers`.
+fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<MenuItem>> {
+    let mut items = Vec::new();
+    for entry in entries {
+        let item = match entry {
+            // AppKit shows every separator. So leave out the separators at the start and the separators after another.
+            Entry::Separator => match items.last() {
+                None | Some(MenuItem::Separator) => continue,
+                Some(_) => MenuItem::Separator,
+            },
+            Entry::Label(label) => MenuItem::Header(label.clone()),
+            Entry::Custom(_) => return None,
+            Entry::Submenu(label, entries) => MenuItem::Submenu {
+                title: label.clone(),
+                items: native_items(entries, handlers)?,
+            },
+            // Mac menus that open at the pointer show no shortcuts, as in Ladybird's Mac frontend and Safari.
+            Entry::Item {
+                label,
+                enabled,
+                checked,
+                shortcut: _,
+                on_click,
+            } => {
+                handlers.push(on_click.clone());
+                MenuItem::Action {
+                    title: label.clone(),
+                    enabled: *enabled,
+                    checked: *checked,
+                    index: handlers.len() - 1,
+                }
+            }
+        };
+        items.push(item);
+    }
+    if matches!(items.last(), Some(MenuItem::Separator)) {
+        items.pop();
+    }
+    Some(items)
 }
 
 /// The items follow the context menus of Ladybird's other frontends.

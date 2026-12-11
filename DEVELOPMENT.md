@@ -149,6 +149,7 @@ Notes:
 | `browser/*.rs`    | The parts of a window: sidebar, tab strip, menus, dialogs, find bar … |
 | `page_view.rs`    | The native view that shows a page's remote layer                      |
 | `page.rs`         | The page area that paints copies of the frames                        |
+| `native_menu.rs`  | On macOS, the system's menus that open at the pointer                 |
 | `resize_sync.rs`  | Resizing the page together with its window                            |
 | `location_bar.rs` | The location bar and its suggestions                                  |
 | `downloads.rs`    | The downloads, which each window's downloads panel shows              |
@@ -207,8 +208,16 @@ Notes:
   transparent one for `cursor: none` and the page's own images, which the bridge sends through
   `image_cursor_changed`. GPUI has no hidden cursor and no cursor images, so the pages of copied
   frames show the arrow for those.
-- Everything a page asks the browser to show, such as context menus, `<select>` options, dialogs,
-  pickers and permission prompts, is drawn in GPUI over the page's native view.
+- Everything a page asks the browser to show, such as `<select>` options, dialogs, pickers and
+  permission prompts, is drawn in GPUI over the page's native view.
+- The menus that open at the pointer, such as a page's or a tab's context menu, are AppKit menus on
+  macOS (`native_menu.rs`). GPUI draws the menus that open from a button, the menus with a slider,
+  and every menu on Linux and under a test. AppKit tracks a menu in a loop of its own. GPUI's tasks
+  are blocks of the main dispatch queue, which runs no other block while one runs, so the menu opens
+  from a block of the main run loop, and GPUI keeps running while it is open. The menu takes the
+  release of the button that opened it, so the page gets that release when the menu closes, as in
+  Ladybird's Mac UI. The automation channel's `menu` request closes an AppKit menu and runs the
+  item.
 - Tooltips and form controls' validation messages are bubbles over the page
   (`browser/page_bubbles.rs`). Ladybird says only when the pointer enters an element with a title,
   so `View` adds where the pointer last was over the page, and the shell shows the tooltip there
@@ -417,7 +426,8 @@ GPUI's test platform, with `BrowserTest`:
   its target by the element's debug selector (`.debug_selector(...)`), which GPUI records in debug
   builds only.
 - `wait` moves GPUI's test clock, for what waits on a timer, as the tooltip's delay.
-- `menu_items` and `choose_menu_item` read and pick from the menu that is open, by label.
+- `menu_items` and `choose_menu_item` read and pick from the menu that is open, by label. Under a
+  test, GPUI draws every menu.
 
 `Hub::init_for_test` starts the hub with no profile: it loads no session, bookmarks or interface
 state, and saves none. Under a test, the window has no native page view, so its pages are the

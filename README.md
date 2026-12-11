@@ -189,11 +189,12 @@ On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and 
 
 ## What pages can ask for
 
-- **Context menus.** Right-click or Control-click. Links: open in a new tab, copy, download, or save
-  as. Images: open, copy the image or its address, or save as. Video and audio: play, mute, show
-  controls, loop, speed, picture in picture, or full screen. Text: copy, search, and copy a link
-  that scrolls to the text and highlights it, and in fields cut, paste, select all and spelling
-  suggestions. Elsewhere: back, forward and reload. Extensions can add their own items.
+- **Context menus.** Right-click or Control-click. On macOS they are the system's menus. Links: open
+  in a new tab, copy, download, or save as. Images: open, copy the image or its address, or save as.
+  Video and audio: play, mute, show controls, loop, speed, picture in picture, or full screen. Text:
+  copy, search, and copy a link that scrolls to the text and highlights it, and in fields cut,
+  paste, select all and spelling suggestions. Elsewhere: back, forward and reload. Extensions can
+  add their own items.
 - **Dropdowns and suggestions.** A `<select>` opens its options under it and takes the keyboard:
   typing picks the option that starts with what you typed. A field's suggestions leave the keyboard
   to the field.

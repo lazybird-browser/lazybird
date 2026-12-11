@@ -306,6 +306,67 @@ impl PageView {
         true
     }
 
+    /// An AppKit menu takes the release of the button that opened it. Once no button is down, the page gets the releases
+    /// of the buttons that went down over it, as Ladybird's Mac frontend sends them.
+    pub fn release_buttons_taken_by_menu(&self) {
+        let pressed = self.state.pressed_buttons.get();
+        let Some(tab) = self.state.tab.get().filter(|_| pressed != 0) else {
+            return;
+        };
+        // SAFETY: These NSEvent class methods only read the state of the pointer. The view is live, and its window is
+        // null or live.
+        let position = unsafe {
+            let system_pressed: usize = msg_send![class!(NSEvent), pressedMouseButtons];
+            if system_pressed != 0 {
+                return;
+            }
+            let window: *mut AnyObject = msg_send![&*self.view, window];
+            if window.is_null() {
+                None
+            } else {
+                let on_screen: CGPoint = msg_send![class!(NSEvent), mouseLocation];
+                let in_window: CGPoint = msg_send![window, convertPointFromScreen: on_screen];
+                let in_view: CGPoint = msg_send![
+                    &*self.view,
+                    convertPoint: in_window,
+                    fromView: ptr::null::<AnyObject>()
+                ];
+                let scale: f64 = msg_send![window, backingScaleFactor];
+                Some(((in_view.x * scale) as f32, (in_view.y * scale) as f32))
+            }
+        };
+        self.state.pressed_buttons.set(0);
+        self.state.control_click.set(false);
+        let Some((x, y)) = position else {
+            return;
+        };
+        let mut buttons = pressed;
+        for button in [
+            sys::LB_BUTTON_PRIMARY,
+            sys::LB_BUTTON_SECONDARY,
+            sys::LB_BUTTON_MIDDLE,
+            sys::LB_BUTTON_BACKWARD,
+            sys::LB_BUTTON_FORWARD,
+        ] {
+            if buttons & button == 0 {
+                continue;
+            }
+            buttons &= !button;
+            self.state.engine.mouse_event(
+                tab,
+                &sys::LbMouseEvent {
+                    r#type: sys::LB_MOUSE_UP,
+                    x,
+                    y,
+                    button,
+                    buttons,
+                    click_count: 1,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+
     pub fn set_cursor(&self, cursor: &PageCursor) {
         let cursor = native_cursor(cursor);
         if self.state.hovered.get() && !self.state.covered.get() {

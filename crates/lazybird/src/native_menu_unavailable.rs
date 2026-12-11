@@ -1,0 +1,34 @@
+//! Outside macOS, GPUI draws every menu. So no [`NativeMenu`] is ever made, and this module has the macOS module's
+//! interface only so the callers need no conditions.
+
+use futures::channel::oneshot;
+use gpui::{Pixels, Point, SharedString, Window};
+
+#[allow(dead_code, reason = "only macOS shows these items")]
+pub enum MenuItem {
+    Action {
+        title: SharedString,
+        enabled: bool,
+        checked: bool,
+        index: usize,
+    },
+    Submenu {
+        title: SharedString,
+        items: Vec<MenuItem>,
+    },
+    Header(SharedString),
+    Separator,
+}
+
+pub enum NativeMenu {}
+
+impl NativeMenu {
+    pub fn show(
+        _: &Window,
+        _: &[MenuItem],
+        _: Point<Pixels>,
+        _: bool,
+    ) -> Option<(Self, oneshot::Receiver<Option<usize>>)> {
+        None
+    }
+}

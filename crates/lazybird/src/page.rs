@@ -51,6 +51,44 @@ impl PageState {
         Some(origin + gpui::point(px(x / scale_factor), px(y / scale_factor)))
     }
 
+    /// A system menu takes the release of the button that opened it. So the page gets the releases of the buttons that
+    /// went down over it, at `position` in window coordinates.
+    pub fn release_buttons(&mut self, engine: &Engine, tab: TabId, position: Point<Pixels>) {
+        let pressed = std::mem::take(&mut self.pressed_buttons);
+        self.control_click = false;
+        let (Some(origin), Some((_, scale_factor)), true) =
+            (self.origin, self.last_size, pressed != 0)
+        else {
+            return;
+        };
+        let offset = position - origin;
+        let mut buttons = pressed;
+        for button in [
+            sys::LB_BUTTON_PRIMARY,
+            sys::LB_BUTTON_SECONDARY,
+            sys::LB_BUTTON_MIDDLE,
+            sys::LB_BUTTON_BACKWARD,
+            sys::LB_BUTTON_FORWARD,
+        ] {
+            if buttons & button == 0 {
+                continue;
+            }
+            buttons &= !button;
+            engine.mouse_event(
+                tab,
+                &sys::LbMouseEvent {
+                    r#type: sys::LB_MOUSE_UP,
+                    x: offset.x.as_f32() * scale_factor,
+                    y: offset.y.as_f32() * scale_factor,
+                    button,
+                    buttons,
+                    click_count: 1,
+                    ..Default::default()
+                },
+            );
+        }
+    }
+
     /// The next paint then tells the engine the page's size. Call this when the page area shows another tab.
     pub fn forget_reported_size(&mut self) {
         self.reported = None;

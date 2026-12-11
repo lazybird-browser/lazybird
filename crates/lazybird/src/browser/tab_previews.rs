@@ -123,6 +123,10 @@ impl Browser {
     }
 
     pub(super) fn render_tab_preview(&self, theme: Theme) -> Option<AnyElement> {
+        // The preview hides while a menu is open, as a tooltip does.
+        if self.page_popup_is_open() {
+            return None;
+        }
         let hovered = self.hovered_tab.as_ref()?;
         let position = hovered.position?;
         if self.tab_is_shown(hovered.tab) && self.tab_layout() == TabLayout::Horizontal {

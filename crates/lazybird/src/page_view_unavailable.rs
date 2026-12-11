@@ -42,6 +42,10 @@ impl PageView {
         match *self {}
     }
 
+    pub fn release_buttons_taken_by_menu(&self) {
+        match *self {}
+    }
+
     pub fn set_cursor(&self, _: &PageCursor) {
         match *self {}
     }

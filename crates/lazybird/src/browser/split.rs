@@ -65,6 +65,35 @@ impl Browser {
         }
     }
 
+    /// A system menu takes the release of the button that opened it. So each pane's page gets the releases of the
+    /// buttons that went down over it.
+    pub(super) fn release_buttons_taken_by_menu(&self, window: &Window) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        let pointer = window.mouse_position();
+        let right = self.split.as_ref().map(|split| split.right);
+        let panes = [(
+            self.page_view.as_ref(),
+            &self.page_state,
+            self.main_pane_tab(),
+        )]
+        .into_iter()
+        .chain(
+            self.split_pane
+                .as_ref()
+                .map(|pane| (pane.view.as_ref(), &pane.state, right)),
+        );
+        for (view, state, tab) in panes {
+            if let Some(view) = view {
+                view.release_buttons_taken_by_menu();
+            }
+            if let Some(tab) = tab {
+                state.borrow_mut().release_buttons(engine, tab, pointer);
+            }
+        }
+    }
+
     /// Converts a position on the tab's page, in device pixels, to a position in the window. Either pane can show the
     /// tab.
     pub(super) fn page_to_window(

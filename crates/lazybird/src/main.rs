@@ -12,15 +12,18 @@ mod theme;
 mod ui_state;
 mod zed_themes;
 
-// The native page view, its synchronized resizes and the open panel use AppKit. Elsewhere, pages show copies of their
-// frames, and modules with the same interface stand in.
+// The native page view, its synchronized resizes, the open panel and the menus at the pointer use AppKit. Elsewhere,
+// pages show copies of their frames, and modules with the same interface stand in.
 std::cfg_select! {
     target_os = "macos" => {
+        mod native_menu;
         mod open_panel;
         mod page_view;
         mod resize_sync;
     }
     _ => {
+        #[path = "native_menu_unavailable.rs"]
+        mod native_menu;
         #[path = "open_panel_gpui.rs"]
         mod open_panel;
         #[path = "page_view_unavailable.rs"]
