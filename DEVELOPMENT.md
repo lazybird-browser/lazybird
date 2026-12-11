@@ -257,7 +257,8 @@ Notes:
   (`Browser::report_window`, `zb_window_report`), which it does after each change that they see:
   the tabs and their order, the shown tab, the tab that the user moved, the focus and the frame. The
   engine gives Ladybird the report with the tabs' views, as `ExtensionTabs::window_did_report()`
-  wants. A window reports that it closes before its tabs close. Without reports, Ladybird would make
+  wants. A window reports that it closes before its tabs close, and again when a tab gets a page,
+  since extensions see only the tabs with one. Without reports, Ladybird would make
   each tab a window of its own after a second. The shell knows a popup only once it is ready to show, so the popup's `View`
   holds a dialog until then. A popup is a view of its own in its window's popup page host, which a
   native view under its button shows. Ladybird decides when a popup is ready to show (loaded, with

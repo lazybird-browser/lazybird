@@ -186,6 +186,27 @@ fn extensions_hear_that_the_window_closes_before_its_tabs_do(cx: &mut TestAppCon
 }
 
 #[gpui::test]
+fn extensions_hear_of_a_tab_that_gets_its_page_again(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    // The engine discarded the tab that shows, so the window opens it again at once.
+    test.send(EngineEvent::TabDiscarded(tab));
+    let commands = test.commands();
+    let created = commands
+        .iter()
+        .position(
+            |command| matches!(command, Command::CreateTab { tab: created, .. } if *created == tab),
+        )
+        .expect("the window opens the tab again");
+    assert!(
+        commands[created..]
+            .iter()
+            .any(|command| matches!(command, Command::ReportWindow { .. })),
+        "extensions hear of the tab's new page: {commands:#?}"
+    );
+}
+
+#[gpui::test]
 fn extensions_hear_the_new_size_of_the_window(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.resize(gpui::size(gpui::px(900.), gpui::px(700.)));

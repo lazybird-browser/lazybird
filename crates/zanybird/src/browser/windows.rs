@@ -284,6 +284,8 @@ impl Browser {
         if pinned {
             engine.set_tab_pinned(tab, true);
         }
+        // Extensions see a tab only while it has a page. The window's tabs stay the same, so the window must report again.
+        self.window_report = None;
         true
     }
 
