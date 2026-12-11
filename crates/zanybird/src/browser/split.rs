@@ -12,8 +12,8 @@ use gpui::{
 
 use super::{Browser, EngineState, ToggleSplitView, new_tab_page, sidebar::DraggedTab};
 use crate::{
-    engine::TabId,
-    page::{PageSizing, PageState, page, page_size_tracker},
+    engine::{Pane, TabId},
+    page::{PageSizing, PageState, page, synchronized_page_size_tracker},
     page_view::PageView,
     theme::Theme,
 };
@@ -261,6 +261,7 @@ impl Browser {
 
         // A pane without a native view that shows a layer shows copies of the frames.
         let render_pane = |tab: &super::Tab,
+                           pane: Pane,
                            view: Option<&PageView>,
                            state: Rc<RefCell<PageState>>,
                            focus: FocusHandle,
@@ -275,7 +276,13 @@ impl Browser {
                         .size_full()
                         .relative()
                         .child(view.native_view())
-                        .child(page_size_tracker(engine.clone(), tab.id, state))
+                        .child(synchronized_page_size_tracker(
+                            engine.clone(),
+                            tab.id,
+                            state,
+                            self.resize_sync.clone(),
+                            pane,
+                        ))
                         .into_any_element(),
                     None => div()
                         .size_full()
@@ -316,6 +323,7 @@ impl Browser {
             .filter(|_| self.shows_remote_layer());
         let left_pane = render_pane(
             left,
+            Pane::Main,
             main_view,
             self.page_state.clone(),
             self.page_focus.clone(),
@@ -324,6 +332,7 @@ impl Browser {
         let right_view = pane.view.as_ref().filter(|_| pane.layer.is_some());
         let right_pane = render_pane(
             right,
+            Pane::Split,
             right_view,
             pane.state.clone(),
             pane.focus.clone(),

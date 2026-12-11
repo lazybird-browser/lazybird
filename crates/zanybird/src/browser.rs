@@ -46,7 +46,7 @@ use crate::{
     bookmarks::Bookmarks,
     engine::{
         AppearanceSettings, DeviceSize, EditCommand, Engine, EngineEvent, Frame, KeyEventKind,
-        ShowBookmarksBar, TabId, TabSettings, WindowId, Zoom, system_accent_color,
+        Pane, ShowBookmarksBar, TabId, TabSettings, WindowId, Zoom, system_accent_color,
     },
     hub::Hub,
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
@@ -1628,6 +1628,7 @@ impl Browser {
                                 tab.id,
                                 self.page_state.clone(),
                                 self.resize_sync.clone(),
+                                Pane::Main,
                             ))
                             .into_any_element()
                     }

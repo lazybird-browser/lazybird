@@ -769,16 +769,16 @@ ZB_API void zb_window_open(ZbWindowId window, bool is_private);
 ZB_API void zb_window_close(ZbWindowId window);
 ZB_API void zb_window_set_focused(ZbWindowId window);
 
-// These functions resize the page area together with the window, so that neither one shows before the other.
-// 1. Before the shell tells the active tab its new size, it calls zb_window_begin_synchronized_resize(). From then on,
+// These functions resize a pane of the page area together with the window, so that neither one shows before the other.
+// 1. Before the shell tells the pane's tab its new size, it calls zb_window_begin_synchronized_resize(). From then on,
 //    the engine holds the frames of the page.
 // 2. Before the window commits its new size, the shell calls zb_window_await_synchronized_resize_frame(). It waits up
 //    to `timeout_ms` for a frame of the page at that size, and returns whether the frame came.
 // 3. After the commit, the shell calls zb_window_commit_synchronized_resize(). It releases the frames of the page, and
 //    waits up to `timeout_ms` until they show.
-ZB_API uint64_t zb_window_begin_synchronized_resize(ZbWindowId window);
-ZB_API bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms);
-ZB_API void zb_window_commit_synchronized_resize(ZbWindowId window, uint64_t token, uint32_t timeout_ms);
+ZB_API uint64_t zb_window_begin_synchronized_resize(ZbWindowId window, uint32_t pane);
+ZB_API bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint32_t pane, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms);
+ZB_API void zb_window_commit_synchronized_resize(ZbWindowId window, uint32_t pane, uint64_t token, uint32_t timeout_ms);
 
 // Opens a tab in the window. The tab loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
 ZB_API void zb_tab_create(ZbTabId tab, ZbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);

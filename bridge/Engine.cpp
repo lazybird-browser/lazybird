@@ -390,16 +390,16 @@ void Engine::set_split_tab(ZbWindowId window_id, Optional<ZbTabId> tab_id)
     view->set_active(true);
 }
 
-void Engine::begin_synchronized_resize(ZbWindowId window_id, u64 token)
+void Engine::begin_synchronized_resize(ZbWindowId window_id, ZbPane pane, u64 token)
 {
-    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN)))
+    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, pane)))
         page_host->begin_synchronized_resize(token);
 }
 
-void Engine::await_synchronized_resize_frame(ZbWindowId window_id, u64 token, Gfx::IntSize size)
+void Engine::await_synchronized_resize_frame(ZbWindowId window_id, ZbPane pane, u64 token, Gfx::IntSize size)
 {
-    // A window without a page host has no frames to hold. The shell waits for the token, so send it at once.
-    auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN));
+    // A pane without a page host has no frames to hold. The shell waits for the token, so send it at once.
+    auto* page_host = WebView::PageHost::find(page_host_id(window_id, pane));
     if (!page_host) {
         synchronized_resize_frame_held(token);
         return;
@@ -407,9 +407,9 @@ void Engine::await_synchronized_resize_frame(ZbWindowId window_id, u64 token, Gf
     page_host->await_synchronized_resize_frame(token, size);
 }
 
-void Engine::commit_synchronized_resize(ZbWindowId window_id, u64 token)
+void Engine::commit_synchronized_resize(ZbWindowId window_id, ZbPane pane, u64 token)
 {
-    auto* page_host = WebView::PageHost::find(page_host_id(window_id, ZB_PANE_MAIN));
+    auto* page_host = WebView::PageHost::find(page_host_id(window_id, pane));
     if (!page_host) {
         synchronized_resize_committed(token);
         return;

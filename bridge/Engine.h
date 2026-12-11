@@ -96,9 +96,9 @@ public:
     void move_tab_to_window(ZbTabId, ZbWindowId);
     // An empty tab ID ends the split.
     void set_split_tab(ZbWindowId, Optional<ZbTabId>);
-    void begin_synchronized_resize(ZbWindowId, u64 token);
-    void await_synchronized_resize_frame(ZbWindowId, u64 token, Gfx::IntSize);
-    void commit_synchronized_resize(ZbWindowId, u64 token);
+    void begin_synchronized_resize(ZbWindowId, ZbPane, u64 token);
+    void await_synchronized_resize_frame(ZbWindowId, ZbPane, u64 token, Gfx::IntSize);
+    void commit_synchronized_resize(ZbWindowId, ZbPane, u64 token);
     View* find_tab(ZbTabId);
     Optional<ZbWindowId> window_of(ZbTabId) const;
     Optional<ZbTabId> active_tab_of_focused_window() const;

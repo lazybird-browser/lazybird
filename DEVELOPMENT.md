@@ -176,9 +176,10 @@ Notes:
   anywhere else, and the page area sends GPUI's key presses on to the engine.
 - Input methods compose text through GPUI's `EntityInputHandler` (`browser/text_input.rs`), which
   hands the page's focused field the marked and committed text.
-- `resize_sync.rs` resizes the page together with the window, as Ladybird's own macOS window does:
-  the page host holds the Compositor's changes, and the window's CoreAnimation commit waits up to a
-  frame for the page's frame at the new size. Only the main pane does this so far.
+- `resize_sync.rs` resizes the pages together with the window, as Ladybird's own macOS window does:
+  the page host of each pane that resizes holds the Compositor's changes, and the window's
+  CoreAnimation commit waits up to a frame for the panes' frames at the new size. Both panes of a
+  split do this, so the divider moves with the pages.
 - Everything a page asks the browser to show, such as context menus, `<select>` options, dialogs,
   pickers and permission prompts, is drawn in GPUI over the page's native view.
 - Tooltips and form controls' validation messages are bubbles over the page
@@ -392,7 +393,6 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 ## Known gaps
 
 - Context menus lack Ladybird's "Copy Link to Highlight", playback speed and extension items. `data:` URLs can't be saved, as in Ladybird's own UI.
-- The split pane's resizing isn't synchronized with the window, as the main pane's is.
 - The extensions' buttons in a window that isn't focused show what the extensions set for the
   focused window's tab, as the engine sends them for that tab only.
 - Find doesn't reach frames of other origins, which the script can't read.

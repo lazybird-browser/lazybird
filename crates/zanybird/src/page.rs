@@ -12,7 +12,7 @@ use gpui::{
 use ladybird_sys as sys;
 
 use crate::{
-    engine::{DeviceSize, Engine, TabId},
+    engine::{DeviceSize, Engine, Pane, TabId},
     resize_sync::ResizeSync,
 };
 
@@ -333,30 +333,14 @@ pub fn page(
     .size_full()
 }
 
-/// The page's native view does not tell the engine the page's size. So this element does it.
-pub fn page_size_tracker(
-    engine: Engine,
-    tab: TabId,
-    state: Rc<RefCell<PageState>>,
-) -> impl IntoElement {
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            report_size(&engine, tab, bounds, window.scale_factor(), &state, None)
-        },
-    )
-    .absolute()
-    .top_0()
-    .left_0()
-    .size_full()
-}
-
-/// Use this only where the page shows in a remote layer.
+/// The page's native view does not tell the engine the page's size. So this element does it, and resizes the page
+/// together with the window. Use this only where the page shows in a remote layer.
 pub fn synchronized_page_size_tracker(
     engine: Engine,
     tab: TabId,
     state: Rc<RefCell<PageState>>,
     resize_sync: Rc<ResizeSync>,
+    pane: Pane,
 ) -> impl IntoElement {
     canvas(
         |_, _, _| {},
@@ -367,7 +351,7 @@ pub fn synchronized_page_size_tracker(
                 bounds,
                 window.scale_factor(),
                 &state,
-                Some(&resize_sync),
+                Some((&resize_sync, pane)),
             )
         },
     )
@@ -383,7 +367,7 @@ fn report_size(
     bounds: Bounds<Pixels>,
     scale_factor: f32,
     state: &RefCell<PageState>,
-    resize_sync: Option<&Rc<ResizeSync>>,
+    resize_sync: Option<(&Rc<ResizeSync>, Pane)>,
 ) {
     let device_size = DeviceSize {
         width: (bounds.size.width.as_f32() * scale_factor).round().max(1.) as u32,
@@ -400,8 +384,8 @@ fn report_size(
             .is_some_and(|(reported_tab, _, reported_scale)| {
                 reported_tab == tab && reported_scale == scale_factor
             });
-        if resized && let Some(resize_sync) = resize_sync {
-            resize_sync.will_resize(device_size);
+        if resized && let Some((resize_sync, pane)) = resize_sync {
+            resize_sync.will_resize(pane, device_size);
         }
         state.reported = reported;
         engine.resize_tab(tab, device_size, scale_factor);

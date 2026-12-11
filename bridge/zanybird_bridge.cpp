@@ -196,24 +196,24 @@ ZbTabId zb_allocate_tab_id(void)
     return s_next_tab_id.fetch_add(1);
 }
 
-uint64_t zb_window_begin_synchronized_resize(ZbWindowId window)
+uint64_t zb_window_begin_synchronized_resize(ZbWindowId window, uint32_t pane)
 {
     auto token = s_next_resize_token.fetch_add(1);
-    run_on_engine([window, token](Zanybird::Engine& engine) { engine.begin_synchronized_resize(window, token); });
+    run_on_engine([window, pane, token](Zanybird::Engine& engine) { engine.begin_synchronized_resize(window, static_cast<ZbPane>(pane), token); });
     return token;
 }
 
-bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms)
+bool zb_window_await_synchronized_resize_frame(ZbWindowId window, uint32_t pane, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms)
 {
-    run_on_engine([window, token, size = Gfx::IntSize { static_cast<int>(width), static_cast<int>(height) }](Zanybird::Engine& engine) {
-        engine.await_synchronized_resize_frame(window, token, size);
+    run_on_engine([window, pane, token, size = Gfx::IntSize { static_cast<int>(width), static_cast<int>(height) }](Zanybird::Engine& engine) {
+        engine.await_synchronized_resize_frame(window, static_cast<ZbPane>(pane), token, size);
     });
     return wait_for_resize_token(s_held_resize_tokens, token, timeout_ms);
 }
 
-void zb_window_commit_synchronized_resize(ZbWindowId window, uint64_t token, uint32_t timeout_ms)
+void zb_window_commit_synchronized_resize(ZbWindowId window, uint32_t pane, uint64_t token, uint32_t timeout_ms)
 {
-    run_on_engine([window, token](Zanybird::Engine& engine) { engine.commit_synchronized_resize(window, token); });
+    run_on_engine([window, pane, token](Zanybird::Engine& engine) { engine.commit_synchronized_resize(window, static_cast<ZbPane>(pane), token); });
     wait_for_resize_token(s_committed_resize_tokens, token, timeout_ms);
 }
 

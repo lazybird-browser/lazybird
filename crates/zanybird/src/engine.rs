@@ -1159,6 +1159,13 @@ pub struct DeviceSize {
     pub height: u32,
 }
 
+/// A pane of a window's page area. The engine shows each pane through a page host of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pane {
+    Main,
+    Split,
+}
+
 impl Engine {
     /// The engine sends [`EngineEvent::Ready`] when it can take commands. `urls` are the URLs that the browser was
     /// asked to open. If another Zanybird already uses the profile, that Zanybird opens them instead.

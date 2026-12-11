@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use crate::engine::{DeviceSize, WindowId};
+use crate::engine::{DeviceSize, Pane, WindowId};
 
 pub struct ResizeSync;
 
@@ -12,5 +12,5 @@ impl ResizeSync {
         Rc::new(Self)
     }
 
-    pub fn will_resize(self: &Rc<Self>, _: DeviceSize) {}
+    pub fn will_resize(self: &Rc<Self>, _: Pane, _: DeviceSize) {}
 }
