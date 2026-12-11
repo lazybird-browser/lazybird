@@ -33,8 +33,8 @@ fn the_bookmarks_bar_key_shows_and_hides_the_bar_through_the_settings() {
     browser.wait_for("the bar to be hidden", |state| {
         state["bookmarks_bar"] == false
     });
-    browser.request(json!({ "op": "key", "keys": "cmd-shift-b" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-shift-b" }));
     browser.wait_for("the bar to show", |state| state["bookmarks_bar"] == true);
-    browser.request(json!({ "op": "key", "keys": "cmd-shift-b" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-shift-b" }));
     browser.wait_for("the bar to hide", |state| state["bookmarks_bar"] == false);
 }

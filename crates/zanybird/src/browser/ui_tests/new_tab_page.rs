@@ -56,7 +56,7 @@ fn the_new_tab_page_shows_the_windows_blur_and_a_page_does_not(cx: &mut TestAppC
     assert!(!test.shows("new-tab-page-date"));
     assert_eq!(test.background(), WindowBackgroundAppearance::Opaque);
 
-    test.keys("cmd-t");
+    test.keys("secondary-t");
     assert!(test.shows("new-tab-page-date"));
     assert_eq!(test.background(), WindowBackgroundAppearance::Blurred);
 }

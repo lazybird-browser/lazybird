@@ -50,9 +50,9 @@ fn the_page_menu_inspects_the_element_while_the_developer_tools_can(cx: &mut Tes
 fn the_developer_keys(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     let tab = test.active_tab();
-    test.keys("cmd-alt-u");
+    test.keys("secondary-alt-u");
     assert!(has(&test.commands(), &Command::ViewSource(tab)));
-    test.keys("cmd-alt-i");
+    test.keys("secondary-alt-i");
     assert!(has(&test.commands(), &Command::OpenDevTools));
 }
 

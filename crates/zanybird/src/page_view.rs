@@ -30,6 +30,8 @@ use objc2_quartz_core::{CAAutoresizingMask, CALayer, CATransaction};
 
 use crate::engine::{Engine, KeyEventKind, TabId};
 
+pub const AVAILABLE: bool = true;
+
 /// In CSS pixels. Ladybird's other frontends use the same value.
 const PIXELS_PER_WHEEL_LINE: f64 = 40.;
 

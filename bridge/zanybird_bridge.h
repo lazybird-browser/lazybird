@@ -734,13 +734,20 @@ typedef struct {
     // unloaded. The shell keeps the tab, and calls zb_tab_create() with the same ID when the user shows it again. The
     // tab then comes back with its history.
     void (*tab_discarded)(void* context, ZbTabId tab);
-    // The user asked about:downloads to open a downloaded file, or with `reveal`, to show it in the Finder.
+    // The user asked about:downloads to open a downloaded file, or with `reveal`, to show it in the file manager.
     void (*open_downloaded_file)(void* context, ZbString path, bool reveal);
+    // Outside macOS, the clipboard belongs to the shell's connection to the display, so the engine asks the shell to
+    // read and write it. The engine wants the text on the clipboard. The shell answers with zb_engine_clipboard_read()
+    // and the same ID.
+    void (*read_clipboard)(void* context, uint64_t request_id);
+    // The shell puts `data` on the clipboard: a PNG image when `is_png` is true, and UTF-8 text otherwise.
+    void (*write_clipboard)(void* context, uint8_t const* data, size_t length, bool is_png);
 } ZbCallbacks;
 
 typedef struct {
-    // The Contents/MacOS directory of a Ladybird.app. It holds the helper processes of Ladybird. Its ../Resources
-    // directory holds the resources.
+    // On macOS, the Contents/MacOS directory of a Ladybird.app. It holds the helper processes of Ladybird. Its
+    // ../Resources directory holds the resources. Elsewhere, the bin directory of a Ladybird build or installation. Its
+    // ../libexec directory holds the helper processes, and its ../share/Lagom directory the resources.
     char const* ladybird_app_directory;
     char const* profile_directory;
     // More command line options for Ladybird, for example "--devtools".
@@ -879,6 +886,10 @@ ZB_API void zb_tab_color_picker_update(ZbTabId tab, bool has_color, uint32_t col
 
 // Where to save the download that `choose_save_path` asked about. When `path` is null, the engine does not save it.
 ZB_API void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);
+
+// The text on the clipboard, for the `read_clipboard` request with this ID. `text` is null when the clipboard holds no
+// text.
+ZB_API void zb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length);
 
 // Asks for suggestions for the text that the user typed in the location bar. The suggestions come from the history,
 // the pages of the browser, and the search engine. The answer comes through `suggestions` with the same ID. A new

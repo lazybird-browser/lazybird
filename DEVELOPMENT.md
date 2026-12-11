@@ -36,13 +36,17 @@ makes.
   libraries.
 - **`crates/ladybird_sys`** is the hand-written Rust declaration of that C interface, and links the
   bridge.
-- **`crates/zanybird`** is the GPUI app. It runs the engine on a thread of its own, and shows the
-  page in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a `CALayerHost` for
-  the Compositor's CoreAnimation context. The Compositor commits the page's frames into that
-  context, so they go to the screen through the window server, and never pass through Zanybird.
+- **`crates/zanybird`** is the GPUI app. It runs the engine on a thread of its own. On macOS, it
+  shows the page in a GPUI `NativeView` (`page_view.rs`): an `NSView` whose layer holds a
+  `CALayerHost` for the Compositor's CoreAnimation context. The Compositor commits the page's frames
+  into that context, so they go to the screen through the window server, and never pass through
+  Zanybird.
 
-  Where there is no remote layer, or with `ZANYBIRD_COPY_FRAMES=1`, the page's frames are copied
-  out of CPU memory and painted as GPUI images instead (`page.rs`).
+  On Linux, where there is no remote layer, and with `ZANYBIRD_COPY_FRAMES=1`, the page's frames are
+  copied out of CPU memory and painted as GPUI images instead (`page.rs`). Each split pane and an
+  extension's popup do the same. The macOS-only modules (`page_view.rs`, `resize_sync.rs`,
+  `open_panel.rs`) have stand-ins on other systems with the same interface (`page_view_unavailable.rs`,
+  `resize_sync_unavailable.rs`, `open_panel_gpui.rs`), which `main.rs` picks with `cfg_select!`.
 
 - **`third_party/gpui-component`** is [GPUI Component](https://github.com/longbridge/gpui-kit)
   1.0.0, Longbridge's component library, which the text inputs and menus come from. It is built
@@ -53,10 +57,19 @@ makes.
 
 ## Building
 
-You need Xcode 26 or newer and [mise](https://mise.jdx.dev). mise installs the other tools from
-`mise.toml`: Rust, Python, CMake, Ninja and ccache from its registry, and Ladybird's other build
-tools (autoconf, autoconf-archive, automake, libtool, make, NASM, pkg-config) from conda-forge with
-its `conda:` backend. Then build Ladybird and the bridge, and run Zanybird:
+You need [mise](https://mise.jdx.dev). It installs Rust, Python, CMake, Ninja and ccache from
+`mise.toml`.
+
+- **macOS:** you also need Xcode 26 or newer. mise installs Ladybird's other build tools (autoconf,
+  autoconf-archive, automake, libtool, make, NASM, pkg-config) from conda-forge with its `conda:`
+  backend.
+- **Linux:** install the packages that Ladybird's
+  [build instructions](third_party/ladybird/Documentation/BuildInstructionsLadybird.md) list for
+  your distribution, which include Qt 6.10 or newer and those build tools, and GPUI's: on Fedora,
+  `fontconfig-devel wayland-devel libxkbcommon-devel libxcb-devel libxkbcommon-x11-devel
+  vulkan-loader`. The bridge also links GIO. Zanybird is tested on Fedora 45.
+
+Then build Ladybird and the bridge, and run Zanybird:
 
 ```sh
 git submodule update --init
@@ -83,9 +96,11 @@ script of `ladybird_sys` runs Ninja on the `zanybird_bridge` target. `mise tasks
 Notes:
 
 - `script/build-ladybird` stops if a build tool is missing, and installs the Rust toolchain that
-  Ladybird pins, which differs from Zanybird's. Run it through mise (`mise run ladybird`): the
-  `[env]` of `mise.toml` tells aclocal where the conda tools' macros are, and puts Apple's `libtool`
-  before conda's GNU libtool, which Skia's build cannot use.
+  Ladybird pins, which differs from Zanybird's. Run it through mise (`mise run ladybird`): on macOS,
+  the `[env]` of `mise.toml` tells aclocal where the conda tools' macros are, and puts Apple's
+  `libtool` before conda's GNU libtool, which Skia's build cannot use.
+- GPUI has no display backend on Linux unless a feature names one, so `Cargo.toml` turns on its
+  `x11` and `wayland` features.
 - mise sets `RUSTUP_TOOLCHAIN` to Zanybird's toolchain in this directory, over any Rust that a global
   mise config pins. Without mise, run Cargo with `RUSTUP_TOOLCHAIN=1.100.0`.
 - `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`.
@@ -99,7 +114,7 @@ Notes:
 
 | Variable                      | What it does                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------------- |
-| `ZANYBIRD_PROFILE_DIR`        | Where the profile is, instead of `~/Library/Application Support/Zanybird/Profile` |
+| `ZANYBIRD_PROFILE_DIR`        | Where the profile is, instead of `Zanybird/Profile` in the system's data folder   |
 | `ZANYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of showing the remote layers           |
 | `ZANYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `ZANYBIRD_LADYBIRD_ARGS=--devtools`            |
 | `ZANYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`                 |
@@ -205,10 +220,19 @@ Notes:
 - **Zoom.** `View` reports each tab's zoom level when it changes, for the browser's menu.
 - **Links to other applications.** Ladybird leaves finding the application that opens a URL to its
   UI. `bridge/ExternalURLHandlerMacOS.mm` asks `NSWorkspace`, as Ladybird's macOS UI does, and
-  hands the launch's answer back to the engine's thread. Ladybird decides when to ask the user
+  hands the launch's answer back to the engine's thread. On Linux, `bridge/ExternalURLHandlerGIO.cpp`
+  asks GIO for the scheme's default application, as Ladybird's Qt UI does. Ladybird decides when to ask the user
   (`external_url_confirmation`), which the shell does with a page dialog.
 - **Clipboard reads.** A page's `navigator.clipboard.read()` waits for the user to press a Paste
   button (`paste_confirmation`), which stays disabled for a second, as in Ladybird's UI.
+- **The clipboard.** On macOS, the bridge reads and writes `NSPasteboard` from the engine's thread
+  (`bridge/ClipboardMacOS.mm`). On Linux, the clipboard belongs to the shell's connection to the
+  display server, so the bridge asks the shell (`bridge/ClipboardShell.cpp`): `read_clipboard` asks
+  for the text, which `zb_engine_clipboard_read` answers, and `write_clipboard` puts text or a PNG
+  on it. So the engine reads the clipboard only asynchronously, through
+  `read_clipboard_text` and `read_clipboard_item`.
+- **Keys.** The key bindings say `secondary`, which GPUI reads as ⌘ on macOS and Ctrl elsewhere
+  (`main.rs`), and `platform_text.rs` names the key in the interface's text.
 - **Developer tools.** View Source asks the view for its source (`zb_tab_view_source`), which
   Ladybird opens in a new tab through `open_blank_new_tab()`. Ladybird's developer tools are a
   server that speaks Firefox's remote debugging protocol, with Firefox as the client.
@@ -266,7 +290,9 @@ Notes:
 
 ### The profile
 
-The profile is in `~/Library/Application Support/Zanybird/Profile`, apart from Ladybird's own.
+The profile is in `~/Library/Application Support/Zanybird/Profile` on macOS, and in
+`$XDG_DATA_HOME/Zanybird/Profile` (`~/.local/share/Zanybird/Profile`) on Linux, apart from Ladybird's
+own.
 Ladybird keeps its settings, cookies, history and extensions there, and Zanybird keeps its own files
 beside them:
 
@@ -302,7 +328,7 @@ GPUI's test platform, with `BrowserTest`:
 
 `Hub::init_for_test` starts the hub with no profile: it loads no session, bookmarks or interface
 state, and saves none. Under a test, the window has no native page view, so its pages are the
-copies of their frames, which no test sends.
+copies of their frames, as on Linux. `frame` gives a tab a frame, as the engine would.
 
 The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p zanybird ui_tests`
 runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
@@ -312,7 +338,9 @@ runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
 `mise run test:e2e` runs the tests in `crates/zanybird/tests/e2e/`, which start the browser with
 the Ladybird engine. They check what the fake engine can't: that the bridge's callbacks and
 commands match, and that Ladybird sends the events the browser expects. They need the Ladybird
-build and a macOS session that can show windows, so `cargo test` skips them (`#[ignore]`). Each
+build and a session that can show windows, so `cargo test` skips them (`#[ignore]`). On Linux,
+an X11 server such as Xvfb will do; a few tests that need macOS, such as the window screenshots,
+are left out there. Each
 takes about a second. The clipboard test needs text on the system clipboard, since the engine asks
 to paste only text.
 
@@ -333,12 +361,12 @@ Unix socket. The channel takes a JSON request per line and answers each on a lin
 | `mouse`, `action`, `x`, `y`                     | Clicks, double-clicks, presses, drags or moves the mouse           |
 | `scroll`, `x`, `y`, `dy`                        | Scrolls by pixels, as a touchpad does                              |
 | `pinch`, `x`, `y`, `steps`, `delta`             | Pinches, as on a touchpad                                          |
-| `key`, `keys`, or `type`, `text`                | Presses keystrokes, as `cmd-l enter`, or types text                |
+| `key`, `keys`, or `type`, `text`                | Presses keystrokes, as `secondary-l enter`, or types text          |
 | `resize`, `width`, `height`, `steps`            | Resizes the window in steps, as a drag of its corner does          |
 | `activate`                                      | Brings the window to the front                                     |
 | `site_settings`, `menu`                         | Opens the site settings panel, and its autoplay menu               |
 | `page_screenshot`, `action`                     | Starts a screenshot of the page, or does what its buttons do       |
-| `screenshot`, `path`                            | Writes a PNG of the window as the screen shows it                  |
+| `screenshot`, `path`                            | Writes a PNG of the window as the screen shows it, on macOS only   |
 
 The input requests give the window input as a user would, at points of the window from its top
 left; `state` says where the page is in it. AppKit delivers the mouse buttons' events, which reach
@@ -368,3 +396,8 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/zanybird.so
 - Find doesn't reach frames of other origins, which the script can't read.
 - Closed tabs open again at their last page, without their session history.
 - A popup dialog of an extension says "This page says" rather than the extension's name.
+- On Linux, pages are copies of their frames, which cost a copy and an upload each frame, and the
+  window's resizing isn't synchronized with the page. A Linux remote layer would need the Compositor
+  to share its textures (dmabuf) and GPUI to show a texture of another process.
+- On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the defaults,
+  swipes between pages don't exist, and the automation channel can't take screenshots.

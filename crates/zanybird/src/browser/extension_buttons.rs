@@ -1,10 +1,16 @@
 //! The toolbar shows the buttons that the user pinned, with their badges. The panel of the extensions button lists all
 //! extensions, as in Firefox. From the panel, the user opens the popup of an extension or pins its button.
 //!
-//! A popup is a page of the extension. The engine shows it in a page host of its own. A native view under the button
-//! shows the remote layer of that page host, as the page area does for a tab.
+//! A popup is a page of the extension. The engine shows it in a page host of its own. On macOS, a native view under the
+//! button shows the remote layer of that page host, as the page area does for a tab. Elsewhere, the popup shows copies
+//! of the page's frames.
 
-use std::{cell::Cell, num::NonZeroU32, rc::Rc, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    num::NonZeroU32,
+    rc::Rc,
+    sync::Arc,
+};
 
 use gpui::{
     Anchor, AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, Pixels, Point,
@@ -16,6 +22,7 @@ use gpui_kit_assets::IconName;
 use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
 use crate::{
     engine::{ExtensionAction, ExtensionPopupEvent, TabId},
+    page::{PageFrame, PageSizing, PageState, page},
     page_view::PageView,
     theme::Theme,
 };
@@ -49,8 +56,14 @@ pub(super) struct ExtensionButtons {
     pub(super) extensions: Vec<ToolbarExtension>,
     has_extensions: bool,
     popup: Option<OpenPopup>,
-    pub(super) popup_view: Option<PageView>,
+    /// The popup has a native view where the main pane has one.
+    popup_view: Option<PageView>,
     popup_layer: Option<NonZeroU32>,
+    /// Where the popup has no native view, its focus, frame, cursor and input state.
+    popup_focus: Option<FocusHandle>,
+    pub(super) popup_frame: Option<(Arc<RenderImage>, f32)>,
+    popup_cursor: gpui::CursorStyle,
+    popup_state: Rc<RefCell<PageState>>,
     /// The engine opens the popup later. So this keeps the position of the last button that the user clicked, for the
     /// popup to open from.
     last_anchor: Option<(Point<Pixels>, Anchor)>,
@@ -125,7 +138,7 @@ impl Browser {
                 let Some(engine) = self.engine.clone() else {
                     return;
                 };
-                if self.extension_buttons.popup_view.is_none() {
+                if self.page_view.is_some() && self.extension_buttons.popup_view.is_none() {
                     match PageView::new(engine.clone(), window, cx) {
                         Ok(view) => self.extension_buttons.popup_view = Some(view),
                         Err(error) => {
@@ -136,6 +149,11 @@ impl Browser {
                             return;
                         }
                     }
+                }
+                if self.extension_buttons.popup_view.is_none()
+                    && self.extension_buttons.popup_focus.is_none()
+                {
+                    self.extension_buttons.popup_focus = Some(cx.focus_handle());
                 }
                 let (anchor, corner) = self.extension_buttons.last_anchor.unwrap_or_else(|| {
                     (
@@ -149,7 +167,14 @@ impl Browser {
                 if let Some(view) = &self.extension_buttons.popup_view {
                     view.set_tab(Some(popup_tab));
                     view.set_remote_layer(self.extension_buttons.popup_layer);
-                    window.focus(&view.focus_handle(cx), cx);
+                }
+                self.extension_buttons
+                    .popup_state
+                    .borrow_mut()
+                    .forget_reported_size();
+                self.extension_buttons.popup_cursor = gpui::CursorStyle::Arrow;
+                if let Some(focus) = self.extension_popup_focus(cx) {
+                    window.focus(&focus, cx);
                 }
                 self.extension_buttons.popup = Some(OpenPopup {
                     popup_tab,
@@ -185,6 +210,9 @@ impl Browser {
                     if let Some(view) = &self.extension_buttons.popup_view {
                         view.set_tab(None);
                     }
+                    if let Some((frame, _)) = self.extension_buttons.popup_frame.take() {
+                        cx.drop_image(frame, Some(window));
+                    }
                     self.focus_page(window, cx);
                 }
             }
@@ -196,6 +224,14 @@ impl Browser {
         self.extension_buttons.popup_layer = layer;
         if let Some(view) = &self.extension_buttons.popup_view {
             view.set_remote_layer(layer);
+        }
+    }
+
+    /// The native view's focus, where the popup has a native view.
+    pub(super) fn extension_popup_focus(&self, cx: &gpui::App) -> Option<FocusHandle> {
+        match &self.extension_buttons.popup_view {
+            Some(view) => Some(view.focus_handle(cx)),
+            None => self.extension_buttons.popup_focus.clone(),
         }
     }
 
@@ -212,14 +248,12 @@ impl Browser {
             .map(|popup| popup.popup_tab)
     }
 
-    pub(super) fn extension_popup_cursor_changed(&self, tab: TabId, cursor: gpui::CursorStyle) {
-        if self
-            .extension_buttons
-            .popup
-            .as_ref()
-            .is_some_and(|popup| popup.popup_tab == tab)
-            && let Some(view) = &self.extension_buttons.popup_view
-        {
+    pub(super) fn extension_popup_cursor_changed(&mut self, tab: TabId, cursor: gpui::CursorStyle) {
+        if self.extension_popup_tab() != Some(tab) {
+            return;
+        }
+        self.extension_buttons.popup_cursor = cursor;
+        if let Some(view) = &self.extension_buttons.popup_view {
             view.set_cursor(cursor);
         }
     }
@@ -684,7 +718,18 @@ impl Browser {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let popup = self.extension_buttons.popup.as_ref()?;
-        let view = self.extension_buttons.popup_view.as_ref()?;
+        let engine = self.engine.clone()?;
+        let content: AnyElement = match (
+            &self.extension_buttons.popup_view,
+            &self.extension_buttons.popup_focus,
+        ) {
+            (Some(view), _) if self.extension_buttons.popup_layer.is_some() => {
+                view.native_view().into_any_element()
+            }
+            (Some(view), _) => self.render_popup_frames(engine, view.focus_handle(cx)),
+            (None, Some(focus)) => self.render_popup_frames(engine, focus.clone()),
+            (None, None) => return None,
+        };
         let (width, height) = (px(popup.width as f32), px(popup.height as f32));
         Some(
             deferred(
@@ -717,7 +762,7 @@ impl Browser {
                                         cx.stop_propagation()
                                     })
                                     .relative()
-                                    .child(view.native_view())
+                                    .child(content)
                                     .child({
                                         let origin = self.extension_buttons.popup_origin.clone();
                                         gpui::canvas(
@@ -735,6 +780,33 @@ impl Browser {
             .with_priority(2)
             .into_any_element(),
         )
+    }
+
+    fn render_popup_frames(&self, engine: crate::engine::Engine, focus: FocusHandle) -> AnyElement {
+        let Some(popup) = &self.extension_buttons.popup else {
+            return gpui::Empty.into_any_element();
+        };
+        let frame = self
+            .extension_buttons
+            .popup_frame
+            .as_ref()
+            .map(|(image, scale_factor)| PageFrame {
+                image: image.clone(),
+                scale_factor: *scale_factor,
+            });
+        div()
+            .size_full()
+            .track_focus(&focus)
+            .child(page(
+                engine,
+                popup.popup_tab,
+                frame,
+                self.extension_buttons.popup_cursor,
+                self.extension_buttons.popup_state.clone(),
+                focus,
+                PageSizing::SetByEngine,
+            ))
+            .into_any_element()
     }
 }
 

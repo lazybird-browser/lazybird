@@ -180,8 +180,8 @@ impl Browser {
         };
         // AppKit runs the events of the app while the panel shows. So the panel opens from its own task, outside of any
         // update.
-        cx.spawn_in(window, async move |_, _| {
-            let paths = crate::open_panel::choose_files(allow_multiple, accept).await;
+        cx.spawn_in(window, async move |_, cx| {
+            let paths = crate::open_panel::choose_files(allow_multiple, accept, cx).await;
             engine.file_picker_closed(tab, &paths);
         })
         .detach();
@@ -449,8 +449,8 @@ impl Browser {
 
     fn focus_after_dialog(&self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.extension_popup_tab() == Some(tab) {
-            if let Some(view) = &self.extension_buttons.popup_view {
-                window.focus(&view.focus_handle(cx), cx);
+            if let Some(focus) = self.extension_popup_focus(cx) {
+                window.focus(&focus, cx);
             }
         } else if self.active_tab == Some(tab) {
             window.focus(&self.page_focus, cx);

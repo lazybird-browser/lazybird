@@ -1,18 +1,19 @@
-//! Each pane is a native view that shows its own remote layer. So both pages go from the Compositor to the screen
-//! without the shell. The main page host holds the left tab, and a second page host holds the right tab. Either tab can
-//! be the active tab. The keyboard and the toolbar follow the active tab. When the user chooses a tab outside the pair,
-//! the split ends.
+//! On macOS, each pane is a native view that shows its own remote layer. So both pages go from the Compositor to the
+//! screen without the shell. Elsewhere, each pane shows copies of its tab's frames. The main page host holds the left
+//! tab, and a second page host holds the right tab. Either tab can be the active tab. The keyboard and the toolbar follow
+//! the active tab. When the user chooses a tab outside the pair, the split ends.
 
 use std::{cell::RefCell, num::NonZeroU32, rc::Rc};
 
 use gpui::{
-    AnyElement, Context, DragMoveEvent, Empty, Subscription, Window, div, prelude::*, px, relative,
+    AnyElement, Context, DragMoveEvent, Empty, FocusHandle, Subscription, Window, div, prelude::*,
+    px, relative,
 };
 
 use super::{Browser, EngineState, ToggleSplitView, new_tab_page, sidebar::DraggedTab};
 use crate::{
     engine::TabId,
-    page::{PageState, page_size_tracker},
+    page::{PageSizing, PageState, page, page_size_tracker},
     page_view::PageView,
     theme::Theme,
 };
@@ -33,10 +34,13 @@ impl Split {
     }
 }
 
-/// The shell makes this view the first time a split opens. The view stays after the split ends.
+/// The shell makes this pane the first time a split opens. The pane stays after the split ends.
 pub(super) struct SplitPane {
-    pub(super) view: PageView,
+    /// The pane has a native view where the main pane has one.
+    pub(super) view: Option<PageView>,
     layer: Option<NonZeroU32>,
+    /// The native view's focus, where the pane has a native view.
+    focus: FocusHandle,
     state: Rc<RefCell<PageState>>,
     _focus: Subscription,
 }
@@ -84,11 +88,9 @@ impl Browser {
         }
     }
 
-    pub(super) fn active_pane_focus(&self, cx: &gpui::App) -> gpui::FocusHandle {
+    pub(super) fn active_pane_focus(&self) -> gpui::FocusHandle {
         match (&self.split, &self.split_pane, self.active_tab) {
-            (Some(split), Some(pane), Some(active)) if split.right == active => {
-                pane.view.focus_handle(cx)
-            }
+            (Some(split), Some(pane), Some(active)) if split.right == active => pane.focus.clone(),
             _ => self.page_focus.clone(),
         }
     }
@@ -102,15 +104,23 @@ impl Browser {
         }
         self.close_split(window, cx);
         if self.split_pane.is_none() {
-            let view = match PageView::new(engine.clone(), window, cx) {
-                Ok(view) => view,
-                Err(error) => {
+            let view = match self
+                .page_view
+                .is_some()
+                .then(|| PageView::new(engine.clone(), window, cx))
+            {
+                None => None,
+                Some(Ok(view)) => Some(view),
+                Some(Err(error)) => {
                     log::error!("Unable to make the split's page view: {error:#}");
                     return;
                 }
             };
-
-            let focus = cx.on_focus(&view.focus_handle(cx), window, |this, window, cx| {
+            let focus = match &view {
+                Some(view) => view.focus_handle(cx),
+                None => cx.focus_handle(),
+            };
+            let subscription = cx.on_focus(&focus, window, |this, window, cx| {
                 if let Some(split) = &this.split {
                     let right = split.right;
                     this.activate_tab(right, window, cx);
@@ -119,23 +129,26 @@ impl Browser {
             self.split_pane = Some(SplitPane {
                 view,
                 layer: None,
+                focus,
                 state: Rc::default(),
-                _focus: focus,
+                _focus: subscription,
             });
         }
         // The tab keeps its place in the tab list and its group.
         self.load_tab(right, false, window);
         engine.set_split_tab(self.window_id, Some(right));
         if let Some(pane) = &self.split_pane {
-            pane.view.set_tab(Some(right));
-            pane.view.set_remote_layer(pane.layer);
             pane.state.borrow_mut().forget_reported_size();
-            let cursor = self
-                .tabs
-                .iter()
-                .find(|tab| tab.id == right)
-                .map(|tab| tab.cursor);
-            pane.view.set_cursor(cursor.unwrap_or_default());
+            if let Some(view) = &pane.view {
+                view.set_tab(Some(right));
+                view.set_remote_layer(pane.layer);
+                let cursor = self
+                    .tabs
+                    .iter()
+                    .find(|tab| tab.id == right)
+                    .map(|tab| tab.cursor);
+                view.set_cursor(cursor.unwrap_or_default());
+            }
         }
         self.split = Some(Split {
             left,
@@ -153,8 +166,8 @@ impl Browser {
         if let Some(engine) = &self.engine {
             engine.set_split_tab(self.window_id, None);
         }
-        if let Some(pane) = &self.split_pane {
-            pane.view.set_tab(None);
+        if let Some(view) = self.split_pane.as_ref().and_then(|pane| pane.view.as_ref()) {
+            view.set_tab(None);
         }
         // If the right tab was the active tab, the main page host must show it now. So activate it again.
         if self.active_tab == Some(split.right) {
@@ -211,15 +224,18 @@ impl Browser {
     pub(super) fn split_layer_changed(&mut self, layer: Option<NonZeroU32>) {
         if let Some(pane) = &mut self.split_pane {
             pane.layer = layer;
-            pane.view.set_remote_layer(layer);
+            if let Some(view) = &pane.view {
+                view.set_remote_layer(layer);
+            }
         }
     }
 
     pub(super) fn split_tab_cursor_changed(&self, tab: TabId, cursor: gpui::CursorStyle) {
         if let (Some(split), Some(pane)) = (&self.split, &self.split_pane)
             && split.right == tab
+            && let Some(view) = &pane.view
         {
-            pane.view.set_cursor(cursor);
+            view.set_cursor(cursor);
         }
     }
 
@@ -243,9 +259,11 @@ impl Browser {
         let right = self.tabs.iter().find(|tab| tab.id == split.right)?;
         let pane = self.split_pane.as_ref()?;
 
+        // A pane without a native view that shows a layer shows copies of the frames.
         let render_pane = |tab: &super::Tab,
                            view: Option<&PageView>,
                            state: Rc<RefCell<PageState>>,
+                           focus: FocusHandle,
                            cx: &mut Context<Self>|
          -> AnyElement {
             let is_active = self.active_tab == Some(tab.id);
@@ -259,7 +277,19 @@ impl Browser {
                         .child(view.native_view())
                         .child(page_size_tracker(engine.clone(), tab.id, state))
                         .into_any_element(),
-                    None => super::message("The page has no layer to show it in.", theme),
+                    None => div()
+                        .size_full()
+                        .track_focus(&focus)
+                        .child(page(
+                            engine.clone(),
+                            tab.id,
+                            tab.page_frame(),
+                            tab.cursor,
+                            state,
+                            focus,
+                            PageSizing::FillsElement,
+                        ))
+                        .into_any_element(),
                 }
             };
             div()
@@ -284,12 +314,26 @@ impl Browser {
             .page_view
             .as_ref()
             .filter(|_| self.shows_remote_layer());
-        let left_pane = render_pane(left, main_view, self.page_state.clone(), cx);
-        let right_pane = render_pane(right, Some(&pane.view), pane.state.clone(), cx);
+        let left_pane = render_pane(
+            left,
+            main_view,
+            self.page_state.clone(),
+            self.page_focus.clone(),
+            cx,
+        );
+        let right_view = pane.view.as_ref().filter(|_| pane.layer.is_some());
+        let right_pane = render_pane(
+            right,
+            right_view,
+            pane.state.clone(),
+            pane.focus.clone(),
+            cx,
+        );
 
         Some(
             div()
                 .id("split")
+                .debug_selector(|| "split".into())
                 .size_full()
                 .flex()
                 .on_drag_move(
@@ -328,14 +372,14 @@ impl Browser {
         )
     }
 
-    /// GPUI does not see the pointer over the page's native view. So, while a tab is dragged, this zone covers the page
-    /// to take the drop.
+    /// While a tab is dragged, this zone covers the page to take the drop. GPUI does not see the pointer over the page's
+    /// native view, so the zone must cover the view.
     pub(super) fn render_split_drop_zone(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        if !cx.has_active_drag() || self.active_tab.is_none() || !self.shows_remote_layer() {
+        if !cx.has_active_drag() || self.active_tab.is_none() {
             return None;
         }
         Some(

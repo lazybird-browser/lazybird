@@ -15,6 +15,7 @@
 #include <LibWebView/URL.h>
 #include <LibWebView/Utilities.h>
 
+#include "Clipboard.h"
 #include "Engine.h"
 #include "SystemColors.h"
 #include "View.h"
@@ -755,6 +756,16 @@ uint32_t zb_system_accent_color(void)
 {
     auto accent = Zanybird::read_system_colors().accent;
     return (static_cast<u32>(accent.red()) << 24) | (static_cast<u32>(accent.green()) << 16) | (static_cast<u32>(accent.blue()) << 8) | accent.alpha();
+}
+
+void zb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length)
+{
+    ByteString clipboard_text;
+    if (text)
+        clipboard_text = ByteString { StringView { text, text_length } };
+    run_on_engine([request_id, clipboard_text = move(clipboard_text)](Zanybird::Engine&) mutable {
+        Zanybird::system_clipboard_was_read(request_id, move(clipboard_text));
+    });
 }
 
 void zb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length)

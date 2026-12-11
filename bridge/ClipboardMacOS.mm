@@ -10,7 +10,7 @@
 
 namespace Zanybird {
 
-ByteString read_text_from_system_clipboard()
+static ByteString read_text()
 {
     @autoreleasepool {
         NSString* text = [[NSPasteboard generalPasteboard] stringForType:NSPasteboardTypeString];
@@ -21,7 +21,16 @@ ByteString read_text_from_system_clipboard()
     }
 }
 
-void write_text_to_system_clipboard(StringView text)
+void read_text_from_system_clipboard(ZbCallbacks const&, Function<void(ByteString)> on_read)
+{
+    on_read(read_text());
+}
+
+void system_clipboard_was_read(u64, ByteString)
+{
+}
+
+void write_text_to_system_clipboard(ZbCallbacks const&, StringView text)
 {
     @autoreleasepool {
         NSString* string = [[NSString alloc] initWithBytes:text.characters_without_null_termination()
@@ -35,7 +44,7 @@ void write_text_to_system_clipboard(StringView text)
     }
 }
 
-void write_png_to_system_clipboard(ReadonlyBytes png)
+void write_png_to_system_clipboard(ZbCallbacks const&, ReadonlyBytes png)
 {
     @autoreleasepool {
         auto* data = [NSData dataWithBytes:png.data() length:png.size()];

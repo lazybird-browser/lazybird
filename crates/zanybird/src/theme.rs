@@ -306,8 +306,14 @@ fn zed_theme_files() -> Vec<PathBuf> {
         return Vec::new();
     };
     let mut directories = vec![home.join(".config/zed/themes")];
+    let zed_data = crate::engine::application_data_directory().map(|data| {
+        data.join(std::cfg_select! {
+            target_os = "macos" => "Zed",
+            _ => "zed",
+        })
+    });
     if let Ok(extensions) =
-        std::fs::read_dir(home.join("Library/Application Support/Zed/extensions/installed"))
+        zed_data.and_then(|zed| Ok(std::fs::read_dir(zed.join("extensions/installed"))?))
     {
         let mut extensions: Vec<PathBuf> = extensions
             .filter_map(|entry| entry.ok())

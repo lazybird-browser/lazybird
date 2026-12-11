@@ -33,17 +33,17 @@ fn created_tabs(commands: Vec<Command>) -> Vec<String> {
 #[gpui::test]
 fn the_downloads_key_opens_and_closes_the_panel_in_the_window(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-shift-j");
+    test.keys("secondary-shift-j");
     assert!(test.shows("downloads-panel"));
     assert!(
         test.shows("downloads-button"),
         "the panel hangs from the downloads button, also with nothing downloaded"
     );
 
-    test.keys("cmd-shift-j");
+    test.keys("secondary-shift-j");
     assert!(!test.shows("downloads-panel"));
 
-    test.keys("cmd-shift-j");
+    test.keys("secondary-shift-j");
     test.keys("escape");
     assert!(!test.shows("downloads-panel"));
 }
@@ -75,7 +75,7 @@ fn clear_finished_removes_the_downloads_that_ended(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.send(download(1, DownloadStatus::Completed));
     test.send(download(2, DownloadStatus::InProgress));
-    test.keys("cmd-shift-j");
+    test.keys("secondary-shift-j");
     test.commands();
 
     test.click("clear-downloads");
@@ -91,7 +91,7 @@ fn clear_finished_removes_the_downloads_that_ended(cx: &mut TestAppContext) {
 #[gpui::test]
 fn show_all_downloads_opens_ladybirds_downloads_page(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-shift-j");
+    test.keys("secondary-shift-j");
     test.click("show-all-downloads");
     assert_eq!(created_tabs(test.commands()), ["about:downloads"]);
     assert!(!test.shows("downloads-panel"));

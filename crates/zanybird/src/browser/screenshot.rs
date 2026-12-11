@@ -440,7 +440,7 @@ impl Browser {
             cx.drop_image(image, Some(window));
         }
         if screenshot.focus.is_focused(window) {
-            let focus = self.active_pane_focus(cx);
+            let focus = self.active_pane_focus();
             window.focus(&focus, cx);
         }
         cx.notify();

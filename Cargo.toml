@@ -16,10 +16,13 @@ block2 = "0.6"
 env_logger = "0.11"
 futures = "0.3.34"
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af" }
-# `runtime_shaders` compiles GPUI's Metal shaders when the app starts. So the build needs no Metal toolchain.
+# `runtime_shaders` compiles GPUI's Metal shaders when the app starts. So the build needs no Metal toolchain. On Linux,
+# GPUI has no display backend unless a feature names it, and then it runs without windows.
 gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "272c7ad7bb4aa21169708ff14cc08f085d72d1af", features = [
     "font-kit",
     "runtime_shaders",
+    "wayland",
+    "x11",
 ] }
 # Zanybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
 gpui-component = { version = "1.0.0", default-features = false, features = [

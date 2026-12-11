@@ -4,14 +4,30 @@ mod downloads;
 mod engine;
 mod hub;
 mod location_bar;
-mod open_panel;
 mod page;
-mod page_view;
-mod resize_sync;
+mod platform_text;
 mod session;
 mod tab_groups;
 mod theme;
 mod ui_state;
+
+// The native page view, its synchronized resizes and the open panel use AppKit. Elsewhere, pages show copies of their
+// frames, and modules with the same interface stand in.
+std::cfg_select! {
+    target_os = "macos" => {
+        mod open_panel;
+        mod page_view;
+        mod resize_sync;
+    }
+    _ => {
+        #[path = "open_panel_gpui.rs"]
+        mod open_panel;
+        #[path = "page_view_unavailable.rs"]
+        mod page_view;
+        #[path = "resize_sync_unavailable.rs"]
+        mod resize_sync;
+    }
+}
 
 use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
 
@@ -32,7 +48,10 @@ actions!(zanybird, [Quit, About]);
 
 fn main() {
     // SAFETY: No other thread has started yet.
-    unsafe { engine::add_firefox_editions_to_path() };
+    #[cfg(target_os = "macos")]
+    unsafe {
+        engine::add_firefox_editions_to_path()
+    };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     engine::migrate_profile_from_former_names();
 
@@ -42,6 +61,7 @@ fn main() {
     gpui_platform::application()
         .with_assets(gpui_kit_assets::AllAssets)
         .run(move |cx: &mut App| {
+            #[cfg(target_os = "macos")]
             show_app_icon();
             init_app(cx);
             browser::Automation::start(cx);
@@ -71,6 +91,7 @@ fn main() {
 }
 
 /// macOS shows the icon of an app bundle by itself. Zanybird runs without one, so it gives AppKit its icon at startup.
+#[cfg(target_os = "macos")]
 fn show_app_icon() {
     use objc2::{
         class, msg_send,
@@ -111,57 +132,73 @@ fn init_app(cx: &mut App) {
 }
 
 fn bind_keys(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("cmd-q", Quit, None),
-        KeyBinding::new("cmd-t", NewTab, None),
-        KeyBinding::new("cmd-n", NewWindow, None),
-        KeyBinding::new("cmd-shift-p", NewPrivateWindow, None),
-        KeyBinding::new("cmd-w", CloseTab, None),
-        KeyBinding::new("cmd-l", FocusLocation, None),
-        KeyBinding::new("cmd-r", Reload, None),
-        KeyBinding::new("cmd-.", Stop, None),
-        KeyBinding::new("cmd-[", GoBack, None),
-        KeyBinding::new("cmd-]", GoForward, None),
-        KeyBinding::new("cmd-=", ZoomIn, None),
-        KeyBinding::new("cmd-+", ZoomIn, None),
-        KeyBinding::new("cmd--", ZoomOut, None),
-        KeyBinding::new("cmd-0", ResetZoom, None),
-        KeyBinding::new("ctrl-tab", NextTab, None),
-        KeyBinding::new("cmd-shift-]", NextTab, None),
-        KeyBinding::new("ctrl-shift-tab", PreviousTab, None),
-        KeyBinding::new("cmd-shift-[", PreviousTab, None),
-        KeyBinding::new("cmd-alt-s", ToggleSidebar, None),
-        KeyBinding::new("cmd-d", ToggleBookmark, None),
-        KeyBinding::new("cmd-shift-b", ToggleBookmarksBar, None),
-        KeyBinding::new("cmd-x", Cut, None),
-        KeyBinding::new("cmd-c", Copy, None),
-        KeyBinding::new("cmd-v", Paste, None),
-        KeyBinding::new("cmd-a", SelectAll, None),
-        KeyBinding::new("cmd-z", Undo, None),
-        KeyBinding::new("cmd-shift-z", Redo, None),
-        KeyBinding::new("cmd-m", Minimize, None),
-        KeyBinding::new("cmd-,", OpenSettings, None),
-        KeyBinding::new("cmd-y", ShowHistory, None),
-        KeyBinding::new("cmd-k cmd-t", SelectTheme, None),
-        KeyBinding::new("cmd-f", FindInPage, None),
-        KeyBinding::new("cmd-g", FindNext, None),
-        KeyBinding::new("cmd-shift-g", FindPrevious, None),
-        KeyBinding::new("cmd-shift-j", ShowDownloads, None),
-        KeyBinding::new("cmd-shift-s", TakeScreenshot, None),
-        KeyBinding::new("cmd-shift-t", ReopenClosedTab, None),
-        KeyBinding::new("cmd-1", browser::SelectTab1, None),
-        KeyBinding::new("cmd-2", browser::SelectTab2, None),
-        KeyBinding::new("cmd-3", browser::SelectTab3, None),
-        KeyBinding::new("cmd-4", browser::SelectTab4, None),
-        KeyBinding::new("cmd-5", browser::SelectTab5, None),
-        KeyBinding::new("cmd-6", browser::SelectTab6, None),
-        KeyBinding::new("cmd-7", browser::SelectTab7, None),
-        KeyBinding::new("cmd-8", browser::SelectTab8, None),
-        KeyBinding::new("cmd-9", browser::SelectLastTab, None),
-        KeyBinding::new("cmd-\\", ToggleSplitView, None),
-        KeyBinding::new("cmd-alt-u", ViewSource, None),
-        KeyBinding::new("cmd-alt-i", OpenDevTools, None),
-    ]);
+    // `secondary` is Command on macOS and Control elsewhere.
+    let mut bindings: Vec<(&str, Box<dyn gpui::Action>)> = vec![
+        ("secondary-q", Box::new(Quit)),
+        ("secondary-t", Box::new(NewTab)),
+        ("secondary-n", Box::new(NewWindow)),
+        ("secondary-shift-p", Box::new(NewPrivateWindow)),
+        ("secondary-w", Box::new(CloseTab)),
+        ("secondary-l", Box::new(FocusLocation)),
+        ("secondary-r", Box::new(Reload)),
+        ("secondary-.", Box::new(Stop)),
+        ("secondary-[", Box::new(GoBack)),
+        ("secondary-]", Box::new(GoForward)),
+        ("secondary-=", Box::new(ZoomIn)),
+        ("secondary-+", Box::new(ZoomIn)),
+        ("secondary--", Box::new(ZoomOut)),
+        ("secondary-0", Box::new(ResetZoom)),
+        ("ctrl-tab", Box::new(NextTab)),
+        ("secondary-shift-]", Box::new(NextTab)),
+        ("ctrl-shift-tab", Box::new(PreviousTab)),
+        ("secondary-shift-[", Box::new(PreviousTab)),
+        ("secondary-alt-s", Box::new(ToggleSidebar)),
+        ("secondary-d", Box::new(ToggleBookmark)),
+        ("secondary-shift-b", Box::new(ToggleBookmarksBar)),
+        ("secondary-x", Box::new(Cut)),
+        ("secondary-c", Box::new(Copy)),
+        ("secondary-v", Box::new(Paste)),
+        ("secondary-a", Box::new(SelectAll)),
+        ("secondary-z", Box::new(Undo)),
+        ("secondary-shift-z", Box::new(Redo)),
+        ("secondary-m", Box::new(Minimize)),
+        ("secondary-,", Box::new(OpenSettings)),
+        ("secondary-y", Box::new(ShowHistory)),
+        ("secondary-k secondary-t", Box::new(SelectTheme)),
+        ("secondary-f", Box::new(FindInPage)),
+        ("secondary-g", Box::new(FindNext)),
+        ("secondary-shift-g", Box::new(FindPrevious)),
+        ("secondary-shift-j", Box::new(ShowDownloads)),
+        ("secondary-shift-s", Box::new(TakeScreenshot)),
+        ("secondary-shift-t", Box::new(ReopenClosedTab)),
+        ("secondary-1", Box::new(browser::SelectTab1)),
+        ("secondary-2", Box::new(browser::SelectTab2)),
+        ("secondary-3", Box::new(browser::SelectTab3)),
+        ("secondary-4", Box::new(browser::SelectTab4)),
+        ("secondary-5", Box::new(browser::SelectTab5)),
+        ("secondary-6", Box::new(browser::SelectTab6)),
+        ("secondary-7", Box::new(browser::SelectTab7)),
+        ("secondary-8", Box::new(browser::SelectTab8)),
+        ("secondary-9", Box::new(browser::SelectLastTab)),
+        ("secondary-\\", Box::new(ToggleSplitView)),
+        ("secondary-alt-u", Box::new(ViewSource)),
+        ("secondary-alt-i", Box::new(OpenDevTools)),
+    ];
+    if cx.platform_info().os != gpui::OperatingSystem::Mac {
+        bindings.extend([
+            ("alt-left", Box::new(GoBack) as Box<dyn gpui::Action>),
+            ("alt-right", Box::new(GoForward)),
+            ("ctrl-shift-i", Box::new(OpenDevTools)),
+        ]);
+    }
+    let bindings: Vec<KeyBinding> = bindings
+        .into_iter()
+        .map(|(keys, action)| {
+            KeyBinding::load(keys, action, None, false, None, cx)
+                .unwrap_or_else(|error| panic!("{keys} is no keystroke: {error:?}"))
+        })
+        .collect();
+    cx.bind_keys(bindings);
 }
 
 #[derive(Default)]

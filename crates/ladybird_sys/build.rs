@@ -22,22 +22,31 @@ fn main() {
     let bridge_dir = root.join("bridge");
     rerun_if_changed_recursively(&bridge_dir);
 
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
-        panic!("Zanybird only runs on macOS so far");
-    }
-
     let build_dir = env::var_os("ZANYBIRD_LADYBIRD_BUILD_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("third_party/ladybird/Build/release"));
-    let library_dir = build_dir.join("lib");
-    let app_dir = build_dir.join("bin/Ladybird.app/Contents/MacOS");
+    // CMake installs libraries in lib64 on some Linux distributions, such as Fedora.
+    let library_dir = ["lib", "lib64"]
+        .into_iter()
+        .map(|name| build_dir.join(name))
+        .find(|dir| dir.join("liblagom-ak.so").exists() || dir.join("liblagom-ak.dylib").exists())
+        .unwrap_or_else(|| build_dir.join("lib"));
+    // Ladybird finds its helper processes and resources from the directory of its executable.
+    let (app_dir, bridge_library) = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => (
+            build_dir.join("bin/Ladybird.app/Contents/MacOS"),
+            "libzanybird_bridge.dylib",
+        ),
+        Ok("linux") => (build_dir.join("bin"), "libzanybird_bridge.so"),
+        _ => panic!("Zanybird runs only on macOS and Linux so far"),
+    };
 
     if build_dir.join("build.ninja").exists() && env::var_os("ZANYBIRD_SKIP_BRIDGE_BUILD").is_none()
     {
         build_bridge(&build_dir);
     }
 
-    if !library_dir.join("libzanybird_bridge.dylib").exists() {
+    if !library_dir.join(bridge_library).exists() {
         println!(
             "cargo:warning=The Ladybird bridge is not built yet, so Zanybird will not link. Run script/build-ladybird first."
         );
@@ -85,7 +94,7 @@ fn build_bridge(build_dir: &Path) {
 
     let status = command
         .status()
-        .expect("Ninja runs; install it with `brew install ninja`");
+        .expect("Ninja runs; mise installs it with `mise install`");
     if !status.success() {
         panic!("Building the Ladybird bridge failed; see the output above");
     }

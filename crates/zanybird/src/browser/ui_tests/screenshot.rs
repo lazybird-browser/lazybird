@@ -274,10 +274,10 @@ fn the_screenshot_is_given_up(cx: &mut TestAppContext) {
     test.start_screenshot();
     test.click("screenshot-button");
     assert!(!test.shows("screenshot"));
-    test.keys("cmd-shift-s");
+    test.keys("secondary-shift-s");
     assert_eq!(test.screenshot_requests().len(), 1);
     assert!(test.shows("screenshot"));
-    test.keys("cmd-shift-s");
+    test.keys("secondary-shift-s");
     assert!(!test.shows("screenshot"));
 
     test.start_screenshot();

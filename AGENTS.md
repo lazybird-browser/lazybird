@@ -1,7 +1,11 @@
 # Working on Zanybird
 
-Zanybird is a macOS web browser: a GPUI shell around the Ladybird engine. Read
+Zanybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird engine. Read
 [DEVELOPMENT.md](DEVELOPMENT.md) for how it is put together. This file has the rules and the traps.
+
+- Code that only macOS can run sits behind `cfg(target_os = "macos")`, with a stand-in of the same
+  interface elsewhere. A macOS build doesn't compile the Linux side: check a change there with a
+  Linux build, and the bridge with Ladybird's Linux build.
 
 ## Commands
 

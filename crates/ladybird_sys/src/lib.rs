@@ -5,7 +5,8 @@
 
 use std::ffi::{c_char, c_int, c_void};
 
-/// The `Contents/MacOS` directory of the Ladybird.app that the bridge was built with. Give it to the engine as
+/// The directory of the Ladybird build that the bridge was built with that holds Ladybird's executable: the
+/// `Contents/MacOS` directory of its Ladybird.app on macOS, and its `bin` directory elsewhere. Give it to the engine as
 /// [`ZbConfig::ladybird_app_directory`].
 pub const LADYBIRD_APP_DIRECTORY: &str = env!("ZANYBIRD_LADYBIRD_APP_DIR");
 
@@ -431,6 +432,9 @@ pub struct ZbCallbacks {
     pub tab_discarded: unsafe extern "C" fn(context: *mut c_void, tab: ZbTabId),
     pub open_downloaded_file:
         unsafe extern "C" fn(context: *mut c_void, path: ZbString, reveal: bool),
+    pub read_clipboard: unsafe extern "C" fn(context: *mut c_void, request_id: u64),
+    pub write_clipboard:
+        unsafe extern "C" fn(context: *mut c_void, data: *const u8, length: usize, is_png: bool),
 }
 
 pub const ZB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -810,6 +814,7 @@ unsafe extern "C" {
         item_id: u32,
     );
     pub fn zb_engine_save_path_chosen(request_id: u64, path: *const c_char, path_length: usize);
+    pub fn zb_engine_clipboard_read(request_id: u64, text: *const c_char, text_length: usize);
     pub fn zb_tab_dialog_closed(
         tab: ZbTabId,
         accepted: bool,

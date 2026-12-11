@@ -5,6 +5,7 @@ use crate::support::{Browser, Pages};
 const FORM: &str = r#"<!doctype html><title>form</title>
 <form><input id=email type=email required><button id=submit>Submit</button></form>"#;
 
+#[cfg(target_os = "macos")]
 const LINKS: &str = r#"<!doctype html><title>links</title>
 <a id=settings href="x-apple.systempreferences:com.apple.preference.security">Open Settings</a>"#;
 
@@ -33,6 +34,8 @@ fn submitting_an_empty_required_field_shows_its_message() {
     );
 }
 
+// The link opens macOS's System Settings.
+#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_link_to_another_application_asks_and_cancel_leaves_it_closed() {

@@ -2,6 +2,7 @@
 
 mod bookmarks_bar;
 mod bubbles;
+mod clipboard;
 mod downloads;
 mod extensions;
 mod location_bar;
@@ -10,6 +11,7 @@ mod new_tab_page;
 mod prompts;
 mod screenshot;
 mod site_settings;
+mod split;
 mod tabs;
 mod unloading;
 
@@ -21,7 +23,7 @@ use gpui::{
 
 use super::{Browser, WindowContents, page_popups::Entry};
 use crate::{
-    engine::{Command, Engine, EngineEvent, Recorder, TabId},
+    engine::{Command, Engine, EngineEvent, Frame, Recorder, TabId},
     hub::Hub,
 };
 
@@ -71,6 +73,30 @@ impl BrowserTest {
         }
         test.commands();
         test
+    }
+
+    /// The engine presents a white frame of the page at this size, in device pixels.
+    pub fn frame(&mut self, tab: TabId, width: u32, height: u32) {
+        self.recorder.put_frame(
+            tab,
+            Frame {
+                width,
+                height,
+                device_pixel_ratio: 1.,
+                bgra: vec![0xff; (width * height * 4) as usize],
+            },
+        );
+        self.send(EngineEvent::FrameReady(tab));
+    }
+
+    /// Whether the window keeps a frame of the tab's page to show.
+    pub fn has_frame(&mut self, tab: TabId) -> bool {
+        self.read(|browser, _| {
+            browser
+                .tabs
+                .iter()
+                .any(|shown| shown.id == tab && shown.frame.is_some())
+        })
     }
 
     pub fn load(&mut self, tab: TabId, url: &str, title: &str) {
@@ -187,7 +213,7 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
-    /// `keystrokes` uses the keystroke format of GPUI, for example `cmd-alt-u escape`.
+    /// `keystrokes` uses the keystroke format of GPUI, for example `secondary-alt-u escape`.
     pub fn keys(&mut self, keystrokes: &str) {
         self.cx.simulate_keystrokes(keystrokes);
         self.cx.run_until_parked();

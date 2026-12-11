@@ -27,11 +27,12 @@
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
 //!
-//! - `{"op": "mouse", "action": "click", "x": 10, "y": 20}` posts mouse button events to the window. AppKit delivers
-//!   them as it delivers events from the user. `action` is `click`, `down`, `up`, `drag` or `move`. `button` is `left`
-//!   or `right`. `count` makes a click a double click. `modifiers` lists the keys held: `shift`, `control`, `alt` and
-//!   `command`. AppKit sends a view only the moves that its tracking areas see the real pointer make. So a `move` goes
-//!   to the GPUI window, as a move from AppKit does.
+//! - `{"op": "mouse", "action": "click", "x": 10, "y": 20}` gives the window mouse button events. On macOS, AppKit
+//!   delivers them as it delivers events from the user. Elsewhere, they go to the GPUI window, as events from the
+//!   display server do. `action` is `click`, `down`, `up`, `drag` or `move`. `button` is `left` or `right`. `count`
+//!   makes a click a double click. `modifiers` lists the keys held: `shift`, `control`, `alt` and `command`. AppKit
+//!   sends a view only the moves that its tracking areas see the real pointer make. So a `move` goes to the GPUI
+//!   window, as a move from AppKit does.
 //!
 //! AppKit cannot take the next requests as posted events. So they go to the GPUI window, as events from AppKit do. A
 //! touchpad gesture happens where the pointer is. So each of these requests first moves the pointer to its position.
@@ -40,7 +41,8 @@
 //!   scrolls by `dx` and `dy`. A negative delta moves the content up or left, as fingers that move that way do.
 //! - `{"op": "pinch", "x": 10, "y": 20, "steps": 5, "delta": 0.1}` pinches by `delta` at each step. A positive `delta`
 //!   makes the content larger.
-//! - `{"op": "key", "keys": "cmd-l"}` presses the keystrokes. Spaces separate the keystrokes.
+//! - `{"op": "key", "keys": "secondary-l"}` presses the keystrokes. Spaces separate the keystrokes. `secondary` is
+//!   Command on macOS and Control elsewhere.
 //!   `{"op": "type", "text": "hello"}` types the text.
 //!
 //! An input request answers after the window draws the change. If the window does not draw, the request answers after
@@ -49,9 +51,9 @@
 //! - `{"op": "resize", "width": 900, "height": 600, "steps": 10}` resizes the window in steps, one frame apart, as a
 //!   drag of its corner does. The top left of the window stays where it is.
 //! - `{"op": "activate"}` brings the window to the front.
-//! - `{"op": "screenshot", "path": "/tmp/a.png"}` writes a PNG of the window as the screen shows it. The remote
-//!   layers that show the pages are blank in the PNG. So run the browser with `ZANYBIRD_COPY_FRAMES=1` to see the
-//!   page in it. A window that is not on the screen can show a frame from before it went off the screen.
+//! - `{"op": "screenshot", "path": "/tmp/a.png"}` writes a PNG of the window as the screen shows it, on macOS only.
+//!   The remote layers that show the pages are blank in the PNG. So run the browser with `ZANYBIRD_COPY_FRAMES=1` to
+//!   see the page in it. A window that is not on the screen can show a frame from before it went off the screen.
 
 use std::{
     io::{BufRead as _, BufReader, Write as _},
@@ -62,21 +64,39 @@ use std::{
 
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{
-    App, AppContext as _, AsyncApp, Context, Keystroke, OperatingSystem, PinchEvent, PlatformInput,
+    App, AppContext as _, AsyncApp, Context, Keystroke, PinchEvent, Pixels, PlatformInput, Point,
     ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window, point, px,
 };
-use objc2_core_foundation::{CGPoint, CGRect};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
-use self::appkit::{ModifierFlags, MouseEventKind};
 use super::{Browser, page_dialogs::PageDialog, page_popups::Entry};
 use crate::{
     engine::{EngineEvent, PasskeyAnswer, PermissionOutcome},
     hub::Hub,
 };
 
-mod appkit;
+std::cfg_select! {
+    target_os = "macos" => {
+        mod appkit;
+        use self::appkit as platform;
+    }
+    _ => {
+        mod synthetic;
+        use self::synthetic as platform;
+    }
+}
+
+/// There is no move kind. AppKit sends a view only the moves that its tracking areas see the real pointer make. A
+/// posted event is not such a move.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum MouseEventKind {
+    LeftDown,
+    LeftUp,
+    RightDown,
+    RightUp,
+    LeftDragged,
+}
 
 #[derive(Default)]
 pub struct EventLog(Mutex<Vec<String>>);
@@ -297,7 +317,7 @@ fn on_window(
             for _ in 0..steps {
                 window.dispatch_event(
                     PlatformInput::Scroll(ScrollEvent {
-                        position: point(px(position.x as f32), px(position.y as f32)),
+                        position,
                         delta: ScrollDelta::Pixels(point(delta("dx"), delta("dy"))),
                         modifiers: Default::default(),
                         touch_phase: TouchPhase::Moved,
@@ -310,7 +330,6 @@ fn on_window(
         }),
         "pinch" => position(request).map(|position| {
             move_pointer(position, Default::default(), window, cx);
-            let position = point(px(position.x as f32), px(position.y as f32));
             let steps = request["steps"].as_u64().unwrap_or(1).max(1);
             let delta = request["delta"].as_f64().unwrap_or_default() as f32;
             let pinch = |phase, delta| {
@@ -333,7 +352,7 @@ fn on_window(
             let keystrokes = keys
                 .split_whitespace()
                 .map(|key| {
-                    Keystroke::parse_with_os(key, OperatingSystem::Mac)
+                    Keystroke::parse_with_os(key, cx.platform_info().os)
                         .map_err(|error| format!("{key:?} isn't a keystroke: {error:?}"))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
@@ -367,7 +386,7 @@ fn on_window(
         }
         "screenshot" => (|| {
             let path = request["path"].as_str().ok_or("the path is missing")?;
-            let (width, height) = appkit::capture(&*appkit::ns_window(window)?, path)?;
+            let (width, height) = platform::capture(window, path)?;
             Ok(json!({ "width": width, "height": height }))
         })(),
         _ => return None,
@@ -376,10 +395,15 @@ fn on_window(
 }
 
 /// A scroll or a pinch of a touchpad happens where the pointer is. So move the pointer there before the gesture.
-fn move_pointer(position: CGPoint, modifiers: gpui::Modifiers, window: &mut Window, cx: &mut App) {
+fn move_pointer(
+    position: Point<Pixels>,
+    modifiers: gpui::Modifiers,
+    window: &mut Window,
+    cx: &mut App,
+) {
     window.dispatch_event(
         PlatformInput::MouseMove(gpui::MouseMoveEvent {
-            position: point(px(position.x as f32), px(position.y as f32)),
+            position,
             pressed_button: None,
             modifiers,
         }),
@@ -388,36 +412,34 @@ fn move_pointer(position: CGPoint, modifiers: gpui::Modifiers, window: &mut Wind
 }
 
 /// In points, from the top left of the window's content.
-fn position(request: &Value) -> Result<CGPoint, String> {
+fn position(request: &Value) -> Result<Point<Pixels>, String> {
     match (request["x"].as_f64(), request["y"].as_f64()) {
-        (Some(x), Some(y)) => Ok(CGPoint::new(x, y)),
+        (Some(x), Some(y)) => Ok(point(px(x as f32), px(y as f32))),
         _ => Err("the position is missing".into()),
     }
 }
 
 fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Value, String> {
     let position = position(request)?;
-    let modifier_names = || {
-        request["modifiers"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-    };
+    let mut modifiers = gpui::Modifiers::default();
+    for name in request["modifiers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        match name {
+            "shift" => modifiers.shift = true,
+            "control" => modifiers.control = true,
+            "alt" => modifiers.alt = true,
+            "command" => modifiers.platform = true,
+            other => return Err(format!("no modifier {other:?}")),
+        }
+    }
     let action = request["action"].as_str().unwrap_or("click");
     if action == "move" {
         // AppKit sends a view only the moves that its tracking areas see the real pointer make. So send a move to the
         // GPUI window, as a move from AppKit does.
-        let mut modifiers = gpui::Modifiers::default();
-        for name in modifier_names() {
-            match name {
-                "shift" => modifiers.shift = true,
-                "control" => modifiers.control = true,
-                "alt" => modifiers.alt = true,
-                "command" => modifiers.platform = true,
-                other => return Err(format!("no modifier {other:?}")),
-            }
-        }
         move_pointer(position, modifiers, window, cx);
         return Ok(Value::Null);
     }
@@ -426,15 +448,14 @@ fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Valu
         "right" => true,
         other => return Err(format!("no button {other:?}")),
     };
-    let modifiers = ModifierFlags::from_names(modifier_names())?;
     let (down, up) = if right {
         (MouseEventKind::RightDown, MouseEventKind::RightUp)
     } else {
         (MouseEventKind::LeftDown, MouseEventKind::LeftUp)
     };
-    let events: Vec<(MouseEventKind, isize)> = match action {
+    let events: Vec<(MouseEventKind, usize)> = match action {
         "click" => {
-            let count = request["count"].as_u64().unwrap_or(1).max(1) as isize;
+            let count = request["count"].as_u64().unwrap_or(1).max(1) as usize;
             (1..=count)
                 .flat_map(|count| [(down, count), (up, count)])
                 .collect()
@@ -445,9 +466,8 @@ fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Valu
         "drag" => vec![(MouseEventKind::LeftDragged, 1)],
         other => return Err(format!("no mouse action {other:?}")),
     };
-    let ns_window = appkit::ns_window(window)?;
     for (kind, count) in events {
-        appkit::post_mouse(&ns_window, kind, position, count, modifiers);
+        platform::post_mouse(window, cx, kind, position, count, modifiers)?;
     }
     Ok(Value::Null)
 }
@@ -478,26 +498,7 @@ async fn resize(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
         return Err("the size is missing".into());
     };
     let steps = request["steps"].as_u64().unwrap_or(1).max(1);
-    let ns_window = cx.update(|cx| {
-        let handle = Hub::global(cx)
-            .focused_window()
-            .ok_or("no browser window is open")?;
-        cx.update_window(handle.into(), |_, window, _| appkit::ns_window(window))
-            .map_err(|error| format!("{error:#}"))?
-    })?;
-    let start = appkit::frame(&ns_window);
-    let top = start.origin.y + start.size.height;
-    for step in 1..=steps {
-        cx.background_executor()
-            .timer(Duration::from_millis(16))
-            .await;
-        let t = step as f64 / steps as f64;
-        let mut frame: CGRect = start;
-        frame.size.width = start.size.width + (width - start.size.width) * t;
-        frame.size.height = start.size.height + (height - start.size.height) * t;
-        frame.origin.y = top - frame.size.height;
-        appkit::set_frame(&ns_window, frame);
-    }
+    platform::resize(width, height, steps, cx).await?;
     Ok(Value::Null)
 }
 

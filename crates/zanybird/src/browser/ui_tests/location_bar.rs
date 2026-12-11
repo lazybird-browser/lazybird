@@ -66,7 +66,7 @@ impl BrowserTest {
 #[gpui::test]
 fn typing_completes_to_a_site_the_user_goes_to(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-l");
+    test.keys("secondary-l");
     test.type_text("redd");
     test.answer_suggestions(vec![reddit(true), search("redd")]);
     assert_eq!(test.location_text(), ("reddit.com".into(), "it.com".into()));
@@ -78,7 +78,7 @@ fn typing_completes_to_a_site_the_user_goes_to(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_suggestion_that_ladybird_does_not_complete_leaves_the_text_as_typed(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-l");
+    test.keys("secondary-l");
     test.type_text("redd");
     test.answer_suggestions(vec![reddit(false), search("redd")]);
     assert_eq!(test.location_text(), ("redd".into(), "".into()));
@@ -90,7 +90,7 @@ fn a_suggestion_that_ladybird_does_not_complete_leaves_the_text_as_typed(cx: &mu
 #[gpui::test]
 fn typing_on_into_the_completion_keeps_it_before_new_suggestions_come(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-l");
+    test.keys("secondary-l");
     test.type_text("redd");
     test.answer_suggestions(vec![reddit(true)]);
 
@@ -104,7 +104,7 @@ fn typing_on_into_the_completion_keeps_it_before_new_suggestions_come(cx: &mut T
 #[gpui::test]
 fn deleting_the_completion_keeps_it_away_until_the_user_types_again(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-l");
+    test.keys("secondary-l");
     test.type_text("redd");
     test.answer_suggestions(vec![reddit(true)]);
 
@@ -120,7 +120,7 @@ fn deleting_the_completion_keeps_it_away_until_the_user_types_again(cx: &mut Tes
 #[gpui::test]
 fn new_suggestions_keep_a_completion_the_user_accepted(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-l");
+    test.keys("secondary-l");
     test.type_text("redd");
     // The engine sends the local suggestions first, then all of them.
     let query = test.answer_suggestions(vec![reddit(true)]);
@@ -136,7 +136,7 @@ fn new_suggestions_keep_a_completion_the_user_accepted(cx: &mut TestAppContext) 
 #[gpui::test]
 fn escape_takes_the_completion_back(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("cmd-l");
+    test.keys("secondary-l");
     test.type_text("redd");
     test.answer_suggestions(vec![reddit(true)]);
 

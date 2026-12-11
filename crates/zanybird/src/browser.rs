@@ -50,7 +50,7 @@ use crate::{
     },
     hub::Hub,
     location_bar::{BookmarkState, LocationBar, LocationBarEvent},
-    page::{PageFrame, PageState, modifier_bits, page, synchronized_page_size_tracker},
+    page::{PageFrame, PageSizing, PageState, modifier_bits, page, synchronized_page_size_tracker},
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
     theme::{LADYBIRD_DARK, LADYBIRD_LIGHT, Theme, ThemeRegistry, appearance_is_dark},
@@ -175,6 +175,14 @@ struct OpenTab {
 }
 
 impl Tab {
+    fn page_frame(&self) -> Option<PageFrame> {
+        let (image, scale_factor) = self.frame.as_ref()?;
+        Some(PageFrame {
+            image: image.clone(),
+            scale_factor: *scale_factor,
+        })
+    }
+
     fn new(id: TabId) -> Self {
         Self {
             id,
@@ -349,12 +357,15 @@ impl Browser {
         }
 
         // A test has no Compositor to show pages. A test also must not make AppKit views, because it does not run on
-        // the main thread. So a test's pages show copies of their frames.
-        let page_view = engine.clone().filter(|_| !cx.is_test()).and_then(|engine| {
-            PageView::new(engine, window, cx)
-                .inspect_err(|error| log::error!("Unable to create the page view: {error:#}"))
-                .ok()
-        });
+        // the main thread. So a test's pages show copies of their frames, as they do where there is no native view.
+        let page_view = engine
+            .clone()
+            .filter(|_| !cx.is_test() && crate::page_view::AVAILABLE)
+            .and_then(|engine| {
+                PageView::new(engine, window, cx)
+                    .inspect_err(|error| log::error!("Unable to create the page view: {error:#}"))
+                    .ok()
+            });
         let page_focus = match &page_view {
             Some(page_view) => page_view.focus_handle(cx),
             None => cx.focus_handle(),
@@ -625,8 +636,11 @@ impl Browser {
                 if self.shows_remote_layer() {
                     return;
                 }
-                // Only the active tab shows. When a tab becomes active, the engine sends its frame again.
-                if self.active_tab != Some(tab) {
+                // Only the tabs that show keep their frames. When a tab shows again, the engine sends its frame again.
+                let shows = self.active_tab == Some(tab)
+                    || self.is_split(tab)
+                    || self.extension_popup_tab() == Some(tab);
+                if !shows {
                     return;
                 }
                 let scale_factor = frame.device_pixel_ratio;
@@ -638,9 +652,14 @@ impl Browser {
                 let Some(image) = render_image(frame) else {
                     return;
                 };
-                let previous = self
-                    .tab_mut(tab)
-                    .and_then(|tab| tab.frame.replace((image, scale_factor)));
+                let previous = if self.extension_popup_tab() == Some(tab) {
+                    self.extension_buttons
+                        .popup_frame
+                        .replace((image, scale_factor))
+                } else {
+                    self.tab_mut(tab)
+                        .and_then(|tab| tab.frame.replace((image, scale_factor)))
+                };
                 // Each frame is a separate texture. So drop the old texture when the next frame replaces it.
                 if let Some((previous, _)) = previous {
                     cx.drop_image(previous, Some(window));
@@ -870,6 +889,8 @@ impl Browser {
             EngineEvent::DownloadRemoved(id) => self
                 .downloads
                 .update(cx, |downloads, cx| downloads.remove(id, cx)),
+            // The clipboard belongs to the app, so the hub reads and writes it.
+            EngineEvent::ReadClipboard(_) | EngineEvent::WriteClipboard(_) => {}
         }
         self.sync_location_bar(cx);
         cx.notify();
@@ -1172,7 +1193,7 @@ impl Browser {
             }
             self.page_state.borrow_mut().forget_reported_size();
         }
-        if self.active_pane_focus(cx).is_focused(window) {
+        if self.active_pane_focus().is_focused(window) {
             engine.set_tab_focused(tab, true);
         }
         self.permission_prompt_shown(tab);
@@ -1228,8 +1249,8 @@ impl Browser {
                     self.page_state.borrow_mut().forget_reported_size();
                 }
             }
-            if let Some(pane) = &self.split_pane {
-                pane.view.set_tab(None);
+            if let Some(view) = self.split_pane.as_ref().and_then(|pane| pane.view.as_ref()) {
+                view.set_tab(None);
             }
         }
         if self
@@ -1286,7 +1307,7 @@ impl Browser {
     /// When the page shows a dialog, the dialog gets the keyboard.
     pub(super) fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.focus_page_dialog(window, cx) {
-            let focus = self.active_pane_focus(cx);
+            let focus = self.active_pane_focus();
             window.focus(&focus, cx);
         }
     }
@@ -1331,7 +1352,7 @@ impl Browser {
     ) {
         // Fields over the page, for example the find bar, handle their own keys. While an input method composes text,
         // it gets the keys.
-        if !self.active_pane_focus(cx).is_focused(window) || self.is_composing() {
+        if !self.active_pane_focus().is_focused(window) || self.is_composing() {
             return;
         }
         let keystroke = &event.keystroke;
@@ -1370,9 +1391,9 @@ impl Browser {
         &mut self,
         event: &KeyUpEvent,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) {
-        if !self.active_pane_focus(cx).is_focused(window) {
+        if !self.active_pane_focus().is_focused(window) {
             return;
         }
         let keystroke = &event.keystroke;
@@ -1610,21 +1631,16 @@ impl Browser {
                             ))
                             .into_any_element()
                     }
-                    _ => {
-                        let frame = tab.frame.as_ref().map(|(image, scale_factor)| PageFrame {
-                            image: image.clone(),
-                            scale_factor: *scale_factor,
-                        });
-                        page(
-                            engine.clone(),
-                            tab.id,
-                            frame,
-                            tab.cursor,
-                            self.page_state.clone(),
-                            self.page_focus.clone(),
-                        )
-                        .into_any_element()
-                    }
+                    _ => page(
+                        engine.clone(),
+                        tab.id,
+                        tab.page_frame(),
+                        tab.cursor,
+                        self.page_state.clone(),
+                        self.page_focus.clone(),
+                        PageSizing::FillsElement,
+                    )
+                    .into_any_element(),
                 };
                 div()
                     .size_full()
@@ -1661,9 +1677,13 @@ impl Browser {
                     })
                     .into_any_element()
             }
-            (EngineState::Running, _, None) => {
-                message("No tabs are open. Press ⌘T to open one.", theme)
-            }
+            (EngineState::Running, _, None) => message(
+                format!(
+                    "No tabs are open. Press {}T to open one.",
+                    crate::platform_text::SECONDARY_KEY
+                ),
+                theme,
+            ),
             (EngineState::Starting, _, _) => message("Starting Ladybird…", theme),
             (EngineState::Failed(error), _, _) => {
                 message(format!("Ladybird did not start: {error}"), theme)
@@ -1688,7 +1708,7 @@ impl Browser {
                 // While the page has the keyboard, the page gets the window's text input from the system's input
                 // methods.
                 let browser = cx.entity();
-                let focus = self.active_pane_focus(cx);
+                let focus = self.active_pane_focus();
                 gpui::canvas(
                     |_, _, _| {},
                     move |bounds, _, window, cx| {

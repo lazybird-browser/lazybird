@@ -10,6 +10,9 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=-Wl,-rpath,{library_dir}");
     }
 
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+        return;
+    }
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
 
     // The executable runs outside an app bundle. So it carries the Info.plist that gives macOS the application name.

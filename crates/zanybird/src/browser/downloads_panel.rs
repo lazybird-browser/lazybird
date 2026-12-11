@@ -359,8 +359,12 @@ impl Browser {
                     )
                     .when(is_done, |this| {
                         this.child(
-                            button(("reveal", id), IconName::FolderOpen, "Show in Finder")
-                                .on_click(move |_, _, cx| cx.reveal_path(&path)),
+                            button(
+                                ("reveal", id),
+                                IconName::FolderOpen,
+                                crate::platform_text::SHOW_IN_FILE_MANAGER,
+                            )
+                            .on_click(move |_, _, cx| cx.reveal_path(&path)),
                         )
                     })
                     .when(!item.status.is_active(), |this| {

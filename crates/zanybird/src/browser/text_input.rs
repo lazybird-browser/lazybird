@@ -3,16 +3,15 @@
 
 use std::ops::Range;
 
-use gpui::{App, Bounds, Context, EntityInputHandler, Pixels, UTF16Selection, Window, px, size};
+use gpui::{Bounds, Context, EntityInputHandler, Pixels, UTF16Selection, Window, px, size};
 
 use super::Browser;
 use crate::engine::{InputMethodState, TabId};
 
 impl Browser {
-    fn input_method_tab(&self, window: &Window, cx: &App) -> Option<TabId> {
+    fn input_method_tab(&self, window: &Window) -> Option<TabId> {
         let tab = self.active_tab()?;
-        (tab.input_method.enabled && self.active_pane_focus(cx).is_focused(window))
-            .then_some(tab.id)
+        (tab.input_method.enabled && self.active_pane_focus().is_focused(window)).then_some(tab.id)
     }
 
     pub(super) fn input_method_state_changed(&mut self, tab: TabId, state: InputMethodState) {
@@ -73,9 +72,9 @@ impl EntityInputHandler for Browser {
         &mut self,
         _: bool,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) -> Option<UTF16Selection> {
-        self.input_method_tab(window, cx)?;
+        self.input_method_tab(window)?;
         // Ladybird reports only the composed text, not the content of the field. The caret is after the composed text.
         let end = self
             .marked_text
@@ -103,11 +102,11 @@ impl EntityInputHandler for Browser {
         _: Option<Range<usize>>,
         text: &str,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) {
         log::debug!("The input method commits {text:?}");
         let marked = self.marked_text.take().map(|(tab, _)| tab);
-        let Some(tab) = marked.or_else(|| self.input_method_tab(window, cx)) else {
+        let Some(tab) = marked.or_else(|| self.input_method_tab(window)) else {
             return;
         };
         if let Some(engine) = &self.engine {
@@ -121,11 +120,11 @@ impl EntityInputHandler for Browser {
         text: &str,
         _: Option<Range<usize>>,
         window: &mut Window,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) {
         log::debug!("The input method marks {text:?}");
         let marked = self.marked_text.as_ref().map(|(tab, _)| *tab);
-        let Some(tab) = marked.or_else(|| self.input_method_tab(window, cx)) else {
+        let Some(tab) = marked.or_else(|| self.input_method_tab(window)) else {
             return;
         };
         if let Some(engine) = &self.engine {
@@ -164,8 +163,8 @@ impl EntityInputHandler for Browser {
         None
     }
 
-    fn accepts_text_input(&self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        self.input_method_tab(window, cx).is_some()
+    fn accepts_text_input(&self, window: &mut Window, _: &mut Context<Self>) -> bool {
+        self.input_method_tab(window).is_some()
     }
 }
 

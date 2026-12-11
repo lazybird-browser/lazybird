@@ -19,6 +19,7 @@ const RED: &str =
     "<!doctype html><title>red</title><style>html { background: rgb(255, 0, 0) }</style>";
 
 /// The color profile of the display changes the color a little. So the check accepts a range of reds.
+#[cfg(target_os = "macos")]
 fn is_red([red, green, blue]: [u8; 3]) -> bool {
     red > 180 && green < 120 && blue < 120
 }
@@ -115,7 +116,7 @@ fn an_address_typed_into_the_location_bar_opens() {
     let pages = Pages::serve(&[("/page.html", PAGE), ("/red.html", RED)]);
     let mut browser = Browser::start(&[pages.url("/page.html")]);
     let address = pages.url("/red.html");
-    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
     browser.request(json!({ "op": "type", "text": address.trim_start_matches("http://") }));
     browser.request(json!({ "op": "key", "keys": "enter" }));
     browser.wait_for("the typed address to open", |state| {
@@ -132,7 +133,7 @@ fn a_site_typed_before_completes_from_its_start() {
     let address = pages.url("/");
     let typed = address.trim_start_matches("http://");
     for visit in 0..2 {
-        browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+        browser.request(json!({ "op": "key", "keys": "secondary-l" }));
         browser.request(json!({ "op": "type", "text": typed }));
         browser.request(json!({ "op": "key", "keys": "enter" }));
         browser.wait_for("the typed address to open", |state| {
@@ -146,7 +147,7 @@ fn a_site_typed_before_completes_from_its_start() {
         }
     }
 
-    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
     browser.request(json!({ "op": "type", "text": "localh" }));
     let state = browser.wait_for("the engine to offer the address to complete", |state| {
         state["location_bar"]["suggestions"]
@@ -189,6 +190,8 @@ fn resizing_the_window_resizes_the_page() {
     browser.wait_for_eval("String(innerWidth)", json!((width - 200.) as u64));
 }
 
+// Screenshots of the window work only on macOS so far.
+#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_screenshot_shows_the_page_and_the_toolbar() {
@@ -213,6 +216,8 @@ fn a_screenshot_shows_the_page_and_the_toolbar() {
     );
 }
 
+// A double click zooms a window as on a title bar only on macOS.
+#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_double_click_on_the_empty_sidebar_zooms_the_window() {

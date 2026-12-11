@@ -449,7 +449,8 @@ void Engine::add_to_page_host(View& view, ZbWindowId window_id)
 void Engine::remote_layer_changed(ZbWindowId window_id, Compositing::RemoteLayerHostHandle host_handle)
 {
     auto context_id = context_id_of(host_handle);
-    dbgln("Zanybird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
+    if (context_id != 0)
+        dbgln("Zanybird: The page area of window {} shows CoreAnimation context {}", window_id, context_id);
 
     // The Compositor has remote layers for all windows or for none. So one context ID applies to all windows.
     m_remote_layer_context_id = context_id;
@@ -557,24 +558,26 @@ bool Engine::supports_clipboard_type(ClipboardType type) const
     return type == ClipboardType::Text;
 }
 
-Utf16String Engine::clipboard_text(ClipboardType) const
+void Engine::read_clipboard_text(ClipboardType, Function<void(Utf16String)> on_read) const
 {
-    auto text = read_text_from_system_clipboard();
-    return Utf16String::from_utf8_with_replacement_character(text.view());
+    read_text_from_system_clipboard(m_callbacks, [on_read = move(on_read)](ByteString text) mutable {
+        on_read(Utf16String::from_utf8_with_replacement_character(text.view()));
+    });
 }
 
 void Engine::set_clipboard_text(String text, ClipboardType)
 {
-    write_text_to_system_clipboard(text.bytes_as_string_view());
+    write_text_to_system_clipboard(m_callbacks, text.bytes_as_string_view());
 }
 
-Web::Clipboard::SystemClipboardItem Engine::clipboard_item() const
+void Engine::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const
 {
-    Web::Clipboard::SystemClipboardItem item;
-    auto text = read_text_from_system_clipboard();
-    if (!text.is_empty())
-        item.system_clipboard_representations.append({ .name = "text/plain"_string, .data = move(text) });
-    return item;
+    read_text_from_system_clipboard(m_callbacks, [on_read = move(on_read)](ByteString text) mutable {
+        Web::Clipboard::SystemClipboardItem item;
+        if (!text.is_empty())
+            item.system_clipboard_representations.append({ .name = "text/plain"_string, .data = move(text) });
+        on_read(move(item));
+    });
 }
 
 void Engine::insert_clipboard_item(Web::Clipboard::SystemClipboardItem item)
@@ -585,11 +588,11 @@ void Engine::insert_clipboard_item(Web::Clipboard::SystemClipboardItem item)
         if (!data)
             continue;
         if (representation.name == "text/plain"sv) {
-            write_text_to_system_clipboard(*data);
+            write_text_to_system_clipboard(m_callbacks, *data);
             return;
         }
         if (representation.name == "image/png"sv) {
-            write_png_to_system_clipboard(data->bytes());
+            write_png_to_system_clipboard(m_callbacks, data->bytes());
             return;
         }
     }

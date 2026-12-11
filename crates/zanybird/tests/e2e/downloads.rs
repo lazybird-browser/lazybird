@@ -23,7 +23,7 @@ fn ladybirds_downloads_page_lists_the_downloads() {
         std::thread::sleep(Duration::from_millis(100));
     }
 
-    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
     browser.request(json!({ "op": "type", "text": "about:downloads" }));
     browser.request(json!({ "op": "key", "keys": "enter" }));
     browser.wait_for_eval(

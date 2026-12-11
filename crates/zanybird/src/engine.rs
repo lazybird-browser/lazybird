@@ -40,11 +40,16 @@ pub enum EngineEvent {
     /// The engine closed the tab's page to free memory. The tab stays, and its page comes back when
     /// [`Engine::create_tab`] creates it again.
     TabDiscarded(TabId),
-    /// The user asked about:downloads to open the file, or with `reveal`, to show it in the Finder.
+    /// The user asked about:downloads to open the file, or with `reveal`, to show it in the file manager.
     OpenDownloadedFile {
         path: PathBuf,
         reveal: bool,
     },
+    /// Outside macOS, the engine wants the text on the clipboard. Answer with [`Engine::clipboard_read`] and the same
+    /// request.
+    ReadClipboard(u64),
+    /// Outside macOS, the engine puts this on the clipboard.
+    WriteClipboard(ClipboardContent),
     TitleChanged(TabId, String),
     UrlChanged(TabId, String),
     LoadingChanged(TabId, bool),
@@ -870,6 +875,12 @@ impl Shared {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClipboardContent {
+    Text(String),
+    Png(Vec<u8>),
+}
+
 /// Each command of [`Engine`] is a variant. The engine's thread carries it out, or a test records it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -1016,6 +1027,10 @@ pub enum Command {
         request: u64,
         path: Option<PathBuf>,
     },
+    ClipboardRead {
+        request: u64,
+        text: Option<String>,
+    },
     DialogClosed {
         tab: TabId,
         accepted: bool,
@@ -1121,10 +1136,17 @@ pub struct Engine {
 pub struct Recorder {
     commands: Mutex<Vec<Command>>,
     next_tab: std::sync::atomic::AtomicU64,
+    /// The frames that a test made, for the window to take as it takes the real engine's.
+    frames: Mutex<HashMap<TabId, Frame>>,
 }
 
 #[cfg(test)]
 impl Recorder {
+    /// The window takes the frame when it gets [`EngineEvent::FrameReady`] for the tab.
+    pub fn put_frame(&self, tab: TabId, frame: Frame) {
+        self.frames.lock().insert(tab, frame);
+    }
+
     pub fn take(&self) -> Vec<Command> {
         std::mem::take(&mut self.commands.lock())
     }
@@ -1212,6 +1234,7 @@ impl Engine {
         let recorder = Arc::new(Recorder {
             commands: Mutex::default(),
             next_tab: 1.into(),
+            frames: Mutex::default(),
         });
         (
             Self {
@@ -1510,6 +1533,14 @@ impl Engine {
         self.send(Command::SelectDropdownClosed { tab, request, item });
     }
 
+    /// The answer to [`EngineEvent::ReadClipboard`]. `None` when the clipboard holds no text.
+    pub fn clipboard_read(&self, request: u64, text: Option<&str>) {
+        self.send(Command::ClipboardRead {
+            request,
+            text: text.map(str::to_owned),
+        });
+    }
+
     /// `None` when the user chose not to save.
     pub fn save_path_chosen(&self, request: u64, path: Option<&std::path::Path>) {
         self.send(Command::SavePathChosen {
@@ -1701,7 +1732,7 @@ impl Engine {
         match &self.backend {
             Backend::Ladybird(shared) => shared.frames.lock().remove(&tab),
             #[cfg(test)]
-            Backend::Recorder(_) => None,
+            Backend::Recorder(recorder) => recorder.frames.lock().remove(&tab),
         }
     }
 }
@@ -1942,6 +1973,13 @@ fn run(shared: &Shared, command: Command) {
             item.is_some(),
             item.unwrap_or_default(),
         ),
+        Command::ClipboardRead { request, text } => {
+            let (characters, length) = text.as_ref().map_or((std::ptr::null(), 0), |text| {
+                (text.as_ptr().cast::<c_char>(), text.len())
+            });
+            // SAFETY: The text is valid for the call. The call copies it.
+            unsafe { sys::zb_engine_clipboard_read(request, characters, length) };
+        }
         Command::SavePathChosen { request, path } => {
             let path = path
                 .as_ref()
@@ -2161,8 +2199,19 @@ pub fn profile_directory() -> Result<PathBuf> {
     if let Some(directory) = std::env::var_os("ZANYBIRD_PROFILE_DIR") {
         return Ok(PathBuf::from(directory));
     }
-    let home = std::env::var_os("HOME").context("HOME is not set")?;
-    Ok(PathBuf::from(home).join("Library/Application Support/Zanybird/Profile"))
+    Ok(application_data_directory()?.join("Zanybird/Profile"))
+}
+
+/// The system's directory for the data of applications.
+pub fn application_data_directory() -> Result<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
+    Ok(std::cfg_select! {
+        target_os = "macos" => home.join("Library/Application Support"),
+        _ => std::env::var_os("XDG_DATA_HOME")
+            .filter(|directory| !directory.is_empty())
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join(".local/share")),
+    })
 }
 
 /// Ladybird's developer tools open Firefox as their client. They look for Firefox only in `/Applications/Firefox.app`
@@ -2172,6 +2221,7 @@ pub fn profile_directory() -> Result<PathBuf> {
 /// # Safety
 ///
 /// This changes the environment. So no other thread may run yet.
+#[cfg(target_os = "macos")]
 pub unsafe fn add_firefox_editions_to_path() {
     const EDITIONS: [&str; 2] = ["Firefox Developer Edition.app", "Firefox Nightly.app"];
 
@@ -2214,9 +2264,8 @@ pub fn migrate_profile_from_former_names() {
     const NEW_PREFIX: &str = "zanybird-";
 
     if std::env::var_os("ZANYBIRD_PROFILE_DIR").is_none()
-        && let Some(home) = std::env::var_os("HOME")
+        && let Ok(support) = application_data_directory()
     {
-        let support = PathBuf::from(home).join("Library/Application Support");
         let new = support.join("Zanybird");
         // Only the newest former profile moves. The browser already moved on from the older ones.
         if let Some(old) = FORMER_NAMES
@@ -2318,6 +2367,8 @@ fn callbacks(context: *mut c_void) -> sys::ZbCallbacks {
         screenshot: on_screenshot,
         tab_discarded: on_tab_discarded,
         open_downloaded_file: on_open_downloaded_file,
+        read_clipboard: on_read_clipboard,
+        write_clipboard: on_write_clipboard,
         tab_preview: on_tab_preview,
         extension_actions_changed: on_extension_actions_changed,
         extension_popup: on_extension_popup,
@@ -3206,6 +3257,33 @@ unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) {
     let shared = unsafe { shared(context) };
     shared.frames.lock().remove(&tab);
     shared.send(EngineEvent::TabClosed(tab));
+}
+
+unsafe extern "C" fn on_read_clipboard(context: *mut c_void, request: u64) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ReadClipboard(request));
+}
+
+unsafe extern "C" fn on_write_clipboard(
+    context: *mut c_void,
+    data: *const u8,
+    length: usize,
+    is_png: bool,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    let data = if data.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The engine passes `length` bytes at `data`, valid for the call.
+        unsafe { slice::from_raw_parts(data, length) }
+    };
+    shared.send(EngineEvent::WriteClipboard(if is_png {
+        ClipboardContent::Png(data.to_vec())
+    } else {
+        ClipboardContent::Text(String::from_utf8_lossy(data).into_owned())
+    }));
 }
 
 unsafe extern "C" fn on_open_downloaded_file(

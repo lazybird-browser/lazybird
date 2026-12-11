@@ -1,9 +1,11 @@
-//! These tests need the Ladybird build and a macOS session that can show windows. So they are ignored by default. Run
-//! them with:
+//! These tests need the Ladybird build and a session that can show windows: macOS, or on Linux an X11 or Wayland
+//! session, such as Xvfb. So they are ignored by default. Run them with:
 //!
 //! ```sh
 //! cargo test -p zanybird --test e2e -- --ignored --test-threads=1
 //! ```
+//!
+//! `reading_the_clipboard_waits_for_the_paste_button` needs text on the clipboard.
 
 mod bookmarks;
 mod downloads;

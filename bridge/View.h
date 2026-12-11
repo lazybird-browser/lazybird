@@ -94,6 +94,7 @@ private:
     virtual void did_request_context_menu(WebView::ContextMenuRequest) override;
     virtual void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition) override;
     virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
+    virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
     virtual void did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const&) override;
     virtual bool supports_discarding() const override;
     virtual void did_request_discard() override;

@@ -41,7 +41,7 @@ fn an_unloaded_tab_comes_back_with_its_history_and_session_storage() {
     let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
     let mut browser = Browser::start(&[pages.url("/first.html")]);
     let second = pages.url("/second.html");
-    browser.request(json!({ "op": "key", "keys": "cmd-l" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
     browser.request(json!({ "op": "type", "text": second.trim_start_matches("http://") }));
     browser.request(json!({ "op": "key", "keys": "enter" }));
     browser.wait_for("the second page", |state| {

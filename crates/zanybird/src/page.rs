@@ -66,6 +66,15 @@ pub struct PageFrame {
     pub scale_factor: f32,
 }
 
+/// Who decides the size of the page.
+#[derive(Clone, Copy, PartialEq)]
+pub enum PageSizing {
+    /// The page fills the element, and the element tells the engine its size.
+    FillsElement,
+    /// The engine sizes the page itself, as it does for the popup of an extension.
+    SetByEngine,
+}
+
 pub fn page(
     engine: Engine,
     tab: TabId,
@@ -73,12 +82,21 @@ pub fn page(
     cursor: CursorStyle,
     state: Rc<RefCell<PageState>>,
     focus_handle: FocusHandle,
+    sizing: PageSizing,
 ) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |bounds, hitbox, window, _| {
             let scale_factor = window.scale_factor();
-            report_size(&engine, tab, bounds, scale_factor, &state, None);
+            match sizing {
+                PageSizing::FillsElement => {
+                    report_size(&engine, tab, bounds, scale_factor, &state, None)
+                }
+                PageSizing::SetByEngine => {
+                    let mut state = state.borrow_mut();
+                    state.origin = Some(bounds.origin);
+                }
+            }
 
             // The page paints its own background. But the page has nothing to show until its first frame comes.
             window.paint_quad(fill(bounds, white()));
@@ -130,7 +148,10 @@ pub fn page(
                     let buttons = {
                         let mut state = state.borrow_mut();
                         // A click with Control held is a secondary click on macOS.
-                        if button == sys::ZB_BUTTON_PRIMARY && event.modifiers.control {
+                        if button == sys::ZB_BUTTON_PRIMARY
+                            && event.modifiers.control
+                            && cx.platform_info().is_mac()
+                        {
                             button = sys::ZB_BUTTON_SECONDARY;
                             state.control_click = true;
                         }

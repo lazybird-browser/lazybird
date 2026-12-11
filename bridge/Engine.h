@@ -161,9 +161,11 @@ private:
     virtual bool supports_system_menu_bar() const override { return true; }
     virtual bool supports_vertical_tabs() const override { return true; }
     virtual bool supports_clipboard_type(ClipboardType) const override;
-    virtual Utf16String clipboard_text(ClipboardType) const override;
+    // The clipboard is read only asynchronously, since outside macOS the shell reads it. So the views read it through
+    // these functions too.
+    virtual void read_clipboard_text(ClipboardType, Function<void(Utf16String)>) const override;
     virtual void set_clipboard_text(String, ClipboardType) override;
-    virtual Web::Clipboard::SystemClipboardItem clipboard_item() const override;
+    virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
     virtual void insert_clipboard_item(Web::Clipboard::SystemClipboardItem) override;
     virtual NonnullRefPtr<Core::Promise<ByteString>> ask_user_for_download_path(ByteString const& file) const override;
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;

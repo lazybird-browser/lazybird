@@ -18,7 +18,11 @@ const RESPONSE_OK: isize = 1;
 
 /// `accept` holds MIME types such as `image/*` or `application/pdf`, or extensions such as `.png`. If `accept` is empty
 /// or names a type that the system does not know, the panel allows any file. Returns no files when the user cancels.
-pub async fn choose_files(allow_multiple: bool, accept: Vec<String>) -> Vec<PathBuf> {
+pub async fn choose_files(
+    allow_multiple: bool,
+    accept: Vec<String>,
+    _: &mut gpui::AsyncWindowContext,
+) -> Vec<PathBuf> {
     let (sender, receiver) = oneshot::channel();
     // SAFETY: This task runs on the main thread. So the code makes and shows the panel on the main thread. AppKit
     // copies the completion handler and calls it once, on the main thread.

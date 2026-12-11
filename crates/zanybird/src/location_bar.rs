@@ -408,11 +408,13 @@ impl LocationBar {
             can_bookmark,
             is_bookmarked,
         } = self.bookmark;
-        let label: SharedString = if is_bookmarked {
-            "Remove Bookmark (⌘D)".into()
+        let action = if is_bookmarked {
+            "Remove Bookmark"
         } else {
-            "Bookmark This Page (⌘D)".into()
+            "Bookmark This Page"
         };
+        let label: SharedString =
+            format!("{action} ({}D)", crate::platform_text::SECONDARY_KEY).into();
         div()
             .id("bookmark-star")
             .flex_none()

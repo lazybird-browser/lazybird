@@ -604,7 +604,7 @@ impl Browser {
                             .flex_none()
                             .text_color(theme.accent)
                             .cursor_pointer()
-                            .child("Show in Finder")
+                            .child(crate::platform_text::SHOW_IN_FILE_MANAGER)
                             .on_click(move |_, _, cx| cx.reveal_path(&path)),
                     )
                 })

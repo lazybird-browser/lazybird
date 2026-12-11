@@ -378,6 +378,11 @@ void View::did_change_visited_page_title(URL::URL const& url, String const& titl
         m_engine.places().record_title(url, title);
 }
 
+void View::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)> on_read) const
+{
+    WebView::Application::the().read_clipboard_item(move(on_read));
+}
+
 void View::send_dialog(ZbDialogKind kind, ByteString const& message, ByteString const& default_text)
 {
     m_pending_dialog = kind;

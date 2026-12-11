@@ -724,7 +724,9 @@ impl Browser {
             .on_click(cx.listener({
                 let url = url.clone();
                 move |this, event: &gpui::ClickEvent, window, cx| match &url {
-                    Some(url) => this.open_bookmark(url, event.modifiers().platform, window, cx),
+                    Some(url) => {
+                        this.open_bookmark(url, event.modifiers().secondary(cx), window, cx)
+                    }
                     None => {
                         let x = window.mouse_position().x - px(12.);
                         let y = this.bookmarks_bar_bounds.get().bottom();

@@ -93,6 +93,8 @@ impl Rect {
     }
 }
 
+/// The automation channel takes screenshots only on macOS so far.
+#[cfg(target_os = "macos")]
 pub struct Screenshot {
     width: usize,
     /// One row after another. Each pixel is red, green and blue, then alpha when `channels` is 4.
@@ -101,6 +103,7 @@ pub struct Screenshot {
     scale_factor: f64,
 }
 
+#[cfg(target_os = "macos")]
 impl Screenshot {
     /// The point is in points, from the top left of the window.
     pub fn color_at(&self, (x, y): (f64, f64)) -> [u8; 3] {
@@ -323,6 +326,7 @@ impl Browser {
         }
     }
 
+    #[cfg(target_os = "macos")]
     pub fn screenshot(&mut self) -> Screenshot {
         let path = self.directory.path().join("screenshot.png");
         self.request(json!({ "op": "screenshot", "path": path }));
@@ -351,6 +355,7 @@ impl Browser {
         }
     }
 
+    #[cfg(target_os = "macos")]
     pub fn wait_for_screenshot(
         &mut self,
         what: &str,

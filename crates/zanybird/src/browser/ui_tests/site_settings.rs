@@ -125,7 +125,7 @@ fn the_panel_closes_with_its_tab_switched_away(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://a.example", "https://www.example.com"]);
     let tab = test.active_tab();
     test.open_site_settings(Some(settings()));
-    test.keys("cmd-1");
+    test.keys("secondary-1");
     assert!(!test.shows("site-settings-panel"));
     assert!(
         test.commands()

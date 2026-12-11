@@ -53,12 +53,13 @@ def check_tools():
         print(f"Ladybird's build needs tools that are not installed: {', '.join(missing)}.")
         print("Install them with `mise install`, and run this script with `mise run ladybird`.")
         sys.exit(1)
-    # Skia runs `libtool -static`, which only Apple's libtool understands. GNU libtool, which mise installs for
-    # libtoolize, must not come first on the PATH.
-    libtool_version = subprocess.run(["libtool", "-V"], capture_output=True, text=True)
-    if "Apple" not in libtool_version.stdout + libtool_version.stderr:
-        print(f"`libtool` is {shutil.which('libtool')}, not Apple's. Run this script with `mise run ladybird`.")
-        sys.exit(1)
+    # On macOS, Skia runs `libtool -static`, which only Apple's libtool understands. GNU libtool, which mise installs
+    # there for libtoolize, must not come first on the PATH.
+    if sys.platform == "darwin":
+        libtool_version = subprocess.run(["libtool", "-V"], capture_output=True, text=True)
+        if "Apple" not in libtool_version.stdout + libtool_version.stderr:
+            print(f"`libtool` is {shutil.which('libtool')}, not Apple's. Run this script with `mise run ladybird`.")
+            sys.exit(1)
 
 
 def cmake_cache_value(build_dir: Path, name: str):

@@ -2,16 +2,19 @@
 
 <img src="icons/zanybird.svg" alt="The Zanybird logo: a red bird in a blue top hat" width="128">
 
-A web browser for macOS built on the [Ladybird](https://ladybird.org) engine, with an interface
+A web browser for macOS and Linux built on the [Ladybird](https://ladybird.org) engine, with an interface
 made in [GPUI](https://github.com/zed-industries/gpui), the UI framework of the Zed editor. Tabs go
 in a sidebar or along the top, and Zanybird can use your Zed themes.
 
-Zanybird is a proof of concept. It runs on macOS only, and there are no ready-made builds yet.
+Zanybird is a proof of concept, and there are no ready-made builds yet. It's made on macOS. On
+Linux, it runs on X11 and Wayland, with a few gaps that [What's missing](#whats-missing) lists.
 
 ## Getting Zanybird
 
-You build Zanybird yourself. You need Xcode 26 or newer and [mise](https://mise.jdx.dev), which
-installs the other build tools. In a clone of this repository:
+You build Zanybird yourself. You need [mise](https://mise.jdx.dev), which installs most of the
+build tools. On macOS, you also need Xcode 26 or newer. On Linux, you need the packages that
+[Ladybird's build instructions](third_party/ladybird/Documentation/BuildInstructionsLadybird.md)
+list for your distribution, including Qt 6.10 or newer. In a clone of this repository:
 
 ```sh
 git submodule update --init
@@ -24,6 +27,8 @@ After that, `mise run dev` builds and starts Zanybird. [DEVELOPMENT.md](DEVELOPM
 about the build.
 
 ## Keys
+
+On Linux, Ctrl takes the place of ⌘, and Alt+← and Alt+→ also go back and forward.
 
 | Key          | Action                                    |
 | ------------ | ----------------------------------------- |
@@ -225,8 +230,8 @@ to it pins or unpins it, and its "…" menu has its options.
 
 ## Your data
 
-Zanybird keeps your profile in `~/Library/Application Support/Zanybird/Profile`, apart from
-Ladybird's own: your history, cookies, settings, extensions, bookmarks and session. Zanybird used to
+Zanybird keeps your profile in `~/Library/Application Support/Zanybird/Profile` on macOS, and in
+`~/.local/share/Zanybird/Profile` on Linux, apart from Ladybird's own: your history, cookies, settings, extensions, bookmarks and session. Zanybird used to
 be called Zadybird, and before that Zedbird. The first time it starts, it moves a profile it finds
 in `~/Library/Application Support/Zadybird` or `~/Library/Application Support/Zedbird` to the new
 place.
@@ -241,6 +246,9 @@ Only one Zanybird runs with a profile at a time. Starting a second one opens its
   window's tab.
 - Find doesn't search frames that come from other sites.
 - A closed tab opens again at its last page, without its back and forward history.
+- On Linux, pages scroll and resize less smoothly than on macOS, the file picker doesn't limit the
+  files to the types a page asks for, the accent and selection colors are the defaults, and there
+  are no swipes between pages.
 
 ## License
 

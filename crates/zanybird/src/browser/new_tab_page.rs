@@ -227,7 +227,7 @@ impl Browser {
                 .on_click(
                     cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                         match (&this.engine, this.active_tab) {
-                            (Some(engine), Some(tab)) if !event.modifiers().platform => {
+                            (Some(engine), Some(tab)) if !event.modifiers().secondary(cx) => {
                                 engine.load(tab, &url);
                                 window.focus(&this.page_focus, cx);
                             }
