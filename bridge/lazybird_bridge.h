@@ -1080,6 +1080,9 @@ LB_API void lb_engine_send_downloads(void);
 LB_API void lb_engine_set_tab_settings(LbTabSettings const* settings);
 // Returns the accent color of the user as 0xRRGGBBAA. Call this on the main thread.
 LB_API uint32_t lb_system_accent_color(void);
+// Returns the commit of Ladybird that the engine was built from, as a NUL-terminated string that lives as long as the
+// process.
+LB_API char const* lb_ladybird_commit(void);
 
 #ifdef __cplusplus
 }

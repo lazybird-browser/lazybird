@@ -150,6 +150,7 @@ Notes:
 | `page_view.rs`    | The native view that shows a page's remote layer                      |
 | `page.rs`         | The page area that paints copies of the frames                        |
 | `native_menu.rs`  | On macOS, the system's menus that open at the pointer                 |
+| `about_panel.rs`  | On macOS, the system's About panel                                    |
 | `resize_sync.rs`  | Resizing the page together with its window                            |
 | `location_bar.rs` | The location bar and its suggestions                                  |
 | `downloads.rs`    | The downloads, which each window's downloads panel shows              |

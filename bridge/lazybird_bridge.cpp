@@ -12,6 +12,7 @@
 #include <LibMain/Main.h>
 #include <LibWebCommon/HTML/ColorPickerUpdateState.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
+#include <LibWebView/BuildInformation.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/Utilities.h>
 
@@ -859,6 +860,12 @@ uint32_t lb_system_accent_color(void)
 {
     auto accent = Lazybird::read_system_colors().accent;
     return (static_cast<u32>(accent.red()) << 24) | (static_cast<u32>(accent.green()) << 16) | (static_cast<u32>(accent.blue()) << 8) | accent.alpha();
+}
+
+char const* lb_ladybird_commit(void)
+{
+    // The view is of a string literal, which ends with a NUL.
+    return WebView::LADYBIRD_COMMIT.characters_without_null_termination();
 }
 
 void lb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length)

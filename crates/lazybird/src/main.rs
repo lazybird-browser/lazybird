@@ -12,16 +12,19 @@ mod theme;
 mod ui_state;
 mod zed_themes;
 
-// The native page view, its synchronized resizes, the open panel and the menus at the pointer use AppKit. Elsewhere,
-// pages show copies of their frames, and modules with the same interface stand in.
+// The native page view, its synchronized resizes, the open panel, the About panel and the menus at the pointer use
+// AppKit. Elsewhere, pages show copies of their frames, and modules with the same interface stand in.
 std::cfg_select! {
     target_os = "macos" => {
+        mod about_panel;
         mod native_menu;
         mod open_panel;
         mod page_view;
         mod resize_sync;
     }
     _ => {
+        #[path = "about_panel_unavailable.rs"]
+        mod about_panel;
         #[path = "native_menu_unavailable.rs"]
         mod native_menu;
         #[path = "open_panel_gpui.rs"]
@@ -154,8 +157,12 @@ fn init_app(cx: &mut App) {
     // GPUI gives precedence to the key bindings that come last. So Lazybird binds its keys after the components do.
     gpui_component::init(cx);
     cx.on_action(|_: &Quit, cx| cx.quit());
-    cx.on_action(|_: &About, _| {
-        log::info!("Lazybird {}, built on Ladybird", env!("CARGO_PKG_VERSION"));
+    // A menu's action runs while GPUI handles AppKit's callback, and the panel taking focus calls back into GPUI.
+    cx.on_action(|_: &About, cx| {
+        cx.spawn(async |_| {
+            about_panel::show(env!("CARGO_PKG_VERSION"), &engine::ladybird_commit())
+        })
+        .detach();
     });
     bind_keys(cx);
     set_menus(cx, &MenuState::default());

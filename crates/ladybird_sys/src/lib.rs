@@ -1006,4 +1006,5 @@ unsafe extern "C" {
     );
     pub unsafe fn lb_engine_set_tab_settings(settings: *const LbTabSettings);
     pub safe fn lb_system_accent_color() -> u32;
+    pub safe fn lb_ladybird_commit() -> *const c_char;
 }

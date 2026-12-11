@@ -2566,6 +2566,13 @@ pub fn quit() {
     sys::lb_engine_quit();
 }
 
+pub fn ladybird_commit() -> String {
+    // SAFETY: The bridge returns a NUL-terminated string that lives as long as the process.
+    unsafe { std::ffi::CStr::from_ptr(sys::lb_ladybird_commit()) }
+        .to_string_lossy()
+        .into_owned()
+}
+
 pub fn system_accent_color() -> gpui::Hsla {
     gpui::rgba(sys::lb_system_accent_color()).into()
 }
