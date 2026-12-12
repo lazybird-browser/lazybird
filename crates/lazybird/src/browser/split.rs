@@ -178,6 +178,10 @@ impl Browser {
                 split.left = new_left;
                 split.right = new_right;
             }
+            // The tab that shows brings its new split with it.
+            if self.active_tab == Some(tab) {
+                self.show_hidden_split(tab, window, cx);
+            }
             cx.notify();
             return;
         }

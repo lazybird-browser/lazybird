@@ -280,3 +280,32 @@ fn a_tab_dropped_on_a_tab_of_a_split_takes_its_place(cx: &mut TestAppContext) {
         .expect("the dropped tab shows");
     assert!(row.contains(&dropped.center()));
 }
+
+#[gpui::test]
+fn the_tab_that_shows_dropped_on_a_split_that_waits_shows_the_split(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    test.click(&format!("tab-{b}"));
+    assert!(!test.shows("split"));
+    test.commands();
+
+    test.drag_tab(b, &format!("tab-{a}"), true);
+    assert_eq!(test.tabs(), [c, b, a]);
+    assert!(
+        test.shows("split"),
+        "the split shows with the tab that showed"
+    );
+    assert_eq!(split_tabs(test.commands()).last(), Some(&Some(b)));
+    assert_eq!(test.active_tab(), b);
+}
