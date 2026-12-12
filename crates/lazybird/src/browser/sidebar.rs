@@ -1088,12 +1088,31 @@ impl Browser {
                 },
             )
             .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                match this.tab_drop_hint.take().filter(|(tab, _)| *tab == id) {
-                    Some((_, DropPlace::Before)) => {
+                let place = this
+                    .tab_drop_hint
+                    .take()
+                    .filter(|(tab, _)| *tab == id)
+                    .map(|(_, place)| place);
+                // Before or after either tab of a split's row is before or after the whole row. On a tab of the row, the
+                // dropped tab takes its place in the split.
+                let split = in_split
+                    .then(|| this.split_of(id).map(|split| (split.left, split.right)))
+                    .flatten();
+                match (place, split) {
+                    (Some(DropPlace::Before), Some((left, _))) => {
+                        this.drop_tab_beside(dragged.tab, left, false, cx)
+                    }
+                    (Some(DropPlace::After), Some((_, right))) => {
+                        this.drop_tab_beside(dragged.tab, right, true, cx)
+                    }
+                    (_, Some(_)) => this.replace_in_split(id, dragged.tab, window, cx),
+                    (Some(DropPlace::Before), None) => {
                         this.drop_tab_beside(dragged.tab, id, false, cx)
                     }
-                    Some((_, DropPlace::After)) => this.drop_tab_beside(dragged.tab, id, true, cx),
-                    _ => this.drop_tab_on_tab(dragged.tab, id, window, cx),
+                    (Some(DropPlace::After), None) => {
+                        this.drop_tab_beside(dragged.tab, id, true, cx)
+                    }
+                    (_, None) => this.drop_tab_on_tab(dragged.tab, id, window, cx),
                 }
             }))
             .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))

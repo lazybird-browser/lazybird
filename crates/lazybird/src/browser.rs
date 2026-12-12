@@ -545,11 +545,12 @@ impl Browser {
         };
         this.update_theme(window, cx);
         this.send_display(window, cx);
-        // Each change to the browser can change what extensions see of the window.
+        // Each change to the browser can change what extensions see of the window, and can move a split's tabs apart.
         cx.defer_in(window, |this, window, cx| {
             let browser = cx.entity();
             this._subscriptions
                 .push(cx.observe_in(&browser, window, |this, _, window, cx| {
+                    this.end_splits_moved_apart(window, cx);
                     this.report_window(window, cx)
                 }));
         });

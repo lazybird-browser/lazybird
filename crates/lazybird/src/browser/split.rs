@@ -118,6 +118,85 @@ impl Browser {
         true
     }
 
+    /// A split's tabs sit side by side in the tab list, in one group. Moving one of them away ends the split. A pinned
+    /// tab keeps its place among the pinned tabs, so its split never shares a row.
+    pub(super) fn end_splits_moved_apart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tabs = &self.tabs;
+        let apart = |split: &Split| {
+            let Some(index) = tabs.iter().position(|tab| tab.id == split.left) else {
+                return false;
+            };
+            let Some(right) = tabs.iter().find(|tab| tab.id == split.right) else {
+                return false;
+            };
+            let left = &tabs[index];
+            !left.pinned
+                && !right.pinned
+                && (tabs.get(index + 1).map(|next| next.id) != Some(right.id)
+                    || left.group != right.group)
+        };
+        let hidden_count = self.hidden_splits.len();
+        self.hidden_splits.retain(|split| !apart(split));
+        let shown_apart = self.split.as_ref().is_some_and(apart);
+        if shown_apart {
+            self.close_split(window, cx);
+        } else if self.hidden_splits.len() != hidden_count {
+            cx.notify();
+        }
+    }
+
+    /// `tab` takes the place of `replaced` in its split. `replaced` stays open beside the split.
+    pub(super) fn replace_in_split(
+        &mut self,
+        replaced: TabId,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(split) = self.split_of(replaced) else {
+            return;
+        };
+        let (left, right, ratio) = (split.left, split.right, split.ratio);
+        let partner = if replaced == left { right } else { left };
+        if tab == left || tab == right || self.tab_index(tab).is_none() {
+            return;
+        }
+        // A tab is in one split at most.
+        self.end_split_of(tab, window, cx);
+        self.drop_tab_beside(tab, partner, replaced == right, cx);
+        let (new_left, new_right) = if replaced == left {
+            (tab, right)
+        } else {
+            (left, tab)
+        };
+        if !self.is_split(replaced) {
+            if let Some(split) = self
+                .hidden_splits
+                .iter_mut()
+                .find(|split| split.contains(replaced))
+            {
+                split.left = new_left;
+                split.right = new_right;
+            }
+            cx.notify();
+            return;
+        }
+        let shows = if self.active_tab == Some(partner) {
+            partner
+        } else {
+            tab
+        };
+        self.close_split(window, cx);
+        self.activate_tab(new_left, window, cx);
+        if self.active_tab == Some(new_left) {
+            self.open_split(new_right, window, cx);
+            if let Some(split) = &mut self.split {
+                split.ratio = ratio;
+            }
+            self.activate_tab(shows, window, cx);
+        }
+    }
+
     /// The tab shows alone again, in a split or not.
     pub(super) fn end_split_of(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_split(tab) {

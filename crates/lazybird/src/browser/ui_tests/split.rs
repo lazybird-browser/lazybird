@@ -203,3 +203,80 @@ fn closing_a_split_that_waits_separates_its_tabs(cx: &mut TestAppContext) {
     assert_eq!(split_tabs(test.commands()), []);
     assert!(!test.shows("split"));
 }
+
+impl BrowserTest {
+    /// Drops the tab on the upper edge of the target, before it, or on its middle.
+    fn drag_tab(&mut self, tab: crate::engine::TabId, target: &str, onto_middle: bool) {
+        let from = self.center_of(&format!("tab-{tab}"));
+        let bounds = self.find(target).expect("the target shows");
+        let to = if onto_middle {
+            bounds.center()
+        } else {
+            bounds.center() - gpui::point(gpui::px(0.), bounds.size.height / 3.)
+        };
+        self.drag(from, to);
+    }
+}
+
+#[gpui::test]
+fn dragging_a_tab_out_of_a_split_ends_the_split(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    test.commands();
+
+    test.drag_tab(a, &format!("tab-{b}"), false);
+    assert_eq!(test.tabs(), [a, b, c]);
+    assert_eq!(split_tabs(test.commands()), [None]);
+    assert!(!test.shows("split"));
+    assert!(!test.shows("split-tabs"));
+    test.click(&format!("tab-{a}"));
+    assert_eq!(
+        split_tabs(test.commands()),
+        [],
+        "the split does not come back"
+    );
+}
+
+#[gpui::test]
+fn a_tab_dropped_on_a_tab_of_a_split_takes_its_place(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    assert_eq!(test.tabs(), [b, c, a]);
+    test.commands();
+
+    test.drag_tab(b, &format!("tab-{a}"), true);
+    assert_eq!(
+        test.tabs(),
+        [c, b, a],
+        "the replaced tab stays beside the split"
+    );
+    assert_eq!(split_tabs(test.commands()).last(), Some(&Some(b)));
+    assert_eq!(test.active_tab(), c, "the tab that was active stays active");
+    let row = test.find("split-tabs").expect("the split keeps its row");
+    let dropped = test
+        .find(&format!("tab-{b}"))
+        .expect("the dropped tab shows");
+    assert!(row.contains(&dropped.center()));
+}
