@@ -37,12 +37,36 @@ ACLOCAL_PATH = { value = """{{
     | join(sep=':')
 }}""", tools = true }
 
+[hooks]
+# Checks Ladybird out on the first `mise install`. A postinstall hook runs even when every tool is installed already;
+# a preinstall hook does not. The guard leaves an initialized submodule alone, so an update of Ladybird in progress
+# is not reset to the pinned commit, and skips a copy of the source without Git, as script/test-linux makes.
+postinstall = """
+if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ ! -e third_party/ladybird/.git ]; then
+    git submodule update --init
+fi
+"""
+
 [tasks.ladybird]
 description = "Build Ladybird and the bridge (the first build takes an hour or more)"
 run = "script/build-ladybird"
 
+# Only the first build of Ladybird is needed here: after it, the build script of ladybird_sys rebuilds the bridge. Running
+# script/build-ladybird each time would take long even with nothing to do. A build dir set by the environment is the
+# developer's to build, with the preset it needs.
+[tasks."ladybird:first"]
+description = "Build Ladybird and the bridge if they have never been built"
+hide = true
+run = """
+if [ -z "$LAZYBIRD_LADYBIRD_BUILD_DIR" ] && ! ls third_party/ladybird/Build/release/lib*/liblazybird_bridge.* >/dev/null 2>&1; then
+    echo "Ladybird is not built yet. Building it first; this takes an hour or more."
+    script/build-ladybird
+fi
+"""
+
 [tasks.build]
 description = "Build Lazybird, and the bridge if it changed"
+depends = ["ladybird:first"]
 run = "cargo build"
 
 [tasks.bundle]
@@ -51,16 +75,19 @@ run = "script/bundle-macos"
 
 [tasks.dev]
 description = "Run Lazybird, with any URLs to open"
+depends = ["ladybird:first"]
 alias = "r"
 run = "cargo run --"
 
 [tasks."dev:debug"]
 description = "Run Lazybird, logging every event the engine reports"
+depends = ["ladybird:first"]
 env = { RUST_LOG = "info,lazybird=debug" }
 run = "cargo run --"
 
 [tasks."dev:copy"]
 description = "Run Lazybird, painting copies of the frames instead of showing the Compositor's remote layer"
+depends = ["ladybird:first"]
 env = { LAZYBIRD_COPY_FRAMES = "1", RUST_LOG = "info,lazybird=debug" }
 run = "cargo run --"
 
@@ -85,6 +112,7 @@ run = [{ task = "lint" }, { task = "test" }]
 
 [tasks.test]
 description = "Run the unit tests and the tests of the browser window's interface"
+depends = ["ladybird:first"]
 run = "cargo test -p lazybird --bins"
 
 [tasks."test:linux"]
@@ -93,4 +121,5 @@ run = "script/test-linux"
 
 [tasks."test:e2e"]
 description = "Run the end-to-end tests, which start the browser with the Ladybird engine and show its windows"
+depends = ["ladybird:first"]
 run = "cargo test -p lazybird --test e2e -- --ignored --test-threads=1"

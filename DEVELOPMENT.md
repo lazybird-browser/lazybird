@@ -72,8 +72,7 @@ You need [mise](https://mise.jdx.dev). It installs Rust, Python, CMake, Ninja an
 Then build Ladybird and the bridge, and run Lazybird:
 
 ```sh
-git submodule update --init
-mise install
+mise install        # Also checks out the Ladybird submodule, the first time.
 mise run ladybird   # The first build takes an hour or more, and needs about 50 GB of disk.
 mise run dev        # Or: mise run dev https://ladybird.org
 ```
