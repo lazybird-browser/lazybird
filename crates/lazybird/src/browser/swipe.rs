@@ -17,7 +17,13 @@ use crate::{engine::TabId, page_view::SwipeUpdate, theme::Theme};
 const INDICATOR_SIZE: f32 = 44.;
 
 /// The gap between the indicator and the side of the page when the indicator is all the way in.
-const INDICATOR_INSET: f32 = 8.;
+const INDICATOR_INSET: f32 = 10.;
+
+/// How far the indicator slides in while it fades in. It starts partly behind the side of the page.
+const INDICATOR_TRAVEL: f32 = 24.;
+
+/// The part of the swipe after which the indicator is fully opaque.
+const INDICATOR_FADE_IN: f32 = 0.5;
 
 const INDICATOR_EXIT: Duration = Duration::from_millis(220);
 
@@ -117,7 +123,8 @@ impl Browser {
             return None;
         }
         let ready = swipe.progress >= 1.;
-        let offset = -INDICATOR_SIZE + (INDICATOR_SIZE + INDICATOR_INSET) * ease(swipe.progress);
+        let offset = INDICATOR_INSET - INDICATOR_TRAVEL * (1. - ease(swipe.progress));
+        let opacity = ease(swipe.progress / INDICATOR_FADE_IN);
         let indicator = div()
             .absolute()
             .top(gpui::relative(0.5))
@@ -140,21 +147,31 @@ impl Browser {
                 })
                 .size(px(20.)),
             );
-        let indicator = if swipe.back {
-            indicator.left(px(offset))
-        } else {
-            indicator.right(px(offset))
+        let back = swipe.back;
+        let place = move |indicator: gpui::Div, offset: f32| {
+            if back {
+                indicator.left(px(offset))
+            } else {
+                indicator.right(px(offset))
+            }
         };
         Some(match swipe.finished {
-            None => indicator.into_any_element(),
+            None => place(indicator, offset).opacity(opacity).into_any_element(),
 
-            Some(_) => indicator
-                .with_animation(
-                    ("swipe-exit", swipe.back as usize),
-                    Animation::new(INDICATOR_EXIT).with_easing(ease_out_quint()),
-                    |indicator, delta| indicator.opacity(1. - delta),
-                )
-                .into_any_element(),
+            Some(navigates) => {
+                // A cancelled swipe slides the indicator back out the way it came in.
+                let exit_travel = if navigates { 0. } else { INDICATOR_TRAVEL };
+                indicator
+                    .with_animation(
+                        ("swipe-exit", back as usize),
+                        Animation::new(INDICATOR_EXIT).with_easing(ease_out_quint()),
+                        move |indicator, delta| {
+                            place(indicator, offset - exit_travel * delta)
+                                .opacity(opacity * (1. - delta))
+                        },
+                    )
+                    .into_any_element()
+            }
         })
     }
 }
