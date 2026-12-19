@@ -1,7 +1,8 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{ClipboardContent, Command, EngineEvent};
+use crate::engine::{ClipboardContent, Command, EngineEvent, KeyEventKind};
+use ladybird_sys as sys;
 
 #[gpui::test]
 fn the_engine_reads_what_it_wrote_to_the_clipboard(cx: &mut TestAppContext) {
@@ -32,5 +33,38 @@ fn the_engine_reads_no_text_from_an_image_on_the_clipboard(cx: &mut TestAppConte
             request: 8,
             text: None,
         }]
+    );
+}
+
+#[gpui::test]
+fn the_page_gets_the_undo_and_redo_keys(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let key = |kind, modifiers| Command::KeyEvent {
+        tab,
+        kind,
+        key: "z".into(),
+        text: None,
+        modifiers,
+        repeat: false,
+    };
+    let secondary = if cfg!(target_os = "macos") {
+        sys::LB_MOD_SUPER
+    } else {
+        sys::LB_MOD_CTRL
+    };
+    test.keys("secondary-z");
+    assert_eq!(
+        test.commands(),
+        [
+            key(KeyEventKind::Down, secondary),
+            key(KeyEventKind::Up, secondary)
+        ]
+    );
+    test.keys("secondary-shift-z");
+    let redo = secondary | sys::LB_MOD_SHIFT;
+    assert_eq!(
+        test.commands(),
+        [key(KeyEventKind::Down, redo), key(KeyEventKind::Up, redo)]
     );
 }

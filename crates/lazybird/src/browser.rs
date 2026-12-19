@@ -1507,7 +1507,21 @@ impl Browser {
 
     fn edit(&mut self, command: EditCommand, window: &mut Window, cx: &mut Context<Self>) {
         if self.page_focus.is_focused(window) {
-            self.with_active_tab(|engine, tab| engine.edit(tab, command));
+            match command {
+                // Editors such as Slate in Discord keep their own undo history and undo on the key, which the shortcut's
+                // binding would otherwise keep from the page. The engine undoes on the key itself when the page lets it.
+                EditCommand::Undo | EditCommand::Redo => {
+                    let mut modifiers = gpui::Modifiers::secondary_key(cx);
+                    modifiers.shift = command == EditCommand::Redo;
+                    let modifiers = modifier_bits(&modifiers);
+                    self.with_active_tab(|engine, tab| {
+                        for kind in [KeyEventKind::Down, KeyEventKind::Up] {
+                            engine.key_event(tab, kind, "z", None, modifiers, false);
+                        }
+                    });
+                }
+                _ => self.with_active_tab(|engine, tab| engine.edit(tab, command)),
+            }
             return;
         }
         // gpui-component's `has_focused_input` needs gpui-component's `Root` view. This window does not use `Root`.
