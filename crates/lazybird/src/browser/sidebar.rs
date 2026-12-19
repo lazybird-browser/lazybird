@@ -23,7 +23,12 @@ pub const RAIL_WIDTH: f32 = 52.;
 const PEEK_DELAY: Duration = Duration::from_millis(150);
 const TAB_HEIGHT: f32 = 32.;
 /// The default sidebar width holds five tiles in a row.
-const PINNED_TILE_WIDTH: f32 = 40.;
+/// The narrowest a pinned tab gets in the sidebar. Pinned tabs share the sidebar's width evenly, in as many columns as
+/// fit at this width.
+const PINNED_TILE_MIN_WIDTH: f32 = 40.;
+const PINNED_TILE_GAP: f32 = 4.;
+/// The padding on each side of the sidebar's list of tabs: `p_2`.
+const TAB_LIST_PADDING: f32 = 8.;
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
 /// The sidebar has a footer only when it holds the toolbar.
 pub(super) const FOOTER_HEIGHT: f32 = 40.;
@@ -644,13 +649,13 @@ impl Browser {
                     .mb_1()
                     .border_b_1()
                     .border_color(theme.border)
-                    .flex()
-                    .flex_wrap()
-                    .gap_1()
+                    .grid()
+                    .grid_cols(self.pinned_columns(pinned.len()))
+                    .gap(px(PINNED_TILE_GAP))
                     .children(
                         pinned
                             .iter()
-                            .map(|tab| self.render_pinned_tab(tab, PINNED_TILE_WIDTH, theme, cx)),
+                            .map(|tab| self.render_pinned_tab(tab, None, theme, cx)),
                     ),
             );
         }
@@ -1172,10 +1177,18 @@ impl Browser {
             .into_any_element()
     }
 
+    fn pinned_columns(&self, count: usize) -> u16 {
+        let width = self.sidebar_width - 2. * TAB_LIST_PADDING;
+        let fit = ((width + PINNED_TILE_GAP) / (PINNED_TILE_MIN_WIDTH + PINNED_TILE_GAP)).floor()
+            as usize;
+        fit.clamp(1, count.max(1)) as u16
+    }
+
+    /// Draws a pinned tab `width` wide, or as wide as its column when `width` is `None`.
     pub(super) fn render_pinned_tab(
         &self,
         tab: &Tab,
-        width: f32,
+        width: Option<f32>,
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1197,7 +1210,10 @@ impl Browser {
             .id(("pinned-tab", id))
             .debug_selector(move || format!("pinned-tab-{id}"))
             .flex_none()
-            .w(px(width))
+            .map(|this| match width {
+                Some(width) => this.w(px(width)),
+                None => this.w_full(),
+            })
             .h(px(TAB_HEIGHT))
             .flex()
             .items_center()
@@ -1258,7 +1274,7 @@ impl Browser {
                 .children(
                     pinned
                         .iter()
-                        .map(|tab| self.render_pinned_tab(tab, 32., theme, cx)),
+                        .map(|tab| self.render_pinned_tab(tab, Some(32.), theme, cx)),
                 )
                 .child(div().w(px(24.)).h(px(1.)).my_1().bg(theme.border));
         }

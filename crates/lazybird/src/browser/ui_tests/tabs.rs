@@ -275,3 +275,23 @@ fn a_large_favicon_is_shrunk_to_the_size_it_shows_at(cx: &mut TestAppContext) {
         Some(gpui::size(gpui::DevicePixels(32), gpui::DevicePixels(32)))
     );
 }
+
+#[gpui::test]
+fn pinned_tabs_share_the_sidebar_s_width_evenly(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let tabs = test.tabs();
+    for &tab in &tabs {
+        test.update(|browser, _, cx| browser.set_tab_pinned(tab, true, cx));
+    }
+    let first = test.find(&format!("pinned-tab-{}", tabs[0])).unwrap();
+    let second = test.find(&format!("pinned-tab-{}", tabs[1])).unwrap();
+    let list_width = test.read(|browser, _| browser.sidebar_width) - 16.;
+
+    assert_eq!(first.size.width, second.size.width);
+    assert_eq!(first.top(), second.top(), "the two pinned tabs share a row");
+    assert_eq!(
+        second.right() - first.left(),
+        gpui::px(list_width),
+        "the pinned tabs fill the sidebar's width"
+    );
+}
