@@ -230,3 +230,37 @@ fn the_engine_reports_the_color_of_each_tabs_page() {
     });
     browser.quit();
 }
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_command_clicked_link_opens_in_a_background_tab_after_its_page() {
+    const LINKS: &str = "<!doctype html><title>links</title><a id=open href=/second.html>Open</a>";
+    let pages = Pages::serve(&[
+        ("/links.html", LINKS),
+        ("/plain.html", PAGE),
+        ("/second.html", SECOND),
+    ]);
+    let mut browser = Browser::start(&[pages.url("/links.html"), pages.url("/plain.html")]);
+    browser.wait_for("the second page", |state| {
+        state["tabs"][1]["title"] == "page"
+    });
+    // A tab that the session opens behind another loads only when it shows.
+    browser.action("lazybird::SelectTab1");
+    browser.wait_for("the page with the link", |state| {
+        state["active_tab"] == state["tabs"][0]["id"] && state["tabs"][0]["title"] == "links"
+    });
+    let link = browser.page_rect("#open");
+
+    browser.mouse("click", link.center(), json!({ "modifiers": ["command"] }));
+    let state = browser.wait_for("the link's tab", |state| {
+        state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 3)
+    });
+    assert_eq!(
+        state["active_tab"], state["tabs"][0]["id"],
+        "the page with the link stays active: {state:#}"
+    );
+    browser.wait_for("the link's page in the tab after its page", |state| {
+        state["tabs"][1]["title"] == "second" && state["tabs"][2]["title"] == "page"
+    });
+    browser.quit();
+}

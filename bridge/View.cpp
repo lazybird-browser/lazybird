@@ -1196,7 +1196,8 @@ WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::Is
         dbgln("Lazybird: Unable to open a tab: {}", view.error());
         return nullptr;
     }
-    return &m_engine.adopt_tab(view.release_value(), m_tab_id, m_activates_new_tab);
+    auto activates = m_activates_new_tab && !exchange(m_last_click_opens_background_tab, false);
+    return &m_engine.adopt_tab(view.release_value(), m_tab_id, activates);
 }
 
 template<typename Callback>
@@ -1672,6 +1673,8 @@ void View::handle_mouse_event(LbMouseEvent const& shell_event)
     event.buttons = static_cast<Web::UIEvents::MouseButton>(shell_event.buttons);
     event.modifiers = static_cast<KeyModifier>(shell_event.modifiers & KeyModifier::Mod_Mask);
     event.click_count = static_cast<int>(shell_event.click_count);
+    if (event.type == Web::MouseEvent::Type::MouseUp)
+        m_last_click_opens_background_tab = event.button == Web::UIEvents::MouseButton::Middle || event.modifiers == Web::UIEvents::Mod_PlatformCtrl;
 
     if (event.type == Web::MouseEvent::Type::MouseWheel) {
         auto precision = shell_event.wheel_is_precise ? Web::WheelDeltaPrecision::Precise : Web::WheelDeltaPrecision::Discrete;
@@ -1760,6 +1763,7 @@ void View::handle_key_event(LbKeyEvent const& shell_event)
     StringView text { shell_event.text, shell_event.text_length };
     auto modifiers = static_cast<KeyModifier>(shell_event.modifiers & KeyModifier::Mod_Mask);
     auto has_shortcut_modifier = (modifiers & (KeyModifier::Mod_Ctrl | KeyModifier::Mod_Super)) != 0;
+    m_last_click_opens_background_tab = false;
 
     Utf8View key_view { key };
     Utf8View text_view { text };

@@ -140,6 +140,9 @@ private:
     bool m_reported_muted { false };
     bool m_watches_site_settings { false };
     bool m_activates_new_tab { true };
+    // Ladybird decides that a middle-click or a ⌘-click opens its link in a background tab, but does not pass that on
+    // to create_view_for_new_tab_or_window(). So the view remembers what the last click was.
+    bool m_last_click_opens_background_tab { false };
     Optional<WebView::ContextMenuRequest> m_context_menu;
     Optional<URL::URL> m_context_menu_search_url;
     Optional<URL::URL> m_link_to_highlight;
