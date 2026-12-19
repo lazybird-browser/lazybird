@@ -60,7 +60,6 @@ fn main() {
         engine::add_firefox_editions_to_path()
     };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    engine::migrate_profile_from_former_names();
 
     // Each argument is a URL or a search.
     let startup_urls: Vec<String> = std::env::args().skip(1).collect();

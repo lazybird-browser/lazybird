@@ -69,13 +69,18 @@ You need [mise](https://mise.jdx.dev). It installs Rust, Python, CMake, Ninja an
   `fontconfig-devel wayland-devel libxkbcommon-devel libxcb-devel libxkbcommon-x11-devel
   vulkan-loader`. The bridge also links GIO. Lazybird is tested on Fedora 45.
 
-Then build Ladybird and the bridge, and run Lazybird:
+Then install the tools and run Lazybird:
 
 ```sh
-mise install        # Also checks out the Ladybird submodule, the first time.
-mise run ladybird   # The first build takes an hour or more, and needs about 50 GB of disk.
-mise run dev        # Or: mise run dev https://ladybird.org
+mise install   # Also checks out the Ladybird submodule, the first time.
+mise run dev   # Or: mise run dev https://ladybird.org
 ```
+
+When Ladybird was never built, `build`, `dev`, `dev:debug`, `dev:copy`, `test` and `test:e2e` first
+run `script/build-ladybird`, through the hidden task `ladybird:first`. That first build takes an hour
+or more, and needs about 50 GB of disk. `ladybird:first` only checks that the bridge library exists,
+and does nothing when `LAZYBIRD_LADYBIRD_BUILD_DIR` is set. Rebuild Ladybird itself, as after an
+update, with `mise run ladybird`.
 
 After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes: the build
 script of `ladybird_sys` runs Ninja on the `lazybird_bridge` target. It skips Ninja while
@@ -420,9 +425,7 @@ beside them:
 | `lazybird-themes/`               | The user's Zed theme files, and an `<id>/` for each installed extension |
 
 The engine owns its profile, as Ladybird does: a second Lazybird started with the same profile hands
-its URLs to the first and quits. Lazybird was called Zadybird, and before that Zedbird:
-`migrate_profile_from_former_names()` in `engine.rs` moves an old profile and renames its
-`zadybird-*` and `zedbird-*` files at startup.
+its URLs to the first and quits.
 
 ## Testing
 

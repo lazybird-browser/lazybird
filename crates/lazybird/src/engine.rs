@@ -2686,64 +2686,6 @@ pub unsafe fn add_firefox_editions_to_path() {
     }
 }
 
-/// The former names of the browser, newest first. Each pair is the name of the profile directory and the prefix of the
-/// files.
-const FORMER_NAMES: [(&str, &str); 2] = [("Zadybird", "zadybird-"), ("Zedbird", "zedbird-")];
-
-/// Moves the profile from a directory with a former name of the browser, and renames its files. Does nothing when the
-/// profile moved already. Call this before anything reads the profile.
-pub fn migrate_profile_from_former_names() {
-    const NEW_PREFIX: &str = "lazybird-";
-
-    if std::env::var_os("LAZYBIRD_PROFILE_DIR").is_none()
-        && let Ok(support) = application_data_directory()
-    {
-        let new = support.join("Lazybird");
-        // Only the newest former profile moves. The browser already moved on from the older ones.
-        if let Some(old) = FORMER_NAMES
-            .iter()
-            .map(|(name, _)| support.join(name))
-            .find(|old| old.is_dir())
-            && !new.exists()
-        {
-            match std::fs::rename(&old, &new) {
-                Ok(()) => log::info!(
-                    "Moved the profile from {} to {}",
-                    old.display(),
-                    new.display()
-                ),
-                Err(error) => {
-                    log::error!("Unable to move the profile from {}: {error}", old.display())
-                }
-            }
-        }
-    }
-
-    let Ok(directory) = profile_directory() else {
-        return;
-    };
-    let Ok(entries) = std::fs::read_dir(&directory) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(rest) = name.to_str().and_then(|name| {
-            FORMER_NAMES
-                .iter()
-                .find_map(|(_, prefix)| name.strip_prefix(prefix))
-        }) else {
-            continue;
-        };
-        let target = directory.join(format!("{NEW_PREFIX}{rest}"));
-        if target.exists() {
-            continue;
-        }
-        if let Err(error) = std::fs::rename(entry.path(), &target) {
-            log::error!("Unable to rename {}: {error}", entry.path().display());
-        }
-    }
-}
-
 fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
     sys::LbCallbacks {
         context,
