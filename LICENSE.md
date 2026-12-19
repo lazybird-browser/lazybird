@@ -23,3 +23,6 @@ OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
 - [`third_party/ladybird`](third_party/ladybird) is Ladybird, under the BSD 2-Clause License.
 - [`third_party/gpui-component`](third_party/gpui-component) is GPUI Component, under the Apache License 2.0, in
   [`third_party/gpui-component/LICENSE-APACHE`](third_party/gpui-component/LICENSE-APACHE).
+- [`crates/lazybird/src/browser/readability`](crates/lazybird/src/browser/readability) is Mozilla's Readability
+  0.6.0, under the Apache License 2.0, in
+  [`crates/lazybird/src/browser/readability/LICENSE.md`](crates/lazybird/src/browser/readability/LICENSE.md).

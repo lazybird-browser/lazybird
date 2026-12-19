@@ -13,6 +13,7 @@ mod extensions;
 mod input;
 mod menus;
 mod prompts;
+mod reader_view;
 mod screenshot;
 mod site_settings;
 mod support;

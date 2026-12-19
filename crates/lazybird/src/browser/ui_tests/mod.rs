@@ -12,6 +12,7 @@ mod new_tab_page;
 mod page_background;
 mod picture_in_picture;
 mod prompts;
+mod reader_view;
 mod screenshot;
 mod site_settings;
 mod split;

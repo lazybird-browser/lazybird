@@ -51,7 +51,8 @@ use crate::{
         OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab,
         ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage,
         ShowDownloads, ShowExtensions, ShowHistory, Stop, TakeScreenshot, ToggleBookmark,
-        ToggleBookmarksBar, ToggleSidebar, ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
+        ToggleBookmarksBar, ToggleReaderView, ToggleSidebar, ToggleSplitView, Undo, ViewSource,
+        ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -196,6 +197,7 @@ fn bind_keys(cx: &mut App) {
         ("secondary-alt-s", Box::new(ToggleSidebar)),
         ("secondary-d", Box::new(ToggleBookmark)),
         ("secondary-shift-b", Box::new(ToggleBookmarksBar)),
+        ("secondary-alt-r", Box::new(ToggleReaderView)),
         ("secondary-x", Box::new(Cut)),
         ("secondary-c", Box::new(Copy)),
         ("secondary-v", Box::new(Paste)),
@@ -299,6 +301,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         Menu::new("View").items([
             MenuItem::action("Toggle Sidebar", ToggleSidebar),
             MenuItem::action("Split View", ToggleSplitView),
+            MenuItem::action("Reader View", ToggleReaderView),
             MenuItem::separator(),
             MenuItem::action("Reload Page", Reload),
             MenuItem::action("Stop Loading", Stop),

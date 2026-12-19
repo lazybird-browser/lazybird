@@ -26,7 +26,8 @@
 //!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in page points.
 //!
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
-//! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`.
+//! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
+//! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
@@ -639,6 +640,7 @@ impl Browser {
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(),
+            "reader_view": format!("{:?}", self.active_reader_view()),
             "location_bar": self.automation_location_bar(cx),
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),

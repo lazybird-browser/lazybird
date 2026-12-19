@@ -12,6 +12,7 @@ mod page_dialogs;
 mod page_popups;
 mod passkey_prompt;
 mod permission_prompts;
+mod reader_view;
 mod screenshot;
 mod sidebar;
 mod site_settings;
@@ -53,7 +54,7 @@ use crate::{
         system_accent_color,
     },
     hub::Hub,
-    location_bar::{BookmarkState, LocationBar, LocationBarEvent},
+    location_bar::{BookmarkState, LocationBar, LocationBarEvent, ReaderView},
     page::{
         PageContents, PageFrame, PageSizing, PageState, modifier_bits, page,
         synchronized_page_size_tracker,
@@ -107,6 +108,7 @@ actions!(
         ShowDownloads,
         TakeScreenshot,
         ToggleSplitView,
+        ToggleReaderView,
         ReopenClosedTab,
         SelectTab1,
         SelectTab2,
@@ -176,6 +178,9 @@ struct Tab {
     passkey: Option<passkey_prompt::PasskeyState>,
     /// The engine keeps the tab's history in the profile under this key. A tab of a private window has none.
     history_key: Option<u64>,
+    reader_view: ReaderView,
+    /// The last script of reader view. Only the result of this script counts.
+    reader_view_request: Option<u64>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -233,6 +238,8 @@ impl Tab {
             engine_muted: false,
             passkey: None,
             history_key: None,
+            reader_view: ReaderView::Unavailable,
+            reader_view_request: None,
         }
     }
 }
@@ -660,6 +667,11 @@ impl Browser {
                     .iter()
                     .find(|candidate| candidate.id == tab)
                     .is_some_and(|tab| new_tab_page::is_new_tab_page(&tab.url));
+                if self.tabs.iter().any(|candidate| {
+                    candidate.id == tab && !reader_view::same_page(&candidate.url, &url)
+                }) {
+                    self.reset_reader_view(tab, cx);
+                }
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.url = url.clone().into();
                 }
@@ -677,12 +689,15 @@ impl Browser {
                     return;
                 };
                 tab_state.is_loading = is_loading;
-                if !is_loading {
+                if is_loading {
+                    self.reset_reader_view(tab, cx);
+                } else {
                     // When a page finishes loading, the find matches can change.
                     self.refresh_find(tab, cx);
                     if let Some(engine) = &self.engine {
                         engine.run_script(tab, PICTURE_IN_PICTURE_BUTTON);
                     }
+                    self.check_reader_view(tab, cx);
                 }
             }
             EngineEvent::NavigationChanged {
@@ -950,7 +965,9 @@ impl Browser {
                 request_id,
                 text,
             } => {
-                self.script_result(tab, request_id, text, cx);
+                if !self.reader_view_result(tab, request_id, &text, cx) {
+                    self.script_result(tab, request_id, text, cx);
+                }
             }
             EngineEvent::DownloadChanged(download) => self
                 .downloads
@@ -1092,6 +1109,7 @@ impl Browser {
         self.sync_theme_picker_colors(theme, cx);
         self.location_bar
             .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
+        self.recolor_reader_views();
         cx.notify();
     }
 
@@ -1100,8 +1118,10 @@ impl Browser {
             can_bookmark: self.active_tab().is_some_and(|tab| can_bookmark(&tab.url)),
             is_bookmarked: self.active_tab_is_bookmarked(),
         };
+        let reader_view = self.active_reader_view();
         self.location_bar.update(cx, |location_bar, cx| {
-            location_bar.set_bookmark_state(state, cx)
+            location_bar.set_bookmark_state(state, cx);
+            location_bar.set_reader_view(reader_view, cx);
         });
     }
 
@@ -1128,6 +1148,9 @@ impl Browser {
             }
             LocationBarEvent::Cancel => self.focus_page(window, cx),
             LocationBarEvent::ToggleBookmark => self.toggle_bookmark(&ToggleBookmark, window, cx),
+            LocationBarEvent::ToggleReaderView => {
+                self.toggle_reader_view(&ToggleReaderView, window, cx)
+            }
             LocationBarEvent::ShowSiteSettings => self.toggle_site_settings(window, cx),
         }
     }
@@ -2131,6 +2154,7 @@ impl Render for Browser {
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_bookmark))
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
+            .on_action(cx.listener(Self::toggle_reader_view))
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::view_source))

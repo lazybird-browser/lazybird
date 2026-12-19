@@ -286,6 +286,14 @@ Notes:
   by `browser/find_in_page.js`, a script in the page, which highlights the matches with the CSS
   Custom Highlight API. It finds matches across the elements of a block and in the page's frames of
   its own origin.
+- **Reader view.** Ladybird has no reader mode, so Lazybird uses Mozilla's Readability, a copy of
+  which is in `browser/readability`. When an `http` or `https` page finishes loading, the window
+  evaluates `isProbablyReaderable` in it, and shows the location bar's reader view button if the
+  answer is yes. Opening reader view evaluates `browser/reader_view.js`, which parses the article
+  and replaces the document with it, colored with the window's theme. It stops the page's timers,
+  and its styles go in `document.adoptedStyleSheets`, which a page's Content Security Policy does
+  not block as it blocks a `<style>` element. Both scripts run with `lb_tab_evaluate`, which
+  answers with the script's result. Closing reader view reloads the page (`reader_view.rs`).
 - **Extensions.** `bridge/Extensions.cpp` sends each window the toolbar buttons of the extensions for
   its active tab. Extensions see the windows and their tabs as each browser window reports them
   (`Browser::report_window`, `lb_window_report`), which it does after each change that they see:

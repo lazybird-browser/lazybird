@@ -6,6 +6,12 @@ pub const SECONDARY_KEY: &str = std::cfg_select! {
     _ => "Ctrl+",
 };
 
+/// Names the keys that key bindings write as `secondary-alt`, before the rest of a shortcut.
+pub const SECONDARY_ALT_KEYS: &str = std::cfg_select! {
+    target_os = "macos" => "⌥⌘",
+    _ => "Ctrl+Alt+",
+};
+
 pub const SHOW_IN_FILE_MANAGER: &str = std::cfg_select! {
     target_os = "macos" => "Show in Finder",
     _ => "Show in Folder",

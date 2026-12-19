@@ -28,6 +28,7 @@ pub enum LocationBarEvent {
     },
     Cancel,
     ToggleBookmark,
+    ToggleReaderView,
     ShowSiteSettings,
 }
 
@@ -37,11 +38,23 @@ pub struct BookmarkState {
     pub is_bookmarked: bool,
 }
 
+/// Whether the page has an article that reader view can show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ReaderView {
+    #[default]
+    Unavailable,
+    Available,
+    /// The page is looking for its article.
+    Opening,
+    Open,
+}
+
 pub struct LocationBar {
     input: Entity<InputState>,
     /// The field shows this URL only while the user does not edit it.
     url: String,
     bookmark: BookmarkState,
+    reader_view: ReaderView,
     theme: Theme,
     engine: Option<Engine>,
     /// The ID of the newest query. Only the answer to this query shows.
@@ -74,6 +87,7 @@ impl LocationBar {
             input,
             url: String::new(),
             bookmark: BookmarkState::default(),
+            reader_view: ReaderView::default(),
             theme: Theme::default(),
             engine: None,
             query: 0,
@@ -334,6 +348,13 @@ impl LocationBar {
         }
     }
 
+    pub fn set_reader_view(&mut self, reader_view: ReaderView, cx: &mut Context<Self>) {
+        if self.reader_view != reader_view {
+            self.reader_view = reader_view;
+            cx.notify();
+        }
+    }
+
     pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
         self.theme = theme;
         cx.notify();
@@ -427,6 +448,56 @@ impl LocationBar {
                 .on_click(cx.listener(|_, _, _, cx| {
                     cx.stop_propagation();
                     cx.emit(LocationBarEvent::ShowSiteSettings);
+                })),
+        )
+    }
+
+    fn render_reader_view_button(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> Option<impl IntoElement + use<>> {
+        let theme = self.theme;
+        let is_open = match self.reader_view {
+            ReaderView::Unavailable => return None,
+            ReaderView::Available | ReaderView::Opening => false,
+            ReaderView::Open => true,
+        };
+        let action = if is_open {
+            "Close Reader View"
+        } else {
+            "Reader View"
+        };
+        let label: SharedString =
+            format!("{action} ({}R)", crate::platform_text::SECONDARY_ALT_KEYS).into();
+        Some(
+            div()
+                .id("reader-view-button")
+                .debug_selector(|| "reader-view-button".into())
+                .flex_none()
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_md()
+                .text_color(if is_open {
+                    theme.accent
+                } else {
+                    theme.muted_text
+                })
+                .cursor_pointer()
+                .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                .child(Icon::new(IconName::BookOpen).size(px(14.)))
+                .tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                })
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    // Keep the press from the field. The field would take the keyboard focus.
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_click(cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(LocationBarEvent::ToggleReaderView);
                 })),
         )
     }
@@ -532,7 +603,13 @@ impl Render for LocationBar {
                             .children(self.render_site_settings_button(cx))
                             .children(self.render_security(is_focused)),
                     )
-                    .suffix(self.render_star(cx)),
+                    .suffix(
+                        div()
+                            .flex()
+                            .items_center()
+                            .children(self.render_reader_view_button(cx))
+                            .child(self.render_star(cx)),
+                    ),
             )
             .children(self.render_suggestions(cx))
     }
