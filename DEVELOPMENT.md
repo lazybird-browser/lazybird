@@ -78,7 +78,9 @@ mise run dev        # Or: mise run dev https://ladybird.org
 ```
 
 After the first build, `cargo build` rebuilds the bridge whenever `bridge/` changes: the build
-script of `ladybird_sys` runs Ninja on the `lazybird_bridge` target. `mise tasks` lists the tasks:
+script of `ladybird_sys` runs Ninja on the `lazybird_bridge` target. It skips Ninja while
+`script/build-ladybird` holds `.lazybird-build.lock` in the build directory, since two Ninja runs in
+one directory race; a second `script/build-ladybird` waits for the lock. `mise tasks` lists the tasks:
 
 | Task        | What it does                                                             |
 | ----------- | ------------------------------------------------------------------------ |

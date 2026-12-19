@@ -11,6 +11,7 @@ Usage: script/build-ladybird [--preset Release] [--jobs N]
 """
 
 import argparse
+import fcntl
 import os
 import shutil
 import subprocess
@@ -72,6 +73,23 @@ def cmake_cache_value(build_dir: Path, name: str):
     return None
 
 
+# Two Ninja runs in one build directory race, and fail with errors such as "failed to create symbolic link". The build
+# script of ladybird_sys runs Ninja in it on each Cargo build, which rust-analyzer starts too, so it skips Ninja while
+# this lock is held.
+BUILD_LOCK_NAME = ".lazybird-build.lock"
+
+
+def hold_build_lock(build_dir: Path):
+    build_dir.mkdir(parents=True, exist_ok=True)
+    lock = open(build_dir / BUILD_LOCK_NAME, "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print(f"Another build of Ladybird in {build_dir} is running. Waiting for it to end...")
+        fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--preset", default=os.environ.get("LAZYBIRD_LADYBIRD_PRESET", "Release"))
@@ -102,6 +120,7 @@ def main():
 
     # These are the steps of `ladybird.py build`, with the bridge added to the CMake configuration.
     build_dir, vcpkg_dir = ladybird.configure_build_env(platform, args.preset, args.jobs)
+    lock = hold_build_lock(build_dir)  # noqa: F841 (held until the process exits)
     ladybird.build_vcpkg(vcpkg_dir)
     cc, cxx = ladybird.pick_host_compiler(platform, cc, cxx)
     triplet = ladybird.build_dependencies(platform, args.preset, build_dir, cc, cxx, args.jobs)

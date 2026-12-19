@@ -43,7 +43,19 @@ fn main() {
 
     if build_dir.join("build.ninja").exists() && env::var_os("LAZYBIRD_SKIP_BRIDGE_BUILD").is_none()
     {
-        build_bridge(&build_dir);
+        // script/build-ladybird holds this lock while it builds. A second Ninja run in the same directory would race
+        // it, so leave the bridge to that build.
+        let lock = fs::File::create(build_dir.join(".lazybird-build.lock"))
+            .expect("the Ladybird build directory is writable");
+        match lock.try_lock() {
+            Ok(()) => build_bridge(&build_dir),
+            Err(fs::TryLockError::WouldBlock) => println!(
+                "cargo:warning=A build of Ladybird is running, so the bridge is left as it is until that build ends."
+            ),
+            Err(fs::TryLockError::Error(error)) => {
+                panic!("Locking the Ladybird build failed: {error}")
+            }
+        }
     }
 
     if !library_dir.join(bridge_library).exists() {
