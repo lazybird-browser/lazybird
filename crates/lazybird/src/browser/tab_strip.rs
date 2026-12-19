@@ -116,7 +116,6 @@ impl Browser {
                 .rounded_md()
                 .text_color(theme.muted_text)
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                .cursor_pointer()
                 .child(Icon::new(IconName::Plus).size(px(15.)))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
@@ -178,7 +177,6 @@ impl Browser {
             .overflow_hidden()
             .whitespace_nowrap()
             .text_ellipsis()
-            .cursor_pointer()
             .child(label)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .drag_over::<DraggedTab>(move |style, _, _, _| style.opacity(0.7))
@@ -239,7 +237,6 @@ impl Browser {
             .items_center()
             .gap_2()
             .rounded_t_lg()
-            .cursor_pointer()
             .when(is_active, |this| this.bg(theme.chrome))
             .when(!is_active, |this| {
                 this.mb(px(2.))
@@ -351,7 +348,6 @@ impl Browser {
             .items_center()
             .justify_center()
             .rounded_t_lg()
-            .cursor_pointer()
             .when(is_active, |this| this.bg(theme.chrome))
             .when(!is_active, |this| {
                 this.mb(px(2.))

@@ -684,7 +684,6 @@ impl Browser {
                 .rounded_md()
                 .text_color(theme.muted_text)
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                .cursor_pointer()
                 .child(div().w(px(16.)).flex().justify_center().child("+"))
                 .child("New Tab")
                 .drag_over::<DraggedTab>(ends_drag)
@@ -740,7 +739,6 @@ impl Browser {
             .items_center()
             .gap_2()
             .rounded_md()
-            .cursor_pointer()
             .hover(|this| this.bg(theme.hover))
             .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(color.opacity(0.25)))
             .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
@@ -1019,7 +1017,6 @@ impl Browser {
             .items_center()
             .gap_2()
             .rounded_md()
-            .cursor_pointer()
             .when(is_active, |this| this.bg(theme.selected).shadow_sm())
             .when(!is_active, |this| {
                 this.hover(|this| {
@@ -1206,7 +1203,6 @@ impl Browser {
             .items_center()
             .justify_center()
             .rounded_md()
-            .cursor_pointer()
             .bg(theme.hover.opacity(0.5))
             .when(is_active, |this| this.bg(theme.selected).shadow_sm())
             .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
@@ -1307,7 +1303,6 @@ impl Browser {
                 .rounded_md()
                 .text_color(theme.muted_text)
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                .cursor_pointer()
                 .child("+")
                 .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
         )
@@ -1340,7 +1335,6 @@ impl Browser {
             .items_center()
             .justify_center()
             .rounded_md()
-            .cursor_pointer()
             .when(is_active, |this| {
                 this.bg(theme.selected)
                     .shadow_sm()
