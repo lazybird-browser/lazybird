@@ -731,7 +731,11 @@ impl Browser {
                 }
             }
             EngineEvent::FaviconChanged(tab, favicon) => {
-                let favicon = favicon.and_then(render_image);
+                let favicon = favicon
+                    .map(|favicon| {
+                        crate::favicon::shrink_favicon(favicon, crate::favicon::SMALL_FAVICON)
+                    })
+                    .and_then(render_image);
                 let previous = self
                     .tab_mut(tab)
                     .and_then(|tab| std::mem::replace(&mut tab.favicon, favicon));

@@ -136,3 +136,38 @@ fn the_slider_in_the_new_tab_pages_menu_sets_its_opacity(cx: &mut TestAppContext
     assert_eq!(test.new_tab_page_opacity(), 1.);
     assert_eq!(test.background(), WindowBackgroundAppearance::Opaque);
 }
+
+fn png_size(png: &[u8]) -> (u32, u32) {
+    let info = png::Decoder::new(std::io::Cursor::new(png))
+        .read_info()
+        .unwrap()
+        .info()
+        .clone();
+    (info.width, info.height)
+}
+
+#[gpui::test]
+fn a_top_site_s_large_favicon_is_shrunk_to_the_size_it_shows_at(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["about:newtab"]);
+    let mut favicon = Vec::new();
+    let mut encoder = png::Encoder::new(&mut favicon, 128, 128);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder
+        .write_header()
+        .unwrap()
+        .write_image_data(&vec![0xff; 128 * 128 * 4])
+        .unwrap();
+    test.send(EngineEvent::TopSites(vec![HistoryPage {
+        url: "https://example.com".to_string(),
+        title: String::new(),
+        favicon_png: Some(favicon),
+    }]));
+    let shown = test.read(|browser, _| {
+        let site = &browser.new_tab_page.top_sites[0];
+        site.favicon
+            .as_ref()
+            .map(|favicon| png_size(favicon.bytes()))
+    });
+    assert_eq!(shown, Some((52, 52)));
+}

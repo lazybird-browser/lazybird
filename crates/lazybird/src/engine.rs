@@ -3263,7 +3263,10 @@ unsafe extern "C" fn on_suggestions(
                         };
                         Arc::new(gpui::Image::from_bytes(
                             gpui::ImageFormat::PNG,
-                            png.to_vec(),
+                            crate::favicon::shrink_favicon_png(
+                                png.to_vec(),
+                                crate::favicon::SMALL_FAVICON,
+                            ),
                         ))
                     }),
             }

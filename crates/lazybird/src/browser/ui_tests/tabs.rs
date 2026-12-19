@@ -252,3 +252,26 @@ fn a_reopened_tab_keeps_the_key_of_its_history(cx: &mut TestAppContext) {
     let reopened = test.active_tab();
     assert_eq!(history_keys(&test.commands()), [(reopened, key.unwrap())]);
 }
+
+#[gpui::test]
+fn a_large_favicon_is_shrunk_to_the_size_it_shows_at(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::FaviconChanged(
+        tab,
+        Some(crate::engine::Frame {
+            width: 128,
+            height: 128,
+            device_pixel_ratio: 1.,
+            bgra: vec![0xff; 128 * 128 * 4],
+        }),
+    ));
+    let size = test.read(|browser, _| {
+        let shown = browser.tabs.iter().find(|shown| shown.id == tab).unwrap();
+        shown.favicon.as_ref().map(|favicon| favicon.size(0))
+    });
+    assert_eq!(
+        size,
+        Some(gpui::size(gpui::DevicePixels(32), gpui::DevicePixels(32)))
+    );
+}

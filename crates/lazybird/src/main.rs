@@ -2,6 +2,7 @@ mod bookmarks;
 mod browser;
 mod downloads;
 mod engine;
+mod favicon;
 mod hub;
 mod location_bar;
 mod page;

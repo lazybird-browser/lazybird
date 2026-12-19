@@ -19,12 +19,12 @@ const GLOW_SIZE: f32 = 8.;
 pub(super) struct TopSite {
     url: SharedString,
     title: SharedString,
-    favicon: Option<Arc<Image>>,
+    pub(super) favicon: Option<Arc<Image>>,
 }
 
 #[derive(Default)]
 pub(super) struct NewTabPage {
-    top_sites: Vec<TopSite>,
+    pub(super) top_sites: Vec<TopSite>,
     /// The pointer position, relative to the page's origin.
     pointer: Option<Point<Pixels>>,
     /// The page's bounds in the window at the last paint.
@@ -93,9 +93,13 @@ impl Browser {
                 // site by its host.
                 title: host_of(&page.url).into(),
                 url: page.url.into(),
-                favicon: page
-                    .favicon_png
-                    .map(|png| Arc::new(Image::from_bytes(ImageFormat::PNG, png))),
+                favicon: page.favicon_png.map(|png| {
+                    let png = crate::favicon::shrink_favicon_png(
+                        png,
+                        crate::favicon::NEW_TAB_PAGE_FAVICON,
+                    );
+                    Arc::new(Image::from_bytes(ImageFormat::PNG, png))
+                }),
             })
             .collect();
         cx.notify();
