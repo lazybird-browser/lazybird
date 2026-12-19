@@ -30,6 +30,8 @@ const PINNED_TILE_GAP: f32 = 4.;
 /// The padding on each side of the sidebar's list of tabs: `p_2`.
 const TAB_LIST_PADDING: f32 = 8.;
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
+const SIDEBAR_EDGE_FADE: Duration = Duration::from_millis(150);
+const SIDEBAR_EDGE_OPACITY: f32 = 0.35;
 /// The sidebar has a footer only when it holds the toolbar.
 pub(super) const FOOTER_HEIGHT: f32 = 40.;
 
@@ -546,9 +548,9 @@ impl Browser {
             )
     }
 
-    fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let on_right = self.sidebar_on_right();
-        div()
+        let edge = div()
             .id("sidebar-edge")
             .absolute()
             .top_0()
@@ -557,7 +559,13 @@ impl Browser {
             .when(!on_right, |this| this.right_0())
             .w(px(5.))
             .cursor_col_resize()
-            .hover(|this| this.bg(theme.accent.opacity(0.35)))
+            .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
+                if this.sidebar_edge_hovered != *hovered {
+                    this.sidebar_edge_hovered = *hovered;
+                    this.sidebar_edge_fades += 1;
+                    cx.notify();
+                }
+            }))
             .on_drag(DraggedSidebarEdge, |_, _, _, cx| {
                 cx.new(|_| DraggedSidebarEdge)
             })
@@ -567,7 +575,20 @@ impl Browser {
                     this.save_ui_state(cx);
                     cx.notify();
                 }
-            }))
+            }));
+        if self.sidebar_edge_fades == 0 {
+            return edge.into_any_element();
+        }
+        let hovered = self.sidebar_edge_hovered;
+        edge.with_animation(
+            ("sidebar-edge-fade", self.sidebar_edge_fades),
+            Animation::new(SIDEBAR_EDGE_FADE).with_easing(ease_out_quint()),
+            move |edge, delta| {
+                let shown = if hovered { delta } else { 1. - delta };
+                edge.bg(theme.accent.opacity(SIDEBAR_EDGE_OPACITY * shown))
+            },
+        )
+        .into_any_element()
     }
 
     /// GPUI gets no mouse events over the native view of the page. So a scrim covers the page, to find when the pointer

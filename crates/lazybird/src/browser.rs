@@ -282,6 +282,9 @@ pub struct Browser {
     /// These counters are part of the IDs of the slide animations. So each change starts its slide again.
     sidebar_toggles: usize,
     peek_count: usize,
+    sidebar_edge_hovered: bool,
+    /// Part of the ID of the edge's fade, so each change of `sidebar_edge_hovered` starts the fade again.
+    sidebar_edge_fades: usize,
     /// Every window shares the bookmarks.
     bookmarks: Rc<RefCell<Bookmarks>>,
     /// The pointer is over the toolbar or the bookmarks bar. With the on-hover setting, this shows the bookmarks bar.
@@ -489,6 +492,8 @@ impl Browser {
             peek_task: None,
             sidebar_toggles: 0,
             peek_count: 0,
+            sidebar_edge_hovered: false,
+            sidebar_edge_fades: 0,
             bookmarks,
             bookmarks_bar_hovered: false,
             bookmarks_bar_slide: None,
