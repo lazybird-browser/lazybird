@@ -16,8 +16,10 @@
     host.style.cssText =
         "all: initial !important; position: fixed !important; z-index: 1000000000 !important; display: none !important;";
     const root = host.attachShadow({ mode: "closed" });
-    root.innerHTML = `
-        <style>
+    // Pages that enforce Trusted Types, as YouTube does, reject a string assigned to innerHTML, so the button is built
+    // element by element.
+    const style = document.createElement("style");
+    style.textContent = `
             button {
                 all: initial;
                 box-sizing: border-box;
@@ -48,14 +50,22 @@
                 fill: white;
                 stroke: none;
             }
-        </style>
-        <button type="button" title="Watch in Picture-in-Picture" aria-label="Watch in Picture-in-Picture">
-            <svg viewBox="0 0 40 30">
-                <rect x="2" y="2" width="36" height="26" rx="4"/>
-                <rect class="window" x="19" y="14" width="15" height="10" rx="2"/>
-            </svg>
-        </button>`;
-    const button = root.querySelector("button");
+    `;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = "Watch in Picture-in-Picture";
+    button.setAttribute("aria-label", "Watch in Picture-in-Picture");
+    const SVG = "http://www.w3.org/2000/svg";
+    const icon = document.createElementNS(SVG, "svg");
+    icon.setAttribute("viewBox", "0 0 40 30");
+    for (const [x, y, width, height, rx, className] of [[2, 2, 36, 26, 4, ""], [19, 14, 15, 10, 2, "window"]]) {
+        const rect = document.createElementNS(SVG, "rect");
+        for (const [name, value] of Object.entries({ x, y, width, height, rx })) rect.setAttribute(name, value);
+        if (className) rect.setAttribute("class", className);
+        icon.appendChild(rect);
+    }
+    button.appendChild(icon);
+    root.append(style, button);
 
     let video = null;
     let pointer = null;
