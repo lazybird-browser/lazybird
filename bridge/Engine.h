@@ -42,6 +42,7 @@ enum class ClosedTabHistory {
 
 class Engine;
 class ExtensionPopupInShell;
+class PictureInPictureInShell;
 class View;
 
 // Each window has one page host for each pane: the main pane with the active tab, the second pane of a split, and the
@@ -103,7 +104,7 @@ public:
     void open_window(LbWindowId, WebView::IsPrivate);
     void close_window(LbWindowId);
     void set_focused_window(LbWindowId);
-    void set_window_display(LbWindowId, Optional<u64> display_id, double refresh_rate);
+    void set_window_display(LbWindowId, Optional<u64> display_id, double refresh_rate, Gfx::IntSize screen_size);
     void report_window(LbWindowId, ShellWindowReport const&);
     // The shell did an extension's request for its windows, or failed to with the error.
     void window_request_done(u64 request_id, Optional<ByteString> error, Optional<LbWindowId> new_window);
@@ -130,7 +131,10 @@ public:
     void begin_synchronized_resize(LbWindowId, LbPane, u64 token);
     void await_synchronized_resize_frame(LbWindowId, LbPane, u64 token, Gfx::IntSize);
     void commit_synchronized_resize(LbWindowId, LbPane, u64 token);
+    // Also finds the view of an extension's popup or of a picture-in-picture window, to which the shell sends input as
+    // to a tab.
     View* find_tab(LbTabId);
+    void resize_tab(LbTabId, Web::DevicePixelSize, double device_pixel_ratio);
     Optional<LbTabId> tab_of_view(u64 view_id) const;
     Optional<LbWindowId> window_of(LbTabId) const;
     Optional<LbTabId> active_tab_of_focused_window() const;
@@ -182,6 +186,10 @@ public:
     void extension_popup_shown(LbTabId popup_tab);
     void close_extension_popup_of(LbTabId owner_tab);
 
+    void picture_in_picture_did_open(PictureInPictureInShell&);
+    void picture_in_picture_will_close(PictureInPictureInShell&);
+    void close_picture_in_picture(LbTabId);
+
 private:
     Engine(ByteString ladybird_app_directory, LbCallbacks callbacks);
 
@@ -216,6 +224,8 @@ private:
     virtual void show_extension_notice(String const& title, String const& text) override;
     virtual void extensions_did_change() override;
     virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;
+    virtual bool supports_picture_in_picture() const override { return true; }
+    virtual OwnPtr<WebView::PictureInPictureWindow> create_picture_in_picture_window(WebView::WebContentPage& requesting_page, WebView::CanonicalTraversable&, Gfx::IntSize video_size) override;
 
     bool websites_prefer_dark() const;
     void update_theme();
@@ -240,6 +250,8 @@ private:
         WebView::IsPrivate is_private { WebView::IsPrivate::No };
         Optional<u64> display_id;
         double refresh_rate { 60.0 };
+        // The size of HeadlessWebView's screen, until the shell tells the window's own.
+        Gfx::IntSize screen_size { 1920, 1080 };
     };
     static void apply_window_display(View&, WindowState const&);
 
@@ -275,6 +287,8 @@ private:
     LbWindowId m_focused_window { 0 };
     // The shell sends input to the popup by its tab ID, as it does to a tab. The application owns the popup.
     ExtensionPopupInShell* m_popup { nullptr };
+    // Ladybird's PictureInPictureManager owns the windows. A window that the manager retired stays until its page closes.
+    HashMap<LbTabId, PictureInPictureInShell*> m_picture_in_pictures;
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };

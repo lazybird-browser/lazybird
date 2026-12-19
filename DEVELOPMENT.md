@@ -146,25 +146,27 @@ Notes:
 
 `crates/lazybird/src`:
 
-| File              | What it holds                                                         |
-| ----------------- | --------------------------------------------------------------------- |
-| `main.rs`         | Startup, the key bindings and the menu bar                            |
-| `engine.rs`       | Commands to the engine, and its callbacks as `EngineEvent`s           |
-| `hub.rs`          | What the windows share, and the routing of the engine's events        |
-| `browser.rs`      | A browser window: its tabs, toolbar and page area                     |
-| `browser/*.rs`    | The parts of a window: sidebar, tab strip, menus, dialogs, find bar … |
-| `page_view.rs`    | The native view that shows a page's remote layer                      |
-| `page.rs`         | The page area that paints copies of the frames                        |
-| `native_menu.rs`  | On macOS, the system's menus that open at the pointer                 |
-| `about_panel.rs`  | On macOS, the system's About panel                                    |
-| `resize_sync.rs`  | Resizing the page together with its window                            |
-| `location_bar.rs` | The location bar and its suggestions                                  |
-| `downloads.rs`    | The downloads, which each window's downloads panel shows              |
-| `bookmarks.rs`    | The bookmarks                                                         |
-| `session.rs`      | The session, which restores the windows and tabs                      |
-| `ui_state.rs`     | What the interface remembers of itself, such as the chosen themes     |
-| `theme.rs`        | The chrome's colors: Ladybird's color themes and Zed's themes         |
-| `zed_themes.rs`   | Zed's theme extensions: the extension API, and the installed themes   |
+| File                    | What it holds                                                         |
+| ----------------------- | --------------------------------------------------------------------- |
+| `main.rs`               | Startup, the key bindings and the menu bar                            |
+| `engine.rs`             | Commands to the engine, and its callbacks as `EngineEvent`s           |
+| `hub.rs`                | What the windows share, and the routing of the engine's events        |
+| `browser.rs`            | A browser window: its tabs, toolbar and page area                     |
+| `browser/*.rs`          | The parts of a window: sidebar, tab strip, menus, dialogs, find bar … |
+| `page_view.rs`          | The native view that shows a page's remote layer                      |
+| `page.rs`               | The page area that paints copies of the frames                        |
+| `native_menu.rs`        | On macOS, the system's menus that open at the pointer                 |
+| `about_panel.rs`        | On macOS, the system's About panel                                    |
+| `resize_sync.rs`        | Resizing the page together with its window                            |
+| `picture_in_picture.rs` | The floating window of a video in picture-in-picture                  |
+| `floating_window.rs`    | On macOS, what makes that window float and keep its video's shape     |
+| `location_bar.rs`       | The location bar and its suggestions                                  |
+| `downloads.rs`          | The downloads, which each window's downloads panel shows              |
+| `bookmarks.rs`          | The bookmarks                                                         |
+| `session.rs`            | The session, which restores the windows and tabs                      |
+| `ui_state.rs`           | What the interface remembers of itself, such as the chosen themes     |
+| `theme.rs`              | The chrome's colors: Ladybird's color themes and Zed's themes         |
+| `zed_themes.rs`         | Zed's theme extensions: the extension API, and the installed themes   |
 
 ## How the parts work
 
@@ -401,6 +403,25 @@ Notes:
   gives that `.icns` to AppKit (`setApplicationIconImage:`) at startup, and the Dock shows it while
   Lazybird runs, in the default appearance only. In the bundle, macOS shows the asset catalog's icon,
   in each icon style.
+- **Picture-in-picture.** Ladybird plays a video in picture-in-picture in a page of its own, which
+  its UI shows in a window (`WebView::PictureInPictureWindow`). The bridge's
+  `PictureInPictureInShell` (`bridge/PictureInPicture.cpp`) is that page's view, a tab whose ID is
+  the video's tab's with the top bit set. It reports opening, resizing and closing through the
+  `picture_in_picture` callback, and its page's frames and cursor as a tab's. With remote layers, it
+  has a page host of its own. `picture_in_picture.rs` shows it in a GPUI pop-up window, which on
+  macOS is a nonactivating panel above every window and on every space; `floating_window.rs` keeps
+  it on screen when the app is inactive, makes it resizable and keeps the video's aspect ratio.
+  Elsewhere it is a normal window. A press that the page doesn't cancel moves the window, so
+  Ladybird's controls in it still work.
+  - The button that pops a video out is a script (`browser/picture_in_picture_button.js`) that the
+    browser runs in each page when it loads, with `lb_tab_run_script`. It is the page's own element,
+    so its click counts as the user's and can call `requestPictureInPicture()`. Ladybird paints an
+    element of `z-index: 2147483647` under a video, so the button's is lower.
+  - Ladybird's controls in the window have no speed or volume, and the shell can't add to them. So
+    the shell draws a speed button and a volume slider over them, where Ladybird's layout leaves
+    room, and sets the video's speed and volume with a script in the video's tab. The page view
+    tells the window where the pointer moves (`set_pointer_listener`), since a nonactivating panel
+    hears of no moves over a native view.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
   while the active tab shows the new tab page at less than full opacity, the window draws the blur,
@@ -518,6 +539,9 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/lazybird.so
   to share its textures (dmabuf) and GPUI to show a texture of another process.
 - An extension's popup window (`windows.create({ type: "popup" })`) opens as a normal window. A
   minimized window doesn't report that it is minimized, since GPUI can't tell.
+- Picture-in-picture's speed and volume controls start at normal speed and full volume, whatever
+  the video's are, and don't reach a video in a frame of another site. On Wayland the window doesn't
+  float above the others.
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the defaults,
   swipes between pages don't exist, the automation channel can't take screenshots, and the pages'
   hidden and image cursors show as the arrow.

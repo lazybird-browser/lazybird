@@ -15,6 +15,7 @@ use crate::{
         AppearanceSettings, ClipboardContent, Engine, EngineEvent, ExtensionAction, TabId,
         TabSettings, WindowChange, WindowId, profile_directory,
     },
+    picture_in_picture::PictureInPicture,
     session::{Session, SessionTab, SessionWindow},
     theme::ThemeRegistry,
     ui_state::UiState,
@@ -632,6 +633,25 @@ impl Hub {
             .or_else(|| self.windows.last().map(|window| window.handle))
     }
 
+    /// Brings the tab and its window to the front.
+    pub fn show_tab(tab: TabId, cx: &mut App) {
+        if let Some(handle) = Self::owner_of(tab, cx) {
+            handle
+                .update(cx, |browser, window, cx| browser.show_tab(tab, window, cx))
+                .ok();
+        }
+    }
+
+    /// The display of the tab's window.
+    pub fn display_of_tab(tab: TabId, cx: &mut App) -> Option<gpui::DisplayId> {
+        Self::owner_of(tab, cx)?
+            .update(cx, |_, window, cx| {
+                window.display(cx).map(|display| display.id())
+            })
+            .ok()
+            .flatten()
+    }
+
     /// The tab can also be an extension popup of the browser.
     fn owner_of(tab: TabId, cx: &App) -> Option<WindowHandle<Browser>> {
         Self::global(cx)
@@ -665,6 +685,10 @@ impl Hub {
     }
 
     fn send_to_owner(tab: TabId, event: EngineEvent, cx: &mut App) {
+        if PictureInPicture::has_window(tab, cx) {
+            PictureInPicture::send_tab_event(tab, event, cx);
+            return;
+        }
         match Self::owner_of(tab, cx) {
             Some(handle) => Self::send(Some(handle), event, cx),
             None => {
@@ -812,6 +836,7 @@ impl Hub {
             EngineEvent::ExtensionPopup(ref change) => {
                 Self::send_to_owner(change.owner_tab, event, cx)
             }
+            EngineEvent::PictureInPicture(change) => PictureInPicture::dispatch(change, cx),
             EngineEvent::TabClosed(tab)
             | EngineEvent::TabDiscarded(tab)
             | EngineEvent::TitleChanged(tab, _)

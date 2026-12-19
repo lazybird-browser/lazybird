@@ -123,6 +123,7 @@ actions!(
     ]
 );
 
+const PICTURE_IN_PICTURE_BUTTON: &str = include_str!("browser/picture_in_picture_button.js");
 const DEFAULT_SIDEBAR_WIDTH: f32 = 240.;
 const MIN_SIDEBAR_WIDTH: f32 = 160.;
 const MAX_SIDEBAR_WIDTH: f32 = 480.;
@@ -672,12 +673,16 @@ impl Browser {
                 }
             }
             EngineEvent::LoadingChanged(tab, is_loading) => {
-                if let Some(tab) = self.tab_mut(tab) {
-                    tab.is_loading = is_loading;
-                }
-                // When a page finishes loading, the find matches can change.
+                let Some(tab_state) = self.tab_mut(tab) else {
+                    return;
+                };
+                tab_state.is_loading = is_loading;
                 if !is_loading {
+                    // When a page finishes loading, the find matches can change.
                     self.refresh_find(tab, cx);
+                    if let Some(engine) = &self.engine {
+                        engine.run_script(tab, PICTURE_IN_PICTURE_BUTTON);
+                    }
                 }
             }
             EngineEvent::NavigationChanged {
@@ -954,10 +959,11 @@ impl Browser {
                 .downloads
                 .update(cx, |downloads, cx| downloads.remove(id, cx)),
             // The clipboard belongs to the app, so the hub reads and writes it. The hub also does the requests of
-            // extensions for the windows.
+            // extensions for the windows, and picture-in-picture windows are windows of their own.
             EngineEvent::ReadClipboard(_)
             | EngineEvent::WriteClipboard(_)
-            | EngineEvent::WindowRequest(_) => {}
+            | EngineEvent::WindowRequest(_)
+            | EngineEvent::PictureInPicture(_) => {}
         }
         self.sync_location_bar(cx);
         cx.notify();
@@ -1274,6 +1280,14 @@ impl Browser {
             window.focus(&self.page_focus, cx);
         }
         Some(tab)
+    }
+
+    /// Brings the window to the front with the tab, as when the user leaves the tab's picture-in-picture window.
+    pub fn show_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        // The picture-in-picture window, which asks for this, doesn't make the app active.
+        cx.activate(true);
+        window.activate_window();
+        self.activate_tab(tab, window, cx);
     }
 
     fn activate_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
@@ -2313,10 +2327,12 @@ fn window_display(window: &Window, cx: &gpui::App) -> Option<WindowDisplay> {
     let refresh_rate = display
         .refresh_interval()
         .map_or(60., |interval| 1. / interval.as_secs_f64());
+    let screen = display.visible_bounds().size;
     Some(WindowDisplay {
         // Only on macOS is GPUI's display ID the one that the Compositor knows: the `CGDirectDisplayID`.
         id: cfg!(target_os = "macos").then(|| u64::from(display.id())),
         refresh_rate,
+        screen_size: (screen.width.as_f32() as u32, screen.height.as_f32() as u32),
     })
 }
 
@@ -2343,7 +2359,7 @@ fn message(text: impl Into<SharedString>, theme: Theme) -> AnyElement {
         .into_any_element()
 }
 
-fn render_image(frame: Frame) -> Option<Arc<RenderImage>> {
+pub(crate) fn render_image(frame: Frame) -> Option<Arc<RenderImage>> {
     let Frame {
         width,
         height,

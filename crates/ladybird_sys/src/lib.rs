@@ -29,6 +29,7 @@ pub const LB_MOUSE_UP: u32 = 1;
 pub const LB_MOUSE_MOVE: u32 = 2;
 pub const LB_MOUSE_LEAVE: u32 = 3;
 pub const LB_MOUSE_WHEEL: u32 = 4;
+pub const LB_MOUSE_CANCEL: u32 = 5;
 
 pub const LB_KEY_DOWN: u32 = 0;
 pub const LB_KEY_UP: u32 = 1;
@@ -257,6 +258,29 @@ pub const LB_PANE_EXTENSION_POPUP: u32 = 2;
 pub const LB_EXTENSION_POPUP_OPEN: u32 = 0;
 pub const LB_EXTENSION_POPUP_RESIZE: u32 = 1;
 pub const LB_EXTENSION_POPUP_CLOSE: u32 = 2;
+
+pub const LB_PICTURE_IN_PICTURE_OPEN: u32 = 0;
+pub const LB_PICTURE_IN_PICTURE_RESIZE: u32 = 1;
+pub const LB_PICTURE_IN_PICTURE_REMOTE_LAYER: u32 = 2;
+pub const LB_PICTURE_IN_PICTURE_BACK_TO_TAB: u32 = 3;
+pub const LB_PICTURE_IN_PICTURE_PRESS_HANDLED: u32 = 4;
+pub const LB_PICTURE_IN_PICTURE_CLOSE: u32 = 5;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbPictureInPicture {
+    pub event: u32,
+    pub tab: LbTabId,
+    pub owner_tab: LbTabId,
+    pub width: u32,
+    pub height: u32,
+    pub minimum_width: u32,
+    pub minimum_height: u32,
+    pub maximum_width: u32,
+    pub maximum_height: u32,
+    pub context_id: u32,
+    pub page_claimed_press: bool,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -543,6 +567,8 @@ pub struct LbCallbacks {
     pub window_request: unsafe extern "C" fn(context: *mut c_void, request: *const LbWindowRequest),
     pub page_background_changed:
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, color: u32),
+    pub picture_in_picture:
+        unsafe extern "C" fn(context: *mut c_void, update: *const LbPictureInPicture),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -831,6 +857,8 @@ unsafe extern "C" {
         has_display_id: bool,
         display_id: u64,
         refresh_rate: f64,
+        screen_width: u32,
+        screen_height: u32,
     );
     pub safe fn lb_window_begin_synchronized_resize(window: LbWindowId, pane: u32) -> u64;
     pub safe fn lb_window_await_synchronized_resize_frame(
@@ -896,6 +924,7 @@ unsafe extern "C" {
     );
     pub safe fn lb_engine_extension_popup_shown(popup_tab: LbTabId);
     pub safe fn lb_engine_close_extension_popup(owner_tab: LbTabId);
+    pub safe fn lb_picture_in_picture_close(tab: LbTabId);
     pub safe fn lb_engine_send_extension_actions();
     pub safe fn lb_tab_resize(tab: LbTabId, width: u32, height: u32, device_pixel_ratio: f64);
     pub fn lb_tab_load(
@@ -1008,6 +1037,7 @@ unsafe extern "C" {
         script: *const c_char,
         script_length: usize,
     );
+    pub unsafe fn lb_tab_run_script(tab: LbTabId, script: *const c_char, script_length: usize);
     pub unsafe fn lb_engine_set_tab_settings(settings: *const LbTabSettings);
     pub safe fn lb_system_accent_color() -> u32;
     pub safe fn lb_ladybird_commit() -> *const c_char;

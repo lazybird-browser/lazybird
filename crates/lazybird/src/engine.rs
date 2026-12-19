@@ -116,6 +116,7 @@ pub enum EngineEvent {
     /// `width` and `height` are in CSS pixels. Input to the popup's page goes to `popup_tab`.
     ExtensionPopup(ExtensionPopupChange),
     ExtensionPopupLayerChanged(WindowId, Option<NonZeroU32>),
+    PictureInPicture(PictureInPictureChange),
     DownloadChanged(Download),
     DownloadRemoved(u64),
     /// The shell must answer with [`Engine::dialog_closed`].
@@ -1010,6 +1011,43 @@ pub struct ExtensionPopupChange {
     pub height: u32,
 }
 
+/// A picture-in-picture window, which floats above the other windows and shows the video of `owner_tab`'s page. Input to
+/// the window's page goes to `tab`, as for a tab, and so does the window's size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PictureInPictureChange {
+    pub tab: TabId,
+    pub owner_tab: TabId,
+    pub event: PictureInPictureEvent,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum PictureInPictureEvent {
+    /// `layer` is the CoreAnimation context that shows the window's page. `None` when its frames come through
+    /// [`EngineEvent::FrameReady`].
+    Open {
+        size: PictureInPictureSize,
+        layer: Option<NonZeroU32>,
+    },
+    /// The video changed its shape. The window takes the new size.
+    Resize(PictureInPictureSize),
+    LayerChanged(Option<NonZeroU32>),
+    /// The user asked to watch the video in its tab again. The window closes with [`PictureInPictureEvent::Close`].
+    BackToTab,
+    /// The page handled the press of the primary button. A drag of a press that the page did not claim moves the window.
+    PressHandled {
+        page_claimed_press: bool,
+    },
+    Close,
+}
+
+/// In CSS pixels. The window keeps the aspect ratio of `size`, between `minimum` and `maximum`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PictureInPictureSize {
+    pub size: gpui::Size<f32>,
+    pub minimum: gpui::Size<f32>,
+    pub maximum: gpui::Size<f32>,
+}
+
 /// What the engine does with the history of a tab that closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClosedTabHistory {
@@ -1102,6 +1140,10 @@ pub enum Command {
     Evaluate {
         tab: TabId,
         request: u64,
+        script: String,
+    },
+    RunScript {
+        tab: TabId,
         script: String,
     },
     Stop(TabId),
@@ -1269,6 +1311,7 @@ pub enum Command {
     },
     ExtensionPopupShown(TabId),
     CloseExtensionPopup(TabId),
+    ClosePictureInPicture(TabId),
     RequestPreview(TabId),
     TakeScreenshot {
         tab: TabId,
@@ -1377,6 +1420,8 @@ pub struct WindowDisplay {
     /// display link times the frames.
     pub id: Option<u64>,
     pub refresh_rate: f64,
+    /// The part of the display that windows can use, in CSS pixels.
+    pub screen_size: (u32, u32),
 }
 
 /// The cursor that a page shows over itself.
@@ -1713,6 +1758,14 @@ impl Engine {
         });
     }
 
+    /// The page runs the script as a `javascript:` URL does, with no answer.
+    pub fn run_script(&self, tab: TabId, script: &str) {
+        self.send(Command::RunScript {
+            tab,
+            script: script.to_owned(),
+        });
+    }
+
     pub fn stop(&self, tab: TabId) {
         self.send(Command::Stop(tab));
     }
@@ -2032,6 +2085,11 @@ impl Engine {
         self.send(Command::CloseExtensionPopup(owner_tab));
     }
 
+    /// The user closed the picture-in-picture window without its controls. The video stops.
+    pub fn close_picture_in_picture(&self, tab: TabId) {
+        self.send(Command::ClosePictureInPicture(tab));
+    }
+
     /// [`EngineEvent::TabPreview`] answers with a picture of what the page last showed.
     pub fn request_preview(&self, tab: TabId) {
         self.send(Command::RequestPreview(tab));
@@ -2086,6 +2144,8 @@ fn run(shared: &Shared, command: Command) {
             display.id.is_some(),
             display.id.unwrap_or_default(),
             display.refresh_rate,
+            display.screen_size.0,
+            display.screen_size.1,
         ),
         Command::ReportWindow { window, report } => {
             let sys_report = sys::LbWindowReport {
@@ -2194,6 +2254,10 @@ fn run(shared: &Shared, command: Command) {
         } => {
             // SAFETY: The script is valid for the call. The call copies it.
             unsafe { sys::lb_tab_evaluate(tab, request, script.as_ptr().cast(), script.len()) };
+        }
+        Command::RunScript { tab, script } => {
+            // SAFETY: The script is valid for the call. The call copies it.
+            unsafe { sys::lb_tab_run_script(tab, script.as_ptr().cast(), script.len()) };
         }
         Command::Stop(tab) => sys::lb_tab_stop(tab),
         Command::AnswerExternalUrl {
@@ -2550,6 +2614,7 @@ fn run(shared: &Shared, command: Command) {
         }
         Command::ExtensionPopupShown(popup_tab) => sys::lb_engine_extension_popup_shown(popup_tab),
         Command::CloseExtensionPopup(owner_tab) => sys::lb_engine_close_extension_popup(owner_tab),
+        Command::ClosePictureInPicture(tab) => sys::lb_picture_in_picture_close(tab),
         Command::RequestPreview(tab) => sys::lb_tab_request_preview(tab),
         Command::TakeScreenshot {
             tab,
@@ -2749,7 +2814,37 @@ fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         extension_popup: on_extension_popup,
         window_request: on_window_request,
         page_background_changed: on_page_background_changed,
+        picture_in_picture: on_picture_in_picture,
     }
+}
+
+unsafe extern "C" fn on_picture_in_picture(
+    context: *mut c_void,
+    update: *const sys::LbPictureInPicture,
+) {
+    // SAFETY: The engine calls back with its context and an update that is valid for the call.
+    let (shared, update) = unsafe { (shared(context), &*update) };
+    let layer = NonZeroU32::new(update.context_id);
+    let size = PictureInPictureSize {
+        size: gpui::size(update.width as f32, update.height as f32),
+        minimum: gpui::size(update.minimum_width as f32, update.minimum_height as f32),
+        maximum: gpui::size(update.maximum_width as f32, update.maximum_height as f32),
+    };
+    let event = match update.event {
+        sys::LB_PICTURE_IN_PICTURE_OPEN => PictureInPictureEvent::Open { size, layer },
+        sys::LB_PICTURE_IN_PICTURE_RESIZE => PictureInPictureEvent::Resize(size),
+        sys::LB_PICTURE_IN_PICTURE_REMOTE_LAYER => PictureInPictureEvent::LayerChanged(layer),
+        sys::LB_PICTURE_IN_PICTURE_BACK_TO_TAB => PictureInPictureEvent::BackToTab,
+        sys::LB_PICTURE_IN_PICTURE_PRESS_HANDLED => PictureInPictureEvent::PressHandled {
+            page_claimed_press: update.page_claimed_press,
+        },
+        _ => PictureInPictureEvent::Close,
+    };
+    shared.send(EngineEvent::PictureInPicture(PictureInPictureChange {
+        tab: update.tab,
+        owner_tab: update.owner_tab,
+        event,
+    }));
 }
 
 unsafe extern "C" fn on_page_background_changed(context: *mut c_void, tab: TabId, color: u32) {

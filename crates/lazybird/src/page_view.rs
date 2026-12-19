@@ -16,7 +16,10 @@ use std::{
 };
 
 use anyhow::Result;
-use gpui::{App, CursorStyle, FocusHandle, Focusable as _, Hsla, NativeView, Window};
+use gpui::{
+    App, CursorStyle, FocusHandle, Focusable as _, Hsla, NativeView, Pixels, Point, Window, point,
+    px,
+};
 use ladybird_sys as sys;
 use objc2::{
     class, msg_send,
@@ -39,6 +42,7 @@ const PIXELS_PER_WHEEL_LINE: f64 = 40.;
 const TRACKING_MOUSE_ENTERED_AND_EXITED: usize = 0x01;
 const TRACKING_MOUSE_MOVED: usize = 0x02;
 const TRACKING_ACTIVE_IN_ACTIVE_APP: usize = 0x40;
+const TRACKING_ACTIVE_ALWAYS: usize = 0x80;
 const TRACKING_IN_VISIBLE_RECT: usize = 0x200;
 
 // NSEventPhase
@@ -53,6 +57,9 @@ const PHASE_MAY_BEGIN: usize = 1 << 5;
 const SWIPE_TRACKING_LOCK_DIRECTION: usize = 1 << 0;
 const SWIPE_TRACKING_CLAMP_GESTURE_AMOUNT: usize = 1 << 1;
 
+/// In points. A press that the page does not claim moves a picture-in-picture window once the pointer moves this far.
+const WINDOW_DRAG_DISTANCE: f64 = 4.;
+
 /// In AppKit's units of a swipe's gesture amount. The swipe navigates when the fingers lift after they moved this far.
 const GESTURE_AMOUNT_TO_NAVIGATE: f64 = 0.3;
 
@@ -61,6 +68,8 @@ const MODIFIER_SHIFT: usize = 1 << 17;
 const MODIFIER_CONTROL: usize = 1 << 18;
 const MODIFIER_OPTION: usize = 1 << 19;
 const MODIFIER_COMMAND: usize = 1 << 20;
+
+type PointerListener = Box<dyn Fn(Option<Point<Pixels>>)>;
 
 struct State {
     engine: Engine,
@@ -83,6 +92,37 @@ struct State {
     latest_finger_event: RefCell<Option<Retained<AnyObject>>>,
     /// The page got a step of the current pinch. So the next steps continue the same gesture.
     pinching: Cell<bool>,
+    kind: PageViewKind,
+    /// The press of the primary button in a picture-in-picture window, which can move the window.
+    window_press: Cell<Option<WindowPress>>,
+    /// Hears where the pointer moved over the view, or that it left it, with `None`.
+    pointer_listener: RefCell<Option<PointerListener>>,
+}
+
+/// What the view shows its page in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PageViewKind {
+    BrowserWindow,
+    /// A window that floats above the others and shows a video. It follows the pointer also while Lazybird is in the
+    /// background, since Ladybird shows the window's controls on hover. A drag of its page moves it, and nothing zooms
+    /// its page, which is sized to the video.
+    PictureInPicture,
+}
+
+#[derive(Clone, Copy)]
+struct WindowPress {
+    /// On the screen, in points.
+    start: CGPoint,
+    claim: PressClaim,
+}
+
+/// The window waits for the page to handle the press before it moves, rather than guess while the page is busy. The page
+/// claims a press that it cancels, as its media controls do to scrub.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PressClaim {
+    Unknown,
+    Page,
+    Window,
 }
 
 /// `progress` goes from 0 to 1 as the fingers move. `finished` is `None` while the fingers are on the touchpad. When
@@ -113,6 +153,15 @@ pub struct PageView {
 
 impl PageView {
     pub fn new(engine: Engine, window: &mut Window, cx: &mut App) -> Result<Self> {
+        Self::new_of_kind(engine, PageViewKind::BrowserWindow, window, cx)
+    }
+
+    pub fn new_of_kind(
+        engine: Engine,
+        kind: PageViewKind,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> Result<Self> {
         let root_layer = CALayer::layer();
         root_layer.setBackgroundColor(Some(&cg_color(gpui::white())));
         // While the window shrinks, a frame can be larger than the page area. Show only the part that fits.
@@ -127,9 +176,13 @@ impl PageView {
             let _: () = msg_send![&*view, setLayer: &*root_layer];
             let _: () = msg_send![&*view, setWantsLayer: true];
 
+            let active = match kind {
+                PageViewKind::BrowserWindow => TRACKING_ACTIVE_IN_ACTIVE_APP,
+                PageViewKind::PictureInPicture => TRACKING_ACTIVE_ALWAYS,
+            };
             let options = TRACKING_MOUSE_ENTERED_AND_EXITED
                 | TRACKING_MOUSE_MOVED
-                | TRACKING_ACTIVE_IN_ACTIVE_APP
+                | active
                 | TRACKING_IN_VISIBLE_RECT;
             let area: Allocated<AnyObject> = msg_send![class!(NSTrackingArea), alloc];
             let area: Retained<AnyObject> = msg_send![
@@ -154,6 +207,9 @@ impl PageView {
             gesture: Cell::new(0),
             pinching: Cell::new(false),
             latest_finger_event: RefCell::default(),
+            kind,
+            window_press: Cell::new(None),
+            pointer_listener: RefCell::default(),
         });
         STATES.with_borrow_mut(|states| {
             states.insert(Retained::as_ptr(&view).addr(), state.clone());
@@ -367,6 +423,29 @@ impl PageView {
         }
     }
 
+    /// `listener` hears where the pointer moved over the view, also where GPUI draws over it, or that it left it, with
+    /// `None`. It runs in an AppKit callback, so it must not update the app.
+    pub fn set_pointer_listener(&self, listener: impl Fn(Option<Point<Pixels>>) + 'static) {
+        *self.state.pointer_listener.borrow_mut() = Some(Box::new(listener));
+    }
+
+    /// The page handled the press of the primary button, which it claimed if it cancelled it. A drag of a press that the
+    /// page did not claim moves a picture-in-picture window.
+    pub fn page_handled_press(&self, page_claimed_press: bool) {
+        if let Some(press) = self.state.window_press.get()
+            && press.claim == PressClaim::Unknown
+        {
+            self.state.window_press.set(Some(WindowPress {
+                claim: if page_claimed_press {
+                    PressClaim::Page
+                } else {
+                    PressClaim::Window
+                },
+                ..press
+            }));
+        }
+    }
+
     pub fn set_cursor(&self, cursor: &PageCursor) {
         let cursor = native_cursor(cursor);
         if self.state.hovered.get() && !self.state.covered.get() {
@@ -568,6 +647,12 @@ extern "C" fn mouse_down(this: &AnyObject, _: Sel, event: &AnyObject) {
     }
     let buttons = input.state.pressed_buttons.get() | button;
     input.state.pressed_buttons.set(buttons);
+    if input.state.kind == PageViewKind::PictureInPicture && button == sys::LB_BUTTON_PRIMARY {
+        input.state.window_press.set(Some(WindowPress {
+            start: mouse_location(),
+            claim: PressClaim::Unknown,
+        }));
+    }
     // SAFETY: As above.
     let click_count: isize = unsafe { msg_send![event, clickCount] };
 
@@ -596,6 +681,9 @@ extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
     if button == sys::LB_BUTTON_PRIMARY && input.state.control_click.replace(false) {
         button = sys::LB_BUTTON_SECONDARY;
     }
+    if button == sys::LB_BUTTON_PRIMARY {
+        input.state.window_press.set(None);
+    }
     // The page gets a button up only for a button that went down over the page. The pointer can be anywhere when the
     // button goes up.
     let pressed = input.state.pressed_buttons.get();
@@ -619,6 +707,69 @@ extern "C" fn mouse_up(this: &AnyObject, _: Sel, event: &AnyObject) {
             ..Default::default()
         },
     );
+}
+
+/// # Safety
+///
+/// `this` must be a page view. `event` must be a live mouse NSEvent, or `None` when the pointer left the view.
+unsafe fn tell_pointer_listener(state: &State, this: &AnyObject, event: Option<&AnyObject>) {
+    if let Some(listener) = &*state.pointer_listener.borrow() {
+        // SAFETY: The caller makes sure that `this` is a view and `event` is an event.
+        let position = event.map(|event| unsafe {
+            let in_window: CGPoint = msg_send![event, locationInWindow];
+            let position: CGPoint =
+                msg_send![this, convertPoint: in_window, fromView: ptr::null::<AnyObject>()];
+            point(px(position.x as f32), px(position.y as f32))
+        });
+        listener(position);
+    }
+}
+
+fn mouse_location() -> CGPoint {
+    // SAFETY: This NSEvent class method only reads where the pointer is.
+    unsafe { msg_send![class!(NSEvent), mouseLocation] }
+}
+
+/// Moves a picture-in-picture window with the drag of a press that the page did not claim. The window takes the press
+/// over, so the page sees it cancelled. Returns `true` when the window moves.
+///
+/// # Safety
+///
+/// `this` must be a page view. `event` must be a live mouse NSEvent.
+unsafe fn start_window_drag(this: &AnyObject, event: &AnyObject, input: &MouseInput) -> bool {
+    let Some(press) = input.state.window_press.get() else {
+        return false;
+    };
+    if press.claim != PressClaim::Window {
+        return false;
+    }
+    let location = mouse_location();
+    if (location.x - press.start.x).hypot(location.y - press.start.y) < WINDOW_DRAG_DISTANCE {
+        return false;
+    }
+    input.state.window_press.set(None);
+    input.state.pressed_buttons.set(0);
+    input.state.control_click.set(false);
+    input.state.engine.mouse_event(
+        input.tab,
+        &sys::LbMouseEvent {
+            r#type: sys::LB_MOUSE_CANCEL,
+            x: input.x,
+            y: input.y,
+            modifiers: input.modifiers,
+            ..Default::default()
+        },
+    );
+    // SAFETY: The caller makes sure that `this` is a view and `event` a mouse event. AppKit moves the window from a drag
+    // event as from the press.
+    unsafe {
+        let window: *mut AnyObject = msg_send![this, window];
+        if window.is_null() {
+            return false;
+        }
+        let _: () = msg_send![window, performWindowDragWithEvent: event];
+    }
+    true
 }
 
 /// Returns `false` when something that GPUI draws in front of the view takes the mouse event.
@@ -661,6 +812,12 @@ extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
+    // SAFETY: As above.
+    unsafe { tell_pointer_listener(&input.state, this, Some(event)) };
+    // SAFETY: As above.
+    if unsafe { start_window_drag(this, event, &input) } {
+        return;
+    }
     // A drag that started on the page continues to send moves wherever the pointer goes. Without a drag, the page gets
     // the pointer only where nothing covers the view. Where something covers the view, that thing sets the cursor.
     // SAFETY: As above.
@@ -700,6 +857,8 @@ extern "C" fn mouse_entered(this: &AnyObject, _: Sel, event: &AnyObject) {
     if let Some(state) = state_of(this) {
         state.hovered.set(true);
         // SAFETY: AppKit sends a page view its mouse events.
+        unsafe { tell_pointer_listener(&state, this, Some(event)) };
+        // SAFETY: AppKit sends a page view its mouse events.
         let covered = !unsafe { reaches_view(this, event) };
         state.covered.set(covered);
         if !covered {
@@ -711,6 +870,8 @@ extern "C" fn mouse_entered(this: &AnyObject, _: Sel, event: &AnyObject) {
 extern "C" fn mouse_exited(this: &AnyObject, _: Sel, event: &AnyObject) {
     if let Some(state) = state_of(this) {
         state.hovered.set(false);
+        // SAFETY: AppKit sends a page view its mouse events.
+        unsafe { tell_pointer_listener(&state, this, None) };
     }
     // SAFETY: AppKit sends a page view its mouse events.
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
@@ -737,6 +898,11 @@ extern "C" fn scroll_wheel(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
+    // Ladybird zooms the page for a scroll with Control held.
+    if input.state.kind == PageViewKind::PictureInPicture && input.modifiers & sys::LB_MOD_CTRL != 0
+    {
+        return;
+    }
     // SAFETY: As above.
     let (is_precise, delta_x, delta_y, phase, momentum_phase) = unsafe {
         let is_precise: bool = msg_send![event, hasPreciseScrollingDeltas];
@@ -807,6 +973,9 @@ extern "C" fn magnify(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
+    if input.state.kind == PageViewKind::PictureInPicture {
+        return;
+    }
     // SAFETY: As above.
     let (magnification, phase) = unsafe {
         let magnification: f64 = msg_send![event, magnification];
@@ -843,6 +1012,9 @@ extern "C" fn swipe(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(tab) = state.tab.get() else {
         return;
     };
+    if state.kind == PageViewKind::PictureInPicture {
+        return;
+    }
     // SAFETY: AppKit sends a page view its gesture events.
     let delta_x: f64 = unsafe { msg_send![event, deltaX] };
     // AppKit's deltaX is positive for a swipe to the left, which goes back, as in Chromium.

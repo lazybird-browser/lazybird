@@ -15,11 +15,29 @@ pub struct SwipeUpdate {
     pub finished: Option<bool>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum PageViewKind {
+    BrowserWindow,
+    PictureInPicture,
+}
+
 pub enum PageView {}
 
 impl PageView {
     pub fn new(_: Engine, _: &mut Window, _: &mut App) -> Result<Self> {
         bail!("pages have a native view only on macOS")
+    }
+
+    pub fn new_of_kind(_: Engine, _: PageViewKind, _: &mut Window, _: &mut App) -> Result<Self> {
+        bail!("pages have a native view only on macOS")
+    }
+
+    pub fn page_handled_press(&self, _: bool) {
+        match *self {}
+    }
+
+    pub fn set_pointer_listener(&self, _: impl Fn(Option<gpui::Point<gpui::Pixels>>) + 'static) {
+        match *self {}
     }
 
     pub fn native_view(&self) -> NativeView {

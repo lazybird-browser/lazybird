@@ -10,6 +10,7 @@ mod location_bar;
 mod menus;
 mod new_tab_page;
 mod page_background;
+mod picture_in_picture;
 mod prompts;
 mod screenshot;
 mod site_settings;

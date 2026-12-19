@@ -89,6 +89,21 @@ impl PageState {
         }
     }
 
+    /// The window takes the press over, as to move itself, so the page sees the press cancelled.
+    pub fn cancel_press(&mut self, engine: &Engine, tab: TabId) {
+        self.control_click = false;
+        if std::mem::take(&mut self.pressed_buttons) == 0 {
+            return;
+        }
+        engine.mouse_event(
+            tab,
+            &sys::LbMouseEvent {
+                r#type: sys::LB_MOUSE_CANCEL,
+                ..Default::default()
+            },
+        );
+    }
+
     /// The next paint then tells the engine the page's size. Call this when the page area shows another tab.
     pub fn forget_reported_size(&mut self) {
         self.reported = None;
@@ -399,6 +414,25 @@ pub fn synchronized_page_size_tracker(
                 &state,
                 Some((&resize_sync, pane)),
             )
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+}
+
+/// Tells the engine the size of a page that shows in a remote layer, without synchronizing the window's resizes with the
+/// page.
+pub fn page_size_tracker(
+    engine: Engine,
+    tab: TabId,
+    state: Rc<RefCell<PageState>>,
+) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            report_size(&engine, tab, bounds, window.scale_factor(), &state, None)
         },
     )
     .absolute()

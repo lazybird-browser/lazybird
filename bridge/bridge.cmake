@@ -6,6 +6,7 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DownloadsPage.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/PictureInPicture.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SessionHistorySnapshotStorage.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/TabHistories.cpp"

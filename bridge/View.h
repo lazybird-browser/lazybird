@@ -23,6 +23,8 @@ public:
     // page opened.
     static ErrorOr<NonnullOwnPtr<View>> create(Engine&, LbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
     static ErrorOr<NonnullOwnPtr<View>> create_extension_popup(Engine&, LbTabId, WebView::ViewImplementation& owner_view);
+    // The view of a picture-in-picture window shows the traversable that Ladybird made for the owner's video.
+    static ErrorOr<NonnullOwnPtr<View>> create_picture_in_picture(Engine&, LbTabId, WebView::ViewImplementation& owner_view, WebView::CanonicalTraversable&, Web::DevicePixelSize, double device_pixel_ratio);
 
     virtual ~View() override;
 
@@ -62,6 +64,7 @@ public:
 
     // Runs the script in the page's console. A result that is not a string comes back empty.
     void evaluate(u64 request_id, ByteString const& script);
+    void run_script(ByteString const& script);
 
     void request_preview();
     void capture_screenshot(u64 request_id, bool full_page);
@@ -130,6 +133,7 @@ private:
     Engine& m_engine;
     LbTabId m_tab_id { 0 };
     bool m_closing { false };
+    bool m_is_picture_in_picture { false };
     bool m_discarding { false };
     bool m_has_presented_in_remote_layer { false };
     Optional<bool> m_reported_can_go_back;

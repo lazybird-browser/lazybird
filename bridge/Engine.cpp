@@ -13,12 +13,15 @@
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/PageHost.h>
+#include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/URL.h>
+#include <LibWebView/WebContentPage.h>
 
 #include "Clipboard.h"
 #include "Engine.h"
 #include "Extensions.h"
 #include "ExternalURLHandler.h"
+#include "PictureInPicture.h"
 #include "View.h"
 
 #include <stdlib.h>
@@ -104,6 +107,8 @@ void DownloadObserver::download_updated(WebView::FileDownloader::Download const&
 Engine::~Engine()
 {
     WebView::ExtensionTabs::set_ui_window_request_handler({});
+    // The application ends the windows only after the engine's own members are gone, which the windows use.
+    WebView::PictureInPictureManager::the().destroy_all_windows();
     save_tab_histories();
     close_all_tabs();
 }
@@ -124,9 +129,101 @@ View* Engine::find_tab(LbTabId tab_id)
         // The shell sends input to an extension's popup by its tab ID, as it does to a tab.
         if (m_popup && m_popup->popup_view().tab_id() == tab_id)
             return &m_popup->popup_view();
+        if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
+            return &(*picture_in_picture)->view();
         return nullptr;
     }
     return it->value.ptr();
+}
+
+void Engine::resize_tab(LbTabId tab_id, Web::DevicePixelSize size, double device_pixel_ratio)
+{
+    // A picture-in-picture window is no viewport for new tabs to start with.
+    if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value()) {
+        (*picture_in_picture)->did_resize(size, device_pixel_ratio);
+        return;
+    }
+    set_last_viewport(size, device_pixel_ratio);
+    if (auto* view = find_tab(tab_id))
+        view->resize(size, device_pixel_ratio);
+}
+
+// Each picture-in-picture window has a page host of its own, apart from those of the browser windows.
+static u64 picture_in_picture_page_host_id(LbTabId tab_id)
+{
+    return (1ull << 63) | tab_id;
+}
+
+OwnPtr<WebView::PictureInPictureWindow> Engine::create_picture_in_picture_window(WebView::WebContentPage& requesting_page, WebView::CanonicalTraversable& traversable, Gfx::IntSize video_size)
+{
+    auto& owner_view = requesting_page.view();
+    Optional<LbTabId> owner_tab;
+    for (auto const& [tab_id, view] : m_tabs) {
+        if (view.ptr() == &owner_view)
+            owner_tab = tab_id;
+    }
+    // Only a tab's video goes to a window. An extension's popup has no place to show the video when it closes.
+    if (!owner_tab.has_value())
+        return {};
+
+    auto screen_size = WindowState {}.screen_size;
+    auto window_id = window_of(*owner_tab);
+    if (auto window = window_id.has_value() ? m_windows.get(*window_id) : Optional<WindowState&> {}; window.has_value())
+        screen_size = window->screen_size;
+
+    auto size = WebView::PictureInPictureWindow::initial_size(video_size, screen_size);
+    auto device_pixel_ratio = owner_view.device_pixel_ratio();
+    auto device_size = (size.to_type<double>() * device_pixel_ratio).to_rounded<int>().to_type<Web::DevicePixels>();
+    auto view = View::create_picture_in_picture(*this, lb_allocate_tab_id(), owner_view, traversable, device_size, device_pixel_ratio);
+    if (view.is_error()) {
+        warnln("Lazybird: Unable to open a picture-in-picture window: {}", view.error());
+        return {};
+    }
+    if (window_id.has_value()) {
+        if (auto window = m_windows.get(*window_id); window.has_value())
+            apply_window_display(*view.value(), *window);
+    }
+    return make<PictureInPictureInShell>(*this, view.release_value(), *owner_tab, size, video_size, screen_size);
+}
+
+void Engine::picture_in_picture_did_open(PictureInPictureInShell& picture_in_picture)
+{
+    auto tab_id = picture_in_picture.tab_id();
+    m_picture_in_pictures.set(tab_id, &picture_in_picture);
+    // A view in a page host presents into its remote layer. Where the shell paints copies of the frames, the view must
+    // present from CPU memory, as the tabs do outside a page host.
+    if (!shows_remote_layer())
+        return;
+    auto host_id = picture_in_picture_page_host_id(tab_id);
+    WebView::PageHost::create(host_id,
+        {
+            .on_remote_layer_change = [this, tab_id](auto host_handle) {
+                if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
+                    (*picture_in_picture)->remote_layer_changed(context_id_of(host_handle)); },
+            .on_synchronized_resize_frame_held = [](u64) {},
+            .on_synchronized_resize_committed = [](u64) {},
+        });
+    if (auto* page_host = WebView::PageHost::find(host_id)) {
+        page_host->add_view(picture_in_picture.view());
+        page_host->show_view(&picture_in_picture.view());
+    }
+}
+
+void Engine::picture_in_picture_will_close(PictureInPictureInShell& picture_in_picture)
+{
+    auto tab_id = picture_in_picture.tab_id();
+    auto host_id = picture_in_picture_page_host_id(tab_id);
+    if (auto* page_host = WebView::PageHost::find(host_id)) {
+        page_host->remove_view(picture_in_picture.view());
+        WebView::PageHost::destroy(host_id);
+    }
+    m_picture_in_pictures.remove(tab_id);
+}
+
+void Engine::close_picture_in_picture(LbTabId tab_id)
+{
+    if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
+        (*picture_in_picture)->close_by_user();
 }
 
 Optional<LbTabId> Engine::tab_of_view(u64 view_id) const
@@ -212,9 +309,11 @@ void Engine::set_focused_window(LbWindowId window)
     m_focused_window = window;
 }
 
-void Engine::set_window_display(LbWindowId window_id, Optional<u64> display_id, double refresh_rate)
+void Engine::set_window_display(LbWindowId window_id, Optional<u64> display_id, double refresh_rate, Gfx::IntSize screen_size)
 {
     auto& window = m_windows.ensure(window_id);
+    if (!screen_size.is_empty())
+        window.screen_size = screen_size;
     if (window.display_id == display_id && window.refresh_rate == refresh_rate)
         return;
     window.display_id = display_id;
@@ -601,6 +700,8 @@ void Engine::remote_layer_changed(LbWindowId window_id, Compositing::RemoteLayer
     // layer, the pages present their frames from CPU memory.
     for (auto& [_, view] : m_tabs)
         view->set_presents_from_cpu_memory(!shows_remote_layer());
+    for (auto& [_, picture_in_picture] : m_picture_in_pictures)
+        picture_in_picture->view().set_presents_from_cpu_memory(!shows_remote_layer());
     m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_MAIN, context_id);
 
     if (!shows_remote_layer()) {

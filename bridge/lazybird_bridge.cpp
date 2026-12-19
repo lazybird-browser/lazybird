@@ -239,10 +239,11 @@ void lb_window_set_focused(LbWindowId window)
     run_on_engine([window](Lazybird::Engine& engine) { engine.set_focused_window(window); });
 }
 
-void lb_window_set_display(LbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate)
+void lb_window_set_display(LbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate, uint32_t screen_width, uint32_t screen_height)
 {
-    run_on_engine([window, display_id = has_display_id ? Optional<u64> { display_id } : Optional<u64> {}, refresh_rate](Lazybird::Engine& engine) {
-        engine.set_window_display(window, display_id, refresh_rate);
+    auto screen_size = Gfx::IntSize { static_cast<int>(screen_width), static_cast<int>(screen_height) };
+    run_on_engine([window, display_id = has_display_id ? Optional<u64> { display_id } : Optional<u64> {}, refresh_rate, screen_size](Lazybird::Engine& engine) {
+        engine.set_window_display(window, display_id, refresh_rate, screen_size);
     });
 }
 
@@ -401,6 +402,11 @@ void lb_engine_close_extension_popup(LbTabId owner_tab)
     run_on_engine([owner_tab](Lazybird::Engine& engine) { engine.close_extension_popup_of(owner_tab); });
 }
 
+void lb_picture_in_picture_close(LbTabId tab_id)
+{
+    run_on_engine([tab_id](Lazybird::Engine& engine) { engine.close_picture_in_picture(tab_id); });
+}
+
 void lb_engine_send_extension_actions(void)
 {
     run_on_engine([](Lazybird::Engine& engine) { engine.send_extension_actions(); });
@@ -433,9 +439,7 @@ void lb_tab_set_focused(LbTabId tab_id, bool focused)
 void lb_tab_resize(LbTabId tab_id, uint32_t width, uint32_t height, double device_pixel_ratio)
 {
     run_on_engine([tab_id, size = device_pixel_size(width, height), device_pixel_ratio](Lazybird::Engine& engine) {
-        engine.set_last_viewport(size, device_pixel_ratio);
-        if (auto* view = engine.find_tab(tab_id))
-            view->resize(size, device_pixel_ratio);
+        engine.resize_tab(tab_id, size, device_pixel_ratio);
     });
 }
 
@@ -495,6 +499,13 @@ void lb_tab_evaluate(LbTabId tab_id, uint64_t request_id, char const* script, si
 {
     run_on_tab(tab_id, [request_id, script = copy_string(script, script_length)](Lazybird::View& view) {
         view.evaluate(request_id, script);
+    });
+}
+
+void lb_tab_run_script(LbTabId tab_id, char const* script, size_t script_length)
+{
+    run_on_tab(tab_id, [script = copy_string(script, script_length)](Lazybird::View& view) {
+        view.run_script(script);
     });
 }
 

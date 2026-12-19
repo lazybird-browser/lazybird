@@ -62,6 +62,8 @@ typedef enum {
     LB_MOUSE_MOVE = 2,
     LB_MOUSE_LEAVE = 3,
     LB_MOUSE_WHEEL = 4,
+    // The press of the buttons ends without a release, as when the window takes the drag that the press started.
+    LB_MOUSE_CANCEL = 5,
 } LbMouseEventType;
 
 typedef struct {
@@ -698,6 +700,42 @@ typedef struct {
     bool is_private;
 } LbWindowRequest;
 
+typedef enum {
+    // A page asks to show its video in a picture-in-picture window. The shell opens a window of `width` by `height`
+    // that floats above the other windows, and shows the remote layer `context_id` in it, or else the frames of `tab`.
+    // Input to the window's page goes to `tab`, as for a tab, and so does the window's size, with lb_tab_resize().
+    LB_PICTURE_IN_PICTURE_OPEN = 0,
+    // The video changed its shape. The window takes the new size.
+    LB_PICTURE_IN_PICTURE_RESIZE = 1,
+    LB_PICTURE_IN_PICTURE_REMOTE_LAYER = 2,
+    // The user asked to watch the video in its tab again. The shell brings `owner_tab` and its window to the front. The
+    // window closes with LB_PICTURE_IN_PICTURE_CLOSE.
+    LB_PICTURE_IN_PICTURE_BACK_TO_TAB = 3,
+    // The page handled the press of the primary button. A drag of a press that the page did not claim moves the window.
+    LB_PICTURE_IN_PICTURE_PRESS_HANDLED = 4,
+    LB_PICTURE_IN_PICTURE_CLOSE = 5,
+} LbPictureInPictureEvent;
+
+typedef struct {
+    uint32_t event; // LbPictureInPictureEvent
+    LbTabId tab;
+    // The tab of the page that shows the video.
+    LbTabId owner_tab;
+    // For LB_PICTURE_IN_PICTURE_OPEN and LB_PICTURE_IN_PICTURE_RESIZE, in CSS pixels. The window keeps the aspect
+    // ratio of `width` and `height`, between the minimum and the maximum size.
+    uint32_t width;
+    uint32_t height;
+    uint32_t minimum_width;
+    uint32_t minimum_height;
+    uint32_t maximum_width;
+    uint32_t maximum_height;
+    // For LB_PICTURE_IN_PICTURE_OPEN and LB_PICTURE_IN_PICTURE_REMOTE_LAYER. 0 while there is no remote layer: then the
+    // frames of `tab` come through `frame`.
+    uint32_t context_id;
+    // For LB_PICTURE_IN_PICTURE_PRESS_HANDLED. The page cancelled the press, as its media controls do to scrub.
+    bool page_claimed_press;
+} LbPictureInPicture;
+
 typedef struct {
     void* context;
 
@@ -847,6 +885,8 @@ typedef struct {
     // The color of the page's canvas changed, as 0xRRGGBBAA. Before the page paints, it is the canvas color of the
     // theme. The shell fills the page area with it where the page has no frame, as while the window grows.
     void (*page_background_changed)(void* context, LbTabId tab, uint32_t color);
+    // A picture-in-picture window opens, changes or closes. The update is valid for the call.
+    void (*picture_in_picture)(void* context, LbPictureInPicture const* update);
 } LbCallbacks;
 
 typedef struct {
@@ -874,8 +914,9 @@ LB_API void lb_window_open(LbWindowId window, bool is_private);
 LB_API void lb_window_close(LbWindowId window);
 LB_API void lb_window_set_focused(LbWindowId window);
 // The pages of the window render at `refresh_rate` frames a second. On macOS, `display_id` is the CGDirectDisplayID of
-// the window's screen, whose display link times the frames.
-LB_API void lb_window_set_display(LbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate);
+// the window's screen, whose display link times the frames. `screen_width` and `screen_height` are the size of the part
+// of the screen that windows can use, in CSS pixels. A picture-in-picture window takes its size from them.
+LB_API void lb_window_set_display(LbWindowId window, bool has_display_id, uint64_t display_id, double refresh_rate, uint32_t screen_width, uint32_t screen_height);
 
 typedef enum {
     LB_WINDOW_STATE_NORMAL = 0,
@@ -969,6 +1010,8 @@ LB_API void lb_engine_set_extension_pinned(char const* extension_id, size_t exte
 // The shell now shows the popup. From then on, the popup takes input.
 LB_API void lb_engine_extension_popup_shown(LbTabId popup_tab);
 LB_API void lb_engine_close_extension_popup(LbTabId owner_tab);
+// The user closed the picture-in-picture window of `tab` without its controls. The video stops.
+LB_API void lb_picture_in_picture_close(LbTabId tab);
 // Asks for the toolbar buttons of the extensions. The answer comes through `extension_actions_changed`.
 LB_API void lb_engine_send_extension_actions(void);
 // Asks for a picture of what the tab's page last showed. The answer comes through `tab_preview`.
@@ -1017,6 +1060,8 @@ LB_API void lb_tab_find_end(LbTabId tab);
 // Runs the script in the top-level document of the page, as its console does. The answer comes through
 // `script_result`.
 LB_API void lb_tab_evaluate(LbTabId tab, uint64_t request_id, char const* script, size_t script_length);
+// Runs the script in the top-level document of the page, as a javascript: URL does, with no answer.
+LB_API void lb_tab_run_script(LbTabId tab, char const* script, size_t script_length);
 LB_API void lb_tab_key_event(LbTabId tab, LbKeyEvent const* event);
 // Does the action that the user picked from the last context menu of the tab.
 LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);

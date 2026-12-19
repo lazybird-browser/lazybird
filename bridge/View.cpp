@@ -79,6 +79,17 @@ ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, LbTabI
     return view;
 }
 
+ErrorOr<NonnullOwnPtr<View>> View::create_picture_in_picture(Engine& engine, LbTabId tab_id, WebView::ViewImplementation& owner_view, WebView::CanonicalTraversable& traversable, Web::DevicePixelSize size, double device_pixel_ratio)
+{
+    auto view = adopt_own(*new View(engine, tab_id, owner_view.is_private(), size, device_pixel_ratio));
+    view->m_is_picture_in_picture = true;
+    view->set_owner_view(owner_view);
+    TRY(view->initialize_tab(Web::HTML::VisibilityState::Visible, traversable));
+    view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
+    view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
+    return view;
+}
+
 void View::apply_theme(Core::AnonymousBuffer const& theme, bool dark)
 {
     update_system_theme(theme);
@@ -609,7 +620,7 @@ void View::close_to_discard()
 
 bool View::supports_discarding() const
 {
-    return !m_is_extension_popup;
+    return !m_is_extension_popup && !m_is_picture_in_picture;
 }
 
 void View::did_request_discard()
@@ -1630,6 +1641,14 @@ void View::evaluate(u64 request_id, ByteString const& script)
     js_console_input(source.release_value());
 }
 
+void View::run_script(ByteString const& script)
+{
+    auto source = String::from_utf8(script.view());
+    if (source.is_error())
+        return;
+    run_javascript(source.release_value());
+}
+
 void View::handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture)
 {
     // The pinch zooms the visual viewport, as on a phone. It does not change the zoom level that ⌘= sets. A page that
@@ -1660,6 +1679,9 @@ void View::handle_mouse_event(LbMouseEvent const& shell_event)
         break;
     case LB_MOUSE_WHEEL:
         event.type = Web::MouseEvent::Type::MouseWheel;
+        break;
+    case LB_MOUSE_CANCEL:
+        event.type = Web::MouseEvent::Type::MouseCancel;
         break;
     default:
         return;
