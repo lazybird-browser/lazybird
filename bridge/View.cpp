@@ -293,12 +293,14 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
     on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback callback) {
         send_permission_prompt(request, move(callback));
     };
-    on_cancel_permission_prompt = [this, &callbacks](WebView::PermissionPromptRequest const& request) {
-        auto index = m_permission_prompts.find_first_index_if([&](auto const& pending) { return pending.request.is_same_request_as(request); });
-        if (!index.has_value())
-            return;
-        auto pending = m_permission_prompts.take(*index);
-        callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
+    on_cancel_permission_prompts = [this, &callbacks](ReadonlySpan<WebView::PermissionPromptRequest> requests) {
+        for (auto const& request : requests) {
+            auto index = m_permission_prompts.find_first_index_if([&](auto const& pending) { return pending.request.is_same_request_as(request); });
+            if (!index.has_value())
+                continue;
+            auto pending = m_permission_prompts.take(*index);
+            callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
+        }
     };
 
     install_dialog_hooks();
