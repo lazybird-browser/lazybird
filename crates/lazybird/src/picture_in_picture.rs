@@ -6,11 +6,11 @@ use std::{cell::RefCell, num::NonZeroU32, rc::Rc, sync::Arc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui::{
-    App, AppContext as _, Bounds, Context, Div, Entity, FocusHandle, Global,
-    InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Animation, AnimationExt as _, App, AppContext as _, Bounds, Context, Div, Entity, FocusHandle,
+    Global, InteractiveElement as _, IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent,
     MouseUpEvent, ParentElement as _, Pixels, Point, Render, RenderImage, SharedString, Size,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window, WindowBounds,
-    WindowHandle, WindowKind, WindowOptions, anchored, deferred, div, point,
+    WindowHandle, WindowKind, WindowOptions, anchored, deferred, div, ease_in_out, point,
     prelude::FluentBuilder as _, px, rgba,
 };
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
@@ -33,8 +33,8 @@ const SCREEN_EDGE_MARGIN: f32 = 16.;
 const WINDOW_DRAG_DISTANCE: f32 = 4.;
 /// The browser's tooltips wait as long, as AppKit's do.
 const TOOLTIP_DELAY: Duration = Duration::from_millis(700);
-/// The speed button goes through these in turn, back to the first.
-const PLAYBACK_RATES: [f64; 7] = [1., 1.25, 1.5, 1.75, 2., 0.5, 0.75];
+/// The speeds that the speed menu offers, from the slowest at its bottom to the fastest at its top.
+const PLAYBACK_RATES: [f64; 7] = [0.5, 0.75, 1., 1.25, 1.5, 1.75, 2.];
 /// Ladybird hides its own controls a moment after the pointer stops. These stay a little longer, to be reached.
 const CONTROLS_HIDE_DELAY: Duration = Duration::from_secs(2);
 /// Calls a function with the video that plays in the window. The video is in the owner's page, or in a frame of the
@@ -91,6 +91,14 @@ pub struct PictureInPicture {
     /// The volume slider shows while the pointer is over Ladybird's mute button or over the slider.
     volume_shown: bool,
     _hide_volume: Option<Task<()>>,
+    /// The speed button opens into a menu of all the speeds while the pointer is over it, and stays open while the
+    /// pointer is over the menu.
+    speed_menu_shown: bool,
+    _hide_speed_menu: Option<Task<()>>,
+    /// Counts the menu's openings and closings, each of which crossfades the menu and the button.
+    speed_menu_fades: usize,
+    /// While the menu and the button crossfade, both show.
+    _speed_menu_fading: Option<Task<()>>,
     window_size: Size<Pixels>,
     _pointer_listener: Option<Task<()>>,
     _volume_changes: Subscription,
@@ -204,6 +212,10 @@ impl PictureInPicture {
             _hide_controls: None,
             volume_shown: false,
             _hide_volume: None,
+            speed_menu_shown: false,
+            _hide_speed_menu: None,
+            speed_menu_fades: 0,
+            _speed_menu_fading: None,
             window_size: Size::default(),
             _pointer_listener: None,
             _volume_changes: volume_changes,
@@ -372,7 +384,12 @@ impl PictureInPicture {
         let Some(position) = position else {
             self._hide_controls = None;
             self._hide_volume = None;
-            if std::mem::take(&mut self.controls_shown) | std::mem::take(&mut self.volume_shown) {
+            self._hide_speed_menu = None;
+            self._speed_menu_fading = None;
+            if std::mem::take(&mut self.controls_shown)
+                | std::mem::take(&mut self.volume_shown)
+                | std::mem::take(&mut self.speed_menu_shown)
+            {
                 cx.notify();
             }
             return;
@@ -383,8 +400,11 @@ impl PictureInPicture {
         self._hide_controls = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(CONTROLS_HIDE_DELAY).await;
             this.update(cx, |this, cx| {
-                this.controls_shown = false;
-                cx.notify();
+                // The pointer can rest on the speed menu while choosing.
+                if !this.speed_menu_shown {
+                    this.controls_shown = false;
+                    cx.notify();
+                }
             })
             .ok();
         }));
@@ -404,6 +424,41 @@ impl PictureInPicture {
                 .ok();
             }));
         }
+        let (menu, _) = speed_menu_layout(self.window_size);
+        let over_speed = if self.speed_menu_shown {
+            menu.contains(&position)
+        } else {
+            self.controls_shown && speed_button_bounds(self.window_size).contains(&position)
+        };
+        if over_speed {
+            self._hide_speed_menu = None;
+            if !self.speed_menu_shown {
+                self.show_speed_menu(true, cx);
+            }
+        } else if self.speed_menu_shown && self._hide_speed_menu.is_none() {
+            self._hide_speed_menu = Some(cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(SPEED_MENU_HIDE_DELAY).await;
+                this.update(cx, |this, cx| {
+                    this._hide_speed_menu = None;
+                    this.show_speed_menu(false, cx);
+                })
+                .ok();
+            }));
+        }
+    }
+
+    fn show_speed_menu(&mut self, shown: bool, cx: &mut Context<Self>) {
+        self.speed_menu_shown = shown;
+        self.speed_menu_fades += 1;
+        self._speed_menu_fading = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SPEED_MENU_FADE).await;
+            this.update(cx, |this, cx| {
+                this._speed_menu_fading = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+        cx.notify();
     }
 
     fn apply_to_video(&self, statement: &str) {
@@ -413,12 +468,8 @@ impl PictureInPicture {
         );
     }
 
-    fn change_playback_rate(&mut self, cx: &mut Context<Self>) {
-        let next = PLAYBACK_RATES
-            .iter()
-            .position(|rate| *rate == self.playback_rate)
-            .map_or(0, |index| (index + 1) % PLAYBACK_RATES.len());
-        self.playback_rate = PLAYBACK_RATES[next];
+    fn set_playback_rate(&mut self, rate: f64, cx: &mut Context<Self>) {
+        self.playback_rate = rate;
         self.apply_to_video(&format!("video.playbackRate = {};", self.playback_rate));
         cx.notify();
     }
@@ -463,13 +514,10 @@ impl PictureInPicture {
     /// Over Ladybird's control bar, which has no room for them: the speed above the video's duration, and the volume
     /// above the mute button.
     fn render_controls(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rate = self.playback_rate;
-        let speed = if rate.fract() == 0. {
-            format!("{rate:.0}×")
-        } else {
-            format!("{rate}×")
-        };
         let volume = volume_bounds(self.window_size);
+        let menu_shown = self.speed_menu_shown;
+        let fading = self._speed_menu_fading.is_some();
+        let fade = || Animation::new(SPEED_MENU_FADE).with_easing(ease_in_out);
         let panel = |this: Div| {
             this.rounded_full()
                 .bg(rgba(0x000000a6))
@@ -484,23 +532,35 @@ impl PictureInPicture {
             .top_0()
             .left_0()
             .size_full()
-            .when(self.controls_shown, |this| {
+            .when(self.controls_shown && (!menu_shown || fading), |this| {
+                let button = speed_button_bounds(self.window_size);
                 this.child(
                     panel(div())
-                        .id("picture-in-picture-speed")
                         .debug_selector(|| "picture-in-picture-speed".into())
                         .absolute()
-                        .right(SPEED_RIGHT)
-                        .bottom(CONTROL_BAR_HEIGHT + px(6.))
-                        .h(px(24.))
-                        .px_2()
+                        .left(button.origin.x)
+                        .top(button.origin.y)
+                        .w(button.size.width)
+                        .h(button.size.height)
                         .flex()
                         .items_center()
-                        .cursor_pointer()
-                        .hover(|style| style.bg(rgba(0x000000d9)))
-                        .child(speed)
-                        .on_click(cx.listener(|this, _, _, cx| this.change_playback_rate(cx))),
+                        .justify_center()
+                        .child(speed_label(self.playback_rate))
+                        .with_animation(
+                            ("speed-button-fade", self.speed_menu_fades),
+                            fade(),
+                            move |this, delta| {
+                                this.opacity(if menu_shown { 1. - delta } else { delta })
+                            },
+                        ),
                 )
+            })
+            .when(self.controls_shown && (menu_shown || fading), |this| {
+                this.child(self.render_speed_menu(cx).with_animation(
+                    ("speed-menu-fade", self.speed_menu_fades),
+                    fade(),
+                    move |this, delta| this.opacity(if menu_shown { delta } else { 1. - delta }),
+                ))
             })
             .when(self.volume_shown, |this| {
                 this.child(
@@ -523,6 +583,54 @@ impl PictureInPicture {
                         ),
                 )
             })
+    }
+
+    fn render_speed_menu(&self, cx: &mut Context<Self>) -> Div {
+        let (menu, row_height) = speed_menu_layout(self.window_size);
+        div()
+            .debug_selector(|| "picture-in-picture-speed-menu".into())
+            .absolute()
+            .left(menu.origin.x)
+            .top(menu.origin.y)
+            .w(menu.size.width)
+            .h(menu.size.height)
+            .p(SPEED_MENU_PADDING)
+            .flex()
+            .flex_col()
+            .rounded(SPEED_BUTTON_HEIGHT / 2.)
+            .bg(rgba(0x000000d9))
+            .text_color(gpui::white())
+            .font_family(".SystemUIFont")
+            .text_size(px(13.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .children(PLAYBACK_RATES.iter().rev().map(|&rate| {
+                let label = speed_label(rate);
+                let selected = rate == self.playback_rate;
+                let selector: SharedString = if selected {
+                    "picture-in-picture-speed-selected".into()
+                } else {
+                    format!("picture-in-picture-speed-{label}").into()
+                };
+                div()
+                    .id(SharedString::from(format!("speed-{label}")))
+                    .debug_selector(move || selector.to_string())
+                    .h(row_height)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(row_height / 2.)
+                    .cursor_pointer()
+                    .when(selected, |this| {
+                        this.bg(rgba(0xffffff40))
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                    })
+                    .when(!selected, |this| {
+                        this.hover(|style| style.bg(rgba(0xffffff1f)))
+                    })
+                    .child(label)
+                    .on_click(cx.listener(move |this, _, _, cx| this.set_playback_rate(rate, cx)))
+            }))
     }
 
     fn move_window_with_press(&mut self, event: &MouseMoveEvent, window: &mut Window) {
@@ -618,6 +726,16 @@ const CONTROL_BAR_HEIGHT: Pixels = px(46.);
 const MUTE_BUTTON_SIZE: Pixels = px(22.);
 const CONTROL_BAR_PADDING: Pixels = px(12.);
 const SPEED_RIGHT: Pixels = px(44.);
+const SPEED_BOTTOM: Pixels = px(52.);
+/// Wide enough for "1.75×", so the button keeps its size as the speed changes.
+const SPEED_BUTTON_WIDTH: Pixels = px(52.);
+const SPEED_BUTTON_HEIGHT: Pixels = px(24.);
+const SPEED_MENU_PADDING: Pixels = px(3.);
+const SPEED_MENU_MINIMUM_ROW_HEIGHT: Pixels = px(16.);
+/// Between the speed menu and the top of the window.
+const SPEED_MENU_TOP_MARGIN: Pixels = px(6.);
+const SPEED_MENU_HIDE_DELAY: Duration = Duration::from_millis(300);
+const SPEED_MENU_FADE: Duration = Duration::from_millis(150);
 const VOLUME_SLIDER_HEIGHT: Pixels = px(108.);
 const VOLUME_HIDE_DELAY: Duration = Duration::from_millis(400);
 
@@ -630,6 +748,53 @@ fn volume_bounds(window_size: Size<Pixels>) -> Bounds<Pixels> {
         point(mute_center_x - width / 2., top),
         Size::new(width, window_size.height - CONTROL_BAR_PADDING - top),
     )
+}
+
+fn speed_label(rate: f64) -> String {
+    if rate.fract() == 0. {
+        format!("{rate:.0}×")
+    } else {
+        format!("{rate}×")
+    }
+}
+
+/// Above the video's duration in Ladybird's control bar.
+fn speed_button_bounds(window_size: Size<Pixels>) -> Bounds<Pixels> {
+    Bounds::new(
+        point(
+            window_size.width - SPEED_RIGHT - SPEED_BUTTON_WIDTH,
+            window_size.height - SPEED_BOTTOM - SPEED_BUTTON_HEIGHT,
+        ),
+        Size::new(SPEED_BUTTON_WIDTH, SPEED_BUTTON_HEIGHT),
+    )
+}
+
+/// The menu grows up from the speed button, and the height of a row. In a short window it reaches down over the control
+/// bar and its rows shrink, so that it still fits.
+fn speed_menu_layout(window_size: Size<Pixels>) -> (Bounds<Pixels>, Pixels) {
+    let rows = PLAYBACK_RATES.len() as f32;
+    let padding = SPEED_MENU_PADDING.as_f32() * 2.;
+    let height = window_size.height.as_f32();
+    let mut bottom = SPEED_BOTTOM.as_f32();
+    let mut row_height = SPEED_BUTTON_HEIGHT.as_f32();
+    let room = |bottom: f32| height - bottom - SPEED_MENU_TOP_MARGIN.as_f32() - padding;
+    if room(bottom) < rows * row_height {
+        bottom = (height - SPEED_MENU_TOP_MARGIN.as_f32() - padding - rows * row_height)
+            .max(CONTROL_BAR_PADDING.as_f32());
+        row_height = (room(bottom) / rows).clamp(
+            SPEED_MENU_MINIMUM_ROW_HEIGHT.as_f32(),
+            SPEED_BUTTON_HEIGHT.as_f32(),
+        );
+    }
+    let menu_height = rows * row_height + padding;
+    let bounds = Bounds::new(
+        point(
+            window_size.width - SPEED_RIGHT - SPEED_BUTTON_WIDTH,
+            px(height - bottom - menu_height),
+        ),
+        Size::new(SPEED_BUTTON_WIDTH, px(menu_height)),
+    );
+    (bounds, px(row_height))
 }
 
 pub(crate) fn handle_of(tab: TabId, cx: &App) -> Option<WindowHandle<PictureInPicture>> {
