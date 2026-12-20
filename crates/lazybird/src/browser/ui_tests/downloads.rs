@@ -20,6 +20,18 @@ fn download(id: u64, status: DownloadStatus) -> EngineEvent {
     })
 }
 
+/// A download that the user starts now, in this run of the browser.
+fn new_download(id: u64, status: DownloadStatus) -> EngineEvent {
+    let EngineEvent::DownloadChanged(mut download) = download(id, status) else {
+        unreachable!()
+    };
+    download.created_time = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    EngineEvent::DownloadChanged(download)
+}
+
 fn created_tabs(commands: Vec<Command>) -> Vec<String> {
     commands
         .into_iter()
@@ -95,4 +107,55 @@ fn show_all_downloads_opens_ladybirds_downloads_page(cx: &mut TestAppContext) {
     test.click("show-all-downloads");
     assert_eq!(created_tabs(test.commands()), ["about:downloads"]);
     assert!(!test.shows("downloads-panel"));
+}
+
+#[gpui::test]
+fn a_new_download_opens_the_panel(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(download(1, DownloadStatus::InProgress));
+    assert!(
+        !test.shows("downloads-panel"),
+        "a download from an earlier run does not open the panel"
+    );
+
+    test.send(new_download(2, DownloadStatus::InProgress));
+    assert!(test.shows("downloads-panel"));
+    assert!(test.shows("download-2"));
+
+    test.keys("escape");
+    test.send(new_download(2, DownloadStatus::InProgress));
+    assert!(
+        !test.shows("downloads-panel"),
+        "news of a download the panel showed does not open it again"
+    );
+}
+
+#[gpui::test]
+fn a_finished_download_marks_the_button_until_the_panel_opens(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(new_download(1, DownloadStatus::InProgress));
+    test.keys("escape");
+    assert!(!test.shows("downloads-finished-dot"));
+
+    test.send(new_download(1, DownloadStatus::Completed));
+    assert!(test.shows("downloads-finished-dot"));
+    test.send(download(2, DownloadStatus::Completed));
+    assert!(test.shows("downloads-finished-dot"));
+
+    test.click("downloads-button");
+    assert!(!test.shows("downloads-finished-dot"));
+    test.click("downloads-button");
+    assert!(
+        !test.shows("downloads-finished-dot"),
+        "the dot stays away after the panel showed the download"
+    );
+}
+
+#[gpui::test]
+fn a_download_that_finishes_with_the_panel_open_leaves_no_dot(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(new_download(1, DownloadStatus::InProgress));
+    test.send(new_download(1, DownloadStatus::Completed));
+    test.keys("escape");
+    assert!(!test.shows("downloads-finished-dot"));
 }

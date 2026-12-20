@@ -29,6 +29,13 @@ impl Browser {
             self.focus_page(window, cx);
             return;
         }
+        self.open_downloads_panel(window, cx);
+    }
+
+    pub(crate) fn open_downloads_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.downloads_panel.is_some() {
+            return;
+        }
         self.downloads
             .update(cx, |downloads, cx| downloads.mark_seen(cx));
         let focus = cx.focus_handle();

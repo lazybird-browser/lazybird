@@ -982,9 +982,10 @@ impl Browser {
                     self.script_result(tab, request_id, text, cx);
                 }
             }
-            EngineEvent::DownloadChanged(download) => self
-                .downloads
-                .update(cx, |downloads, cx| downloads.update(download, cx)),
+            EngineEvent::DownloadChanged(download) => {
+                self.downloads
+                    .update(cx, |downloads, cx| downloads.update(download, cx));
+            }
             EngineEvent::DownloadRemoved(id) => self
                 .downloads
                 .update(cx, |downloads, cx| downloads.remove(id, cx)),
@@ -1758,6 +1759,23 @@ impl Browser {
                     .size_full(),
             )
             .when(progress.is_some(), |this| this.text_color(theme.accent))
+            .when(
+                self.downloads_panel.is_none() && self.downloads.read(cx).has_finished_unseen(),
+                |this| {
+                    this.child(
+                        div()
+                            .debug_selector(|| "downloads-finished-dot".into())
+                            .absolute()
+                            .top(px(4.))
+                            .right(px(4.))
+                            .size(px(7.))
+                            .rounded_full()
+                            .bg(theme.accent)
+                            .border_1()
+                            .border_color(theme.chrome),
+                    )
+                },
+            )
             .when_some(progress.flatten(), |this, progress| {
                 this.child(
                     div()

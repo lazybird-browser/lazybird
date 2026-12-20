@@ -16,6 +16,8 @@ pub struct Downloads {
     /// earlier run.
     started_at: i64,
     seen: HashSet<u64>,
+    /// The downloads that finished while the panel was closed. The downloads button has a dot until the panel opens.
+    finished_unseen: HashSet<u64>,
 }
 
 impl Downloads {
@@ -27,12 +29,14 @@ impl Downloads {
                 .duration_since(UNIX_EPOCH)
                 .map_or(0, |since| since.as_secs() as i64),
             seen: HashSet::new(),
+            finished_unseen: HashSet::new(),
         }
     }
 
     /// Call this when the user opens the downloads panel. The panel shows every download.
     pub fn mark_seen(&mut self, cx: &mut Context<Self>) {
         self.seen = self.items.iter().map(|item| item.id).collect();
+        self.finished_unseen.clear();
         cx.notify();
     }
 
@@ -42,11 +46,28 @@ impl Downloads {
             .any(|item| item.created_time >= self.started_at && !self.seen.contains(&item.id))
     }
 
+    pub fn has_finished_unseen(&self) -> bool {
+        !self.finished_unseen.is_empty()
+    }
+
     pub fn items(&self) -> &[Download] {
         &self.items
     }
 
-    pub fn update(&mut self, download: Download, cx: &mut Context<Self>) {
+    /// Returns true when the download started in this run and the browser did not know it yet.
+    pub fn update(&mut self, download: Download, cx: &mut Context<Self>) -> bool {
+        let is_new_this_run = download.created_time >= self.started_at;
+        let was_finished = self
+            .items
+            .iter()
+            .find(|item| item.id == download.id)
+            .map(|item| item.status == DownloadStatus::Completed);
+        if is_new_this_run
+            && download.status == DownloadStatus::Completed
+            && was_finished != Some(true)
+        {
+            self.finished_unseen.insert(download.id);
+        }
         match self.items.iter_mut().find(|item| item.id == download.id) {
             Some(item) => *item = download,
             None => {
@@ -59,10 +80,12 @@ impl Downloads {
             }
         }
         cx.notify();
+        is_new_this_run && was_finished.is_none()
     }
 
     pub fn remove(&mut self, id: u64, cx: &mut Context<Self>) {
         self.items.retain(|item| item.id != id);
+        self.finished_unseen.remove(&id);
         cx.notify();
     }
 

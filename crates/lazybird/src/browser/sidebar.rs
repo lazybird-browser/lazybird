@@ -540,7 +540,9 @@ impl Browser {
             .children(self.render_extension_toolbar_buttons(theme, cx))
             // The open panel hangs from the button.
             .when(
-                self.downloads.read(cx).has_unseen() || self.downloads_panel.is_some(),
+                self.downloads.read(cx).has_unseen()
+                    || self.downloads.read(cx).has_finished_unseen()
+                    || self.downloads_panel.is_some(),
                 |this| this.child(self.render_downloads_button(theme, cx)),
             )
     }

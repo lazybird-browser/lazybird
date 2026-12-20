@@ -807,7 +807,14 @@ impl Hub {
             }
             EngineEvent::DownloadChanged(download) => {
                 let downloads = Self::global(cx).downloads.clone();
-                downloads.update(cx, |downloads, cx| downloads.update(download, cx));
+                let started = downloads.update(cx, |downloads, cx| downloads.update(download, cx));
+                if started && let Some(handle) = Self::global(cx).focused_handle() {
+                    handle
+                        .update(cx, |browser, window, cx| {
+                            browser.open_downloads_panel(window, cx)
+                        })
+                        .ok();
+                }
             }
             EngineEvent::ReadClipboard(request) => {
                 let text = cx.read_from_clipboard().and_then(|item| item.text());
