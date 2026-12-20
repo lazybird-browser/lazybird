@@ -818,8 +818,8 @@ typedef struct {
     // A download started or changed. The engine also calls this when the progress of a running download changes.
     void (*download_changed)(void* context, LbDownload const* download);
     // The toolbar buttons of the extensions for the active tab of `window`, each time they change. `window` is 0 when no
-    // window is open: then the buttons show what the extensions set for every tab. `has_extensions` is true when an
-    // extension is loaded, also when it has no button.
+    // window is open: then the buttons show what the extensions set for every tab. Only extensions that may run in the
+    // window have a button there. `has_extensions` is true when such an extension is loaded, also when it has no button.
     void (*extension_actions_changed)(void* context, LbWindowId window, LbExtensionAction const* actions, size_t action_count, bool has_extensions);
     // The popup of an extension opened for `owner_tab`, changed its size, or closed. `width` and `height` are in CSS
     // pixels. Send the input of the popup's page to `popup_tab`, as for a tab. The pane LB_PANE_EXTENSION_POPUP shows

@@ -61,7 +61,8 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   private window's differs.
 - An `absolute()` element without `top_0()` or `left_0()` stays at its static position.
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
-  move only to other private windows, and extensions' buttons are hidden in them.
+  move only to other private windows. Only extensions that the user allowed to run in private
+  windows show there; the bridge leaves the others out of the window's buttons.
 - Lazybird's files in the profile are named `lazybird-*`: the shell's JSON files, found with `profile_directory()`,
   and the bridge's databases in Ladybird's `data` directory.
 - A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records

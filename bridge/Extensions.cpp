@@ -143,8 +143,9 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
     Vector<Button> buttons;
     Vector<u64> load_serials;
     bool has_extensions = false;
+    auto is_private = window_is_private(window_id);
     for (auto const& extension : extension_registry().extensions()) {
-        if (!extension->is_loaded())
+        if (!extension->is_loaded() || !extension->may_run_in(is_private))
             continue;
         has_extensions = true;
         if (!extension->has_browser_action())

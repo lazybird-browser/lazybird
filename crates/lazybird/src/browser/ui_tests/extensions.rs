@@ -1,9 +1,10 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
+use crate::browser::Privacy;
 use crate::engine::{
     Command, EngineEvent, ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, TabId,
-    WindowId, WindowReport,
+    TabSettings, WindowId, WindowReport,
 };
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
@@ -114,6 +115,35 @@ fn the_panel_closes_on_escape_and_on_its_button(cx: &mut TestAppContext) {
     test.click("extensions-button");
     test.click("extensions-button");
     assert!(!test.shows("extensions-panel"));
+}
+
+#[gpui::test]
+fn a_private_window_shows_the_buttons_of_extensions_that_may_run_there(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    let own = test.read(|browser, _| browser.window_id);
+    test.send_extensions_for(Some(own));
+    assert!(test.shows("extensions-button"));
+
+    let tab = test.active_tab();
+    test.click("extension-0");
+    assert!(test.commands().contains(&Command::ClickExtensionAction {
+        tab,
+        extension_id: "readeck@readeck.com".into(),
+    }));
+}
+
+#[gpui::test]
+fn a_private_window_shows_the_buttons_of_extensions_in_the_sidebar(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    test.send(EngineEvent::TabSettings(TabSettings {
+        vertical_tabs: true,
+        vertical_tabs_expanded: true,
+        everything_in_sidebar: true,
+        ..TabSettings::default()
+    }));
+    let own = test.read(|browser, _| browser.window_id);
+    test.send_extensions_for(Some(own));
+    assert!(test.shows("extension-0"));
 }
 
 #[gpui::test]

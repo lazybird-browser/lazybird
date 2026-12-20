@@ -698,6 +698,7 @@ impl Browser {
                     });
                     div()
                         .id(("extension", index))
+                        .debug_selector(move || format!("extension-{index}"))
                         .relative()
                         .size(px(28.))
                         .flex_none()

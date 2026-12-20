@@ -9,8 +9,8 @@ use gpui_component::input::{self, Input, InputEvent, InputState};
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, DEFAULT_SIDEBAR_WIDTH, GroupEditor, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab,
-    Privacy, Tab, ToggleSidebar, toolbar_button,
+    Browser, DEFAULT_SIDEBAR_WIDTH, GroupEditor, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab, Tab,
+    ToggleSidebar, toolbar_button,
 };
 use crate::{
     engine::TabId,
@@ -537,10 +537,7 @@ impl Browser {
             )
             .child(div().flex_1())
             .child(self.render_screenshot_button(theme, cx))
-            // Extensions do not run in private windows.
-            .when(self.privacy == Privacy::Normal, |this| {
-                this.children(self.render_extension_toolbar_buttons(theme, cx))
-            })
+            .children(self.render_extension_toolbar_buttons(theme, cx))
             // The open panel hangs from the button.
             .when(
                 self.downloads.read(cx).has_unseen() || self.downloads_panel.is_some(),

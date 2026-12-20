@@ -1711,11 +1711,7 @@ impl Browser {
     }
 
     fn render_extension_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        // Extensions do not run in private windows.
-        let mut buttons = match self.privacy {
-            Privacy::Normal => self.render_extension_toolbar_buttons(theme, cx),
-            Privacy::Private => Vec::new(),
-        };
+        let mut buttons = self.render_extension_toolbar_buttons(theme, cx);
         // The open panel hangs from the button, also when there is nothing in it.
         if !self.downloads.read(cx).is_empty() || self.downloads_panel.is_some() {
             buttons.push(self.render_downloads_button(theme, cx));

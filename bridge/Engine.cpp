@@ -253,6 +253,9 @@ void Engine::open_window(LbWindowId window, WebView::IsPrivate is_private)
     m_windows.ensure(window).is_private = is_private;
     if (m_focused_window == 0)
         m_focused_window = window;
+    // The window starts with the buttons that the shell last heard of, which can be another window's. Extensions that
+    // may not run in a private window must not show there.
+    send_extension_actions_of(window);
 }
 
 WebView::IsPrivate Engine::window_is_private(LbWindowId window_id) const
