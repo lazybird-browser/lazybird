@@ -1618,7 +1618,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2198,7 +2198,7 @@ dependencies = [
 [[package]]
 name = "gpui"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "accesskit",
  "anyhow",
@@ -2206,6 +2206,7 @@ dependencies = [
  "async-task",
  "backtrace",
  "bitflags 2.13.2",
+ "blocking",
  "derive_more",
  "env_logger",
  "etagere",
@@ -2220,6 +2221,7 @@ dependencies = [
  "gpui_shared_string",
  "gpui_sum_tree",
  "gpui_util",
+ "hashlink",
  "heapless",
  "icu_segmenter",
  "image",
@@ -2233,7 +2235,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-video",
  "parking",
- "parking_lot",
+ "parking_lot 0.13.0",
  "pin-project",
  "pollster 1.0.3",
  "postage",
@@ -2381,7 +2383,7 @@ dependencies = [
 [[package]]
 name = "gpui-macros"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "heck",
  "proc-macro2",
@@ -2405,7 +2407,7 @@ dependencies = [
 [[package]]
 name = "gpui_bench_metrics"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "criterion",
@@ -2417,7 +2419,7 @@ dependencies = [
 [[package]]
 name = "gpui_derive_refineable"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2427,7 +2429,7 @@ dependencies = [
 [[package]]
 name = "gpui_http_client"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "bytes",
@@ -2435,17 +2437,16 @@ dependencies = [
  "http",
  "http-body",
  "log",
- "parking_lot",
+ "parking_lot 0.13.0",
  "serde",
  "serde_json",
- "serde_urlencoded",
  "url",
 ]
 
 [[package]]
 name = "gpui_platform"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "console_error_panic_hook",
@@ -2460,7 +2461,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_apple"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "async-task",
@@ -2482,7 +2483,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-security",
- "parking_lot",
+ "parking_lot 0.13.0",
  "pathfinder_geometry",
  "smallvec",
  "thiserror 2.0.21",
@@ -2492,7 +2493,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_ios"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -2506,7 +2507,7 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-quartz-core 0.3.2",
  "objc2-ui-kit",
- "parking_lot",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "uuid",
 ]
@@ -2514,7 +2515,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_linux"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -2537,7 +2538,7 @@ dependencies = [
  "notify-rust",
  "oo7",
  "open",
- "parking_lot",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "smallvec",
  "url",
@@ -2556,7 +2557,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_macos"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "accesskit",
  "accesskit_macos",
@@ -2574,16 +2575,17 @@ dependencies = [
  "gpui_renderer_metal",
  "gpui_scheduler",
  "gpui_util",
- "itertools 0.14.0",
  "log",
  "objc2 0.6.5",
  "objc2-app-kit 0.3.2",
  "objc2-core-graphics",
  "objc2-core-video",
  "objc2-foundation 0.3.2",
+ "objc2-metal 0.3.2",
+ "objc2-quartz-core 0.3.2",
  "objc2-uniform-type-identifiers",
  "objc2-user-notifications",
- "parking_lot",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "semver",
  "serde_json",
@@ -2595,7 +2597,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_web"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -2608,7 +2610,7 @@ dependencies = [
  "gpui_util",
  "js-sys",
  "log",
- "parking_lot",
+ "parking_lot 0.13.0",
  "raw-window-handle",
  "smallvec",
  "unicode-properties",
@@ -2625,7 +2627,7 @@ dependencies = [
 [[package]]
 name = "gpui_platform_windows"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "accesskit",
  "accesskit_windows",
@@ -2639,9 +2641,10 @@ dependencies = [
  "gpui_util",
  "itertools 0.14.0",
  "log",
- "parking_lot",
+ "parking_lot 0.13.0",
  "rand 0.9.5",
  "raw-window-handle",
+ "serde_json",
  "smallvec",
  "unicode-bidi",
  "uuid",
@@ -2654,7 +2657,7 @@ dependencies = [
 [[package]]
 name = "gpui_refineable"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "gpui_derive_refineable",
 ]
@@ -2662,7 +2665,7 @@ dependencies = [
 [[package]]
 name = "gpui_renderer_d3d11"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "etagere",
@@ -2671,14 +2674,13 @@ dependencies = [
  "gpui_util",
  "itertools 0.14.0",
  "log",
- "parking_lot",
  "windows",
 ]
 
 [[package]]
 name = "gpui_renderer_metal"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "block2 0.6.2",
@@ -2694,13 +2696,13 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "objc2-metal 0.3.2",
  "objc2-quartz-core 0.3.2",
- "parking_lot",
+ "parking_lot 0.13.0",
 ]
 
 [[package]]
 name = "gpui_renderer_wgpu"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -2711,7 +2713,7 @@ dependencies = [
  "itertools 0.14.0",
  "js-sys",
  "log",
- "parking_lot",
+ "parking_lot 0.13.0",
  "profiling",
  "raw-window-handle",
  "smallvec",
@@ -2727,22 +2729,22 @@ dependencies = [
 [[package]]
 name = "gpui_scheduler"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "async-task",
  "backtrace",
+ "blocking",
  "flume",
  "futures",
- "parking_lot",
+ "parking_lot 0.13.0",
  "rand 0.9.5",
- "wasm_thread",
  "web-time",
 ]
 
 [[package]]
 name = "gpui_shared_string"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "schemars",
  "serde",
@@ -2752,7 +2754,7 @@ dependencies = [
 [[package]]
 name = "gpui_sum_tree"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "heapless",
  "rayon",
@@ -2761,7 +2763,7 @@ dependencies = [
 [[package]]
 name = "gpui_util"
 version = "0.3.0"
-source = "git+https://github.com/zed-industries/gpui?rev=272c7ad7bb4aa21169708ff14cc08f085d72d1af#272c7ad7bb4aa21169708ff14cc08f085d72d1af"
+source = "git+https://github.com/zed-industries/gpui?rev=b3503fcd910f715554969a4750b737d0d81e1654#b3503fcd910f715554969a4750b737d0d81e1654"
 dependencies = [
  "anyhow",
  "log",
@@ -2881,6 +2883,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
 dependencies = [
  "foldhash",
+]
+
+[[package]]
+name = "hashlink"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
+dependencies = [
+ "hashbrown 0.17.2",
 ]
 
 [[package]]
@@ -3572,7 +3583,7 @@ dependencies = [
  "objc2-core-foundation",
  "objc2-core-graphics",
  "objc2-quartz-core 0.3.2",
- "parking_lot",
+ "parking_lot 0.12.5",
  "png",
  "raw-window-handle",
  "serde",
@@ -3670,6 +3681,15 @@ name = "lock_api"
 version = "0.4.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965"
+dependencies = [
+ "scopeguard",
+]
+
+[[package]]
+name = "lock_api"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65d91b22da179613dcf4d6ec8349563f52a363f6849e03b00dd0a185ec4a59af"
 dependencies = [
  "scopeguard",
 ]
@@ -4635,8 +4655,18 @@ version = "0.12.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a"
 dependencies = [
- "lock_api",
- "parking_lot_core",
+ "lock_api 0.4.14",
+ "parking_lot_core 0.9.12",
+]
+
+[[package]]
+name = "parking_lot"
+version = "0.13.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9cf937ca4e1d0b7578784559063422fc39ae7c5a00f02471f2614d5486fd226"
+dependencies = [
+ "lock_api 0.5.0",
+ "parking_lot_core 0.10.0",
 ]
 
 [[package]]
@@ -4647,7 +4677,19 @@ checksum = "2621685985a2ebf1c516881c026032ac7deafcda1a2c9b7850dc81e3dfcb64c1"
 dependencies = [
  "cfg-if",
  "libc",
- "redox_syscall",
+ "redox_syscall 0.5.18",
+ "smallvec",
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parking_lot_core"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9cfff060068cc18aa7815010fcaf80c68c7fb9e85fc7f5c0f9bf142c21d19826"
+dependencies = [
+ "libc",
+ "redox_syscall 0.9.5",
  "smallvec",
  "windows-link 0.2.1",
 ]
@@ -4969,7 +5011,7 @@ checksum = "af3fb618632874fb76937c2361a7f22afd393c982a2165595407edc75b06d3c1"
 dependencies = [
  "atomic",
  "crossbeam-queue",
- "parking_lot",
+ "parking_lot 0.12.5",
  "pin-project",
  "pollster 0.2.5",
  "static_assertions",
@@ -5173,7 +5215,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5417,6 +5459,15 @@ name = "redox_syscall"
 version = "0.5.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d"
+dependencies = [
+ "bitflags 2.13.2",
+]
+
+[[package]]
+name = "redox_syscall"
+version = "0.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags 2.13.2",
 ]
@@ -5730,7 +5781,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5922,7 +5973,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
 dependencies = [
  "annotate-snippets",
- "base64 0.23.1",
+ "base64 0.22.1",
  "encoding_rs_io",
  "granit-parser",
  "nohash-hasher",
@@ -6210,7 +6261,7 @@ version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -6219,7 +6270,7 @@ version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "023a211cb3138dbc438680b32560ad89f699977624c9f8dbb95a47d5b4c07dd3"
 dependencies = [
- "lock_api",
+ "lock_api 0.4.14",
 ]
 
 [[package]]
@@ -6265,7 +6316,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf776ba3fa74f83bf4b63c3dcbbf82173db2632ed8452cb2d891d33f459de70f"
 dependencies = [
  "new_debug_unreachable",
- "parking_lot",
+ "parking_lot 0.12.5",
  "phf_shared 0.11.3",
  "precomputed-hash",
  "serde",
@@ -6326,7 +6377,7 @@ version = "0.2.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6f621388fa1ef631c2d6e6349da3c850ef3a06df6b8c883b4ae7073046cde8e"
 dependencies = [
- "skrifa 0.50.0",
+ "skrifa 0.44.0",
  "yazi",
  "zeno",
 ]
@@ -6453,7 +6504,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -7580,9 +7631,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d69b34b28350a5c6690d7023ebf72be32c9d1abed381045a0b6bdc067f20ba8"
 dependencies = [
  "cfg-if",
- "lock_api",
+ "lock_api 0.4.14",
  "once_cell",
- "parking_lot",
+ "parking_lot 0.12.5",
  "portable-atomic",
  "portable-atomic-util",
 ]
@@ -7635,7 +7686,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
