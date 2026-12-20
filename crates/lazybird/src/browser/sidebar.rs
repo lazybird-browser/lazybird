@@ -548,10 +548,24 @@ impl Browser {
             )
     }
 
-    fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+    fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         let on_right = self.sidebar_on_right();
-        let edge = div()
+        let lit = self.sidebar_edge_lit();
+        // The fade is a child of the edge. Its ID changes with each fade, and as the edge's own ID that would make GPUI
+        // forget the mouse down that starts a drag.
+        let highlight = (self.sidebar_edge_fades > 0).then(|| {
+            div().absolute().inset_0().with_animation(
+                ("sidebar-edge-fade", self.sidebar_edge_fades),
+                Animation::new(SIDEBAR_EDGE_FADE).with_easing(ease_out_quint()),
+                move |highlight, delta| {
+                    let shown = if lit { delta } else { 1. - delta };
+                    highlight.bg(theme.accent.opacity(SIDEBAR_EDGE_OPACITY * shown))
+                },
+            )
+        });
+        div()
             .id("sidebar-edge")
+            .debug_selector(|| "sidebar-edge".into())
             .absolute()
             .top_0()
             .bottom_0()
@@ -559,13 +573,29 @@ impl Browser {
             .when(!on_right, |this| this.right_0())
             .w(px(5.))
             .cursor_col_resize()
+            .children(highlight)
+            // GPUI reports no hover while the button is down. So the edge stays lit while it is pressed or dragged.
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                if this.sidebar_edge_hovered != *hovered {
-                    this.sidebar_edge_hovered = *hovered;
-                    this.sidebar_edge_fades += 1;
-                    cx.notify();
-                }
+                this.light_sidebar_edge(|edge| edge.sidebar_edge_hovered = *hovered, cx)
             }))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.light_sidebar_edge(|edge| edge.sidebar_edge_pressed = true, cx)
+                }),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.light_sidebar_edge(|edge| edge.sidebar_edge_pressed = false, cx)
+                }),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.light_sidebar_edge(|edge| edge.sidebar_edge_pressed = false, cx)
+                }),
+            )
             .on_drag(DraggedSidebarEdge, |_, _, _, cx| {
                 cx.new(|_| DraggedSidebarEdge)
             })
@@ -575,20 +605,20 @@ impl Browser {
                     this.save_ui_state(cx);
                     cx.notify();
                 }
-            }));
-        if self.sidebar_edge_fades == 0 {
-            return edge.into_any_element();
+            }))
+    }
+
+    fn sidebar_edge_lit(&self) -> bool {
+        self.sidebar_edge_hovered || self.sidebar_edge_pressed
+    }
+
+    fn light_sidebar_edge(&mut self, change: impl FnOnce(&mut Self), cx: &mut Context<Self>) {
+        let was_lit = self.sidebar_edge_lit();
+        change(self);
+        if self.sidebar_edge_lit() != was_lit {
+            self.sidebar_edge_fades += 1;
+            cx.notify();
         }
-        let hovered = self.sidebar_edge_hovered;
-        edge.with_animation(
-            ("sidebar-edge-fade", self.sidebar_edge_fades),
-            Animation::new(SIDEBAR_EDGE_FADE).with_easing(ease_out_quint()),
-            move |edge, delta| {
-                let shown = if hovered { delta } else { 1. - delta };
-                edge.bg(theme.accent.opacity(SIDEBAR_EDGE_OPACITY * shown))
-            },
-        )
-        .into_any_element()
     }
 
     /// GPUI gets no mouse events over the native view of the page. So a scrim covers the page, to find when the pointer

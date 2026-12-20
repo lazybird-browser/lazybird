@@ -217,6 +217,14 @@ impl BrowserTest {
         self.cx
             .simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
         self.cx.run_until_parked();
+        // A real drag first moves less than GPUI's drag threshold. That move can render the window again before the
+        // drag starts.
+        self.cx.simulate_mouse_move(
+            from + gpui::point(gpui::px(1.), gpui::px(0.)),
+            Some(MouseButton::Left),
+            Modifiers::none(),
+        );
+        self.cx.run_until_parked();
         for step in 1..=4 {
             let position = from + (to - from) * (step as f32 / 4.);
             self.cx

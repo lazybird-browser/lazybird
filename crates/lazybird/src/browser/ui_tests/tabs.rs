@@ -295,3 +295,18 @@ fn pinned_tabs_share_the_sidebar_s_width_evenly(cx: &mut TestAppContext) {
         "the pinned tabs fill the sidebar's width"
     );
 }
+
+#[gpui::test]
+fn dragging_the_sidebar_s_edge_resizes_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let edge = test.find("sidebar-edge").unwrap().center();
+    let to = edge + gpui::point(gpui::px(60.), gpui::px(0.));
+
+    test.drag(edge, to);
+
+    // The sidebar starts at the left side of the window, so its new width is where the pointer stopped.
+    assert_eq!(
+        test.read(|browser, _| browser.sidebar_width),
+        f32::from(to.x).round()
+    );
+}
