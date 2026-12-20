@@ -11,9 +11,12 @@
 #include <LibGfx/Palette.h>
 #include <LibGfx/SystemTheme.h>
 #include <LibWebCommon/WebView/Utilities.h>
+#include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/ExtensionRegistry.h>
+#include <LibWebView/NotificationManager.h>
 #include <LibWebView/PageHost.h>
 #include <LibWebView/PictureInPictureManager.h>
+#include <LibWebView/RecordingNotificationBackend.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/WebContentPage.h>
 
@@ -21,6 +24,7 @@
 #include "Engine.h"
 #include "Extensions.h"
 #include "ExternalURLHandler.h"
+#include "Notifications.h"
 #include "PictureInPicture.h"
 #include "View.h"
 
@@ -224,6 +228,63 @@ void Engine::close_picture_in_picture(LbTabId tab_id)
 {
     if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
         (*picture_in_picture)->close_by_user();
+}
+
+Optional<LbTabId> Engine::tab_showing(WebView::ViewImplementation const& view) const
+{
+    for (auto const& [tab_id, tab_view] : m_tabs) {
+        if (tab_view.ptr() == &view)
+            return tab_id;
+    }
+    return {};
+}
+
+NonnullOwnPtr<WebView::NotificationBackend> Engine::create_notification_backend()
+{
+    return Lazybird::create_notification_backend();
+}
+
+void Engine::focus_page_from_notification(WebView::WebContentPage& page)
+{
+    if (auto tab_id = tab_showing(page.view()); tab_id.has_value())
+        m_callbacks.show_tab(m_callbacks.context, *tab_id);
+}
+
+void Engine::open_url_in_new_tab_from_notification(URL::URL const& url, Web::PageId, WebView::CanonicalTraversable* traversable, WebView::IsPrivate is_private)
+{
+    // The tab goes next to the tab of the page that showed the notification, when that tab is still open.
+    Optional<LbTabId> opener;
+    if (traversable) {
+        if (auto view = traversable->view(); view.has_value())
+            opener = tab_showing(*view);
+    }
+    auto view = View::create(*this, lb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
+    if (view.is_error()) {
+        warnln("Lazybird: Unable to open a tab: {}", view.error());
+        return;
+    }
+    auto& tab = adopt_tab(view.release_value(), opener, true);
+    tab.load_from_browser_ui(url);
+    m_callbacks.show_tab(m_callbacks.context, tab.tab_id());
+}
+
+void Engine::record_notifications()
+{
+    WebView::NotificationManager::the().set_backend(make<WebView::RecordingNotificationBackend>());
+}
+
+void Engine::click_notification(StringView title)
+{
+    auto* recording = WebView::NotificationManager::the().backend().as_recording_backend();
+    if (!recording)
+        return;
+    auto const& shown = recording->shown();
+    for (size_t i = shown.size(); i > 0; --i) {
+        if (shown[i - 1].data.title.to_utf8() == title) {
+            recording->click(shown[i - 1].id);
+            return;
+        }
+    }
 }
 
 Optional<LbTabId> Engine::tab_of_view(u64 view_id) const

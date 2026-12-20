@@ -175,6 +175,9 @@ public:
     void open_devtools();
     void close_devtools();
 
+    void record_notifications();
+    void click_notification(StringView title);
+
     // For each window.
     void send_extension_actions();
     void send_extension_actions_of(LbWindowId);
@@ -226,7 +229,11 @@ private:
     virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;
     virtual bool supports_picture_in_picture() const override { return true; }
     virtual OwnPtr<WebView::PictureInPictureWindow> create_picture_in_picture_window(WebView::WebContentPage& requesting_page, WebView::CanonicalTraversable&, Gfx::IntSize video_size) override;
+    virtual NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend() override;
+    virtual void focus_page_from_notification(WebView::WebContentPage&) override;
+    virtual void open_url_in_new_tab_from_notification(URL::URL const&, Web::PageId originating_page, WebView::CanonicalTraversable*, WebView::IsPrivate) override;
 
+    Optional<LbTabId> tab_showing(WebView::ViewImplementation const&) const;
     bool websites_prefer_dark() const;
     void update_theme();
     void send_appearance_settings() const;

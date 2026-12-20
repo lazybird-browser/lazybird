@@ -430,6 +430,16 @@ Notes:
     room, and sets the video's speed and volume with a script in the video's tab. The page view
     tells the window where the pointer moves (`set_pointer_listener`), since a nonactivating panel
     hears of no moves over a native view.
+- **Notifications.** Ladybird's `NotificationManager` handles a page's notifications, and a backend
+  of the platform shows them (`bridge/Notifications.h`): on Linux Ladybird's
+  `NotificationBackendFreedesktop`, through the desktop's notification daemon. On macOS, Ladybird's
+  `NotificationBackendMacOS` uses the notification center, which works only in an app bundle. That
+  backend keeps its state on the main thread, where the center answers, so
+  `bridge/NotificationsMacOS.mm` creates and calls it there, and passes its reports to the engine's
+  thread. A click that the page doesn't cancel brings its tab and window to the front (`show_tab`).
+  A click on a notification whose page is gone opens the site in a new tab. While the automation
+  channel is on, the engine keeps notifications off the desktop (`lb_engine_record_notifications`),
+  and the channel's `click_notification` request clicks one.
 - **The frosted new tab page.** GPUI can draw the system's blur behind a whole window
   (`WindowBackgroundAppearance::Blurred`, an `NSVisualEffectView`), but not behind one element. So
   while the active tab shows the new tab page at less than full opacity, the window draws the blur,
@@ -514,6 +524,7 @@ Unix socket. The channel takes a JSON request per line and answers each on a lin
 | `key`, `keys`, or `type`, `text`                | Presses keystrokes, as `secondary-l enter`, or types text          |
 | `resize`, `width`, `height`, `steps`            | Resizes the window in steps, as a drag of its corner does          |
 | `activate`                                      | Brings the window to the front                                     |
+| `click_notification`, `title`                   | Clicks the last notification with the title, as the user would     |
 | `site_settings`, `menu`                         | Opens the site settings panel, and its autoplay menu               |
 | `page_screenshot`, `action`                     | Starts a screenshot of the page, or does what its buttons do       |
 | `screenshot`, `path`                            | Writes a PNG of the window as the screen shows it, on macOS only   |

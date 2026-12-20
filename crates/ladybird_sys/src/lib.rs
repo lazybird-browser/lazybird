@@ -576,6 +576,7 @@ pub struct LbCallbacks {
         entries: *const LbSessionHistoryEntry,
         entry_count: usize,
     ),
+    pub show_tab: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -965,6 +966,8 @@ unsafe extern "C" {
     pub safe fn lb_tab_view_source(tab: LbTabId);
     pub safe fn lb_engine_open_devtools();
     pub safe fn lb_engine_close_devtools();
+    pub safe fn lb_engine_record_notifications();
+    pub unsafe fn lb_engine_click_notification(title: *const c_char, title_length: usize);
     pub safe fn lb_tab_set_muted(tab: LbTabId, muted: bool);
     pub safe fn lb_tab_watch_site_settings(tab: LbTabId, watch: bool);
     pub safe fn lb_tab_set_site_autoplay(tab: LbTabId, has_policy: bool, policy: u32);

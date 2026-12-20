@@ -649,6 +649,7 @@ impl Browser {
             }
             EngineEvent::TabClosed(tab) => self.remove_tab(tab, window, cx),
             EngineEvent::TabDiscarded(tab) => self.tab_discarded(tab, window, cx),
+            EngineEvent::ShowTab(tab) => self.show_tab(tab, window, cx),
             EngineEvent::OpenDownloadedFile { path, reveal } => {
                 if reveal {
                     cx.reveal_path(&path);
@@ -1319,9 +1320,10 @@ impl Browser {
         Some(tab)
     }
 
-    /// Brings the window to the front with the tab, as when the user leaves the tab's picture-in-picture window.
+    /// Brings the window to the front with the tab, as when the user leaves the tab's picture-in-picture window or clicks
+    /// a notification of the tab's page.
     pub fn show_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        // The picture-in-picture window, which asks for this, doesn't make the app active.
+        // The picture-in-picture window and a notification, which ask for this, don't make the app active.
         cx.activate(true);
         window.activate_window();
         self.activate_tab(tab, window, cx);

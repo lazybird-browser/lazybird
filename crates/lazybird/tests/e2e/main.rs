@@ -12,6 +12,7 @@ mod downloads;
 mod extensions;
 mod input;
 mod menus;
+mod notifications;
 mod prompts;
 mod reader_view;
 mod screenshot;

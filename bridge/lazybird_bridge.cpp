@@ -548,6 +548,18 @@ void lb_engine_close_devtools(void)
     run_on_engine([](Lazybird::Engine& engine) { engine.close_devtools(); });
 }
 
+void lb_engine_record_notifications(void)
+{
+    run_on_engine([](Lazybird::Engine& engine) { engine.record_notifications(); });
+}
+
+void lb_engine_click_notification(char const* title, size_t title_length)
+{
+    run_on_engine([title = copy_string(title, title_length)](Lazybird::Engine& engine) {
+        engine.click_notification(title);
+    });
+}
+
 void lb_tab_answer_passkey_prompt(LbTabId tab_id, uint64_t request_id, bool answered, uint32_t choice, char const* pin, size_t pin_length)
 {
     run_on_tab(tab_id, [request_id, answered, choice, has_pin = pin != nullptr, pin = copy_string(pin, pin_length)](Lazybird::View& view) {

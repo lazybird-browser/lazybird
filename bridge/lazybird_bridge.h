@@ -900,6 +900,8 @@ typedef struct {
     // The answer to lb_tab_query_session_history(): the pages that the tab can go to in the direction of `back`, the
     // nearest first.
     void (*session_history)(void* context, LbTabId tab, bool back, LbSessionHistoryEntry const* entries, size_t entry_count);
+    // The user clicked a notification of the tab's page. The shell brings the tab and its window to the front.
+    void (*show_tab)(void* context, LbTabId tab);
 } LbCallbacks;
 
 typedef struct {
@@ -1052,6 +1054,11 @@ LB_API void lb_tab_view_source(LbTabId tab);
 LB_API void lb_engine_open_devtools(void);
 // Stops the server of the developer tools. This also closes its client.
 LB_API void lb_engine_close_devtools(void);
+// For the automation channel only. From now on, the engine keeps the pages' notifications to itself, in place of
+// showing them on the desktop.
+LB_API void lb_engine_record_notifications(void);
+// For the automation channel only. Clicks the last kept notification with this title, as the user would.
+LB_API void lb_engine_click_notification(char const* title, size_t title_length);
 LB_API void lb_tab_set_muted(LbTabId tab, bool muted);
 // Starts or stops the `site_settings` callbacks for the tab.
 LB_API void lb_tab_watch_site_settings(LbTabId tab, bool watch);

@@ -40,6 +40,8 @@ pub enum EngineEvent {
     /// The engine closed the tab's page to free memory. The tab stays, and its page comes back when
     /// [`Engine::create_tab`] creates it again.
     TabDiscarded(TabId),
+    /// The user clicked a notification of the tab's page. The window brings the tab and itself to the front.
+    ShowTab(TabId),
     /// The user asked about:downloads to open the file, or with `reveal`, to show it in the file manager.
     OpenDownloadedFile {
         path: PathBuf,
@@ -1189,6 +1191,8 @@ pub enum Command {
     ViewSource(TabId),
     OpenDevTools,
     CloseDevTools,
+    RecordNotifications,
+    ClickNotification(String),
     SetMuted {
         tab: TabId,
         muted: bool,
@@ -1841,6 +1845,17 @@ impl Engine {
         self.send(Command::CloseDevTools);
     }
 
+    /// For the automation channel only. From now on, the engine keeps the pages' notifications to itself, in place of
+    /// showing them on the desktop.
+    pub fn record_notifications(&self) {
+        self.send(Command::RecordNotifications);
+    }
+
+    /// For the automation channel only. Clicks the last kept notification with this title, as the user would.
+    pub fn click_notification(&self, title: &str) {
+        self.send(Command::ClickNotification(title.to_owned()));
+    }
+
     pub fn set_muted(&self, tab: TabId, muted: bool) {
         self.send(Command::SetMuted { tab, muted });
     }
@@ -2325,6 +2340,11 @@ fn run(shared: &Shared, command: Command) {
         }
         Command::ViewSource(tab) => sys::lb_tab_view_source(tab),
         Command::OpenDevTools => sys::lb_engine_open_devtools(),
+        Command::RecordNotifications => sys::lb_engine_record_notifications(),
+        Command::ClickNotification(title) => {
+            // SAFETY: The title is valid for the call. The call copies it.
+            unsafe { sys::lb_engine_click_notification(title.as_ptr().cast(), title.len()) };
+        }
         Command::CloseDevTools => sys::lb_engine_close_devtools(),
         Command::SetMuted { tab, muted } => sys::lb_tab_set_muted(tab, muted),
         Command::WatchSiteSettings { tab, watch } => sys::lb_tab_watch_site_settings(tab, watch),
@@ -2851,6 +2871,7 @@ fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         page_background_changed: on_page_background_changed,
         picture_in_picture: on_picture_in_picture,
         session_history: on_session_history,
+        show_tab: on_show_tab,
     }
 }
 
@@ -3945,6 +3966,12 @@ unsafe extern "C" fn on_open_downloaded_file(
             reveal,
         });
     }
+}
+
+unsafe extern "C" fn on_show_tab(context: *mut c_void, tab: TabId) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ShowTab(tab));
 }
 
 unsafe extern "C" fn on_tab_discarded(context: *mut c_void, tab: TabId) {

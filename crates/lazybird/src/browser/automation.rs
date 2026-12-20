@@ -178,8 +178,13 @@ impl Automation {
     }
 
     pub fn record(event: &EngineEvent, cx: &App) {
-        if let Some(automation) = cx.try_global::<Self>() {
-            automation.events.record(event);
+        let Some(automation) = cx.try_global::<Self>() else {
+            return;
+        };
+        automation.events.record(event);
+        // A test clicks the notifications that pages show. They stay off the desktop.
+        if let (EngineEvent::Ready(Ok(())), Some(engine)) = (event, Hub::global(cx).engine()) {
+            engine.record_notifications();
         }
     }
 
@@ -255,6 +260,14 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             .map(|automation| std::mem::take(&mut *automation.events.0.lock()))
             .unwrap_or_default();
         return Ok(json!({ "events": events }));
+    }
+    if op == "click_notification" {
+        let title = request["title"].as_str().ok_or("the title is missing")?;
+        let engine = Hub::global(cx)
+            .engine()
+            .ok_or("the engine is not running")?;
+        engine.click_notification(title);
+        return Ok(Value::Null);
     }
     let handle = match request["window"].as_u64() {
         Some(id) => Hub::global(cx)

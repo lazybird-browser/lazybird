@@ -310,3 +310,15 @@ fn dragging_the_sidebar_s_edge_resizes_it(cx: &mut TestAppContext) {
         f32::from(to.x).round()
     );
 }
+
+#[gpui::test]
+fn a_click_on_a_notification_shows_its_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let [background, active] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    assert_eq!(test.active_tab(), active);
+
+    test.send(EngineEvent::ShowTab(background));
+    assert_eq!(test.active_tab(), background);
+}

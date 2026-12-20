@@ -846,6 +846,7 @@ impl Hub {
             EngineEvent::PictureInPicture(change) => PictureInPicture::dispatch(change, cx),
             EngineEvent::TabClosed(tab)
             | EngineEvent::TabDiscarded(tab)
+            | EngineEvent::ShowTab(tab)
             | EngineEvent::TitleChanged(tab, _)
             | EngineEvent::UrlChanged(tab, _)
             | EngineEvent::LoadingChanged(tab, _)
