@@ -14,7 +14,8 @@
 //! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the page of the active tab. It
 //!   sends the engine the same mouse events as a click on the page.
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
-//!   active tab.
+//!   active tab. `{"op": "history_menu", "back": true}` opens the menu of the pages that the active tab can go back
+//!   to, or forward to when `back` is false, as a right click on the back or forward button does.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
@@ -288,6 +289,11 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             "tab_menu" => {
                 let tab = browser.active_tab.ok_or("no tab is active")?;
                 browser.show_tab_menu(tab, window, cx);
+                Ok(Value::Null)
+            }
+            "history_menu" => {
+                let back = request["back"].as_bool().ok_or("`back` is missing")?;
+                browser.request_history_menu(back, window.mouse_position());
                 Ok(Value::Null)
             }
             "site_settings" => {

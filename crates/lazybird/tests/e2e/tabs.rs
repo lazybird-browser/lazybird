@@ -109,6 +109,37 @@ fn an_unloaded_tab_comes_back_with_its_history_and_session_storage() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn the_history_menus_go_to_the_page_chosen() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let first = pages.url("/first.html");
+    let second = pages.url("/second.html");
+    let mut browser = Browser::start(std::slice::from_ref(&first));
+    browser.eval(&format!("location.href = '{second}'; 'ok'"));
+    browser.wait_for("the second page", |state| {
+        state["tabs"][0]["title"] == "second" && state["tabs"][0]["can_go_back"] == true
+    });
+
+    browser.request(json!({ "op": "history_menu", "back": true }));
+    browser.wait_for("the pages behind", |state| {
+        state["menu"] == json!(["page", "Show Full History"])
+    });
+    browser.request(json!({ "op": "menu", "item": "page" }));
+    browser.wait_for("the first page", |state| {
+        state["tabs"][0]["url"] == json!(first)
+    });
+
+    browser.request(json!({ "op": "history_menu", "back": false }));
+    browser.wait_for("the pages ahead", |state| {
+        state["menu"] == json!(["second", "Show Full History"])
+    });
+    browser.request(json!({ "op": "menu", "item": "second" }));
+    browser.wait_for("the second page again", |state| {
+        state["tabs"][0]["url"] == json!(second)
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn a_reopened_tab_comes_back_with_its_history() {
     let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
     let mut browser = Browser::start(&[pages.url("/first.html")]);

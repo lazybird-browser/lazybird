@@ -140,6 +140,13 @@ pub enum EngineEvent {
     },
     /// The answer to [`Engine::query_top_sites`].
     TopSites(Vec<HistoryPage>),
+    /// The answer to [`Engine::query_session_history`]: the pages that the tab can go to in the direction of `back`,
+    /// the nearest first.
+    SessionHistory {
+        tab: TabId,
+        back: bool,
+        entries: Vec<SessionHistoryEntry>,
+    },
     /// The user asked to install an extension. The shell asks the user for the file and gives it to
     /// [`Engine::install_extension`].
     ChooseExtensionFile,
@@ -562,6 +569,15 @@ pub struct HistoryPage {
     pub url: String,
     pub title: String,
     pub favicon_png: Option<Vec<u8>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct SessionHistoryEntry {
+    /// What [`Engine::go_to_history_step`] takes.
+    pub step: i32,
+    pub url: String,
+    /// `None` when the history has no title for the page, as in private windows.
+    pub title: Option<String>,
 }
 
 impl std::fmt::Debug for HistoryPage {
@@ -1128,6 +1144,14 @@ pub enum Command {
     },
     GoBack(TabId),
     GoForward(TabId),
+    QuerySessionHistory {
+        tab: TabId,
+        back: bool,
+    },
+    GoToHistoryStep {
+        tab: TabId,
+        step: i32,
+    },
     Reload(TabId),
     Find {
         tab: TabId,
@@ -1724,6 +1748,15 @@ impl Engine {
         self.send(Command::GoForward(tab));
     }
 
+    /// [`EngineEvent::SessionHistory`] answers.
+    pub fn query_session_history(&self, tab: TabId, back: bool) {
+        self.send(Command::QuerySessionHistory { tab, back });
+    }
+
+    pub fn go_to_history_step(&self, tab: TabId, step: i32) {
+        self.send(Command::GoToHistoryStep { tab, step });
+    }
+
     pub fn reload(&self, tab: TabId) {
         self.send(Command::Reload(tab));
     }
@@ -2235,6 +2268,8 @@ fn run(shared: &Shared, command: Command) {
         }
         Command::GoBack(tab) => sys::lb_tab_go_back(tab),
         Command::GoForward(tab) => sys::lb_tab_go_forward(tab),
+        Command::QuerySessionHistory { tab, back } => sys::lb_tab_query_session_history(tab, back),
+        Command::GoToHistoryStep { tab, step } => sys::lb_tab_go_to_history_step(tab, step),
         Command::Reload(tab) => sys::lb_tab_reload(tab),
         Command::Find {
             tab,
@@ -2815,7 +2850,38 @@ fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         window_request: on_window_request,
         page_background_changed: on_page_background_changed,
         picture_in_picture: on_picture_in_picture,
+        session_history: on_session_history,
     }
+}
+
+unsafe extern "C" fn on_session_history(
+    context: *mut c_void,
+    tab: TabId,
+    back: bool,
+    entries: *const sys::LbSessionHistoryEntry,
+    entry_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `entry_count` entries that are valid for the call.
+    let (shared, entries) = unsafe {
+        (
+            shared(context),
+            if entries.is_null() {
+                &[][..]
+            } else {
+                slice::from_raw_parts(entries, entry_count)
+            },
+        )
+    };
+    let entries = entries
+        .iter()
+        .map(|entry| SessionHistoryEntry {
+            step: entry.step,
+            // SAFETY: The strings of the entry are valid for the call.
+            url: unsafe { lb_string(entry.url) }.unwrap_or_default(),
+            title: unsafe { lb_string(entry.title) }.filter(|title| !title.is_empty()),
+        })
+        .collect();
+    shared.send(EngineEvent::SessionHistory { tab, back, entries });
 }
 
 unsafe extern "C" fn on_picture_in_picture(

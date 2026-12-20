@@ -569,6 +569,13 @@ pub struct LbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, color: u32),
     pub picture_in_picture:
         unsafe extern "C" fn(context: *mut c_void, update: *const LbPictureInPicture),
+    pub session_history: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        back: bool,
+        entries: *const LbSessionHistoryEntry,
+        entry_count: usize,
+    ),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -770,6 +777,14 @@ pub struct LbPage {
     pub favicon_png_length: usize,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbSessionHistoryEntry {
+    pub step: i32,
+    pub url: LbString,
+    pub title: LbString,
+}
+
 pub const LB_SUGGESTION_URL: u32 = 0;
 pub const LB_SUGGESTION_BROWSER_PAGE: u32 = 1;
 pub const LB_SUGGESTION_HISTORY: u32 = 2;
@@ -935,6 +950,8 @@ unsafe extern "C" {
     );
     pub safe fn lb_tab_go_back(tab: LbTabId);
     pub safe fn lb_tab_go_forward(tab: LbTabId);
+    pub safe fn lb_tab_query_session_history(tab: LbTabId, back: bool);
+    pub safe fn lb_tab_go_to_history_step(tab: LbTabId, step: i32);
     pub safe fn lb_tab_reload(tab: LbTabId);
     pub safe fn lb_tab_stop(tab: LbTabId);
     pub fn lb_tab_answer_passkey_prompt(

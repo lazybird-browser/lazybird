@@ -220,6 +220,17 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         let position = window.mouse_position();
+        self.show_chrome_menu_at_pointer(entries, position, window, cx);
+    }
+
+    /// The menu opens as at the pointer, but at `position`, where the pointer was when the user asked for the menu.
+    pub(super) fn show_chrome_menu_at_pointer(
+        &mut self,
+        entries: Vec<Entry>,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.show_page_popup(
             PagePopupKind::ContextMenu,
             entries,

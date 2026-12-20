@@ -6,6 +6,7 @@ mod extension_buttons;
 mod extension_windows;
 mod extensions;
 mod find_bar;
+mod history_menu;
 mod new_tab_page;
 mod page_bubbles;
 mod page_dialogs;
@@ -316,6 +317,7 @@ pub struct Browser {
     page_focus: FocusHandle,
     /// A context menu or the options of a `<select>` element.
     page_popup: Option<page_popups::PagePopup>,
+    history_menu_request: Option<history_menu::HistoryMenuRequest>,
     site_settings: Option<site_settings::SiteSettingsPanel>,
     screenshot: Option<screenshot::Screenshot>,
     /// The value that the window got last. The new tab page shows the window's blur through the page.
@@ -524,6 +526,7 @@ impl Browser {
             remote_layer: None,
             page_focus,
             page_popup: None,
+            history_menu_request: None,
             site_settings: None,
             screenshot: None,
             background_appearance: WindowBackgroundAppearance::Opaque,
@@ -860,6 +863,9 @@ impl Browser {
             }
             EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
             EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
+            EngineEvent::SessionHistory { tab, back, entries } => {
+                self.show_history_menu(tab, back, entries, window, cx)
+            }
             EngineEvent::ChooseExtensionFile => self.choose_extension_file(window, cx),
             EngineEvent::ExtensionPrompt(prompt) => self.show_extension_prompt(prompt, window, cx),
             EngineEvent::Notice { title, text } => {
@@ -1636,12 +1642,31 @@ impl Browser {
             })
             .child(
                 toolbar_button("back", IconName::ArrowLeft, can_go_back, theme)
-                    .on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            if can_go_back {
+                                this.request_history_menu(true, event.position);
+                            }
+                        }),
+                    ),
             )
             .child(
-                toolbar_button("forward", IconName::ArrowRight, can_go_forward, theme).on_click(
-                    cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)),
-                ),
+                toolbar_button("forward", IconName::ArrowRight, can_go_forward, theme)
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            if can_go_forward {
+                                this.request_history_menu(false, event.position);
+                            }
+                        }),
+                    ),
             )
             .child(
                 toolbar_button(

@@ -473,6 +473,16 @@ void lb_tab_go_forward(LbTabId tab_id)
     });
 }
 
+void lb_tab_query_session_history(LbTabId tab_id, bool back)
+{
+    run_on_tab(tab_id, [back](Lazybird::View& view) { view.send_session_history(back); });
+}
+
+void lb_tab_go_to_history_step(LbTabId tab_id, int32_t step)
+{
+    run_on_tab(tab_id, [step](Lazybird::View& view) { view.traverse_the_history_to_step(step); });
+}
+
 void lb_tab_find(LbTabId tab_id, char const* text, size_t text_length, bool case_sensitive)
 {
     run_on_tab(tab_id, [text = copy_string(text, text_length), case_sensitive](Lazybird::View& view) {

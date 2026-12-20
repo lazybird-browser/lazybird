@@ -6,6 +6,7 @@ mod clipboard;
 mod downloads;
 mod extension_windows;
 mod extensions;
+mod history_menu;
 mod location_bar;
 mod menus;
 mod new_tab_page;

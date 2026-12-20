@@ -1549,6 +1549,33 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
 // In pixels of the frame.
 static constexpr int MAXIMUM_PREVIEW_WIDTH = 480;
 
+void View::send_session_history(bool back)
+{
+    auto items = session_history_traversal_items(back ? -1 : 1);
+    // These keep the strings that the shell reads alive during the call.
+    Vector<ByteString> strings;
+    strings.ensure_capacity(items.size() * 2);
+    Vector<LbSessionHistoryEntry> entries;
+    entries.ensure_capacity(items.size());
+    for (auto const& item : items) {
+        Optional<String> title;
+        if (is_private() == WebView::IsPrivate::No) {
+            if (auto entry = m_engine.places().history().entry_for_url(item.url); entry.has_value())
+                title = move(entry->title);
+        }
+        strings.unchecked_append(item.url.serialize().to_byte_string());
+        auto url = lb_string(strings.last().view());
+        LbString title_string { nullptr, 0 };
+        if (title.has_value() && !title->is_empty()) {
+            strings.unchecked_append(title->to_byte_string());
+            title_string = lb_string(strings.last().view());
+        }
+        entries.unchecked_append({ .step = item.step, .url = url, .title = title_string });
+    }
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.session_history(callbacks.context, m_tab_id, back, entries.data(), entries.size());
+}
+
 void View::request_preview()
 {
     take_frame_snapshot([this, weak_this = make_weak_ptr<View>()](Optional<Gfx::ShareableBitmap> snapshot) {

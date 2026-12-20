@@ -322,6 +322,16 @@ typedef struct {
     size_t favicon_png_length;
 } LbPage;
 
+// A page of a tab's session history that the tab can go back or forward to.
+typedef struct {
+    // The step to give to lb_tab_go_to_history_step().
+    int32_t step;
+    LbString url;
+    // The title that the history knows for the page, or none. Private windows record no history, so their entries have
+    // no title.
+    LbString title;
+} LbSessionHistoryEntry;
+
 typedef enum {
     LB_EXTENSION_PROMPT_INSTALL = 0,
     LB_EXTENSION_PROMPT_PERMISSIONS = 1,
@@ -887,6 +897,9 @@ typedef struct {
     void (*page_background_changed)(void* context, LbTabId tab, uint32_t color);
     // A picture-in-picture window opens, changes or closes. The update is valid for the call.
     void (*picture_in_picture)(void* context, LbPictureInPicture const* update);
+    // The answer to lb_tab_query_session_history(): the pages that the tab can go to in the direction of `back`, the
+    // nearest first.
+    void (*session_history)(void* context, LbTabId tab, bool back, LbSessionHistoryEntry const* entries, size_t entry_count);
 } LbCallbacks;
 
 typedef struct {
@@ -1025,6 +1038,11 @@ LB_API void lb_tab_resize(LbTabId tab, uint32_t width, uint32_t height, double d
 LB_API void lb_tab_load(LbTabId tab, char const* text, size_t text_length, bool from_location_bar);
 LB_API void lb_tab_go_back(LbTabId tab);
 LB_API void lb_tab_go_forward(LbTabId tab);
+// Asks for the pages that the tab can go back to, or forward to when `back` is false. The answer comes through
+// `session_history`.
+LB_API void lb_tab_query_session_history(LbTabId tab, bool back);
+// Goes to the page of the session history with this step, from an entry of `session_history`.
+LB_API void lb_tab_go_to_history_step(LbTabId tab, int32_t step);
 LB_API void lb_tab_reload(LbTabId tab);
 LB_API void lb_tab_stop(LbTabId tab);
 // Opens the source of the tab's page in a new tab.

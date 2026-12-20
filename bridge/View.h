@@ -67,6 +67,7 @@ public:
     void run_script(ByteString const& script);
 
     void request_preview();
+    void send_session_history(bool back);
     void capture_screenshot(u64 request_id, bool full_page);
     bool has_pending_dialog() const { return m_pending_dialog.has_value(); }
     // The shell knows an extension's popup only once it is ready to show, so the popup holds its dialog until then.

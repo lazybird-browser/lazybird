@@ -853,6 +853,7 @@ impl Hub {
             | EngineEvent::SelectDropdownClosed(tab)
             | EngineEvent::SwipeAvailable { tab, .. }
             | EngineEvent::FindResult { tab, .. }
+            | EngineEvent::SessionHistory { tab, .. }
             | EngineEvent::ScriptResult { tab, .. }
             | EngineEvent::TabPreview(tab, _)
             | EngineEvent::Dialog(tab, _)
