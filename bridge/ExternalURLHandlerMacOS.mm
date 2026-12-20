@@ -95,6 +95,9 @@ void resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandl
         auto* application_url = url_to_open ? [[NSWorkspace sharedWorkspace] URLForApplicationToOpenURL:url_to_open] : nil;
         if (application_url != nil) {
             auto* name = [[NSFileManager defaultManager] displayNameAtPath:[application_url path]];
+            // The display name ends in ".app" when Finder shows every file's extension.
+            if (name != nil && [[name pathExtension] caseInsensitiveCompare:@"app"] == NSOrderedSame)
+                name = [name stringByDeletingPathExtension];
             if (name == nil)
                 name = [[application_url lastPathComponent] stringByDeletingPathExtension];
             // LibWebView keeps a link in the browser when Ladybird is the application that opens it.
