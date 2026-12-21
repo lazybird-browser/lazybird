@@ -30,6 +30,7 @@ pub enum LocationBarEvent {
     ToggleBookmark,
     ToggleReaderView,
     ShowSiteSettings,
+    ResetZoom,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -56,6 +57,7 @@ pub struct LocationBar {
     address_text: String,
     bookmark: BookmarkState,
     reader_view: ReaderView,
+    zoom: f64,
     theme: Theme,
     engine: Option<Engine>,
     /// The ID of the newest query. Only the answer to this query shows.
@@ -90,6 +92,7 @@ impl LocationBar {
             address_text: String::new(),
             bookmark: BookmarkState::default(),
             reader_view: ReaderView::default(),
+            zoom: 1.,
             theme: Theme::default(),
             engine: None,
             query: 0,
@@ -370,6 +373,13 @@ impl LocationBar {
         }
     }
 
+    pub fn set_zoom(&mut self, zoom: f64, cx: &mut Context<Self>) {
+        if self.zoom != zoom {
+            self.zoom = zoom;
+            cx.notify();
+        }
+    }
+
     pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
         self.theme = theme;
         cx.notify();
@@ -521,6 +531,46 @@ impl LocationBar {
         )
     }
 
+    fn render_zoom_button(&self, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+        let percent = zoom_percent(self.zoom);
+        if percent == "100%" {
+            return None;
+        }
+        let theme = self.theme;
+        let label: SharedString =
+            format!("Reset Zoom ({}0)", crate::platform_text::SECONDARY_KEY).into();
+        Some(
+            div()
+                .id("zoom-button")
+                .debug_selector(|| "zoom-button".into())
+                .flex_none()
+                .h(px(22.))
+                .px(px(8.))
+                .mr(px(4.))
+                .flex()
+                .items_center()
+                .rounded_full()
+                .bg(theme.hover)
+                .text_xs()
+                .text_color(theme.muted_text)
+                .cursor_pointer()
+                .hover(|this| this.text_color(theme.text))
+                .child(percent)
+                .tooltip(move |window, cx| {
+                    gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
+                })
+                .on_mouse_down(MouseButton::Left, |_, window, cx| {
+                    // Keep the press from the field. The field would take the keyboard focus.
+                    window.prevent_default();
+                    cx.stop_propagation();
+                })
+                .on_click(cx.listener(|_, _, _, cx| {
+                    cx.stop_propagation();
+                    cx.emit(LocationBarEvent::ResetZoom);
+                })),
+        )
+    }
+
     fn render_star(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let theme = self.theme;
         let BookmarkState {
@@ -626,6 +676,7 @@ impl Render for LocationBar {
                         div()
                             .flex()
                             .items_center()
+                            .children(self.render_zoom_button(cx))
                             .children(self.render_reader_view_button(cx))
                             .child(self.render_star(cx)),
                     ),
@@ -848,6 +899,10 @@ fn completion<'a>(typed: &str, suggestion: &'a Suggestion) -> Option<&'a str> {
 
 /// The new tab page shows an empty field. So the field shows its placeholder, which offers to search. `url` can be the
 /// URL or its address text.
+pub fn zoom_percent(zoom: f64) -> String {
+    format!("{}%", (zoom * 100.).round() as i64)
+}
+
 pub fn display_url(url: &str) -> String {
     if url == "about:newtab" || url == "about:blank" {
         return String::new();

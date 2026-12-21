@@ -7,6 +7,7 @@ use crate::{
     browser::Privacy,
     engine::{
         Command, EngineEvent, LocationBarDestination, LocationBarUse, Suggestion, SuggestionKind,
+        Zoom,
     },
 };
 
@@ -285,4 +286,30 @@ fn a_suggestion_shows_its_page_s_favicon(cx: &mut TestAppContext) {
     ]);
     assert!(test.shows("suggestion-favicon-0"));
     assert!(!test.shows("suggestion-favicon-1"));
+}
+
+#[gpui::test]
+fn the_zoom_shows_while_it_is_not_100_percent_and_a_click_resets_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let tab = test.active_tab();
+    assert!(!test.shows("zoom-button"));
+
+    test.send(EngineEvent::ZoomChanged(tab, 1.1));
+    assert!(test.shows("zoom-button"));
+
+    let other = test.tabs().into_iter().find(|&other| other != tab).unwrap();
+    test.click(&format!("tab-{other}"));
+    assert!(!test.shows("zoom-button"));
+    test.click(&format!("tab-{tab}"));
+    assert!(test.shows("zoom-button"));
+
+    test.commands();
+    test.click("zoom-button");
+    assert!(test.commands().contains(&Command::Zoom {
+        tab,
+        zoom: Zoom::Reset
+    }));
+
+    test.send(EngineEvent::ZoomChanged(tab, 1.));
+    assert!(!test.shows("zoom-button"));
 }

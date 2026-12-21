@@ -609,9 +609,11 @@ impl Browser {
             is_bookmarked: self.active_tab_is_bookmarked(),
         };
         let reader_view = self.active_reader_view();
+        let zoom = self.active_tab().map_or(1., |tab| tab.zoom);
         self.location_bar.update(cx, |location_bar, cx| {
             location_bar.set_bookmark_state(state, cx);
             location_bar.set_reader_view(reader_view, cx);
+            location_bar.set_zoom(zoom, cx);
         });
     }
 
@@ -642,6 +644,7 @@ impl Browser {
                 self.toggle_reader_view(&ToggleReaderView, window, cx)
             }
             LocationBarEvent::ShowSiteSettings => self.toggle_site_settings(window, cx),
+            LocationBarEvent::ResetZoom => self.reset_zoom(&ResetZoom, window, cx),
         }
     }
 

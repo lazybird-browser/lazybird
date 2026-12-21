@@ -194,7 +194,7 @@ fn zoom_row(browser: &WeakEntity<Browser>, theme: Theme, cx: &mut App) -> AnyEle
         .upgrade()
         .and_then(|browser| browser.read(cx).active_tab().map(|tab| tab.zoom));
     let enabled = zoom.is_some();
-    let percent = format!("{}%", (zoom.unwrap_or(1.) * 100.).round() as i64);
+    let percent = super::location_bar::zoom_percent(zoom.unwrap_or(1.));
     let button = |id: &'static str, child: AnyElement, zoom: Zoom| {
         let browser = browser.clone();
         div()
