@@ -820,7 +820,7 @@ typedef struct {
     // of matches, or -1 while the page does not know it yet.
     void (*find_result)(void* context, LbTabId tab, uint64_t current_match, int64_t match_count);
     // The result of the script that lb_tab_evaluate() ran with this ID, as a string. There is no text when the result
-    // is not a string.
+    // is not a string, or when the script throws.
     void (*script_result)(void* context, LbTabId tab, uint64_t request_id, char const* text, size_t text_length);
     // The answer to lb_tab_request_preview(): a small picture of what the tab's page last showed, as BGRA rows of
     // `stride` bytes. There is no picture when `bgra` is null.

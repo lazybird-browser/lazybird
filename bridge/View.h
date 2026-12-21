@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/HeadlessWebView.h>
 
 #include "lazybird_bridge.h"
@@ -161,8 +162,10 @@ private:
     Optional<HeldDialog> m_held_dialog;
     bool m_shown_in_shell { true };
     Function<void(bool)> m_before_unload_callback;
-    // The results come back in the order of the scripts. So the oldest ID gets the next result.
+    // Ladybird answers nothing for a script that throws, or for a page without a document. So each script is followed by
+    // a script that ends its request, and the script's own result, if any, comes just before that.
     Vector<u64> m_pending_evaluations;
+    Optional<WebView::DebuggerValue> m_evaluation_result;
     struct PendingPermissionPrompt {
         u64 id { 0 };
         WebView::PermissionPromptRequest request;

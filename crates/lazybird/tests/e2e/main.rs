@@ -16,6 +16,7 @@ mod notifications;
 mod prompts;
 mod reader_view;
 mod screenshot;
+mod scripts;
 mod site_settings;
 mod support;
 mod tabs;

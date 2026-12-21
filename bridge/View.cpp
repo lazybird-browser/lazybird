@@ -102,6 +102,18 @@ static u32 color_of(Gfx::Color color)
     return (static_cast<u32>(color.red()) << 24) | (static_cast<u32>(color.green()) << 16) | (static_cast<u32>(color.blue()) << 8) | color.alpha();
 }
 
+static constexpr auto evaluation_end_prefix = "lazybird-evaluation-end:"sv;
+
+static Optional<u64> evaluation_end_request(WebView::DebuggerValue const& result)
+{
+    if (result.type != WebView::DebuggerValueType::String)
+        return {};
+    auto text = result.text.to_utf8();
+    if (!text.starts_with_bytes(evaluation_end_prefix))
+        return {};
+    return text.bytes_as_string_view().substring_view(evaluation_end_prefix.length()).to_number<u64>();
+}
+
 View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, Web::DevicePixelSize initial_viewport_size, double device_pixel_ratio)
     : HeadlessWebView(engine.theme(), initial_viewport_size, private_session)
     , m_engine(engine)
@@ -160,15 +172,24 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
     };
 
     on_received_js_console_result = [this, &callbacks](WebView::DebuggerValue result) {
-        if (m_pending_evaluations.is_empty())
-            return;
-        auto request_id = m_pending_evaluations.take_first();
-        if (result.type != WebView::DebuggerValueType::String) {
-            callbacks.script_result(callbacks.context, m_tab_id, request_id, nullptr, 0);
+        auto ended_request = evaluation_end_request(result);
+        if (!ended_request.has_value()) {
+            m_evaluation_result = move(result);
             return;
         }
-        auto text = result.text.to_utf8();
-        callbacks.script_result(callbacks.context, m_tab_id, request_id, text.bytes_as_string_view().characters_without_null_termination(), text.bytes().size());
+        auto script_result = exchange(m_evaluation_result, {});
+        // A request older than the one that ended got no answer at all: its document went away.
+        while (!m_pending_evaluations.is_empty()) {
+            auto request_id = m_pending_evaluations.take_first();
+            if (request_id != *ended_request || !script_result.has_value() || script_result->type != WebView::DebuggerValueType::String) {
+                callbacks.script_result(callbacks.context, m_tab_id, request_id, nullptr, 0);
+            } else {
+                auto text = script_result->text.to_utf8();
+                callbacks.script_result(callbacks.context, m_tab_id, request_id, text.bytes_as_string_view().characters_without_null_termination(), text.bytes().size());
+            }
+            if (request_id == *ended_request)
+                break;
+        }
     };
 
     on_top_level_navigation_commit = [this] { send_navigation_state(); };
@@ -1668,6 +1689,7 @@ void View::evaluate(u64 request_id, ByteString const& script)
     }
     m_pending_evaluations.append(request_id);
     js_console_input(source.release_value());
+    js_console_input(MUST(String::formatted("\"{}{}\"", evaluation_end_prefix, request_id)));
 }
 
 void View::run_script(ByteString const& script)
