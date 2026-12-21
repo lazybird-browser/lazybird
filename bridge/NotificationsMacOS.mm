@@ -11,19 +11,12 @@
 #include <LibCore/EventLoop.h>
 #include <LibWebView/NotificationBackendMacOS.h>
 
+#include "MainThreadMacOS.h"
 #include "Notifications.h"
 
 #import <Foundation/Foundation.h>
 
 namespace Lazybird {
-
-static void on_main_thread(Function<void()> function)
-{
-    __block auto held = move(function);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        held();
-    });
-}
 
 // What both threads hold of the backend. Only the engine's thread touches `backend`, and only the main thread touches
 // `center`.
