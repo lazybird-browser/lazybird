@@ -90,6 +90,8 @@ Then build the shell with `cargo build`.
   docs/testing.md describes, rather than by eye alone.
 - Read the log for warnings Ladybird gives at startup. `bridge/Places.cpp` warns when the History database is from a
   newer Ladybird than the pin, which happens after moving the pin back: Ladybird migrates its databases forward only.
+- Check each Ladybird issue in [docs/ladybird-notes.md](../../../docs/ladybird-notes.md), and tell the user which ones
+  the update fixed. Do what the entry of a fixed issue says, and remove the entry.
 
 ## 7. Commit
 
