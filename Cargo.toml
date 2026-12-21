@@ -17,21 +17,21 @@ env_logger = "0.11"
 # Theme extensions come from Zed's extension API as gzipped tar archives.
 flate2 = "1.1.11"
 futures = "0.3.34"
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
 # `runtime_shaders` compiles GPUI's Metal shaders when the app starts. So the build needs no Metal toolchain. On Linux,
 # GPUI has no display backend unless a feature names it, and then it runs without windows.
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654", features = [
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd", features = [
     "font-kit",
     "runtime_shaders",
     "wayland",
     "x11",
 ] }
 # Lazybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
-gpui-component = { version = "1.0.0", default-features = false, features = [
+gpui-component = { version = "1.1.0", default-features = false, features = [
     "gpui-pre",
 ] }
 # gpui-component draws icons from this crate, for example the check mark of the chosen item of a menu.
-gpui-kit-assets = "1.0.0"
+gpui-kit-assets = "1.1.0"
 # Use the same version as gpui-component. Its calendar takes dates of this crate.
 jiff = "1.1.1"
 ladybird_sys = { path = "crates/ladybird_sys" }
@@ -69,22 +69,22 @@ ureq = "3.6.0"
 # the build has only one GPUI, and the components are elements of Lazybird's GPUI. The pinned commit has fixes to native
 # views that the release does not have.
 [patch.crates-io]
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-# gpui-component 1.0.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+# gpui-component 1.1.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
 gpui-component = { path = "third_party/gpui-component" }
-gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
+gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
 
-gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
-gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "b3503fcd910f715554969a4750b737d0d81e1654" }
+gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
+gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "a923622dad256b17ee2b95f64d7d847f510754cd" }
 
 [profile.dev]
 # Without optimizations, GPUI is too slow to use. Also, the shell copies the frames of a page each time the page paints.
