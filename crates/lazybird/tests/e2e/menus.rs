@@ -31,6 +31,12 @@ audio.onloadedmetadata = () => document.title = 'loaded';
 audio.src = URL.createObjectURL(new Blob([wav], { type: 'audio/wav' }));
 </script>"#;
 
+/// AppKit finds the language before it checks the spelling, and a single word is too short to tell. So the field holds
+/// a sentence.
+#[cfg(target_os = "macos")]
+const MISSPELLED: &str = r#"<!doctype html><title>misspelled</title>
+<textarea id=field rows=1 style="font-size: 32px; width: 600px">speling is wrong</textarea>"#;
+
 fn menu_has(state: &serde_json::Value, item: &str) -> bool {
     state["menu"]
         .as_array()
@@ -73,6 +79,41 @@ fn selected_text_copies_as_a_link_to_its_highlight() {
         );
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_guess_of_the_system_spell_checker_replaces_a_misspelled_word() {
+    let pages = Pages::serve(&[("/misspelled.html", MISSPELLED)]);
+    let mut browser = Browser::start(&[pages.url("/misspelled.html")]);
+    let field = browser.page_rect("#field");
+    let word = (field.x + 40., field.y + field.height / 2.);
+    // The engine skips the word that holds the caret, as the user can still be typing it. So the click that focuses
+    // the field puts the caret after the word.
+    let after_word = (field.x + field.width - 20., word.1);
+    browser.mouse("click", after_word, json!({}));
+    // The engine marks the word only once the spell checker answers, which can be after the first right click.
+    let guess = "spelling";
+    let started = std::time::Instant::now();
+    loop {
+        browser.mouse("click", word, json!({ "button": "right" }));
+        let state = browser.wait_for("the menu", |state| state["menu"].is_array());
+        if menu_has(&state, guess) {
+            break;
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "the menu has no {guess}: {:#}",
+            state["menu"]
+        );
+        browser.request(json!({ "op": "key", "keys": "escape" }));
+    }
+    browser.request(json!({ "op": "menu", "item": guess }));
+    browser.wait_for_eval(
+        "document.getElementById('field').value",
+        json!("spelling is wrong"),
+    );
 }
 
 #[test]

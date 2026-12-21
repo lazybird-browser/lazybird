@@ -20,6 +20,7 @@ if (APPLE)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
     )
     set_source_files_properties(${lazybird_bridge_platform_sources} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
@@ -28,6 +29,7 @@ else()
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerGIO.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsFreedesktop.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
     )
 endif()

@@ -27,6 +27,7 @@
 #include "LbString.h"
 #include "Notifications.h"
 #include "PictureInPicture.h"
+#include "SpellChecking.h"
 #include "View.h"
 
 #include <stdlib.h>
@@ -1083,6 +1084,8 @@ void Engine::did_start()
     browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls); };
     browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
 
+    // Each page asks whether there is a spell checker when it starts. So it's set before the shell opens a tab.
+    set_spell_checker(create_spell_checker());
     m_places = make<Places>(m_callbacks);
     m_tab_histories = TabHistories::open();
     m_appearance_observer = make<AppearanceObserver>(*this);

@@ -155,6 +155,7 @@ _Note:_ This will probably not work on every video.
 - Automatic tab unloading
 - Mute/unmute tabs
 - Passkeys
+- Spellcheck with the macOS dictionary (macOS only for now)
 - Private browsing
 - Unit and e2e test suites
 - Mute/unmute tabs
