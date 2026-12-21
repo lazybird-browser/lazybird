@@ -458,7 +458,9 @@ impl Browser {
          -> AnyElement {
             let is_active = self.active_tab == Some(tab.id);
             let content: AnyElement = if new_tab_page::is_new_tab_page(&tab.url) {
-                self.render_new_tab_page(theme, cx)
+                self.new_tab_page_drop_target(tab.id, cx)
+                    .child(self.render_new_tab_page(theme, cx))
+                    .into_any_element()
             } else {
                 let page: AnyElement = match view {
                     Some(view) => {

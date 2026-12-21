@@ -139,3 +139,54 @@ fn files_dragged_across_a_split_move_between_its_panes(cx: &mut TestAppContext) 
         ]
     );
 }
+
+#[gpui::test]
+fn files_dropped_on_the_new_tab_page_open_in_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["", "https://a.example"]);
+    let [new_tab, other] = test.tabs()[..] else {
+        panic!("two tabs are open");
+    };
+    test.update(|browser, window, cx| browser.activate_tab(new_tab, window, cx));
+    let page = test.find("page-area").expect("the new tab page shows");
+    test.commands();
+
+    test.drag_files(
+        &["/tmp/a.txt", "/tmp/b.png", "/tmp/c.pdf"],
+        &[page.center()],
+        FileDragEnd::Drop,
+    );
+
+    let commands = test.commands();
+    let loads: Vec<_> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::Load { tab, text, .. } => Some((*tab, text.as_str())),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(loads, vec![(new_tab, "/tmp/a.txt")]);
+    let opened: Vec<_> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::CreateTab {
+                tab, text, active, ..
+            } => Some((*tab, text.as_str(), *active)),
+            _ => None,
+        })
+        .collect();
+    let [(b, "/tmp/b.png", false), (c, "/tmp/c.pdf", false)] = opened[..] else {
+        panic!("the other files open in tabs behind the new tab: {opened:?}");
+    };
+    assert_eq!(test.active_tab(), new_tab);
+    assert_eq!(
+        test.tabs(),
+        vec![new_tab, b, c, other],
+        "the files open in order, right after the new tab"
+    );
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::FileDrag { .. })),
+        "the engine has no page to drag the files over"
+    );
+}

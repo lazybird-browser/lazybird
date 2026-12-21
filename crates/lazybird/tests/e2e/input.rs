@@ -129,6 +129,23 @@ fn files_dropped_over_the_native_page_view_reach_the_page() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_file_dropped_on_the_new_tab_page_opens_in_its_tab() {
+    let files = tempfile::tempdir().expect("a directory for the dropped file");
+    let file = files.path().join("dropped.html");
+    std::fs::write(&file, "<!doctype html><title>dropped</title>").expect("the file is written");
+    let mut browser = Browser::start(&[]);
+    // The state has no position for the new tab page, which isn't a page of the engine's. In a window of the default
+    // size, 1280 by 840, this point is right of the widest sidebar and below the toolbar.
+    browser.request(json!({
+        "op": "drop_files", "x": 800, "y": 420, "paths": [file],
+    }));
+    browser.wait_for("the file to open", |state| {
+        state["tabs"][0]["title"] == "dropped"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn scrolling_over_the_page_scrolls_it() {
     let pages = Pages::serve(&[("/tall.html", TALL)]);
     let mut browser = Browser::start(&[pages.url("/tall.html")]);

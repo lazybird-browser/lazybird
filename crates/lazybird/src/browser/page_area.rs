@@ -123,9 +123,7 @@ impl Browser {
             (EngineState::Running, Some(_), Some(tab))
                 if super::new_tab_page::is_new_tab_page(&tab.url) =>
             {
-                div()
-                    .size_full()
-                    .relative()
+                self.new_tab_page_drop_target(tab.id, cx)
                     .child(self.render_new_tab_page(theme, cx))
                     .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))

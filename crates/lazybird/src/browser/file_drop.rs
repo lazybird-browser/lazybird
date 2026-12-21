@@ -1,13 +1,13 @@
 //! Files dragged from outside the browser go to the page under the pointer, which reads them when they enter it. GPUI
 //! turns the system's drag into moves and a release of the primary button, which reach GPUI's elements also over the
-//! page's native view.
+//! page's native view. The new tab page isn't a page of the engine's, so it opens the files dropped on it.
 
 use gpui::{
     Bounds, DispatchPhase, Div, DragMoveEvent, ExternalPaths, FileDropEvent, MouseUpEvent, Pixels,
     Point, Window, canvas, div, prelude::*,
 };
 
-use super::Browser;
+use super::{Browser, OpenTab, TabPlacement};
 use crate::{
     engine::{FileDragStep, TabId},
     page::modifier_bits,
@@ -59,6 +59,44 @@ impl Browser {
                 .absolute()
                 .size_full(),
             )
+    }
+
+    /// Holds the new tab page of `tab`, which opens the files dropped on it: the first in `tab`, and the others in new
+    /// tabs after it, as Ladybird's Qt UI does.
+    pub(super) fn new_tab_page_drop_target(&self, tab: TabId, cx: &mut Context<Self>) -> Div {
+        div().size_full().relative().on_drop(cx.listener(
+            move |this, files: &ExternalPaths, window, cx| {
+                this.open_dropped_files(tab, files, window, cx)
+            },
+        ))
+    }
+
+    fn open_dropped_files(
+        &mut self,
+        tab: TabId,
+        files: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (Some(engine), Some((first, others))) = (&self.engine, files.paths().split_first())
+        else {
+            return;
+        };
+        engine.load(tab, &first.to_string_lossy());
+        if self.active_tab == Some(tab) {
+            window.focus(&self.active_pane_focus(), cx);
+        }
+        let mut after = tab;
+        for path in others {
+            let options = OpenTab {
+                placement: TabPlacement::After(after),
+                background: true,
+                ..OpenTab::default()
+            };
+            if let Some(opened) = self.open_tab_with(&path.to_string_lossy(), options, window, cx) {
+                after = opened;
+            }
+        }
     }
 
     /// Every page in the window hears each move, also when the pointer is over another page.
