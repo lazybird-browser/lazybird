@@ -13,9 +13,10 @@ use crate::{
     downloads::Downloads,
     engine::{
         AppearanceSettings, ClipboardContent, Engine, EngineEvent, ExtensionAction, TabId,
-        TabSettings, WindowChange, WindowId, profile_directory,
+        TabSettings, WindowChange, WindowId,
     },
     picture_in_picture::PictureInPicture,
+    profile::profile_directory,
     session::{Session, SessionTab, SessionWindow},
     theme::ThemeRegistry,
     ui_state::UiState,

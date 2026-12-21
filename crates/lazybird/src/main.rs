@@ -8,6 +8,7 @@ mod location_bar;
 mod page;
 mod picture_in_picture;
 mod platform_text;
+mod profile;
 mod session;
 mod tab_groups;
 mod theme;

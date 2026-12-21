@@ -31,9 +31,9 @@ Ladybird build, or from the app bundle.
   and each tab is a `View`, a `HeadlessWebView`. `lazybird_bridge.h` is its C interface. The bridge
   builds as part of Ladybird's CMake build, with Ladybird's flags.
 - **`crates/ladybird_sys`**: the Rust declaration of that C interface, written by hand.
-- **`crates/lazybird`**: the GPUI app. `engine.rs` sends commands to the engine and turns its
-  callbacks into `EngineEvent`s. `hub.rs` owns the engine and what the windows share, and sends each
-  event to its window. `browser.rs` and `browser/` are a browser window and its parts.
+- **`crates/lazybird`**: the GPUI app. `engine.rs` sends commands to the engine, and
+  `engine/callbacks.rs` turns its callbacks into `EngineEvent`s. `hub.rs` owns the engine and what
+  the windows share, and sends each event to its window. `browser.rs` and `browser/` are a browser window and its parts.
 - **`third_party/gpui-component`**: a copy of Longbridge's component library, with the few changes
   Lazybird needs marked `LAZYBIRD:`.
 

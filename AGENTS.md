@@ -41,7 +41,8 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   hand, and the two must match exactly: the order and types of every struct field and function
   parameter.
 - A new callback goes at the end of `LbCallbacks`, in the header and in `lib.rs`, and is filled in by
-  `callbacks()` in `crates/lazybird/src/engine.rs`, which turns it into an `EngineEvent`.
+  `callbacks()` in `crates/lazybird/src/engine/callbacks.rs`, which turns it into an `EngineEvent`
+  (declared in `engine/events.rs`).
 - The bridge compiles with Ladybird's flags, including `-Werror` and
   `-Wmissing-designated-field-initializers`: a designated initializer lists every field.
 - Commands to the engine go through `run_on_engine` or `run_on_tab`, which run them on the engine's
@@ -64,11 +65,11 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
   move only to other private windows. Only extensions that the user allowed to run in private
   windows show there; the bridge leaves the others out of the window's buttons.
-- Lazybird's files in the profile are named `lazybird-*`: the shell's JSON files, found with `profile_directory()`,
-  and the bridge's databases in Ladybird's `data` directory.
+- Lazybird's files in the profile are named `lazybird-*`: the shell's JSON files, found with
+  `profile::profile_directory()`, and the bridge's databases in Ladybird's `data` directory.
 - A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records
-  it. Nothing outside `engine.rs` calls the bridge, except the page view and `resize_sync.rs`, which
-  only run with a native page view.
+  it. Nothing outside `engine.rs` and `engine/` calls the bridge, except the page view and
+  `resize_sync.rs`, which only run with a native page view.
 
 ## Tests
 
