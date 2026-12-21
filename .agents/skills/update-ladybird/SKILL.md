@@ -86,7 +86,7 @@ Then build the shell with `cargo build`.
   clipboard test needs text on the system clipboard.
 - Run the browser, `mise run dev:copy`, and use it as a person would: load a few real sites, open a tab and a private
   window, use the site settings panel and the downloads window. Drive and capture it through the automation channel, as
-  DEVELOPMENT.md describes, rather than by eye alone.
+  docs/testing.md describes, rather than by eye alone.
 - Read the log for warnings Ladybird gives at startup. `bridge/Places.cpp` warns when the History database is from a
   newer Ladybird than the pin, which happens after moving the pin back: Ladybird migrates its databases forward only.
 
@@ -100,7 +100,7 @@ git commit
 ```
 
 Name what the pin moved to in the subject, as "Update Ladybird to 2026.51.1" or "Update Ladybird to master of
-2026-12-17", and in the body the bridge changes the update needed and why. Update DEVELOPMENT.md when the build
+2026-12-17", and in the body the bridge changes the update needed and why. Update docs/building.md when the build
 changed, and README.md when users will notice something new from Ladybird, such as a setting.
 
 Others take the update with `git pull`, `git submodule update` and `mise run ladybird`.

@@ -1,0 +1,101 @@
+# How Lazybird works
+
+Lazybird is a GPUI shell around the Ladybird engine. This is a map of the parts; the code's comments
+explain the details and the workarounds.
+
+```
+┌──────────────────────── lazybird process ────────────────────────┐
+│  main thread: GPUI                  "ladybird" thread            │
+│  ┌──────────────────────┐ commands  ┌──────────────────────────┐ │
+│  │ Browser (sidebar,    │ ────────► │ Lazybird::Engine         │ │
+│  │ toolbar)             │           │  (WebView::Application)  │ │
+│  │ ┌──────────────────┐ │ ◄──────── │ Lazybird::View per tab   │ │
+│  │ │ page: NSView +   │ │  events   │  (HeadlessWebView)       │ │
+│  │ │ CALayerHost      │ │           └────────────┬─────────────┘ │
+│  │ └────────▲─────────┘ │                        │               │
+│  └──────────┼───────────┘                        │               │
+└─────────────┼────────────────────────────────────┼───────────────┘
+              │ CoreAnimation context              │ IPC
+              │ (through the window server)        │
+              └──────────── ladybird-gpu (Compositor), ladybird-render, ladybird-net, …
+```
+
+The engine runs inside Lazybird's own process, in place of the Hub process that Ladybird's Qt UI
+talks to. It starts Ladybird's helper processes (WebContent, the Compositor, networking) from the
+Ladybird build, or from the app bundle.
+
+## The parts
+
+- **`third_party/ladybird`**: Ladybird, as an unchanged git submodule.
+- **`bridge/`**: C++ against Ladybird's `LibWebView`. `Engine` subclasses `WebView::Application`,
+  and each tab is a `View`, a `HeadlessWebView`. `lazybird_bridge.h` is its C interface. The bridge
+  builds as part of Ladybird's CMake build, with Ladybird's flags.
+- **`crates/ladybird_sys`**: the Rust declaration of that C interface, written by hand.
+- **`crates/lazybird`**: the GPUI app. `engine.rs` sends commands to the engine and turns its
+  callbacks into `EngineEvent`s. `hub.rs` owns the engine and what the windows share, and sends each
+  event to its window. `browser.rs` and `browser/` are a browser window and its parts.
+- **`third_party/gpui-component`**: a copy of Longbridge's component library, with the few changes
+  Lazybird needs marked `LAZYBIRD:`.
+
+## Showing pages
+
+On macOS, each page shows in a native view (`page_view.rs`) whose layer holds a `CALayerHost` for
+the Compositor's CoreAnimation context. The frames go to the screen through the window server and
+never pass through Lazybird. `resize_sync.rs` holds the page's frames while the window resizes, so
+page and window move together.
+
+On Linux there is no such remote layer, so each frame is copied out of the Compositor and painted as
+a GPUI image (`page.rs`). `LAZYBIRD_COPY_FRAMES=1` does the same on macOS.
+
+Everything a page asks the browser to show, such as `<select>` options, dialogs and permission
+prompts, is drawn in GPUI over the page.
+
+## Where features live
+
+Ladybird leaves several things to its UI. Lazybird does them as Ladybird's Qt UI does, usually with
+the same Ladybird classes:
+
+- **History and location bar suggestions**: `bridge/Places.cpp`, in Ladybird's `History` database.
+- **Tab histories** (back and forward across restarts): `bridge/TabHistories.cpp`.
+- **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, `browser/extension_windows.rs`.
+- **Notifications, clipboard, opening other apps, system colors**: one bridge file per platform,
+  such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
+- **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
+
+Lazybird adds some features Ladybird doesn't have:
+
+- **Reader view** uses Mozilla's Readability (`browser/readability`).
+- **Find with whole words and regular expressions** runs a script in the page
+  (`browser/find_in_page.js`).
+- **Themes** come from Ladybird's color themes and Zed's theme extensions (`theme.rs`,
+  `zed_themes.rs`, `browser/theme_browser.rs`).
+
+## The profile
+
+The profile is in `~/Library/Application Support/Lazybird/Profile` on macOS and in
+`$XDG_DATA_HOME/Lazybird/Profile` on Linux. Ladybird keeps its settings, cookies, history and
+extensions there. Lazybird's own files are named `lazybird-*`:
+
+| File                             | What it holds                                   |
+| -------------------------------- | ----------------------------------------------- |
+| `lazybird-session.json`          | The windows, tabs and groups, to restore        |
+| `lazybird-bookmarks.json`        | The bookmarks                                   |
+| `lazybird-ui.json`               | The interface's own state, such as the themes   |
+| `lazybird-themes/`               | Zed theme files and installed theme extensions  |
+| `data/lazybird-tab-histories.db` | The back and forward history of each tab        |
+
+Private windows leave nothing in the profile.
+
+## Known gaps
+
+- On Linux, pages are copies of their frames, which costs a copy and an upload each frame, and
+  resizing isn't synchronized with the page. A remote layer there would need the Compositor to share
+  its textures (dmabuf) and GPUI to show another process's texture.
+- On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the
+  defaults, swipes between pages don't exist, and hidden and image cursors show as the arrow.
+- Find doesn't reach frames of other sites.
+- `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
+- An extension's popup window (`windows.create({ type: "popup" })`) opens as a normal window, and a
+  minimized window doesn't report that it is minimized.
+- Picture-in-picture's speed and volume controls start at normal speed and full volume, and don't
+  reach a video in a frame of another site. On Wayland its window doesn't float above the others.

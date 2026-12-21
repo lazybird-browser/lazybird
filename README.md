@@ -41,7 +41,7 @@ mise run dev
 
 This will build Ladybird then Lazybird and then start it up.
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for more details.
+See [docs/building.md](docs/building.md) for more details.
 
 `mise run bundle` can be used on macOS to build a `Lazybird.app`
 

@@ -1,0 +1,32 @@
+# Testing Lazybird
+
+## Unit and UI tests
+
+`mise run test` runs the unit tests and the tests of the browser window's interface, in under a
+second. They need no Ladybird, display or profile.
+
+The UI tests are in `crates/lazybird/src/browser/ui_tests/`. Each opens a browser window on GPUI's
+test platform with a fake engine. The test sends the window the events the engine would, drives it
+as a user would, and checks what shows and which commands the window gave the engine.
+
+The tests run on GPUI's deterministic scheduler. `ITERATIONS=20 cargo test -p lazybird ui_tests`
+runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
+
+## End-to-end tests
+
+`mise run test:e2e` runs the tests in `crates/lazybird/tests/e2e/`. They start the real browser
+with the Ladybird engine, and check that the bridge and the browser agree with what Ladybird does.
+They need the Ladybird build and a session that can show windows: on Linux, an X11 server such as
+Xvfb will do. The clipboard test needs text on the system clipboard.
+
+## The automation channel
+
+The end-to-end tests drive the browser through a JSON channel on a Unix socket, which is off unless
+`LAZYBIRD_AUTOMATION_SOCKET` is set. You can use it by hand too:
+
+```sh
+LAZYBIRD_AUTOMATION_SOCKET=/tmp/lazybird.sock mise run dev:copy
+printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/lazybird.sock
+```
+
+The doc comment at the top of `crates/lazybird/src/browser/automation.rs` lists the requests.

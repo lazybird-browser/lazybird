@@ -1,7 +1,8 @@
 # Working on Lazybird
 
 Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird engine. Read
-[DEVELOPMENT.md](DEVELOPMENT.md) for how it is put together. This file has the rules and the traps.
+[docs/architecture.md](docs/architecture.md) for how it is put together, and
+[docs/building.md](docs/building.md) for the build. This file has the rules and the traps.
 
 - Code that only macOS can run sits behind `cfg(target_os = "macos")`, with a stand-in of the same
   interface elsewhere. A macOS build doesn't compile the Linux side: check a change there with a
@@ -71,10 +72,12 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 
 ## Tests
 
-- Test a change to the browser window's interface in `browser/ui_tests/`, with `BrowserTest`, as
-  DEVELOPMENT.md describes: send the `EngineEvent` the engine would, drive the window as the user
-  would, and check what shows and the `Command`s it gave. Don't call the method under test directly
-  when an event or input reaches it.
+- Test a change to the browser window's interface in `browser/ui_tests/`, with `BrowserTest`: send
+  the `EngineEvent` the engine would (`send`, `frame`), drive the window as the user would (`click`,
+  `right_click`, `keys`, `type_text`, `menu_items`, `choose_menu_item`), and check what shows and
+  the `Command`s it gave (`commands`, which returns those since the last call). Don't call the method
+  under test directly when an event or input reaches it. Under a test, GPUI draws every menu and the
+  pages are copies of their frames.
 - Give an element a test clicks or looks for a `.debug_selector(...)`. A `Button`'s selector is its
   ID.
 - A UI test reads and writes nothing in the profile; `Hub::init_for_test` keeps it that way. Code that
@@ -88,9 +91,12 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   engine answers. What the browser shows itself belongs in a UI test.
 - What the automation channel can do grows with the tests that need it. It is off unless
   `LAZYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
-- To see or drive a running browser by hand, use the automation channel, as DEVELOPMENT.md shows:
-  its `screenshot` request captures the window, and its input requests click, type and scroll.
-  Run the browser with `mise run dev:copy` for screenshots to show the page.
+- To see or drive a running browser by hand, use the automation channel, as docs/testing.md shows:
+  its `screenshot` request captures the window, and its input requests click, type and scroll. The
+  doc comment of `browser/automation.rs` lists the requests; keep it up to date. Run the browser
+  with `mise run dev:copy` for screenshots to show the page.
+- `state` reports both what a tab shows and what the engine said last (as `muted` and
+  `engine_muted`), so an end-to-end test can see whether a command reached the engine.
 
 ## Licenses
 
@@ -104,7 +110,8 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Write a comment only when deleting it could cause a wrong change (external behavior, non-obvious guard, rejected simpler design, or workaround); update or delete comments your edit invalidates. Name symbols for the domain job from the caller's view, not the underlying API or generic buckets like `data`, `payload`, or `input`.
 - [README.md](README.md) is for the people who use the browser: what it does and how, in their
   words, without the implementation. Update it when a change is something users notice.
-- [DEVELOPMENT.md](DEVELOPMENT.md) is for the people who work on it: architecture, the build, and
-  how the parts work. Update it when a change alters any of those.
+- [docs/](docs/) is for the people who work on it: the architecture, the build and the tests, as a
+  short map. Leave out what the code and its comments already say. Update it when a change alters
+  the map, such as a new part, task, environment variable or profile file.
 - Commit messages have a short subject that says what changed, in sentence case with no period, and
   a body that says why when it isn't obvious. Make one commit per logical change.

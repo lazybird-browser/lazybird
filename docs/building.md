@@ -1,0 +1,70 @@
+# Building Lazybird
+
+You need [mise](https://mise.jdx.dev). It installs Rust, Python, CMake, Ninja and the other build
+tools from `mise.toml`.
+
+- **macOS:** you also need Xcode 26 or newer.
+- **Linux:** install the packages that Ladybird's
+  [build instructions](../third_party/ladybird/Documentation/BuildInstructionsLadybird.md) list for
+  your distribution, and GPUI's: on Fedora, `fontconfig-devel wayland-devel libxkbcommon-devel
+  libxcb-devel libxkbcommon-x11-devel vulkan-loader`. The bridge also links GIO. Lazybird is tested
+  on Fedora 45.
+
+Then:
+
+```sh
+mise install   # Also checks out the Ladybird submodule, the first time.
+mise run dev   # Or: mise run dev https://ladybird.org
+```
+
+The first run builds Ladybird, which takes an hour or more and about 50 GB of disk. After that,
+`cargo build` rebuilds the bridge whenever `bridge/` changes. Rebuild all of Ladybird, as after an
+update, with `mise run ladybird`.
+
+## Tasks
+
+`mise tasks` lists them:
+
+| Task         | What it does                                                         |
+| ------------ | -------------------------------------------------------------------- |
+| `dev`        | Runs Lazybird, with any URLs to open                                 |
+| `dev:debug`  | Runs Lazybird, logging every event the engine reports                |
+| `dev:copy`   | Like `dev:debug`, but paints copies of the frames (see below)        |
+| `build`      | Builds Lazybird                                                      |
+| `ladybird`   | Builds Ladybird and the bridge                                       |
+| `bundle`     | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)    |
+| `fmt`        | Formats the Rust and the bridge's C++                                |
+| `lint`       | Checks formatting and runs Clippy                                    |
+| `test`       | Runs the unit tests and the UI tests                                 |
+| `test:e2e`   | Runs the end-to-end tests, which show the real browser's windows     |
+| `test:linux` | Builds and tests for Linux in a Fedora container                     |
+| `check`      | `lint` and `test`, as before a commit                                |
+
+Screenshots and screen recordings show the pages blank on macOS, because the pages are remote layers
+of another process. Use `dev:copy` when you need them to show.
+
+`mise run test:linux` checks the Linux build from any machine with Podman or Docker. The first run
+takes an hour or more; the container's volume keeps the build for later runs.
+`script/test-linux --help` lists its options.
+
+`mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point Lazybird
+at it with `LAZYBIRD_LADYBIRD_BUILD_DIR`.
+
+## Environment variables
+
+| Variable                      | What it does                                                     |
+| ----------------------------- | ---------------------------------------------------------------- |
+| `LAZYBIRD_PROFILE_DIR`        | Uses this profile instead of the default one                     |
+| `LAZYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of the remote layers  |
+| `LAZYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `--devtools`                  |
+| `LAZYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`|
+| `LAZYBIRD_LADYBIRD_PRESET`    | The preset that `mise run ladybird` builds by default            |
+| `LAZYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of rebuilding it             |
+| `LAZYBIRD_CONTAINER_ENGINE`   | `podman` or `docker`, for `mise run test:linux`                  |
+| `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing)   |
+| `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
+
+## Updating dependencies
+
+Ladybird is pinned to one commit, and GPUI to one revision. The `update-ladybird` and `update-gpui`
+skills in `.agents/skills/` describe how to update them.
