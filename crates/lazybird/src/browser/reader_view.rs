@@ -4,8 +4,9 @@
 use gpui::{Context, Hsla, Window};
 use serde::Deserialize;
 
+use super::location_bar::ReaderView;
 use super::{Browser, ToggleReaderView};
-use crate::{engine::TabId, location_bar::ReaderView, theme::Theme};
+use crate::{engine::TabId, theme::Theme};
 
 const READABILITY: &str = include_str!("readability/Readability.js");
 const READERABLE: &str = include_str!("readability/Readability-readerable.js");

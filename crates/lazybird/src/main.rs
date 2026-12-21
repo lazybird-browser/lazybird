@@ -4,7 +4,6 @@ mod downloads;
 mod engine;
 mod favicon;
 mod hub;
-mod location_bar;
 mod page;
 mod picture_in_picture;
 mod platform_text;
