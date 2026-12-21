@@ -286,15 +286,9 @@ fn the_screenshot_is_given_up(cx: &mut TestAppContext) {
 
     // The engine can send the same URL again. That does not close the screenshot. A new URL does.
     test.start_screenshot();
-    test.send(EngineEvent::UrlChanged(
-        first,
-        "https://www.example.com".into(),
-    ));
+    test.change_url(first, "https://www.example.com");
     assert!(test.shows("screenshot"));
-    test.send(EngineEvent::UrlChanged(
-        first,
-        "https://www.example.org".into(),
-    ));
+    test.change_url(first, "https://www.example.org");
     assert!(!test.shows("screenshot"));
 
     test.click("screenshot-button");

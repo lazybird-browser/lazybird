@@ -124,6 +124,25 @@ fn an_address_typed_into_the_location_bar_opens() {
     });
 }
 
+/// Ladybird decodes the percent-encoded path of the URL for the location bar. The tab keeps the URL as it is.
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_location_bar_shows_the_address_decoded() {
+    let pages = Pages::serve(&[("/caf%C3%A9.html", RED)]);
+    let address = pages.url("/caf%C3%A9.html");
+    let mut browser = Browser::start(std::slice::from_ref(&address));
+    let state = browser.wait_for("the page to open", |state| {
+        state["tabs"][0]["url"] == json!(address) && state["tabs"][0]["title"] == "red"
+    });
+    let decoded = pages.url("/café.html");
+    assert_eq!(state["location_bar"]["text"], json!(decoded));
+
+    // While the user edits, the field shows the whole address, decoded too.
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
+    let state = browser.state();
+    assert_eq!(state["location_bar"]["selected_text"], json!(decoded));
+}
+
 /// The engine learns from the location bar what the typed text led to. So a site that the user typed once completes.
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]

@@ -51,8 +51,9 @@ pub enum ReaderView {
 
 pub struct LocationBar {
     input: Entity<InputState>,
-    /// The field shows this URL only while the user does not edit it.
     url: String,
+    /// The field shows this text for `url`, shortened while the user does not edit it.
+    address_text: String,
     bookmark: BookmarkState,
     reader_view: ReaderView,
     theme: Theme,
@@ -86,6 +87,7 @@ impl LocationBar {
         Self {
             input,
             url: String::new(),
+            address_text: String::new(),
             bookmark: BookmarkState::default(),
             reader_view: ReaderView::default(),
             theme: Theme::default(),
@@ -246,12 +248,12 @@ impl LocationBar {
             // While the user edits, the field shows the whole URL, all selected. So typing replaces it.
             InputEvent::Focus => {
                 // Do not show the URL of the new tab page. So the field is empty and ready for what the user types.
-                let url = if display_url(&self.url).is_empty() {
+                let text = if display_url(&self.url).is_empty() {
                     String::new()
                 } else {
-                    self.url.clone()
+                    self.address_text.clone()
                 };
-                self.set_value(url, window, cx);
+                self.set_value(text, window, cx);
                 self.typed.clear();
                 input.update(cx, |input, cx| input.select_all(window, cx));
                 cx.notify();
@@ -329,11 +331,24 @@ impl LocationBar {
             .update(cx, |input, cx| input.set_value(value, window, cx));
     }
 
-    pub fn set_url(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.url == url {
+    /// An empty `address_text` shows the URL itself.
+    pub fn set_url(
+        &mut self,
+        url: &str,
+        address_text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let address_text = if address_text.is_empty() {
+            url
+        } else {
+            address_text
+        };
+        if self.url == url && self.address_text == address_text {
             return;
         }
         self.url = url.to_owned();
+        self.address_text = address_text.to_owned();
         // Do not replace the text while the user types. The blur shows the new URL.
         if !self.is_focused(window, cx) {
             self.show_url(window, cx);
@@ -361,7 +376,11 @@ impl LocationBar {
     }
 
     fn show_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let text = display_url(&self.url);
+        let text = if display_url(&self.url).is_empty() {
+            String::new()
+        } else {
+            display_url(&self.address_text)
+        };
         self.set_value(text, window, cx);
     }
 
@@ -827,7 +846,8 @@ fn completion<'a>(typed: &str, suggestion: &'a Suggestion) -> Option<&'a str> {
     })
 }
 
-/// The new tab page shows an empty field. So the field shows its placeholder, which offers to search.
+/// The new tab page shows an empty field. So the field shows its placeholder, which offers to search. `url` can be the
+/// URL or its address text.
 pub fn display_url(url: &str) -> String {
     if url == "about:newtab" || url == "about:blank" {
         return String::new();
@@ -841,10 +861,23 @@ pub fn display_url(url: &str) -> String {
         Some(without_www) if rest[4..host_end].contains('.') => without_www,
         _ => rest,
     };
-    match rest.strip_suffix('/') {
-        Some(site) if !site.contains(['/', '?', '#']) => site.to_owned(),
-        _ => rest.to_owned(),
+    let shortened = match rest.strip_suffix('/') {
+        Some(site) if !site.contains(['/', '?', '#']) => site,
+        _ => rest,
+    };
+    // Without the scheme, text that starts right to left would lay out the address right to left, as Ladybird avoids.
+    if starts_right_to_left(shortened) {
+        return url.to_owned();
     }
+    shortened.to_owned()
+}
+
+fn starts_right_to_left(text: &str) -> bool {
+    use unicode_bidi::BidiClass;
+    text.chars()
+        .map(unicode_bidi::bidi_class)
+        .find(|class| matches!(class, BidiClass::L | BidiClass::R | BidiClass::AL))
+        .is_some_and(|class| class != BidiClass::L)
 }
 
 #[cfg(test)]
@@ -876,6 +909,18 @@ mod tests {
         assert_eq!(display_url("http://example.com/"), "http://example.com/");
         assert_eq!(display_url("about:newtab"), "");
         assert_eq!(display_url("about:settings"), "about:settings");
+    }
+
+    #[test]
+    fn display_url_keeps_the_scheme_of_an_address_that_starts_right_to_left() {
+        assert_eq!(
+            display_url("https://example.com/مرحبا"),
+            "example.com/مرحبا"
+        );
+        assert_eq!(
+            display_url("https://مثال.example/"),
+            "https://مثال.example/"
+        );
     }
 
     #[test]

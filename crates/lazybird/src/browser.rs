@@ -149,6 +149,8 @@ struct Tab {
     id: TabId,
     title: SharedString,
     url: SharedString,
+    /// What the location bar shows for `url`. Empty until the engine reports it: a restored tab shows its URL.
+    address_text: SharedString,
     is_loading: bool,
     can_go_back: bool,
     can_go_forward: bool,
@@ -222,6 +224,7 @@ impl Tab {
             id,
             title: "New Tab".into(),
             url: SharedString::default(),
+            address_text: SharedString::default(),
             is_loading: true,
             can_go_back: false,
             can_go_forward: false,
@@ -861,12 +864,12 @@ impl Browser {
         }
         self.permission_prompt_shown(tab);
 
-        let url = self
+        let (url, address_text) = self
             .active_tab()
-            .map(|tab| tab.url.clone())
+            .map(|tab| (tab.url.clone(), tab.address_text.clone()))
             .unwrap_or_default();
         self.location_bar.update(cx, |location_bar, cx| {
-            location_bar.set_url(&url, window, cx)
+            location_bar.set_url(&url, &address_text, window, cx)
         });
         self.sync_location_bar(cx);
         if self.active_tab_shows_new_tab_page() {
@@ -956,8 +959,9 @@ impl Browser {
                     if let Some(page_view) = &self.page_view {
                         page_view.set_tab(None);
                     }
-                    self.location_bar
-                        .update(cx, |location_bar, cx| location_bar.set_url("", window, cx))
+                    self.location_bar.update(cx, |location_bar, cx| {
+                        location_bar.set_url("", "", window, cx)
+                    })
                 }
             }
         }

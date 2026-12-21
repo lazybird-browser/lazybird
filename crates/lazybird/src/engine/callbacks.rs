@@ -1189,12 +1189,17 @@ unsafe extern "C" fn on_title_changed(
 unsafe extern "C" fn on_url_changed(
     context: *mut c_void,
     tab: TabId,
-    url: *const c_char,
-    url_length: usize,
+    url: sys::LbString,
+    address_text: sys::LbString,
 ) {
     // SAFETY: The engine calls back with its context and valid strings.
-    let (shared, url) = unsafe { (shared(context), string(url, url_length)) };
-    shared.send(EngineEvent::UrlChanged(tab, url.unwrap_or_default()));
+    let (shared, url, address_text) =
+        unsafe { (shared(context), lb_string(url), lb_string(address_text)) };
+    shared.send(EngineEvent::UrlChanged {
+        tab,
+        url: url.unwrap_or_default(),
+        address_text: address_text.unwrap_or_default(),
+    });
 }
 
 unsafe extern "C" fn on_loading_changed(context: *mut c_void, tab: TabId, is_loading: bool) {

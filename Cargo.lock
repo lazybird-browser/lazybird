@@ -3581,6 +3581,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tempfile",
+ "unicode-bidi",
  "ureq",
 ]
 

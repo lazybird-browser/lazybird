@@ -72,6 +72,7 @@ public:
 
     // Sends all the state of the tab again, also what did not change. A window that takes the tab over needs it.
     void send_state();
+    void send_url(URL::URL const&);
 
     // Runs the script in the page's console. A result that is not a string comes back empty.
     void evaluate(u64 request_id, ByteString const& script);

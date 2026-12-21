@@ -110,9 +110,18 @@ impl BrowserTest {
     }
 
     pub fn load(&mut self, tab: TabId, url: &str, title: &str) {
-        self.send(EngineEvent::UrlChanged(tab, url.into()));
+        self.change_url(tab, url);
         self.send(EngineEvent::TitleChanged(tab, title.into()));
         self.send(EngineEvent::LoadingChanged(tab, false));
+    }
+
+    /// The engine reports the URL, with an address text that is the URL itself.
+    pub fn change_url(&mut self, tab: TabId, url: &str) {
+        self.send(EngineEvent::UrlChanged {
+            tab,
+            url: url.into(),
+            address_text: url.into(),
+        });
     }
 
     /// Another application asks the browser to open the URLs, as macOS does for the default browser.

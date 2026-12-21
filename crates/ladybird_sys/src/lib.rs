@@ -345,8 +345,8 @@ pub struct LbCallbacks {
     pub url_changed: unsafe extern "C" fn(
         context: *mut c_void,
         tab: LbTabId,
-        url: *const c_char,
-        url_length: usize,
+        url: LbString,
+        address_text: LbString,
     ),
     pub loading_changed: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, is_loading: bool),
     pub navigation_changed: unsafe extern "C" fn(

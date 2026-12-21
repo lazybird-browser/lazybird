@@ -91,7 +91,11 @@ impl Browser {
                     tab.title = title.into();
                 }
             }
-            EngineEvent::UrlChanged(tab, url) => {
+            EngineEvent::UrlChanged {
+                tab,
+                url,
+                address_text,
+            } => {
                 // A new URL replaces the page. So a screenshot's still image of the old page shows nothing that is
                 // there now.
                 if self
@@ -114,10 +118,11 @@ impl Browser {
                 }
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.url = url.clone().into();
+                    tab.address_text = address_text.clone().into();
                 }
                 if is_active {
                     self.location_bar.update(cx, |location_bar, cx| {
-                        location_bar.set_url(&url, window, cx)
+                        location_bar.set_url(&url, &address_text, window, cx)
                     });
                     if super::new_tab_page::is_new_tab_page(&url) && !was_new_tab_page {
                         self.new_tab_page_shown(window, cx);

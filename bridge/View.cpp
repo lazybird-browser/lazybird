@@ -172,10 +172,8 @@ void View::install_navigation_hooks()
         callbacks.title_changed(callbacks.context, m_tab_id, utf8.characters(), utf8.length());
     };
 
-    on_url_change = [this, &callbacks](URL::URL const& url) {
-        auto serialized = url.serialize();
-        auto bytes = serialized.bytes_as_string_view();
-        callbacks.url_changed(callbacks.context, m_tab_id, bytes.characters_without_null_termination(), bytes.length());
+    on_url_change = [this](URL::URL const& url) {
+        send_url(url);
         send_navigation_state();
         if (m_watches_site_settings)
             send_site_settings();
@@ -825,12 +823,18 @@ void View::send_navigation_state()
     callbacks.navigation_changed(callbacks.context, m_tab_id, can_go_back, can_go_forward);
 }
 
+void View::send_url(URL::URL const& url)
+{
+    auto const& callbacks = m_engine.callbacks();
+    auto serialized = url.serialize();
+    auto address_text = WebView::url_for_editing(url);
+    callbacks.url_changed(callbacks.context, m_tab_id, lb_string(serialized.bytes_as_string_view()), lb_string(address_text.bytes_as_string_view()));
+}
+
 void View::send_state()
 {
     auto const& callbacks = m_engine.callbacks();
-    auto serialized = url().serialize();
-    auto url_bytes = serialized.bytes_as_string_view();
-    callbacks.url_changed(callbacks.context, m_tab_id, url_bytes.characters_without_null_termination(), url_bytes.length());
+    send_url(url());
     if (!title().is_empty()) {
         auto title_utf8 = title().to_byte_string();
         callbacks.title_changed(callbacks.context, m_tab_id, title_utf8.characters(), title_utf8.length());

@@ -333,6 +333,7 @@ impl Browser {
         let mut moved = Tab::new(tab);
         moved.title = source.title.clone();
         moved.url = source.url.clone();
+        moved.address_text = source.address_text.clone();
         moved.is_loading = source.is_loading;
         moved.can_go_back = source.can_go_back;
         moved.can_go_forward = source.can_go_forward;

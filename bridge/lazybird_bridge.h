@@ -759,7 +759,9 @@ typedef struct {
     // The engine calls this when the page closed itself, and also after lb_tab_close().
     void (*tab_closed)(void* context, LbTabId tab);
     void (*title_changed)(void* context, LbTabId tab, char const* title, size_t title_length);
-    void (*url_changed)(void* context, LbTabId tab, char const* url, size_t url_length);
+    // `address_text` is the URL as a person reads it: the domain in Unicode, unless it could pass for another, and
+    // percent-encoded text decoded. The location bar shows it; `url` is what the shell loads, copies and saves.
+    void (*url_changed)(void* context, LbTabId tab, LbString url, LbString address_text);
     void (*loading_changed)(void* context, LbTabId tab, bool is_loading);
     void (*navigation_changed)(void* context, LbTabId tab, bool can_go_back, bool can_go_forward);
     // A frame of the tab's page, as BGRA rows of `stride` bytes. When `opaque` is true, ignore the alpha bytes. Frames

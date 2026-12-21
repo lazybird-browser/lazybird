@@ -849,7 +849,7 @@ impl Hub {
             | EngineEvent::TabDiscarded(tab)
             | EngineEvent::ShowTab(tab)
             | EngineEvent::TitleChanged(tab, _)
-            | EngineEvent::UrlChanged(tab, _)
+            | EngineEvent::UrlChanged { tab, .. }
             | EngineEvent::LoadingChanged(tab, _)
             | EngineEvent::NavigationChanged { tab, .. }
             | EngineEvent::FrameReady(tab)

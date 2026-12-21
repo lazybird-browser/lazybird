@@ -147,6 +147,7 @@ _Note:_ This will probably not work on every video.
 - Find in page (with regex!)
 - Browser extensions
 - Veritcal tabs, horizontal tabs, URL bar in the vertical tabs
+- Readable addresses: the URL bar shows domain names in their own script (unless they imitate another domain) and decodes `%`-escaped text
 - Pinned tabs
 - Built-in content blocking
   - You probably don't need ublock!

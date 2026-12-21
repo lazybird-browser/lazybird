@@ -127,13 +127,10 @@ fn another_page_hides_the_button_but_a_link_within_the_page_does_not(cx: &mut Te
     let tab = test.active_tab();
     test.load_article(tab, ARTICLE, true);
 
-    test.send(EngineEvent::UrlChanged(tab, format!("{ARTICLE}#comments")));
+    test.change_url(tab, &format!("{ARTICLE}#comments"));
     assert!(test.shows("reader-view-button"));
 
-    test.send(EngineEvent::UrlChanged(
-        tab,
-        "https://example.com/other".into(),
-    ));
+    test.change_url(tab, "https://example.com/other");
     assert!(!test.shows("reader-view-button"));
 }
 

@@ -37,7 +37,13 @@ pub enum EngineEvent {
     /// Outside macOS, the engine puts this on the clipboard.
     WriteClipboard(ClipboardContent),
     TitleChanged(TabId, String),
-    UrlChanged(TabId, String),
+    UrlChanged {
+        tab: TabId,
+        url: String,
+        /// The URL as a person reads it, from Ladybird: the domain in Unicode, unless it could pass for another, and
+        /// percent-encoded text decoded. Only the location bar shows it.
+        address_text: String,
+    },
     LoadingChanged(TabId, bool),
     NavigationChanged {
         tab: TabId,
