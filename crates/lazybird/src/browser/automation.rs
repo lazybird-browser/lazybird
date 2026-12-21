@@ -47,6 +47,8 @@
 //!   scrolls by `dx` and `dy`. A negative delta moves the content up or left, as fingers that move that way do.
 //! - `{"op": "pinch", "x": 10, "y": 20, "steps": 5, "delta": 0.1}` pinches by `delta` at each step. A positive `delta`
 //!   makes the content larger.
+//! - `{"op": "drop_files", "x": 10, "y": 20, "paths": ["/tmp/a.txt"]}` drags the files from another application to the
+//!   position and drops them there, as the system's drag and drop does.
 //! - `{"op": "key", "keys": "secondary-l"}` presses the keystrokes. Spaces separate the keystrokes. `secondary` is
 //!   Command on macOS and Control elsewhere.
 //!   `{"op": "type", "text": "hello"}` types the text.
@@ -70,8 +72,9 @@ use std::{
 
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{
-    App, AppContext as _, AsyncApp, Context, Keystroke, PinchEvent, Pixels, PlatformInput, Point,
-    ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window, point, px,
+    App, AppContext as _, AsyncApp, Context, ExternalPaths, FileDropEvent, Keystroke, PinchEvent,
+    Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window,
+    point, px,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -230,7 +233,7 @@ async fn handle(line: &str, cx: &mut AsyncApp) -> String {
     let result = match request.get("op").and_then(Value::as_str) {
         Some("eval") => eval(&request, cx).await,
         Some("resize") => resize(&request, cx).await,
-        Some("mouse" | "scroll" | "pinch" | "key" | "type" | "activate") => {
+        Some("mouse" | "scroll" | "pinch" | "drop_files" | "key" | "type" | "activate") => {
             let result = cx.update(|cx| on_browser(&request, cx));
             // The change from an input shows only after the window draws it. The window takes the next input correctly
             // only after that. For example, a field that gets the keyboard focus takes typing only after it paints.
@@ -382,6 +385,27 @@ fn on_window(
             }
             window.dispatch_event(pinch(TouchPhase::Ended, 0.), cx);
             Value::Null
+        }),
+        "drop_files" => position(request).and_then(|position| {
+            let paths = request["paths"]
+                .as_array()
+                .ok_or("the paths are missing")?
+                .iter()
+                .map(|path| path.as_str().map(std::path::PathBuf::from))
+                .collect::<Option<_>>()
+                .ok_or("a path isn't a string")?;
+            for event in [
+                FileDropEvent::Entered {
+                    position,
+                    paths: ExternalPaths(paths),
+                },
+                FileDropEvent::Pending { position },
+                FileDropEvent::Submit { position },
+                FileDropEvent::Exited,
+            ] {
+                window.dispatch_event(PlatformInput::FileDrop(event), cx);
+            }
+            Ok(Value::Null)
         }),
         "key" => (|| {
             let keys = request["keys"].as_str().ok_or("the keys are missing")?;

@@ -214,6 +214,12 @@ pub enum Command {
         modifiers: u32,
         continues_gesture: bool,
     },
+    FileDrag {
+        tab: TabId,
+        step: FileDragStep,
+        position: (f32, f32),
+        modifiers: u32,
+    },
     KeyEvent {
         tab: TabId,
         kind: KeyEventKind,
@@ -869,6 +875,16 @@ impl Engine {
         });
     }
 
+    /// Files from outside the browser are dragged over the page. `position` is in device pixels.
+    pub fn file_drag(&self, tab: TabId, step: FileDragStep, position: (f32, f32), modifiers: u32) {
+        self.send(Command::FileDrag {
+            tab,
+            step,
+            position,
+            modifiers,
+        });
+    }
+
     /// `key` uses the names of GPUI for keys. `text` is the text that the key types.
     pub fn key_event(
         &self,
@@ -1347,6 +1363,24 @@ fn run(shared: &Shared, command: Command) {
             modifiers,
             continues_gesture,
         } => sys::lb_tab_pinch_event(tab, x, y, scale_delta, modifiers, continues_gesture),
+        Command::FileDrag {
+            tab,
+            step,
+            position: (x, y),
+            modifiers,
+        } => {
+            let (kind, paths) = match &step {
+                FileDragStep::Enter(paths) => (sys::LB_DRAG_ENTER, paths.as_slice()),
+                FileDragStep::Move => (sys::LB_DRAG_MOVE, [].as_slice()),
+                FileDragStep::Leave => (sys::LB_DRAG_LEAVE, [].as_slice()),
+                FileDragStep::Drop => (sys::LB_DRAG_DROP, [].as_slice()),
+            };
+            let strings = path_strings(paths);
+            // SAFETY: The paths are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_tab_drag_event(tab, kind, x, y, modifiers, strings.as_ptr(), strings.len())
+            };
+        }
         Command::KeyEvent {
             tab,
             kind,
@@ -1496,17 +1530,7 @@ fn run(shared: &Shared, command: Command) {
             };
         }
         Command::FilePickerClosed { tab, paths } => {
-            let paths: Vec<&[u8]> = paths
-                .iter()
-                .map(|path| path.as_os_str().as_encoded_bytes())
-                .collect();
-            let strings: Vec<sys::LbString> = paths
-                .iter()
-                .map(|path| sys::LbString {
-                    characters: path.as_ptr().cast(),
-                    length: path.len(),
-                })
-                .collect();
+            let strings = path_strings(&paths);
             // SAFETY: The paths are valid for the call. The call copies them.
             unsafe { sys::lb_tab_file_picker_closed(tab, strings.as_ptr(), strings.len()) };
         }
@@ -1655,10 +1679,33 @@ pub enum EditCommand {
     Redo,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileDragStep {
+    /// The page reads the files when they enter it.
+    Enter(Vec<PathBuf>),
+    Move,
+    Leave,
+    Drop,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyEventKind {
     Down,
     Up,
+}
+
+/// The strings borrow the paths.
+fn path_strings(paths: &[PathBuf]) -> Vec<sys::LbString> {
+    paths
+        .iter()
+        .map(|path| {
+            let bytes = path.as_os_str().as_encoded_bytes();
+            sys::LbString {
+                characters: bytes.as_ptr().cast(),
+                length: bytes.len(),
+            }
+        })
+        .collect()
 }
 
 /// Also ends the helper processes of the engine. Does nothing when the engine does not run.

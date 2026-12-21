@@ -679,6 +679,16 @@ void lb_tab_mouse_event(LbTabId tab_id, LbMouseEvent const* event)
     });
 }
 
+void lb_tab_drag_event(LbTabId tab_id, uint32_t type, float x, float y, uint32_t modifiers, LbString const* paths, size_t path_count)
+{
+    Vector<ByteString> file_paths;
+    for (size_t i = 0; i < path_count; ++i)
+        file_paths.append(copy_string(paths[i].characters, paths[i].length));
+    run_on_tab(tab_id, [type, x, y, modifiers, file_paths = move(file_paths)](Lazybird::View& view) {
+        view.handle_drag_event(static_cast<LbDragEventType>(type), x, y, modifiers, file_paths);
+    });
+}
+
 void lb_tab_key_event(LbTabId tab_id, LbKeyEvent const* event)
 {
     run_on_tab(tab_id, [copy = *event, key = copy_string(event->key, event->key_length), text = copy_string(event->text, event->text_length)](Lazybird::View& view) mutable {

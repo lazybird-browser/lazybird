@@ -15,6 +15,19 @@ const TALL: &str = r#"<!doctype html><title>tall</title><style>body { margin: 0;
 <p id=text style="margin: 200px 80px; font-size: 40px">scroll me</p>
 <script>addEventListener('wheel', () => document.title = 'wheel', { passive: false });</script>"#;
 
+// The zone takes dropped files, and shows their names and the text of the first.
+const DROP_ZONE: &str = r#"<!doctype html><title>drop</title>
+<style>body { margin: 0 } #zone { position: absolute; left: 40px; top: 40px; width: 300px; height: 200px }</style>
+<div id=zone></div>
+<script>
+zone.addEventListener('dragover', event => event.preventDefault());
+zone.addEventListener('drop', async event => {
+    event.preventDefault();
+    const files = [...event.dataTransfer.files];
+    document.title = files.map(file => file.name).join(' ') + ': ' + await files[0].text();
+});
+</script>"#;
+
 const RED: &str =
     "<!doctype html><title>red</title><style>html { background: rgb(255, 0, 0) }</style>";
 
@@ -83,6 +96,35 @@ fn dragging_across_text_selects_it() {
         "String(getSelection()).startsWith('select me plea') ? 'selected' : String(getSelection())",
         json!("selected"),
     );
+}
+
+fn drop_files_on_the_zone(frames: Frames) {
+    let files = tempfile::tempdir().expect("a directory for the dropped files");
+    let first = files.path().join("first.txt");
+    let second = files.path().join("second.txt");
+    std::fs::write(&first, "hello").expect("the first file is written");
+    std::fs::write(&second, "world").expect("the second file is written");
+    let pages = Pages::serve(&[("/drop.html", DROP_ZONE)]);
+    let mut browser = Browser::start_with(&[pages.url("/drop.html")], frames);
+    let zone = browser.page_rect("#zone").center();
+    browser.request(json!({
+        "op": "drop_files", "x": zone.0, "y": zone.1, "paths": [first, second],
+    }));
+    browser.wait_for("the page to read the files", |state| {
+        state["tabs"][0]["title"] == "first.txt second.txt: hello"
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn files_dropped_on_the_page_reach_it() {
+    drop_files_on_the_zone(Frames::Copied);
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn files_dropped_over_the_native_page_view_reach_the_page() {
+    drop_files_on_the_zone(Frames::Remote);
 }
 
 #[test]

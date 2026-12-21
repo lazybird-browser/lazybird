@@ -8,6 +8,7 @@ mod engine_events;
 mod extension_buttons;
 mod extension_windows;
 mod extensions;
+mod file_drop;
 mod find_bar;
 mod history_menu;
 mod location_bar;
@@ -364,6 +365,8 @@ pub struct Browser {
     /// The engine sends the result of a script back with the script's number.
     next_script_request: u64,
     page_state: Rc<RefCell<PageState>>,
+    /// The tab whose page files from outside the browser are dragged over.
+    file_drag_tab: Option<TabId>,
     resize_sync: Rc<crate::resize_sync::ResizeSync>,
     /// The display that the engine was last told the window is on.
     display: Option<WindowDisplay>,
@@ -562,6 +565,7 @@ impl Browser {
             marked_text: None,
             next_script_request: 0,
             page_state: Rc::default(),
+            file_drag_tab: None,
             resize_sync: crate::resize_sync::ResizeSync::new(window_id),
             display: None,
             ui_state,

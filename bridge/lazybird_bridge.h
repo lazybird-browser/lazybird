@@ -93,6 +93,14 @@ typedef enum {
     LB_WHEEL_PHASE_ENDED = 3,
 } LbWheelPhase;
 
+// Files dragged from outside the browser over the page.
+typedef enum {
+    LB_DRAG_ENTER = 0,
+    LB_DRAG_MOVE = 1,
+    LB_DRAG_LEAVE = 2,
+    LB_DRAG_DROP = 3,
+} LbDragEventType;
+
 typedef enum {
     LB_KEY_DOWN = 0,
     LB_KEY_UP = 1,
@@ -1078,6 +1086,9 @@ LB_API void lb_tab_mouse_event(LbTabId tab, LbMouseEvent const* event);
 // A step of a touchpad pinch over the page, centered at (x, y) in device pixels. The scale of the page grows by
 // `scale_delta`: 0.1 is 10% more. `continues_gesture` is false for the first step of each pinch.
 LB_API void lb_tab_pinch_event(LbTabId tab, float x, float y, double scale_delta, uint32_t modifiers, bool continues_gesture);
+// Files from outside the browser are dragged over the page, at (x, y) in device pixels. `type` is a LbDragEventType.
+// Only LB_DRAG_ENTER gives the files, as absolute paths: the page reads them then. LB_DRAG_LEAVE ignores the position.
+LB_API void lb_tab_drag_event(LbTabId tab, uint32_t type, float x, float y, uint32_t modifiers, LbString const* paths, size_t path_count);
 // Finds the text in the page. The page highlights the matches and shows the first one. `find_result` tells which match
 // shows.
 LB_API void lb_tab_find(LbTabId tab, char const* text, size_t text_length, bool case_sensitive);

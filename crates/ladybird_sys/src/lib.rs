@@ -31,6 +31,11 @@ pub const LB_MOUSE_LEAVE: u32 = 3;
 pub const LB_MOUSE_WHEEL: u32 = 4;
 pub const LB_MOUSE_CANCEL: u32 = 5;
 
+pub const LB_DRAG_ENTER: u32 = 0;
+pub const LB_DRAG_MOVE: u32 = 1;
+pub const LB_DRAG_LEAVE: u32 = 2;
+pub const LB_DRAG_DROP: u32 = 3;
+
 pub const LB_KEY_DOWN: u32 = 0;
 pub const LB_KEY_UP: u32 = 1;
 
@@ -987,6 +992,15 @@ unsafe extern "C" {
         scale_delta: f64,
         modifiers: u32,
         continues_gesture: bool,
+    );
+    pub fn lb_tab_drag_event(
+        tab: LbTabId,
+        r#type: u32,
+        x: f32,
+        y: f32,
+        modifiers: u32,
+        paths: *const LbString,
+        path_count: usize,
     );
     pub fn lb_tab_key_event(tab: LbTabId, event: *const LbKeyEvent);
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);

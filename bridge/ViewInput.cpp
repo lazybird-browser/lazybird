@@ -6,8 +6,10 @@
  */
 
 #include <AK/Utf8View.h>
+#include <LibWebCommon/Page/DragEvent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebView/Utilities.h>
 
 #include "View.h"
 
@@ -80,6 +82,41 @@ void View::handle_mouse_event(LbMouseEvent const& shell_event)
             event.browser_data = make<ShellGestureData>(shell_event.gesture);
     }
 
+    enqueue_input_event(move(event));
+}
+
+void View::handle_drag_event(LbDragEventType type, float x, float y, u32 modifiers, Vector<ByteString> const& paths)
+{
+    Web::DragEvent event {};
+    switch (type) {
+    case LB_DRAG_ENTER:
+        event.type = Web::DragEvent::Type::DragStart;
+        break;
+    case LB_DRAG_MOVE:
+        event.type = Web::DragEvent::Type::DragMove;
+        break;
+    case LB_DRAG_LEAVE:
+        event.type = Web::DragEvent::Type::DragEnd;
+        enqueue_input_event(move(event));
+        return;
+    case LB_DRAG_DROP:
+        event.type = Web::DragEvent::Type::Drop;
+        break;
+    default:
+        return;
+    }
+
+    event.position = Gfx::IntPoint { static_cast<int>(roundf(x)), static_cast<int>(roundf(y)) }.to_type<Web::DevicePixels>();
+    event.screen_position = event.position;
+    event.button = Web::UIEvents::MouseButton::Primary;
+    event.buttons = type == LB_DRAG_DROP ? Web::UIEvents::MouseButton::None : Web::UIEvents::MouseButton::Primary;
+    event.modifiers = static_cast<KeyModifier>(modifiers & KeyModifier::Mod_Mask);
+    for (auto const& path : paths) {
+        if (auto file = WebView::create_selected_file(path); file.is_error())
+            warnln("Lazybird: Unable to open {}: {}", path, file.error());
+        else
+            event.files.append(file.release_value());
+    }
     enqueue_input_event(move(event));
 }
 

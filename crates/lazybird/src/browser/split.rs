@@ -460,7 +460,7 @@ impl Browser {
             let content: AnyElement = if new_tab_page::is_new_tab_page(&tab.url) {
                 self.render_new_tab_page(theme, cx)
             } else {
-                match view {
+                let page: AnyElement = match view {
                     Some(view) => {
                         view.set_background(self.page_background(tab.id), cx);
                         div()
@@ -492,7 +492,10 @@ impl Browser {
                             PageSizing::FillsElement,
                         ))
                         .into_any_element(),
-                }
+                };
+                self.file_drop_target(tab.id, cx)
+                    .child(page)
+                    .into_any_element()
             };
             div()
                 .relative()

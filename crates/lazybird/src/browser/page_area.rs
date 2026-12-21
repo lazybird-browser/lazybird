@@ -163,9 +163,7 @@ impl Browser {
                     )
                     .into_any_element(),
                 };
-                div()
-                    .size_full()
-                    .relative()
+                self.file_drop_target(tab.id, cx)
                     .child(page)
                     .children(self.render_find_markers(theme))
                     .children(self.render_split_drop_zone(theme, cx))

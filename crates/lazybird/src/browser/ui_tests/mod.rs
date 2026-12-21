@@ -6,6 +6,7 @@ mod clipboard;
 mod downloads;
 mod extension_windows;
 mod extensions;
+mod file_drop;
 mod history_menu;
 mod location_bar;
 mod menus;
@@ -32,6 +33,13 @@ use crate::{
     engine::{Command, Engine, EngineEvent, Frame, Recorder, TabId},
     hub::Hub,
 };
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileDragEnd {
+    Drop,
+    /// The pointer leaves the window, or the user cancels the drag.
+    Exit,
+}
 
 pub(super) struct BrowserTest {
     cx: VisualTestContext,
@@ -244,6 +252,43 @@ impl BrowserTest {
         self.cx
             .simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
         self.cx.run_until_parked();
+    }
+
+    /// The user drags files from another application into the window, through each point in turn. `end` says how the drag
+    /// ends at the last point.
+    pub fn drag_files(
+        &mut self,
+        paths: &[&str],
+        through: &[gpui::Point<Pixels>],
+        end: FileDragEnd,
+    ) {
+        let (first, rest) = through
+            .split_first()
+            .expect("the drag goes through a point");
+        self.cx.simulate_event(gpui::FileDropEvent::Entered {
+            position: *first,
+            paths: gpui::ExternalPaths(paths.iter().map(std::path::PathBuf::from).collect()),
+        });
+        self.cx.run_until_parked();
+        for position in rest {
+            self.cx.simulate_event(gpui::FileDropEvent::Pending {
+                position: *position,
+            });
+            self.cx.run_until_parked();
+        }
+        if end == FileDragEnd::Drop {
+            let position = *through.last().unwrap_or(first);
+            self.cx
+                .simulate_event(gpui::FileDropEvent::Submit { position });
+            self.cx.run_until_parked();
+        }
+        // The system ends each drag with an exit, also after a drop.
+        self.cx.simulate_event(gpui::FileDropEvent::Exited);
+        self.cx.run_until_parked();
+    }
+
+    pub fn scale_factor(&mut self) -> f32 {
+        self.cx.update(|window, _| window.scale_factor())
     }
 
     pub fn right_click(&mut self, selector: &str) {
