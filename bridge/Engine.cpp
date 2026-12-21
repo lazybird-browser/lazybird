@@ -24,6 +24,7 @@
 #include "Engine.h"
 #include "Extensions.h"
 #include "ExternalURLHandler.h"
+#include "LbString.h"
 #include "Notifications.h"
 #include "PictureInPicture.h"
 #include "View.h"
@@ -557,10 +558,7 @@ void Engine::unload_tab(LbTabId tab_id)
     auto reason = view->unload_by_user_or_explain();
     if (!reason.has_value())
         return;
-    auto lb_string_of_view = [](StringView string) -> LbString {
-        return { string.characters_without_null_termination(), string.length() };
-    };
-    m_callbacks.notice(m_callbacks.context, lb_string_of_view("Lazybird can't unload this tab"sv), lb_string_of_view(*reason));
+    m_callbacks.notice(m_callbacks.context, lb_string("Lazybird can't unload this tab"sv), lb_string(*reason));
 }
 
 int64_t Engine::tabs_unloaded_along(LbTabId tab_id)
@@ -1010,18 +1008,12 @@ void Engine::choose_extension_to_install()
     m_callbacks.choose_extension_file(m_callbacks.context);
 }
 
-static LbString lb_string_of(String const& string)
-{
-    auto bytes = string.bytes_as_string_view();
-    return { bytes.characters_without_null_termination(), bytes.length() };
-}
-
 static void add_prompt_lines(Vector<LbPromptLine>& lines, Vector<WebView::ExtensionPermissionGroup> const& groups)
 {
     for (auto const& group : groups) {
-        lines.append({ .is_heading = true, .text = lb_string_of(group.heading) });
+        lines.append({ .is_heading = true, .text = lb_string(group.heading) });
         for (auto const& line : group.lines)
-            lines.append({ .is_heading = false, .text = lb_string_of(line) });
+            lines.append({ .is_heading = false, .text = lb_string(line) });
     }
 }
 
@@ -1031,7 +1023,7 @@ void Engine::show_extension_install_prompt(WebView::ExtensionInstallPrompt const
     add_prompt_lines(lines, prompt.groups);
     // The user accepted the kept permissions before. So the prompt shows them after the new permissions.
     if (prompt.kept_intro.has_value()) {
-        lines.append({ .is_heading = true, .text = lb_string_of(*prompt.kept_intro) });
+        lines.append({ .is_heading = true, .text = lb_string(*prompt.kept_intro) });
         add_prompt_lines(lines, prompt.kept_groups);
     }
     auto accept_label = prompt.is_reapproval ? "Keep"_string : prompt.is_update ? "Update"_string
@@ -1039,13 +1031,13 @@ void Engine::show_extension_install_prompt(WebView::ExtensionInstallPrompt const
     LbExtensionPrompt shell_prompt {
         .kind = LB_EXTENSION_PROMPT_INSTALL,
         .request_id = prompt.request_id,
-        .title = lb_string_of(prompt.title),
-        .subtitle = lb_string_of(prompt.version_line),
-        .intro = lb_string_of(prompt.intro),
+        .title = lb_string(prompt.title),
+        .subtitle = lb_string(prompt.version_line),
+        .intro = lb_string(prompt.intro),
         .lines = lines.data(),
         .line_count = lines.size(),
-        .notice = lb_string_of(prompt.notice),
-        .accept_label = lb_string_of(accept_label),
+        .notice = lb_string(prompt.notice),
+        .accept_label = lb_string(accept_label),
     };
     m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
 }
@@ -1058,20 +1050,20 @@ void Engine::show_extension_permission_prompt(WebView::ExtensionPermissionPrompt
     LbExtensionPrompt shell_prompt {
         .kind = LB_EXTENSION_PROMPT_PERMISSIONS,
         .request_id = prompt.request_id,
-        .title = lb_string_of(prompt.title),
+        .title = lb_string(prompt.title),
         .subtitle = {},
-        .intro = lb_string_of(prompt.intro),
+        .intro = lb_string(prompt.intro),
         .lines = lines.data(),
         .line_count = lines.size(),
         .notice = {},
-        .accept_label = lb_string_of(accept_label),
+        .accept_label = lb_string(accept_label),
     };
     m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
 }
 
 void Engine::show_extension_notice(String const& title, String const& text)
 {
-    m_callbacks.notice(m_callbacks.context, lb_string_of(title), lb_string_of(text));
+    m_callbacks.notice(m_callbacks.context, lb_string(title), lb_string(text));
 }
 
 void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)

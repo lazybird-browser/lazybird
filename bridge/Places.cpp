@@ -22,6 +22,7 @@
 #include <LibWebView/WebUI.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
 
+#include "LbString.h"
 #include "Places.h"
 
 namespace Lazybird {
@@ -184,11 +185,6 @@ void Places::cancel_suggestions()
 void Places::record_location_bar_use(WebView::OmniboxEngagement engagement)
 {
     m_autocomplete->record_engagement(move(engagement));
-}
-
-static LbString lb_string(StringView string)
-{
-    return { string.characters_without_null_termination(), string.length() };
 }
 
 static u32 suggestion_kind(WebView::AutocompleteSuggestionSource source)

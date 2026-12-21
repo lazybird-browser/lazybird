@@ -5,8 +5,6 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
-#include <AK/TemporaryChange.h>
-#include <AK/Utf8View.h>
 #include <LibCore/EventLoop.h>
 #include <LibGfx/Bitmap.h>
 #include <LibGfx/Cursor.h>
@@ -20,32 +18,18 @@
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CaptureAuthorizer.h>
-#include <LibWebView/ExtensionMenus.h>
 #include <LibWebView/ExtensionPopup.h>
 #include <LibWebView/PageBackingStores.h>
-#include <LibWebView/SearchEngine.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/URL.h>
 
 #include "Engine.h"
+#include "LbString.h"
 #include "View.h"
 
 #include <math.h>
 
 namespace Lazybird {
-
-using Web::UIEvents::KeyCode;
-using Web::UIEvents::KeyModifier;
-
-// The ID of the touchpad gesture that a wheel event is part of. The shell uses it to track a swipe.
-struct ShellGestureData : Web::BrowserInputData {
-    explicit ShellGestureData(u64 gesture)
-        : gesture(gesture)
-    {
-    }
-
-    u64 gesture { 0 };
-};
 
 ErrorOr<NonnullOwnPtr<View>> View::create(Engine& engine, LbTabId tab_id, WebView::IsPrivate is_private, Web::DevicePixelSize viewport_size, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> traversable)
 {
@@ -123,48 +107,13 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
 
     auto const& callbacks = m_engine.callbacks();
 
-    on_title_change = [this, &callbacks](Utf16String const& title) {
-        auto utf8 = title.to_byte_string();
-        callbacks.title_changed(callbacks.context, m_tab_id, utf8.characters(), utf8.length());
-    };
-
-    on_url_change = [this, &callbacks](URL::URL const& url) {
-        auto serialized = url.serialize();
-        auto bytes = serialized.bytes_as_string_view();
-        callbacks.url_changed(callbacks.context, m_tab_id, bytes.characters_without_null_termination(), bytes.length());
-        send_navigation_state();
-        if (m_watches_site_settings)
-            send_site_settings();
-    };
-
-    on_content_blocking_change = [this](WebView::ContentBlockingSnapshot const&) {
-        if (m_watches_site_settings)
-            send_site_settings();
-    };
-
-    on_loading_state_change = [this, &callbacks](bool is_loading) {
-        callbacks.loading_changed(callbacks.context, m_tab_id, is_loading);
-        send_navigation_state();
-    };
-
-    on_finish_handling_mouse_event = [this, &callbacks](Web::MouseEvent const& event, Web::EventResult result) {
-        if (result != Web::EventResult::NothingToScroll || !event.browser_data)
-            return;
-        // Use the direction of the step that the page answered for. The fingers can change direction after that step.
-        bool back = event.wheel_delta_x < 0;
-        if (back ? !can_navigate_back() : !can_navigate_forward())
-            return;
-        // When the shell tracks the swipe, it keeps the remaining events of the gesture. So this event must end the
-        // gesture for the compositor.
-        auto gesture_end = event.clone_without_browser_data();
-        gesture_end.wheel_delta_x = 0;
-        gesture_end.wheel_delta_y = 0;
-        gesture_end.wheel_tick_120ths_x = 0;
-        gesture_end.wheel_tick_120ths_y = 0;
-        gesture_end.scroll_gesture_phase = Web::ScrollGesturePhase::Ended;
-        enqueue_input_event(move(gesture_end));
-        callbacks.swipe_available(callbacks.context, m_tab_id, as<ShellGestureData>(*event.browser_data).gesture, back);
-    };
+    install_navigation_hooks();
+    install_pointer_hooks();
+    install_window_hooks();
+    install_picker_hooks();
+    install_prompt_hooks();
+    install_dialog_hooks();
+    install_passkey_hooks();
 
     on_find_in_page = [this, &callbacks](size_t current_match_index, Optional<size_t> const& total_match_count) {
         auto count = total_match_count.has_value() ? static_cast<i64>(*total_match_count) : -1;
@@ -192,7 +141,58 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
         }
     };
 
+    on_input_method_state_change = [this, &callbacks] {
+        auto const& state = input_method_state();
+        LbInputMethodState shell_state {
+            .enabled = state.is_enabled,
+            .sensitive = state.is_sensitive,
+            .has_caret = state.caret_rect.has_value(),
+            .caret_x = state.caret_rect.has_value() ? state.caret_rect->x().value() : 0,
+            .caret_y = state.caret_rect.has_value() ? state.caret_rect->y().value() : 0,
+            .caret_width = state.caret_rect.has_value() ? state.caret_rect->width().value() : 0,
+            .caret_height = state.caret_rect.has_value() ? state.caret_rect->height().value() : 0,
+        };
+        callbacks.input_method_state(callbacks.context, m_tab_id, &shell_state);
+    };
+
+    on_tab_indicator_change = [this](WebView::TabIndicator, bool) { send_tab_indicators(); };
+
+    on_page_background_color_change = [this](Gfx::Color background) {
+        if (m_reported_page_background != color_of(background))
+            report_page_background();
+    };
+}
+
+void View::install_navigation_hooks()
+{
+    auto const& callbacks = m_engine.callbacks();
+
+    on_title_change = [this, &callbacks](Utf16String const& title) {
+        auto utf8 = title.to_byte_string();
+        callbacks.title_changed(callbacks.context, m_tab_id, utf8.characters(), utf8.length());
+    };
+
+    on_url_change = [this, &callbacks](URL::URL const& url) {
+        auto serialized = url.serialize();
+        auto bytes = serialized.bytes_as_string_view();
+        callbacks.url_changed(callbacks.context, m_tab_id, bytes.characters_without_null_termination(), bytes.length());
+        send_navigation_state();
+        if (m_watches_site_settings)
+            send_site_settings();
+    };
+
+    on_content_blocking_change = [this](WebView::ContentBlockingSnapshot const&) {
+        if (m_watches_site_settings)
+            send_site_settings();
+    };
+
+    on_loading_state_change = [this, &callbacks](bool is_loading) {
+        callbacks.loading_changed(callbacks.context, m_tab_id, is_loading);
+        send_navigation_state();
+    };
+
     on_top_level_navigation_commit = [this] { send_navigation_state(); };
+
     on_browser_history_traversal_complete = [this] { send_navigation_state(); };
 
     on_favicon_change = [this, &callbacks](Optional<Gfx::Bitmap const&> favicon, Optional<URL::URL const&> icon_url) {
@@ -203,6 +203,43 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
             return;
         }
         callbacks.favicon_changed(callbacks.context, m_tab_id, favicon->width(), favicon->height(), favicon->pitch(), favicon->scanline_u8(0));
+    };
+
+    // Ladybird calls this when the page closes itself with window.close(), or when it finishes closing after close().
+    on_close = [this] { m_engine.tab_did_close(*this); };
+
+    // A window that a page opens becomes a tab.
+    on_new_web_view = [this](Web::HTML::ActivateTab activate_tab, auto, WebView::CanonicalTraversable& traversable) -> String {
+        auto view = View::create(m_engine, lb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
+        if (view.is_error()) {
+            dbgln("Lazybird: Unable to open a tab for a new window: {}", view.error());
+            return {};
+        }
+        return m_engine.adopt_tab(view.release_value(), m_tab_id, activate_tab == Web::HTML::ActivateTab::Yes).handle();
+    };
+}
+
+void View::install_pointer_hooks()
+{
+    auto const& callbacks = m_engine.callbacks();
+
+    on_finish_handling_mouse_event = [this, &callbacks](Web::MouseEvent const& event, Web::EventResult result) {
+        if (result != Web::EventResult::NothingToScroll || !event.browser_data)
+            return;
+        // Use the direction of the step that the page answered for. The fingers can change direction after that step.
+        bool back = event.wheel_delta_x < 0;
+        if (back ? !can_navigate_back() : !can_navigate_forward())
+            return;
+        // When the shell tracks the swipe, it keeps the remaining events of the gesture. So this event must end the
+        // gesture for the compositor.
+        auto gesture_end = event.clone_without_browser_data();
+        gesture_end.wheel_delta_x = 0;
+        gesture_end.wheel_delta_y = 0;
+        gesture_end.wheel_tick_120ths_x = 0;
+        gesture_end.wheel_tick_120ths_y = 0;
+        gesture_end.scroll_gesture_phase = Web::ScrollGesturePhase::Ended;
+        enqueue_input_event(move(gesture_end));
+        callbacks.swipe_available(callbacks.context, m_tab_id, as<ShellGestureData>(*event.browser_data).gesture, back);
     };
 
     on_cursor_change = [this, &callbacks](Gfx::Cursor const& cursor) {
@@ -264,67 +301,54 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
         auto bytes = serialized.bytes_as_string_view();
         callbacks.link_hovered(callbacks.context, m_tab_id, bytes.characters_without_null_termination(), bytes.length());
     };
+
     on_link_unhover = [this, &callbacks] {
         callbacks.link_hovered(callbacks.context, m_tab_id, nullptr, 0);
     };
 
-    // Ladybird calls this when the page closes itself with window.close(), or when it finishes closing after close().
-    on_close = [this] { m_engine.tab_did_close(*this); };
-
-    // A window that a page opens becomes a tab.
-    on_new_web_view = [this](Web::HTML::ActivateTab activate_tab, auto, WebView::CanonicalTraversable& traversable) -> String {
-        auto view = View::create(m_engine, lb_allocate_tab_id(), is_private(), viewport_size(), m_device_pixel_ratio, traversable);
-        if (view.is_error()) {
-            dbgln("Lazybird: Unable to open a tab for a new window: {}", view.error());
-            return {};
-        }
-        return m_engine.adopt_tab(view.release_value(), m_tab_id, activate_tab == Web::HTML::ActivateTab::Yes).handle();
+    on_show_validation_message = [this, &callbacks](Gfx::IntPoint position, Utf16String const& message) {
+        auto utf8 = message.to_byte_string();
+        callbacks.validation_message(callbacks.context, m_tab_id, position.x(), position.y(), utf8.characters(), utf8.length());
     };
 
+    on_enter_tooltip_area = [this, &callbacks](ByteString const& text) {
+        callbacks.tooltip_changed(callbacks.context, m_tab_id, m_last_mouse_position.x(), m_last_mouse_position.y(), text.characters(), text.length());
+    };
+
+    on_leave_tooltip_area = [this, &callbacks] {
+        callbacks.tooltip_changed(callbacks.context, m_tab_id, 0, 0, nullptr, 0);
+    };
+}
+
+void View::install_window_hooks()
+{
     // The shell sets the size of a tab. So ignore the requests of the page to move or resize its window.
     on_resize_window = [](auto) { };
+
     on_reposition_window = [](auto) { };
+
     on_maximize_window = [] { };
+
     on_restore_window = [] { };
+
     on_minimize_window = [] { };
+
     on_fullscreen_window = [this] { set_is_fullscreen(Web::ViewportIsFullscreen::Yes); };
+
     on_exit_fullscreen_window = [this] { set_is_fullscreen(Web::ViewportIsFullscreen::No); };
+}
+
+void View::install_picker_hooks()
+{
+    auto const& callbacks = m_engine.callbacks();
 
     on_request_select_dropdown = [this](u64 request_id, Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
         send_select_dropdown(request_id, select_rect, items);
     };
+
     on_close_select_dropdown = [this, &callbacks] {
         callbacks.select_dropdown_closed(callbacks.context, m_tab_id);
     };
-
-    on_input_method_state_change = [this, &callbacks] {
-        auto const& state = input_method_state();
-        LbInputMethodState shell_state {
-            .enabled = state.is_enabled,
-            .sensitive = state.is_sensitive,
-            .has_caret = state.caret_rect.has_value(),
-            .caret_x = state.caret_rect.has_value() ? state.caret_rect->x().value() : 0,
-            .caret_y = state.caret_rect.has_value() ? state.caret_rect->y().value() : 0,
-            .caret_width = state.caret_rect.has_value() ? state.caret_rect->width().value() : 0,
-            .caret_height = state.caret_rect.has_value() ? state.caret_rect->height().value() : 0,
-        };
-        callbacks.input_method_state(callbacks.context, m_tab_id, &shell_state);
-    };
-
-    on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback callback) {
-        send_permission_prompt(request, move(callback));
-    };
-    on_cancel_permission_prompts = [this, &callbacks](ReadonlySpan<WebView::PermissionPromptRequest> requests) {
-        for (auto const& request : requests) {
-            auto index = m_permission_prompts.find_first_index_if([&](auto const& pending) { return pending.request.is_same_request_as(request); });
-            if (!index.has_value())
-                continue;
-            auto pending = m_permission_prompts.take(*index);
-            callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
-        }
-    };
-
-    install_dialog_hooks();
 
     on_request_file_picker = [this, &callbacks](Web::HTML::FileFilter const& accepted_file_types, Web::HTML::AllowMultipleFiles allow_multiple_files) {
         Vector<ByteString> accept;
@@ -361,9 +385,28 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
         callbacks.date_picker(callbacks.context, m_tab_id, lb(type), lb(current), lb(min), lb(max));
     };
 
-    on_tab_indicator_change = [this](WebView::TabIndicator, bool) { send_tab_indicators(); };
+    on_request_color_picker = [this, &callbacks](Color current_color) {
+        callbacks.color_picker(callbacks.context, m_tab_id, color_of(current_color));
+    };
+}
 
-    install_passkey_hooks();
+void View::install_prompt_hooks()
+{
+    auto const& callbacks = m_engine.callbacks();
+
+    on_request_permission = [this](WebView::PermissionPromptRequest const& request, WebView::PermissionPromptCallback callback) {
+        send_permission_prompt(request, move(callback));
+    };
+
+    on_cancel_permission_prompts = [this, &callbacks](ReadonlySpan<WebView::PermissionPromptRequest> requests) {
+        for (auto const& request : requests) {
+            auto index = m_permission_prompts.find_first_index_if([&](auto const& pending) { return pending.request.is_same_request_as(request); });
+            if (!index.has_value())
+                continue;
+            auto pending = m_permission_prompts.take(*index);
+            callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
+        }
+    };
 
     on_request_external_url_confirmation = [this, &callbacks](URL::URL const& url, URL::Origin const& initiator_origin, WebView::ExternalURLHandler const& handler, Function<void(bool)> on_complete) {
         // The view keeps one question at a time. If the shell did not answer the previous question, answer it with no.
@@ -385,33 +428,13 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
         m_paste_question = PendingQuestion { .id = id, .callback = move(on_answer) };
         callbacks.paste_confirmation(callbacks.context, m_tab_id, id, m_last_mouse_position.x(), m_last_mouse_position.y());
     };
+
     on_cancel_paste_confirmation = [this, &callbacks] {
         if (!m_paste_question.has_value())
             return;
         auto id = m_paste_question->id;
         m_paste_question.clear();
         callbacks.paste_confirmation_cancelled(callbacks.context, m_tab_id, id);
-    };
-
-    on_show_validation_message = [this, &callbacks](Gfx::IntPoint position, Utf16String const& message) {
-        auto utf8 = message.to_byte_string();
-        callbacks.validation_message(callbacks.context, m_tab_id, position.x(), position.y(), utf8.characters(), utf8.length());
-    };
-
-    on_enter_tooltip_area = [this, &callbacks](ByteString const& text) {
-        callbacks.tooltip_changed(callbacks.context, m_tab_id, m_last_mouse_position.x(), m_last_mouse_position.y(), text.characters(), text.length());
-    };
-    on_leave_tooltip_area = [this, &callbacks] {
-        callbacks.tooltip_changed(callbacks.context, m_tab_id, 0, 0, nullptr, 0);
-    };
-
-    on_request_color_picker = [this, &callbacks](Color current_color) {
-        callbacks.color_picker(callbacks.context, m_tab_id, color_of(current_color));
-    };
-
-    on_page_background_color_change = [this](Gfx::Color background) {
-        if (m_reported_page_background != color_of(background))
-            report_page_background();
     };
 }
 
@@ -1234,290 +1257,9 @@ WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::Is
     return &m_engine.adopt_tab(view.release_value(), m_tab_id, activates);
 }
 
-template<typename Callback>
-void View::open_in_background_tab(Callback&& callback)
-{
-    TemporaryChange change { m_activates_new_tab, false };
-    callback();
-}
-
-static LbString lb_string(StringView string)
-{
-    return { string.characters_without_null_termination(), string.length() };
-}
-
-static LbString lb_string(Optional<ByteString> const& string)
-{
-    if (!string.has_value())
-        return { nullptr, 0 };
-    return lb_string(string->view());
-}
-
-void View::did_request_context_menu(WebView::ContextMenuRequest request)
-{
-    // These variables keep the strings that the shell reads alive during the call.
-    Optional<ByteString> selected_text;
-    Optional<ByteString> selected_url;
-    Optional<ByteString> search_label;
-    Optional<ByteString> misspelled_word;
-    Vector<ByteString> spelling_guesses;
-    Vector<LbString> spelling_guess_strings;
-    Optional<ByteString> link_url;
-    Optional<ByteString> source_url;
-    StringView link_noun = "Link"sv;
-
-    m_context_menu_search_url.clear();
-    if (request.selected_text.has_value()) {
-        selected_text = request.selected_text->to_byte_string();
-        if (auto url = WebView::url_from_text(*request.selected_text); url.has_value())
-            selected_url = url->serialize().to_byte_string();
-        if (auto const& search_engine = WebView::Application::settings().search_engine_settings().engine; search_engine.has_value()) {
-            m_context_menu_search_url = URL::Parser::basic_parse(search_engine->format_search_query_for_navigation(*request.selected_text));
-            if (m_context_menu_search_url.has_value())
-                search_label = search_engine->format_search_query_for_display(*request.selected_text).to_byte_string();
-        }
-    }
-    if (request.misspelled_word.has_value()) {
-        misspelled_word = request.misspelled_word->to_byte_string();
-        for (auto const& guess : request.spelling_guesses)
-            spelling_guesses.append(guess.to_byte_string());
-        for (auto const& guess : spelling_guesses)
-            spelling_guess_strings.append(lb_string(guess.view()));
-    }
-    if (request.link_navigation.has_value()) {
-        link_url = request.link_navigation->url.serialize().to_byte_string();
-        switch (WebView::url_type(request.link_navigation->url)) {
-        case WebView::URLType::Email:
-            link_noun = "Email Address"sv;
-            break;
-        case WebView::URLType::Telephone:
-            link_noun = "Phone Number"sv;
-            break;
-        case WebView::URLType::Other:
-            break;
-        }
-    }
-    if (request.kind == WebView::ContextMenuKind::Image && request.navigation.has_value())
-        source_url = request.navigation->url.serialize().to_byte_string();
-    if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value() && request.media->media_url.has_value())
-        source_url = request.media->media_url->serialize().to_byte_string();
-
-    auto kind = [&] {
-        switch (request.kind) {
-        case WebView::ContextMenuKind::Page:
-            return LB_CONTEXT_MENU_PAGE;
-        case WebView::ContextMenuKind::Link:
-            return link_url.has_value() ? LB_CONTEXT_MENU_LINK : LB_CONTEXT_MENU_PAGE;
-        case WebView::ContextMenuKind::Image:
-            return source_url.has_value() ? LB_CONTEXT_MENU_IMAGE : LB_CONTEXT_MENU_PAGE;
-        case WebView::ContextMenuKind::Media:
-            return request.media.has_value() ? LB_CONTEXT_MENU_MEDIA : LB_CONTEXT_MENU_PAGE;
-        }
-        VERIFY_NOT_REACHED();
-    }();
-
-    Web::MediaContextMenu media;
-    if (request.media.has_value())
-        media = *request.media;
-
-    Vector<LbExtensionMenuItem> extension_items;
-    for (auto const& extension_menu : request.extension_menus) {
-        for (auto const& item : extension_menu.items) {
-            auto type = LB_EXTENSION_MENU_ITEM_NORMAL;
-            if (item.type == "checkbox"sv)
-                type = LB_EXTENSION_MENU_ITEM_CHECKBOX;
-            else if (item.type == "radio"sv)
-                type = LB_EXTENSION_MENU_ITEM_RADIO;
-            else if (item.type == "separator"sv)
-                type = LB_EXTENSION_MENU_ITEM_SEPARATOR;
-            extension_items.append({
-                .extension_id = lb_string(extension_menu.extension_id.bytes_as_string_view()),
-                .extension_name = lb_string(extension_menu.extension_name.bytes_as_string_view()),
-                .id = item.id,
-                .has_parent = item.parent_id.has_value(),
-                .parent_id = item.parent_id.value_or(0),
-                .type = static_cast<uint32_t>(type),
-                .title = lb_string(item.title.bytes_as_string_view()),
-                .enabled = item.enabled,
-                .checked = item.checked,
-            });
-        }
-    }
-
-    LbContextMenu menu {
-        .kind = static_cast<uint32_t>(kind),
-        .x = static_cast<float>(request.widget_position.x()),
-        .y = static_cast<float>(request.widget_position.y()),
-        .is_editable = request.is_editable,
-        .selected_text = lb_string(selected_text),
-        .selected_url = lb_string(selected_url),
-        .search_label = lb_string(search_label),
-        .misspelled_word = lb_string(misspelled_word),
-        .spelling_guesses = spelling_guess_strings.data(),
-        .spelling_guess_count = spelling_guess_strings.size(),
-        .link_url = lb_string(link_url),
-        .link_noun = lb_string(link_noun),
-        .source_url = lb_string(source_url),
-        .image_can_be_copied = request.image_can_be_copied,
-        .media_is_video = media.is_video,
-        .media_is_playing = media.is_playing,
-        .media_is_muted = media.is_muted,
-        .media_has_controls = media.has_user_agent_controls,
-        .media_is_looping = media.is_looping,
-        .media_is_fullscreen = media.is_fullscreen,
-        .media_can_enter_picture_in_picture = media.can_enter_picture_in_picture,
-        .media_is_picture_in_picture = media.is_picture_in_picture,
-        .can_inspect_element = request.can_inspect_element,
-        .makes_link_to_highlight = request.makes_link_to_highlight,
-        .media_playback_rate = media.playback_rate.value_or(0),
-        .extension_items = extension_items.data(),
-        .extension_item_count = extension_items.size(),
-    };
-
-    m_copies_link_to_highlight_when_made = false;
-    m_context_menu = move(request);
-    auto const& callbacks = m_engine.callbacks();
-    callbacks.context_menu(callbacks.context, m_tab_id, &menu);
-}
-
-void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
-{
-    if (!m_context_menu.has_value())
-        return;
-    auto const& request = *m_context_menu;
-
-    auto const* link = request.link_navigation.has_value() ? &*request.link_navigation : nullptr;
-    auto const* source = request.navigation.has_value() ? &*request.navigation : nullptr;
-    Optional<URL::URL> source_url;
-    if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value())
-        source_url = request.media->media_url;
-    else if (source)
-        source_url = source->url;
-
-    auto copy_url = [&](URL::URL const& url) {
-        auto text = WebView::url_text_to_copy(url);
-        if (!text.is_empty())
-            WebView::Application::the().set_clipboard_text(MUST(String::from_byte_string(text)), WebView::Application::ClipboardType::Text);
-    };
-    auto media_action = [&](WebView::ContextMenuMediaAction media_action) {
-        if (request.media.has_value())
-            do_context_menu_media_action(media_action);
-    };
-
-    switch (action) {
-    case LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB:
-        if (link)
-            open_in_background_tab([&] { open_navigation_in_new_tab(*link, Web::HTML::ActivateTab::No); });
-        break;
-    case LB_CONTEXT_MENU_COPY_LINK:
-        if (link)
-            copy_url(link->url);
-        break;
-    case LB_CONTEXT_MENU_DOWNLOAD_LINK:
-        if (link)
-            download_url(link->url, PromptForPath::No);
-        break;
-    case LB_CONTEXT_MENU_SAVE_LINK_AS:
-        if (link)
-            download_url(link->url, PromptForPath::Yes);
-        break;
-    case LB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB:
-        // The page controls the URL of its image or media. So open the URL only as a navigation from the page.
-        if (source)
-            open_in_background_tab([&] { open_navigation_in_new_tab(*source, Web::HTML::ActivateTab::No); });
-        break;
-    case LB_CONTEXT_MENU_OPEN_SOURCE:
-        if (source)
-            load(*source);
-        break;
-    case LB_CONTEXT_MENU_COPY_SOURCE_URL:
-        if (source_url.has_value())
-            copy_url(*source_url);
-        break;
-    case LB_CONTEXT_MENU_SAVE_SOURCE_AS:
-        if (source_url.has_value())
-            download_url(*source_url, PromptForPath::Yes, request.kind == WebView::ContextMenuKind::Image ? request.image_mime_type : Optional<String> {});
-        break;
-    case LB_CONTEXT_MENU_COPY_IMAGE:
-        if (request.image_can_be_copied)
-            copy_context_menu_image();
-        break;
-    case LB_CONTEXT_MENU_OPEN_SELECTED_URL_IN_NEW_TAB:
-        if (request.selected_text.has_value()) {
-            if (auto url = WebView::url_from_text(*request.selected_text); url.has_value())
-                open_in_background_tab([&] { open_url_in_new_tab(*url, Web::HTML::ActivateTab::No); });
-        }
-        break;
-    case LB_CONTEXT_MENU_SEARCH_SELECTION:
-        if (m_context_menu_search_url.has_value())
-            open_url_in_new_tab(*m_context_menu_search_url, Web::HTML::ActivateTab::Yes);
-        break;
-    case LB_CONTEXT_MENU_REPLACE_MISSPELLING:
-        if (argument < request.spelling_guesses.size())
-            replace_context_menu_misspelling(request.spelling_guesses[argument]);
-        break;
-    case LB_CONTEXT_MENU_IGNORE_SPELLING:
-        if (request.misspelled_word.has_value())
-            ignore_misspelling(*request.misspelled_word);
-        break;
-    case LB_CONTEXT_MENU_LEARN_SPELLING:
-        if (request.misspelled_word.has_value())
-            learn_misspelling(*request.misspelled_word);
-        break;
-    case LB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY:
-        media_action(WebView::ContextMenuMediaAction::TogglePlay);
-        break;
-    case LB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE:
-        media_action(WebView::ContextMenuMediaAction::ToggleMute);
-        break;
-    case LB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS:
-        media_action(WebView::ContextMenuMediaAction::ToggleControls);
-        break;
-    case LB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP:
-        media_action(WebView::ContextMenuMediaAction::ToggleLoop);
-        break;
-    case LB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE:
-        media_action(WebView::ContextMenuMediaAction::TogglePictureInPicture);
-        break;
-    case LB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN:
-        media_action(WebView::ContextMenuMediaAction::ToggleFullscreen);
-        break;
-    case LB_CONTEXT_MENU_INSPECT_ELEMENT:
-        if (request.can_inspect_element)
-            inspect_context_menu_element();
-        break;
-    case LB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT:
-        if (!request.makes_link_to_highlight)
-            break;
-        if (m_link_to_highlight.has_value())
-            copy_url(*m_link_to_highlight);
-        else
-            m_copies_link_to_highlight_when_made = true;
-        break;
-    case LB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE:
-        if (request.media.has_value() && request.media->playback_rate.has_value() && argument > 0)
-            set_context_menu_media_playback_rate(argument / 100.0);
-        break;
-    }
-}
-
 void View::did_change_session_history(WebView::SessionHistorySnapshot const&, URL::URL const&)
 {
     m_engine.tab_history_changed(m_tab_id);
-}
-
-void View::did_make_link_to_highlight(Optional<URL::URL> url)
-{
-    m_link_to_highlight = move(url);
-    if (m_link_to_highlight.has_value() && exchange(m_copies_link_to_highlight_when_made, false)) {
-        auto text = WebView::url_text_to_copy(*m_link_to_highlight);
-        WebView::Application::the().set_clipboard_text(MUST(String::from_byte_string(text)), WebView::Application::ClipboardType::Text);
-    }
-}
-
-void View::click_extension_menu_item(u64 item_id, u32 modifiers)
-{
-    WebView::ExtensionMenus::click(*this, item_id, modifiers & static_cast<u32>(KeyModifier::Mod_Mask));
 }
 
 void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const& items)
@@ -1698,204 +1440,6 @@ void View::run_script(ByteString const& script)
     if (source.is_error())
         return;
     run_javascript(source.release_value());
-}
-
-void View::handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture)
-{
-    // The pinch zooms the visual viewport, as on a phone. It does not change the zoom level that ⌘= sets. A page that
-    // zooms itself, such as a map, cancels the wheel event of the pinch. Then the viewport does not change.
-    Web::PinchEvent event {};
-    event.position = Gfx::IntPoint { static_cast<int>(roundf(x)), static_cast<int>(roundf(y)) }.to_type<Web::DevicePixels>();
-    event.modifiers = static_cast<KeyModifier>(modifiers & KeyModifier::Mod_Mask);
-    event.scale_delta = scale_delta;
-    event.continues_gesture = continues_gesture;
-    enqueue_input_event(move(event));
-}
-
-void View::handle_mouse_event(LbMouseEvent const& shell_event)
-{
-    Web::MouseEvent event {};
-    switch (shell_event.type) {
-    case LB_MOUSE_DOWN:
-        event.type = Web::MouseEvent::Type::MouseDown;
-        break;
-    case LB_MOUSE_UP:
-        event.type = Web::MouseEvent::Type::MouseUp;
-        break;
-    case LB_MOUSE_MOVE:
-        event.type = Web::MouseEvent::Type::MouseMove;
-        break;
-    case LB_MOUSE_LEAVE:
-        event.type = Web::MouseEvent::Type::MouseLeave;
-        break;
-    case LB_MOUSE_WHEEL:
-        event.type = Web::MouseEvent::Type::MouseWheel;
-        break;
-    case LB_MOUSE_CANCEL:
-        event.type = Web::MouseEvent::Type::MouseCancel;
-        break;
-    default:
-        return;
-    }
-
-    auto position = Gfx::IntPoint { static_cast<int>(roundf(shell_event.x)), static_cast<int>(roundf(shell_event.y)) };
-    m_last_mouse_position = position;
-    event.position = position.to_type<Web::DevicePixels>();
-    event.screen_position = event.position;
-    event.button = static_cast<Web::UIEvents::MouseButton>(shell_event.button);
-    event.buttons = static_cast<Web::UIEvents::MouseButton>(shell_event.buttons);
-    event.modifiers = static_cast<KeyModifier>(shell_event.modifiers & KeyModifier::Mod_Mask);
-    event.click_count = static_cast<int>(shell_event.click_count);
-    if (event.type == Web::MouseEvent::Type::MouseUp)
-        m_last_click_opens_background_tab = event.button == Web::UIEvents::MouseButton::Middle || event.modifiers == Web::UIEvents::Mod_PlatformCtrl;
-
-    if (event.type == Web::MouseEvent::Type::MouseWheel) {
-        auto precision = shell_event.wheel_is_precise ? Web::WheelDeltaPrecision::Precise : Web::WheelDeltaPrecision::Discrete;
-        event.wheel_delta_x = shell_event.wheel_delta_x;
-        event.wheel_delta_y = shell_event.wheel_delta_y;
-        event.wheel_tick_120ths_x = Web::wheel_tick_120ths_from_pixel_delta(event.wheel_delta_x, precision);
-        event.wheel_tick_120ths_y = Web::wheel_tick_120ths_from_pixel_delta(event.wheel_delta_y, precision);
-        event.wheel_delta_precision = precision;
-        if (shell_event.wheel_phase <= LB_WHEEL_PHASE_ENDED)
-            event.scroll_gesture_phase = static_cast<Web::ScrollGesturePhase>(shell_event.wheel_phase);
-        if (shell_event.gesture != 0)
-            event.browser_data = make<ShellGestureData>(shell_event.gesture);
-    }
-
-    enqueue_input_event(move(event));
-}
-
-static KeyCode key_code_for_named_key(StringView key)
-{
-    static constexpr struct {
-        StringView name;
-        KeyCode key_code;
-    } named_keys[] = {
-        { "enter"sv, KeyCode::Key_Return },
-        { "tab"sv, KeyCode::Key_Tab },
-        { "backspace"sv, KeyCode::Key_Backspace },
-        { "escape"sv, KeyCode::Key_Escape },
-        { "space"sv, KeyCode::Key_Space },
-        { "delete"sv, KeyCode::Key_Delete },
-        { "insert"sv, KeyCode::Key_Insert },
-        { "left"sv, KeyCode::Key_Left },
-        { "right"sv, KeyCode::Key_Right },
-        { "up"sv, KeyCode::Key_Up },
-        { "down"sv, KeyCode::Key_Down },
-        { "home"sv, KeyCode::Key_Home },
-        { "end"sv, KeyCode::Key_End },
-        { "pageup"sv, KeyCode::Key_PageUp },
-        { "pagedown"sv, KeyCode::Key_PageDown },
-        { "f1"sv, KeyCode::Key_F1 },
-        { "f2"sv, KeyCode::Key_F2 },
-        { "f3"sv, KeyCode::Key_F3 },
-        { "f4"sv, KeyCode::Key_F4 },
-        { "f5"sv, KeyCode::Key_F5 },
-        { "f6"sv, KeyCode::Key_F6 },
-        { "f7"sv, KeyCode::Key_F7 },
-        { "f8"sv, KeyCode::Key_F8 },
-        { "f9"sv, KeyCode::Key_F9 },
-        { "f10"sv, KeyCode::Key_F10 },
-        { "f11"sv, KeyCode::Key_F11 },
-        { "f12"sv, KeyCode::Key_F12 },
-    };
-    for (auto const& named_key : named_keys) {
-        if (named_key.name == key)
-            return named_key.key_code;
-    }
-    return KeyCode::Key_Invalid;
-}
-
-// The character of a key without the modifiers. Ladybird's terminal view and Qt UI give the same characters.
-static u32 code_point_for_named_key(KeyCode key_code)
-{
-    switch (key_code) {
-    case KeyCode::Key_Return:
-        return '\n';
-    case KeyCode::Key_Tab:
-        return '\t';
-    case KeyCode::Key_Backspace:
-        return '\b';
-    case KeyCode::Key_Escape:
-        return 0x1b;
-    case KeyCode::Key_Space:
-        return ' ';
-    default:
-        return 0;
-    }
-}
-
-static bool is_typed_character(u32 code_point)
-{
-    return code_point >= ' ' && code_point != 0x7f;
-}
-
-void View::handle_key_event(LbKeyEvent const& shell_event)
-{
-    StringView key { shell_event.key, shell_event.key_length };
-    StringView text { shell_event.text, shell_event.text_length };
-    auto modifiers = static_cast<KeyModifier>(shell_event.modifiers & KeyModifier::Mod_Mask);
-    auto has_shortcut_modifier = (modifiers & (KeyModifier::Mod_Ctrl | KeyModifier::Mod_Super)) != 0;
-    m_last_click_opens_background_tab = false;
-
-    Utf8View key_view { key };
-    Utf8View text_view { text };
-    auto key_is_one_character = key_view.validate() && key_view.length() == 1;
-    auto text_length = text_view.validate() ? text_view.length() : 0;
-
-    auto key_code = KeyCode::Key_Invalid;
-    u32 code_point = 0;
-    if (key_is_one_character) {
-        code_point = *key_view.begin();
-        key_code = Web::UIEvents::code_point_to_key_code(code_point);
-    } else {
-        key_code = key_code_for_named_key(key);
-        code_point = code_point_for_named_key(key_code);
-    }
-    if (text_length == 1 && is_typed_character(*text_view.begin()))
-        code_point = *text_view.begin();
-    if (key_code == KeyCode::Key_Invalid && code_point == 0)
-        return;
-
-    auto types_text = text_length == 1 && is_typed_character(code_point) && !has_shortcut_modifier;
-
-    Web::KeyEvent event {};
-    event.type = shell_event.type == LB_KEY_UP ? Web::KeyEvent::Type::KeyUp : Web::KeyEvent::Type::KeyDown;
-    event.key = key_code;
-    event.unmodified_key = key_code;
-    event.modifiers = modifiers;
-    event.code_point = code_point;
-    event.repeat = shell_event.repeat;
-    event.should_insert_text = event.type == Web::KeyEvent::Type::KeyDown && types_text;
-    enqueue_input_event(move(event));
-
-    // A key can type more than one character, for example after a dead key. Commit that text as an input method does.
-    if (shell_event.type == LB_KEY_DOWN && text_length > 1 && !has_shortcut_modifier)
-        commit_text_from_input_method(Utf16String::from_utf8(text));
-}
-
-void View::handle_edit_command(LbEditCommand command)
-{
-    switch (command) {
-    case LB_EDIT_CUT:
-        cut_selection();
-        break;
-    case LB_EDIT_COPY:
-        copy_selection();
-        break;
-    case LB_EDIT_PASTE:
-        paste_from_clipboard(Web::Clipboard::PasteMode::AllMimeTypes);
-        break;
-    case LB_EDIT_SELECT_ALL:
-        select_all();
-        break;
-    case LB_EDIT_UNDO:
-        undo();
-        break;
-    case LB_EDIT_REDO:
-        redo();
-        break;
-    }
 }
 
 }

@@ -16,6 +16,16 @@ namespace Lazybird {
 
 class Engine;
 
+// The ID of the touchpad gesture that a wheel event is part of. The shell uses it to track a swipe.
+struct ShellGestureData : Web::BrowserInputData {
+    explicit ShellGestureData(u64 gesture)
+        : gesture(gesture)
+    {
+    }
+
+    u64 gesture { 0 };
+};
+
 // The Compositor commits the frames of the active tab into the remote layer of the page host. Without a remote layer,
 // the page presents its frames from CPU memory, and the tab sends them to the shell to paint.
 class View final : public WebView::HeadlessWebView {
@@ -120,6 +130,11 @@ private:
     void send_screenshot(u64 request_id, Gfx::Bitmap const*);
     void send_tab_indicators();
     void send_site_settings();
+    void install_navigation_hooks();
+    void install_pointer_hooks();
+    void install_window_hooks();
+    void install_picker_hooks();
+    void install_prompt_hooks();
     void install_passkey_hooks();
     // If the user did not answer the previous step, this answers it with nothing.
     u64 begin_passkey_step(LbPasskeyStep);
