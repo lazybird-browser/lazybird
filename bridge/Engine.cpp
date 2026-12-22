@@ -775,12 +775,13 @@ void Engine::remote_layer_changed(LbWindowId window_id, Compositing::RemoteLayer
     }
 }
 
-View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<LbTabId> opener, bool activate)
+View& Engine::adopt_tab(NonnullOwnPtr<View> view, Optional<LbTabId> opener, bool activate, InNewWindow in_new_window)
 {
     auto tab_id = view->tab_id();
     auto& adopted_view = *view;
     m_tabs.set(tab_id, move(view));
-    auto window_id = window_for_opened_tab(adopted_view, opener);
+    // The shell opens a window for a tab that has none.
+    auto window_id = in_new_window == InNewWindow::Yes ? Optional<LbWindowId> {} : window_for_opened_tab(adopted_view, opener);
     if (window_id.has_value()) {
         m_tab_windows.set(tab_id, *window_id);
         add_to_page_host(adopted_view, *window_id);

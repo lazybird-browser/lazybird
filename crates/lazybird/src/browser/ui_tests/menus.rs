@@ -1,9 +1,12 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{
-    Command, ContextMenu, ContextMenuAction, ContextMenuKind, EngineEvent, ExtensionMenuItem,
-    ExtensionMenuItemKind, MediaState,
+use crate::{
+    browser::Privacy,
+    engine::{
+        Command, ContextMenu, ContextMenuAction, ContextMenuKind, EngineEvent, ExtensionMenuItem,
+        ExtensionMenuItemKind, Link, MediaState,
+    },
 };
 
 fn has(commands: &[Command], command: &Command) -> bool {
@@ -96,6 +99,57 @@ fn selected_text_can_be_copied_as_a_link_to_its_highlight(cx: &mut TestAppContex
             action: ContextMenuAction::CopyLinkToHighlight
         }
     ));
+}
+
+fn link_menu() -> ContextMenu {
+    ContextMenu {
+        kind: ContextMenuKind::Link,
+        link: Some(Link {
+            noun: "Link".into(),
+        }),
+        ..Default::default()
+    }
+}
+
+#[gpui::test]
+fn the_link_menu_opens_the_link_in_a_new_window_or_a_private_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(tab, link_menu()));
+    test.choose_menu_item("Open Link in New Window");
+    assert!(has(
+        &test.commands(),
+        &Command::ContextMenuAction {
+            tab,
+            action: ContextMenuAction::OpenLinkInNewWindow
+        }
+    ));
+
+    test.send(EngineEvent::ContextMenu(tab, link_menu()));
+    test.choose_menu_item("Open Link in Private Window");
+    assert!(has(
+        &test.commands(),
+        &Command::ContextMenuAction {
+            tab,
+            action: ContextMenuAction::OpenLinkInPrivateWindow
+        }
+    ));
+}
+
+#[gpui::test]
+fn the_link_menu_of_a_private_window_opens_no_normal_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(tab, link_menu()));
+    let labels = test.menu_labels();
+    assert!(
+        !labels.contains(&"Open Link in New Window".to_owned()),
+        "{labels:?}"
+    );
+    assert!(
+        labels.contains(&"Open Link in Private Window".to_owned()),
+        "{labels:?}"
+    );
 }
 
 #[gpui::test]

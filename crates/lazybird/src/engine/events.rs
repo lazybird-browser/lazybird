@@ -923,6 +923,8 @@ pub struct MediaState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextMenuAction {
     OpenLinkInNewTab,
+    OpenLinkInNewWindow,
+    OpenLinkInPrivateWindow,
     CopyLink,
     DownloadLink,
     SaveLinkAs,

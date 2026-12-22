@@ -38,8 +38,14 @@ impl Browser {
             .filter(|_| !in_popup)
             .map_or((false, false), |tab| (tab.can_go_back, tab.can_go_forward));
 
-        let entries =
-            context_menu_entries(&context_menu, can_go_back, can_go_forward, &engine, tab);
+        let entries = context_menu_entries(
+            &context_menu,
+            can_go_back,
+            can_go_forward,
+            self.privacy.is_private(),
+            &engine,
+            tab,
+        );
         self.show_page_popup(
             PagePopupKind::ContextMenu,
             entries,
@@ -57,6 +63,7 @@ pub(super) fn context_menu_entries(
     menu: &ContextMenu,
     can_go_back: bool,
     can_go_forward: bool,
+    in_private_window: bool,
     engine: &Engine,
     tab: TabId,
 ) -> Vec<Entry> {
@@ -81,6 +88,16 @@ pub(super) fn context_menu_entries(
         entries.push(Entry::item(
             "Open Link in New Tab",
             act(ContextMenuAction::OpenLinkInNewTab),
+        ));
+        if !in_private_window {
+            entries.push(Entry::item(
+                "Open Link in New Window",
+                act(ContextMenuAction::OpenLinkInNewWindow),
+            ));
+        }
+        entries.push(Entry::item(
+            "Open Link in Private Window",
+            act(ContextMenuAction::OpenLinkInPrivateWindow),
         ));
         entries.push(Entry::Separator);
         entries.push(Entry::item(

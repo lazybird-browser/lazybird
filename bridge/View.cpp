@@ -1295,7 +1295,7 @@ WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::Is
         return nullptr;
     }
     auto activates = m_activates_new_tab && !exchange(m_last_click_opens_background_tab, false);
-    return &m_engine.adopt_tab(view.release_value(), m_tab_id, activates);
+    return &m_engine.adopt_tab(view.release_value(), m_tab_id, activates, m_opens_new_window ? Engine::InNewWindow::Yes : Engine::InNewWindow::No);
 }
 
 void View::did_change_session_history(WebView::SessionHistorySnapshot const&, URL::URL const&)

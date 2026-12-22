@@ -160,6 +160,54 @@ fn a_links_menu_opens_it_in_a_background_tab() {
     browser.quit();
 }
 
+fn open_link_in_window(item: &str, private: bool) {
+    let pages = Pages::serve(&[
+        ("/links.html", LINKS),
+        ("/second.html", "<!doctype html><title>second</title>"),
+    ]);
+    let mut browser = Browser::start(&[pages.url("/links.html")]);
+    let state = browser.wait_for("the page", |state| state["tabs"][0]["title"] == "links");
+    let first = state["windows"][0].clone();
+    let link = browser.page_rect("#page").center();
+    browser.mouse("click", link, json!({ "button": "right" }));
+    browser.wait_for("the link's menu", |state| menu_has(state, item));
+    browser.request(json!({ "op": "menu", "item": item }));
+    let state = browser.wait_for_in(&first, "a second window", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let second = state["windows"]
+        .as_array()
+        .expect("the windows")
+        .iter()
+        .find(|window| **window != first)
+        .expect("the new window")
+        .clone();
+    let state = browser.wait_for_in(&second, "the link's page in the new window", |state| {
+        state["tabs"][0]["title"] == "second"
+    });
+    assert_eq!(state["private"], private, "{state:#}");
+    assert_eq!(state["tabs"].as_array().map(Vec::len), Some(1), "{state:#}");
+    let state = browser.request(json!({ "op": "state", "window": first }));
+    assert_eq!(
+        state["tabs"].as_array().map(Vec::len),
+        Some(1),
+        "the page with the link keeps its window to itself: {state:#}"
+    );
+    browser.quit();
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_links_menu_opens_it_in_a_new_window() {
+    open_link_in_window("Open Link in New Window", false);
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_links_menu_opens_it_in_a_private_window() {
+    open_link_in_window("Open Link in Private Window", true);
+}
+
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_links_menu_downloads_the_linked_file() {

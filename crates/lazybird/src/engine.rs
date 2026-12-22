@@ -1416,6 +1416,12 @@ fn run(shared: &Shared, command: Command) {
                 ContextMenuAction::OpenLinkInNewTab => {
                     (sys::LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB, 0)
                 }
+                ContextMenuAction::OpenLinkInNewWindow => {
+                    (sys::LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_WINDOW, 0)
+                }
+                ContextMenuAction::OpenLinkInPrivateWindow => {
+                    (sys::LB_CONTEXT_MENU_OPEN_LINK_IN_PRIVATE_WINDOW, 0)
+                }
                 ContextMenuAction::CopyLink => (sys::LB_CONTEXT_MENU_COPY_LINK, 0),
                 ContextMenuAction::DownloadLink => (sys::LB_CONTEXT_MENU_DOWNLOAD_LINK, 0),
                 ContextMenuAction::SaveLinkAs => (sys::LB_CONTEXT_MENU_SAVE_LINK_AS, 0),

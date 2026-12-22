@@ -143,7 +143,11 @@ public:
 
     // The engine calls this for a tab that it opened itself, such as a tab from window.open(). The shell opens tabs
     // with create_tab().
-    View& adopt_tab(NonnullOwnPtr<View>, Optional<LbTabId> opener, bool activate);
+    enum class InNewWindow : bool {
+        No,
+        Yes,
+    };
+    View& adopt_tab(NonnullOwnPtr<View>, Optional<LbTabId> opener, bool activate, InNewWindow = InNewWindow::No);
     void tab_did_close(View&);
 
     Core::AnonymousBuffer const& theme() const { return m_theme; }

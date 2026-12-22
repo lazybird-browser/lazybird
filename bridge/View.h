@@ -149,6 +149,8 @@ private:
     // The tabs that the callback opens do not become active.
     template<typename Callback>
     void open_in_background_tab(Callback&&);
+    template<typename Callback>
+    void open_in_new_window(Callback&&);
 
     Engine& m_engine;
     LbTabId m_tab_id { 0 };
@@ -165,6 +167,7 @@ private:
     Vector<ScreenCapture::SourceDescription> m_reported_shared_displays;
     bool m_watches_site_settings { false };
     bool m_activates_new_tab { true };
+    bool m_opens_new_window { false };
     // Ladybird decides that a middle-click or a ⌘-click opens its link in a background tab, but does not pass that on
     // to create_view_for_new_tab_or_window(). So the view remembers what the last click was.
     bool m_last_click_opens_background_tab { false };

@@ -229,6 +229,7 @@ typedef struct {
     size_t extension_item_count;
 } LbContextMenu;
 
+// lb_tab_context_menu_action() ignores a value after the last one here, so the check there names the last one.
 typedef enum {
     LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB = 0,
     LB_CONTEXT_MENU_COPY_LINK,
@@ -256,6 +257,10 @@ typedef enum {
     LB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT,
     // `argument` is the speed in hundredths of the normal speed.
     LB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE,
+    // Ignored in a private window.
+    LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_WINDOW,
+    // Opens a new private window, also from a private window.
+    LB_CONTEXT_MENU_OPEN_LINK_IN_PRIVATE_WINDOW,
 } LbContextMenuAction;
 
 typedef enum {

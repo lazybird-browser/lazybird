@@ -28,6 +28,15 @@ void View::open_in_background_tab(Callback&& callback)
     callback();
 }
 
+// Ladybird opens a navigation in a new window through create_view_for_new_tab_or_window(), as it opens one in a new
+// tab, so the view remembers which of the two it asked for.
+template<typename Callback>
+void View::open_in_new_window(Callback&& callback)
+{
+    TemporaryChange change { m_opens_new_window, true };
+    callback();
+}
+
 void View::did_request_context_menu(WebView::ContextMenuRequest request)
 {
     // These variables keep the strings that the shell reads alive during the call.
@@ -184,6 +193,12 @@ void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
     switch (action) {
     case LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB:
         open_in_background_tab([&] { navigation_action(WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::OpenInNewTab); });
+        break;
+    case LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_WINDOW:
+        open_in_new_window([&] { navigation_action(WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::OpenInNewWindow); });
+        break;
+    case LB_CONTEXT_MENU_OPEN_LINK_IN_PRIVATE_WINDOW:
+        open_in_new_window([&] { navigation_action(WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::OpenInPrivateWindow); });
         break;
     case LB_CONTEXT_MENU_COPY_LINK:
         if (request.link_url.has_value())
