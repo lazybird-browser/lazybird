@@ -18,6 +18,8 @@ pub struct Downloads {
     seen: HashSet<u64>,
     /// The downloads that finished while the panel was closed. The downloads button has a dot until the panel opens.
     finished_unseen: HashSet<u64>,
+    /// The completed downloads whose file was moved or deleted, as of when the panel last opened.
+    missing_files: HashSet<u64>,
 }
 
 impl Downloads {
@@ -30,6 +32,7 @@ impl Downloads {
                 .map_or(0, |since| since.as_secs() as i64),
             seen: HashSet::new(),
             finished_unseen: HashSet::new(),
+            missing_files: HashSet::new(),
         }
     }
 
@@ -38,6 +41,22 @@ impl Downloads {
         self.seen = self.items.iter().map(|item| item.id).collect();
         self.finished_unseen.clear();
         cx.notify();
+    }
+
+    /// Call this when the panel opens. A file can be moved or deleted at any time, and the downloads of earlier runs are
+    /// the likeliest to be gone.
+    pub fn check_for_missing_files(&mut self, cx: &mut Context<Self>) {
+        self.missing_files = self
+            .items
+            .iter()
+            .filter(|item| item.status == DownloadStatus::Completed && !item.path.exists())
+            .map(|item| item.id)
+            .collect();
+        cx.notify();
+    }
+
+    pub fn file_is_missing(&self, id: u64) -> bool {
+        self.missing_files.contains(&id)
     }
 
     pub fn has_unseen(&self) -> bool {
@@ -86,6 +105,7 @@ impl Downloads {
     pub fn remove(&mut self, id: u64, cx: &mut Context<Self>) {
         self.items.retain(|item| item.id != id);
         self.finished_unseen.remove(&id);
+        self.missing_files.remove(&id);
         cx.notify();
     }
 

@@ -125,10 +125,21 @@ fn clear_finished_removes_the_downloads_that_ended(cx: &mut TestAppContext) {
     );
 }
 
+/// A completed download whose file is on disk.
+fn download_with_file(id: u64, directory: &tempfile::TempDir) -> EngineEvent {
+    let EngineEvent::DownloadChanged(mut download) = download(id, DownloadStatus::Completed) else {
+        unreachable!()
+    };
+    download.path = directory.path().join(format!("file-{id}.zip"));
+    std::fs::write(&download.path, "").unwrap();
+    EngineEvent::DownloadChanged(download)
+}
+
 #[gpui::test]
 fn clicking_a_finished_download_opens_the_file(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().unwrap();
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.send(download(1, DownloadStatus::Completed));
+    test.send(download_with_file(1, &directory));
     test.send(download(2, DownloadStatus::InProgress));
     test.keys("secondary-shift-j");
 
@@ -136,7 +147,24 @@ fn clicking_a_finished_download_opens_the_file(cx: &mut TestAppContext) {
     assert_eq!(test.opened_file(), None, "an unfinished file does not open");
 
     test.click_across("download-1", 0.3);
-    assert_eq!(test.opened_file(), Some("/tmp/file-1.zip".into()));
+    assert_eq!(
+        test.opened_file(),
+        Some(directory.path().join("file-1.zip"))
+    );
+}
+
+#[gpui::test]
+fn a_download_whose_file_is_gone_does_not_open(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().unwrap();
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(download_with_file(1, &directory));
+    std::fs::remove_file(directory.path().join("file-1.zip")).unwrap();
+    test.keys("secondary-shift-j");
+
+    test.click_across("download-1", 0.3);
+    assert_eq!(test.opened_file(), None);
+    assert!(!test.shows("reveal-1"));
+    assert!(test.shows("remove-1"), "it can still leave the list");
 }
 
 #[gpui::test]

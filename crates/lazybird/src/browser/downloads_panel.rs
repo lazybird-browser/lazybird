@@ -36,8 +36,10 @@ impl Browser {
         if self.downloads_panel.is_some() {
             return;
         }
-        self.downloads
-            .update(cx, |downloads, cx| downloads.mark_seen(cx));
+        self.downloads.update(cx, |downloads, cx| {
+            downloads.mark_seen(cx);
+            downloads.check_for_missing_files(cx);
+        });
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.downloads_panel = Some(DownloadsPanel { focus });
@@ -68,7 +70,10 @@ impl Browser {
         let has_finished = items.iter().any(|item| !item.status.is_active());
         let rows: Vec<AnyElement> = items
             .iter()
-            .map(|item| self.render_download_row(item, theme))
+            .map(|item| {
+                let file_is_missing = self.downloads.read(cx).file_is_missing(item.id);
+                self.render_download_row(item, file_is_missing, theme)
+            })
             .collect();
 
         let header = div()
@@ -200,7 +205,12 @@ impl Browser {
         )
     }
 
-    fn render_download_row(&self, item: &Download, theme: Theme) -> AnyElement {
+    fn render_download_row(
+        &self,
+        item: &Download,
+        file_is_missing: bool,
+        theme: Theme,
+    ) -> AnyElement {
         let id = item.id;
         let name: SharedString = item
             .path
@@ -214,7 +224,7 @@ impl Browser {
             }
             _ => None,
         };
-        let is_done = item.status == DownloadStatus::Completed;
+        let is_done = item.status == DownloadStatus::Completed && !file_is_missing;
         let path = item.path.clone();
 
         let button = |id: (&'static str, u64), icon: IconName, tooltip: &'static str| {
@@ -274,7 +284,7 @@ impl Browser {
                     .border_color(theme.border)
                     .text_color(match item.status {
                         DownloadStatus::Failed => theme.warning,
-                        DownloadStatus::Completed => theme.accent,
+                        DownloadStatus::Completed if !file_is_missing => theme.accent,
                         _ => theme.muted_text,
                     })
                     .child(Icon::new(file_icon(&name)).size(px(18.))),
@@ -294,6 +304,7 @@ impl Browser {
                             .when(item.status == DownloadStatus::Canceled, |this| {
                                 this.line_through().text_color(theme.muted_text)
                             })
+                            .when(file_is_missing, |this| this.text_color(theme.muted_text))
                             .child(name),
                     )
                     .when_some(progress, |this, progress| {
@@ -323,7 +334,11 @@ impl Browser {
                             } else {
                                 theme.muted_text
                             })
-                            .child(status_line(item)),
+                            .child(if file_is_missing {
+                                "Moved or deleted".to_owned()
+                            } else {
+                                status_line(item)
+                            }),
                     ),
             )
             .child(
