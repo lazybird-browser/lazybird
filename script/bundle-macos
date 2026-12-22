@@ -4,12 +4,15 @@
 Puts Lazybird.app together: the release build of Lazybird, with Ladybird's helper processes, libraries and resources
 from the Ladybird build, so that the app runs on its own, wherever it is copied.
 
-Usage: script/bundle-macos [--sign IDENTITY] [--output DIR]
+Usage: script/bundle-macos [--sign IDENTITY] [--output DIR] [--dmg]
 
 Without --sign or LAZYBIRD_SIGN_IDENTITY, the app is signed ad hoc, which runs on this Mac. To give the app to others,
 sign it with a Developer ID ("Developer ID Application: …"). With a Developer ID, the app is also notarized and the
 ticket stapled to it, when LAZYBIRD_NOTARY_APPLE_ID and LAZYBIRD_NOTARY_PASSWORD (an app-specific password of that
 Apple ID) are set.
+
+--dmg also makes Lazybird.dmg next to the app, for people to drag the app from into Applications. With a Developer ID,
+it is signed and notarized too.
 """
 
 import argparse
@@ -104,15 +107,30 @@ def notary_credentials(identity):
     return ["--apple-id", apple_id, "--password", os.environ["LAZYBIRD_NOTARY_PASSWORD"], "--team-id", team.group(1)]
 
 
-def notarize(app, credentials):
+def notarize(path, credentials):
+    """Notarizes the app or disk image at path, and staples the ticket to it."""
     with tempfile.TemporaryDirectory() as directory:
-        archive = Path(directory) / "Lazybird.zip"
-        run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)
+        submission = path
+        # notarytool takes an app only zipped.
+        if path.suffix == ".app":
+            submission = Path(directory) / f"{path.stem}.zip"
+            run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", path, submission)
         try:
-            run("xcrun", "notarytool", "submit", archive, "--wait", *credentials)
+            run("xcrun", "notarytool", "submit", submission, "--wait", *credentials)
         except subprocess.CalledProcessError:
             sys.exit("Notarization failed; notarytool's message is above.")
-    run("xcrun", "stapler", "staple", app)
+    run("xcrun", "stapler", "staple", path)
+
+
+def make_disk_image(app, dmg):
+    with tempfile.TemporaryDirectory() as directory:
+        staging = Path(directory)
+        # The volume's root takes this folder's mode, and a temporary folder is private to its owner.
+        staging.chmod(0o755)
+        run("ditto", app, staging / app.name)
+        (staging / "Applications").symlink_to("/Applications")
+        dmg.unlink(missing_ok=True)
+        run("hdiutil", "create", "-volname", "Lazybird", "-srcfolder", staging, "-format", "ULMO", "-quiet", dmg)
 
 
 def info_plist(version):
@@ -161,6 +179,7 @@ def main():
         "--sign", default=os.environ.get("LAZYBIRD_SIGN_IDENTITY") or "-", help="the signing identity; - signs ad hoc"
     )
     parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
+    parser.add_argument("--dmg", action="store_true", help="also make Lazybird.dmg, to give out")
     args = parser.parse_args()
     release_signing = args.sign != "-"
 
@@ -257,13 +276,26 @@ def main():
 
     credentials = notary_credentials(args.sign) if release_signing else None
     if credentials:
-        print("Notarizing (this takes a few minutes)...")
+        print("Notarizing the app (this takes a few minutes)...")
         notarize(app, credentials)
     elif release_signing:
         print("No notarization credentials are set, so the app is signed but not notarized.")
 
     size = output("du", "-sh", app).split()[0]
     print(f"Made {app} ({size}). Open it with: open {app}")
+
+    if args.dmg:
+        dmg = args.output / "Lazybird.dmg"
+        print(f"Making {dmg}...")
+        # The app in it is stapled already, so it opens offline once copied out; the disk image gets a ticket of its own.
+        make_disk_image(app, dmg)
+        if release_signing:
+            run("codesign", "--force", "--sign", args.sign, "--timestamp", dmg)
+        if credentials:
+            print("Notarizing the disk image...")
+            notarize(dmg, credentials)
+        size = output("du", "-sh", dmg).split()[0]
+        print(f"Made {dmg} ({size}).")
 
 
 if __name__ == "__main__":
