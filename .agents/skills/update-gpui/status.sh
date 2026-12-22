@@ -20,6 +20,25 @@ newest() {
     curl -s -A lazybird-update-gpui "https://crates.io/api/v1/crates/$1" |
         python3 -c "import json,sys; c=json.load(sys.stdin)['crate']; print(c['max_stable_version'], c['updated_at'][:10])"
 }
+
+release=$(newest gpui | cut -d' ' -f1)
+echo "GPUI release:   $release (newest on crates.io)"
+echo "                Fixes that keep Lazybird on GPUI's main, and whether v$release has them:"
+grep -v '^#' .agents/skills/update-gpui/main-only-fixes.txt | while read -r commit title; do
+    status=$(curl -s -A lazybird-update-gpui "https://api.github.com/repos/zed-industries/gpui/compare/v$release...$commit" |
+        python3 -c "import json,sys; print(json.load(sys.stdin).get('status', 'unknown'))")
+    case $status in
+        behind | identical) has=yes ;;
+        ahead | diverged) has=no ;;
+        *) has="unknown ($status)" ;;
+    esac
+    printf "                  %-3s %s %s\n" "$has" "$commit" "$title"
+done
+component=$(newest gpui-component | cut -d' ' -f1)
+target=$(curl -s -A lazybird-update-gpui "https://crates.io/api/v1/crates/gpui-component/$component/dependencies" |
+    python3 -c "import json,sys; print(next((d['req'] for d in json.load(sys.stdin)['dependencies'] if d['crate_id'] == 'gpui'), 'none'))")
+echo "                gpui-component $component is written against gpui $target"
+echo
 locked() {
     awk -v name="$1" '$0 == "name = \"" name "\"" { getline; gsub(/version = |"/, ""); print; exit }' Cargo.lock
 }

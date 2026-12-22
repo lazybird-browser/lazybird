@@ -19,8 +19,9 @@ Lazybird's UI is GPUI plus Longbridge's gpui-component. They are pinned in two w
 
 ## 1. See where the pins are
 
-Run `sh .agents/skills/update-gpui/status.sh`. It prints the GPUI revision against GPUI's `main`, the gpui-kit crates'
-versions against crates.io's newest, and the `LAZYBIRD:` changes in the copy.
+Run `sh .agents/skills/update-gpui/status.sh`. It prints the GPUI revision against GPUI's `main`, GPUI's newest release
+and which of the fixes in `main-only-fixes.txt` it has, the gpui-kit crates' versions against crates.io's newest, and
+the `LAZYBIRD:` changes in the copy.
 
 Decide what to update, and say it before changing anything:
 
@@ -31,6 +32,21 @@ Decide what to update, and say it before changing anything:
 
 The user works on GPUI in `../gpui`. A GPUI change that Lazybird needs goes into GPUI, and Lazybird then pins the
 revision that has it, rather than working around GPUI here.
+
+### Moving to a GPUI release
+
+Lazybird uses GPUI's `main` because of fixes that GPUI 0.3.0 does not have. `main-only-fixes.txt` lists them, and
+`status.sh` prints whether GPUI's newest release has each one. When a release has all of them, tell the user, and
+offer to pin that release in place of `main`:
+
+- Pin the release's tag (as `v0.4.0`) in the same `rev`s, or use the crates.io release and delete the GPUI lines in
+  `[patch.crates-io]`.
+- When gpui-component's newest release is written against that GPUI release (`status.sh` prints which), the copy's
+  `LAZYBIRD:` changes for GPUI's `main` (in `time_field.rs` and the `deprecated` lint) are not needed. If the menu
+  changes are also gone, delete `third_party/gpui-component` and its patch line, and use the crates.io crate.
+- Delete `main-only-fixes.txt` and this section, or keep in it only the fixes the release still does not have.
+
+When Lazybird starts to need a fix that is only on `main`, add it to `main-only-fixes.txt`.
 
 ## 2. Move the GPUI revision
 

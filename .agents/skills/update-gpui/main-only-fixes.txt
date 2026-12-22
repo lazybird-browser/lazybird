@@ -1,0 +1,9 @@
+# Fixes on GPUI's main that GPUI 0.3.0 does not have, and that keep Lazybird on main.
+# status.sh checks whether GPUI's newest release has each one. Format: commit, then what it fixes for Lazybird.
+# Chosen from the commit titles between v0.3.0 and a923622, not each one tested against Lazybird.
+18441cd8 Keep the content steady while a window is resized (#305): resize_sync.rs
+b17388ee Resolve menu shortcuts in the focused view (#792): the browser's menu bar shortcuts
+e9c4f912 Drop replaced menu actions on menu rebuild (#761): app_menu.rs rebuilds the menu bar
+508e8887 Fix menu shortcuts for Enter and Tab (#536): the menu bar
+00f1f42b Return the focused window from active_window (#538): several browser windows
+40bae5d3 Honor MenuItem::disabled when validating menu items (#497): menu items that are not available
