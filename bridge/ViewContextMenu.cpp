@@ -59,9 +59,9 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         for (auto const& guess : spelling_guesses)
             spelling_guess_strings.append(lb_string(guess.view()));
     }
-    if (request.link_navigation.has_value()) {
-        link_url = request.link_navigation->url.serialize().to_byte_string();
-        switch (WebView::url_type(request.link_navigation->url)) {
+    if (request.link_url.has_value()) {
+        link_url = request.link_url->serialize().to_byte_string();
+        switch (WebView::url_type(*request.link_url)) {
         case WebView::URLType::Email:
             link_noun = "Email Address"sv;
             break;
@@ -72,8 +72,8 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
             break;
         }
     }
-    if (request.kind == WebView::ContextMenuKind::Image && request.navigation.has_value())
-        source_url = request.navigation->url.serialize().to_byte_string();
+    if (request.kind == WebView::ContextMenuKind::Image && request.resource_url.has_value())
+        source_url = request.resource_url->serialize().to_byte_string();
     if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value() && request.media->media_url.has_value())
         source_url = request.media->media_url->serialize().to_byte_string();
 
@@ -161,18 +161,20 @@ void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
         return;
     auto const& request = *m_context_menu;
 
-    auto const* link = request.link_navigation.has_value() ? &*request.link_navigation : nullptr;
-    auto const* source = request.navigation.has_value() ? &*request.navigation : nullptr;
     Optional<URL::URL> source_url;
     if (request.kind == WebView::ContextMenuKind::Media && request.media.has_value())
         source_url = request.media->media_url;
-    else if (source)
-        source_url = source->url;
+    else
+        source_url = request.resource_url;
 
     auto copy_url = [&](URL::URL const& url) {
         auto text = WebView::url_text_to_copy(url);
         if (!text.is_empty())
             WebView::Application::the().set_clipboard_text(MUST(String::from_byte_string(text)), WebView::Application::ClipboardType::Text);
+    };
+    // The engine keeps the menu's navigations from the page, and gives them up after one action.
+    auto navigation_action = [&](WebView::ContextMenuNavigationTarget target, WebView::ContextMenuNavigationAction navigation_action) {
+        do_context_menu_navigation_action(request.id, target, navigation_action);
     };
     auto media_action = [&](WebView::ContextMenuMediaAction media_action) {
         if (request.media.has_value())
@@ -181,37 +183,30 @@ void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
 
     switch (action) {
     case LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB:
-        if (link)
-            open_in_background_tab([&] { open_navigation_in_new_tab(*link, Web::HTML::ActivateTab::No); });
+        open_in_background_tab([&] { navigation_action(WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::OpenInNewTab); });
         break;
     case LB_CONTEXT_MENU_COPY_LINK:
-        if (link)
-            copy_url(link->url);
+        if (request.link_url.has_value())
+            copy_url(*request.link_url);
         break;
     case LB_CONTEXT_MENU_DOWNLOAD_LINK:
-        if (link)
-            download_url(link->url, PromptForPath::No);
+        navigation_action(WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::Download);
         break;
     case LB_CONTEXT_MENU_SAVE_LINK_AS:
-        if (link)
-            download_url(link->url, PromptForPath::Yes);
+        navigation_action(WebView::ContextMenuNavigationTarget::Link, WebView::ContextMenuNavigationAction::SaveAs);
         break;
     case LB_CONTEXT_MENU_OPEN_SOURCE_IN_NEW_TAB:
-        // The page controls the URL of its image or media. So open the URL only as a navigation from the page.
-        if (source)
-            open_in_background_tab([&] { open_navigation_in_new_tab(*source, Web::HTML::ActivateTab::No); });
+        open_in_background_tab([&] { navigation_action(WebView::ContextMenuNavigationTarget::Resource, WebView::ContextMenuNavigationAction::OpenInNewTab); });
         break;
     case LB_CONTEXT_MENU_OPEN_SOURCE:
-        if (source)
-            load(*source);
+        navigation_action(WebView::ContextMenuNavigationTarget::Resource, WebView::ContextMenuNavigationAction::Open);
         break;
     case LB_CONTEXT_MENU_COPY_SOURCE_URL:
         if (source_url.has_value())
             copy_url(*source_url);
         break;
     case LB_CONTEXT_MENU_SAVE_SOURCE_AS:
-        if (source_url.has_value())
-            download_url(*source_url, PromptForPath::Yes, request.kind == WebView::ContextMenuKind::Image ? request.image_mime_type : Optional<String> {});
+        navigation_action(WebView::ContextMenuNavigationTarget::Resource, WebView::ContextMenuNavigationAction::SaveAs);
         break;
     case LB_CONTEXT_MENU_COPY_IMAGE:
         if (request.image_can_be_copied)

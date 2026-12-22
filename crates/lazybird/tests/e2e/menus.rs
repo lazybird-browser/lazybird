@@ -132,6 +132,60 @@ fn the_media_menu_changes_the_speed() {
     );
 }
 
+const LINKS: &str = r#"<!doctype html><title>links</title>
+<p style="font-size: 32px"><a id=page href=/second.html>Second page</a> <a id=file href=/notes.txt>Notes</a></p>"#;
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_links_menu_opens_it_in_a_background_tab() {
+    let pages = Pages::serve(&[
+        ("/links.html", LINKS),
+        ("/second.html", "<!doctype html><title>second</title>"),
+    ]);
+    let mut browser = Browser::start(&[pages.url("/links.html")]);
+    browser.wait_for("the page", |state| state["tabs"][0]["title"] == "links");
+    let link = browser.page_rect("#page").center();
+    browser.mouse("click", link, json!({ "button": "right" }));
+    browser.wait_for("the link's menu", |state| {
+        menu_has(state, "Open Link in New Tab")
+    });
+    browser.request(json!({ "op": "menu", "item": "Open Link in New Tab" }));
+    let state = browser.wait_for("the link's page in a new tab", |state| {
+        state["tabs"][1]["title"] == "second"
+    });
+    assert_eq!(
+        state["active_tab"], state["tabs"][0]["id"],
+        "the page with the link stays active: {state:#}"
+    );
+    browser.quit();
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_links_menu_downloads_the_linked_file() {
+    let pages = Pages::serve(&[("/links.html", LINKS), ("/notes.txt", "notes")]);
+    let mut browser = Browser::start(&[pages.url("/links.html")]);
+    std::fs::create_dir_all(browser.home().join("Downloads")).unwrap();
+    browser.wait_for("the page", |state| state["tabs"][0]["title"] == "links");
+    let link = browser.page_rect("#file").center();
+    browser.mouse("click", link, json!({ "button": "right" }));
+    browser.wait_for("the link's menu", |state| {
+        menu_has(state, "Download Linked File")
+    });
+    browser.request(json!({ "op": "menu", "item": "Download Linked File" }));
+    browser.wait_for("the download to finish", |state| {
+        state["downloads"].as_array().is_some_and(|downloads| {
+            downloads.iter().any(|download| {
+                download["status"] == "Completed"
+                    && download["path"]
+                        .as_str()
+                        .is_some_and(|path| path.ends_with("/notes.txt"))
+            })
+        })
+    });
+    browser.quit();
+}
+
 const MENU_EXTENSION: &[(&str, &str)] = &[
     (
         "manifest.json",
