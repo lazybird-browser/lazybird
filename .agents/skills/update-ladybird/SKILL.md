@@ -108,6 +108,13 @@ Name what the pin moved to in the subject, as "Update Ladybird to 2026.51.1" or 
 2026-12-17", and in the body the bridge changes the update needed and why. Update docs/building.md when the build
 changed, and README.md when users will notice something new from Ladybird, such as a setting.
 
+A new feature goes in the feature list of README.md as a name of a few words, with no explanation of how it works or
+what it lacks:
+
+- Yes: `Screen sharing`, `File drag and drop`
+- No: `Screen sharing: the system picks the screen or window to share, and a red button on the tab stops it`
+- No: `Drag files from another app onto a page's drop zone to upload them, or onto the new tab page to open them`
+
 Others take the update with `git pull`, `git submodule update` and `mise run ladybird`.
 
 ## 8. Give the user a changelog
