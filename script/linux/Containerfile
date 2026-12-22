@@ -3,15 +3,15 @@
 FROM registry.fedoraproject.org/fedora:45
 
 # Ladybird's packages for Fedora, from its BuildInstructionsLadybird.md; GPUI's; GIO, which the bridge links; clang,
-# which Ladybird builds with; Xvfb with a software Vulkan driver, for a display without a GPU; and xclip, which puts text
-# on the display's clipboard for a test.
+# which Ladybird builds with; binutils, whose strip script/bundle-linux runs; Xvfb with a software Vulkan driver, for a
+# display without a GPU; and xclip, which puts text on the display's clipboard for a test.
 RUN dnf install -y --setopt=install_weak_deps=False \
         autoconf-archive automake ccache cmake curl git glslang libdrm-devel liberation-sans-fonts libglvnd-devel \
         libtool nasm ncurses-devel ninja-build patchelf perl-FindBin perl-IPC-Cmd perl-lib perl-Time-Piece \
         pipewire-devel pulseaudio-libs-devel qt6-qtbase-devel qt6-qtpositioning-devel qt6-qttools-devel \
         qt6-qtwayland-devel tar unzip xcb-util-wm-devel zip zlib-ng-compat-static \
         fontconfig-devel wayland-devel libxkbcommon-devel libxcb-devel libxkbcommon-x11-devel vulkan-loader \
-        glib2-devel clang lld python3 pipx rsync which \
+        glib2-devel clang lld binutils python3 pipx rsync which \
         mesa-vulkan-drivers xorg-x11-server-Xvfb xclip \
     && dnf clean all
 

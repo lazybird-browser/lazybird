@@ -76,6 +76,10 @@ run = "cargo build"
 description = "Put Lazybird.app together, with Ladybird inside, in target/release (macOS)"
 run = "script/bundle-macos"
 
+[tasks."bundle:linux"]
+description = "Put Lazybird together, with Ladybird, in target/release/Lazybird (Linux)"
+run = "script/bundle-linux"
+
 [tasks.dev]
 description = "Run Lazybird, with any URLs to open"
 depends = ["ladybird:first"]

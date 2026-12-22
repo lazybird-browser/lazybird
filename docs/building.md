@@ -25,21 +25,22 @@ update, with `mise run ladybird`.
 
 `mise tasks` lists them:
 
-| Task          | What it does                                                        |
-| ------------- | ------------------------------------------------------------------- |
-| `dev`         | Runs Lazybird, with any URLs to open                                |
-| `dev:debug`   | Runs Lazybird, logging every event the engine reports               |
-| `dev:copy`    | Like `dev:debug`, but paints copies of the frames (see below)       |
-| `build`       | Builds Lazybird                                                     |
-| `ladybird`    | Builds Ladybird and the bridge                                      |
-| `bundle`      | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)   |
-| `fmt`         | Formats the Rust and the bridge's C++                               |
-| `lint`        | Checks formatting and runs Clippy                                   |
-| `test`        | Runs the unit tests and the UI tests                                |
-| `test:e2e`    | Runs the end-to-end tests, which show the real browser's windows    |
-| `test:linux`  | Builds and tests for Linux in a Fedora container                    |
-| `check`       | `lint` and `test`, as before a commit                               |
-| `website:dev` | Runs the dev server of the website in `website/` (Astro, with pnpm) |
+| Task             | What it does                                                        |
+| ---------------- | ------------------------------------------------------------------- |
+| `dev`            | Runs Lazybird, with any URLs to open                                |
+| `dev:debug`      | Runs Lazybird, logging every event the engine reports               |
+| `dev:copy`       | Like `dev:debug`, but paints copies of the frames (see below)       |
+| `build`          | Builds Lazybird                                                     |
+| `ladybird`       | Builds Ladybird and the bridge                                      |
+| `bundle`         | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)   |
+| `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux)       |
+| `fmt`            | Formats the Rust and the bridge's C++                               |
+| `lint`           | Checks formatting and runs Clippy                                   |
+| `test`           | Runs the unit tests and the UI tests                                |
+| `test:e2e`       | Runs the end-to-end tests, which show the real browser's windows    |
+| `test:linux`     | Builds and tests for Linux in a Fedora container                    |
+| `check`          | `lint` and `test`, as before a commit                               |
+| `website:dev`    | Runs the dev server of the website in `website/` (Astro, with pnpm) |
 
 Screenshots and screen recordings show the pages blank on macOS, because the pages are remote layers
 of another process. Use `dev:copy` when you need them to show.

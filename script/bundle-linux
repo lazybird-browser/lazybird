@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+
+"""
+Puts Lazybird together for Linux: the release build of Lazybird, with Ladybird's helper processes, libraries and
+resources from the Ladybird build, in one folder that runs wherever it is copied.
+
+Usage: script/bundle-linux [--output DIR] [--tarball]
+
+The folder is DIR/Lazybird (target/release/Lazybird by default), laid out as the Ladybird build is: the executables in
+bin, the libraries in lib and the resources in share/Lagom. --tarball also makes DIR/Lazybird.tar.gz of it.
+
+Libraries from the system, such as glibc, Wayland, Vulkan, fontconfig and GIO, are left out: the machine that runs
+Lazybird provides them.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+
+from pathlib import Path
+
+LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_BUILD = Path(os.environ.get("LAZYBIRD_LADYBIRD_BUILD_DIR", LAZYBIRD_ROOT / "third_party/ladybird/Build/release"))
+
+# Ladybird's own UI and its Hub, whose place the engine in Lazybird's process takes.
+LEFT_OUT_EXECUTABLES = {"ladybird", "ladybird-hub"}
+
+
+def run(*command, **kwargs):
+    subprocess.check_call([str(part) for part in command], **kwargs)
+
+
+def output(*command):
+    return subprocess.check_output([str(part) for part in command], text=True)
+
+
+def is_elf(path):
+    with open(path, "rb") as file:
+        return file.read(4) == b"\x7fELF"
+
+
+def libraries_from_build(binary):
+    """The libraries that the binary loads from the Ladybird build, as the dynamic loader finds them."""
+    build = LADYBIRD_BUILD.resolve()
+    found = []
+    for line in output("ldd", binary).splitlines():
+        if "not found" in line:
+            sys.exit(f"{binary} needs a library that is not found: {line.strip()}")
+        match = re.search(r"=> (/\S+)", line)
+        if match and Path(match.group(1)).resolve().is_relative_to(build):
+            found.append(Path(match.group(1)))
+    return found
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
+    parser.add_argument("--tarball", action="store_true", help="also make Lazybird.tar.gz, to give out")
+    args = parser.parse_args()
+
+    if not sys.platform.startswith("linux"):
+        sys.exit("This makes the Linux build; on macOS, use script/bundle-macos.")
+    if shutil.which("patchelf") is None:
+        sys.exit("patchelf is not installed. Install it with your package manager.")
+    helpers = sorted(
+        path
+        for directory in ("bin", "libexec")
+        for path in (LADYBIRD_BUILD / directory).glob("ladybird-*")
+        if path.name not in LEFT_OUT_EXECUTABLES and path.is_file()
+    )
+    if not any(helper.name == "ladybird-render" for helper in helpers):
+        sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
+
+    print("Building Lazybird...")
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT)
+
+    bundle = args.output / "Lazybird"
+    print(f"Putting {bundle} together...")
+    shutil.rmtree(bundle, ignore_errors=True)
+    (bundle / "bin").mkdir(parents=True)
+    (bundle / "lib").mkdir()
+
+    # Lazybird looks for the helper processes next to its executable, and Ladybird for its resources in
+    # ../share/Lagom from there.
+    executables = [bundle / "bin/lazybird"]
+    shutil.copy2(LAZYBIRD_ROOT / "target/release/lazybird", executables[0])
+    for helper in helpers:
+        shutil.copy2(helper, bundle / "bin" / helper.name)
+        executables.append(bundle / "bin" / helper.name)
+    shutil.copytree(LADYBIRD_BUILD / "share/Lagom", bundle / "share/Lagom")
+
+    # The executables still load the libraries from the build here, by its absolute runpath, which shows what to copy.
+    libraries = {}
+    loading_others = []
+    pending = [library for executable in executables for library in libraries_from_build(executable)]
+    while pending:
+        source = pending.pop()
+        if source.name in libraries:
+            continue
+        target = bundle / "lib" / source.name
+        shutil.copy2(source.resolve(), target)
+        target.chmod(0o755)
+        libraries[source.name] = target
+        dependencies = libraries_from_build(source)
+        if dependencies:
+            loading_others.append(target)
+        pending.extend(dependencies)
+
+    for executable in executables:
+        run("patchelf", "--set-rpath", "$ORIGIN/../lib", executable)
+    # Only the libraries that load others get a runpath. Rewriting ICU's data library, which loads none, moves its data
+    # on aarch64 away from where ICU looks for it, as Ladybird's Meta/package-appimage.sh found.
+    for library in loading_others:
+        run("patchelf", "--set-rpath", "$ORIGIN", library)
+    # Ladybird builds with debug information, which only a debugger reads.
+    for binary in [*executables, *libraries.values()]:
+        if is_elf(binary):
+            run("strip", "--strip-debug", binary)
+
+    shutil.copy2(LAZYBIRD_ROOT / "LICENSE.md", bundle / "LICENSE.md")
+
+    # Nothing may still come from the build, which the machines that run Lazybird do not have.
+    for binary in [*executables, *libraries.values()]:
+        if libraries_from_build(binary):
+            sys.exit(f"{binary} still loads libraries from the Ladybird build.")
+
+    size = output("du", "-sh", bundle).split()[0]
+    print(f"Made {bundle} ({size}). Run it with: {bundle}/bin/lazybird")
+
+    if args.tarball:
+        tarball = args.output / "Lazybird.tar.gz"
+        with tarfile.open(tarball, "w:gz") as archive:
+            archive.add(bundle, arcname="Lazybird")
+        size = output("du", "-sh", tarball).split()[0]
+        print(f"Made {tarball} ({size}).")
+
+
+if __name__ == "__main__":
+    main()
