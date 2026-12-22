@@ -96,10 +96,11 @@ the one in `mise.toml`, and fails on dependencies that need a newer Rust.
 
 ## 7. Commit
 
-Commit the submodule with the bridge's fixes, so every commit builds:
+Commit the submodule with the bridge's fixes, so every commit builds. A fix that changes the bridge's C interface
+also changes the shell, in `crates/lazybird/src/engine/`:
 
 ```sh
-git add third_party/ladybird bridge crates/ladybird_sys
+git add third_party/ladybird bridge crates/ladybird_sys crates/lazybird
 git commit
 ```
 
