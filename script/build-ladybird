@@ -7,7 +7,7 @@ This goes through Ladybird's own build tooling (Meta/ladybird.py), which fetches
 dependencies, then configures Ladybird's CMake build with the bridge added to it. The first build takes a while and
 needs a lot of disk space; after that, `cargo build` rebuilds the bridge whenever it changes.
 
-Usage: script/build-ladybird [--preset Release] [--jobs N]
+Usage: script/build-ladybird [--preset Release] [--jobs N] [--portable]
 """
 
 import argparse
@@ -94,6 +94,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--preset", default=os.environ.get("LAZYBIRD_LADYBIRD_PRESET", "Release"))
     parser.add_argument("--jobs", "-j")
+    # Without it, Ladybird compiles for this machine's CPU (-march=native), and its builds may crash on older ones.
+    parser.add_argument("--portable", action="store_true", help="build for every CPU of this architecture, to give out")
     args = parser.parse_args()
 
     check_tools()
@@ -125,8 +127,13 @@ def main():
     cc, cxx = ladybird.pick_host_compiler(platform, cc, cxx)
     triplet = ladybird.build_dependencies(platform, args.preset, build_dir, cc, cxx, args.jobs)
 
+    baseline_cpu = "ON" if args.portable else "OFF"
     configured = (build_dir / "build.ninja").exists()
-    if not configured or cmake_cache_value(build_dir, INJECT_VARIABLE) != str(INJECT_FILE):
+    if (
+        not configured
+        or cmake_cache_value(build_dir, INJECT_VARIABLE) != str(INJECT_FILE)
+        or cmake_cache_value(build_dir, "LADYBIRD_BASELINE_CPU_TARGET") != baseline_cpu
+    ):
         ladybird.validate_cmake_version()
         command = [
             "cmake",
@@ -142,6 +149,7 @@ def main():
             f"-DVCPKG_TARGET_TRIPLET={triplet}",
             f"-DVCPKG_HOST_TRIPLET={triplet}",
             f"-D{INJECT_VARIABLE}={INJECT_FILE}",
+            f"-DLADYBIRD_BASELINE_CPU_TARGET={baseline_cpu}",
         ]
         subprocess.check_call(command, cwd=LADYBIRD_SOURCE_DIR)
 
