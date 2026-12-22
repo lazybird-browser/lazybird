@@ -8,7 +8,10 @@ use gpui::{
     anchored, deferred, div, ease_out_quint, img, point, prelude::*, px,
 };
 
-use super::{Browser, TabLayout, sidebar::RAIL_WIDTH, tab_strip::TAB_STRIP_HEIGHT};
+use super::{
+    Browser, TabLayout, new_tab_page::is_new_tab_page, sidebar::RAIL_WIDTH,
+    tab_strip::TAB_STRIP_HEIGHT,
+};
 use crate::{engine::TabId, theme::Theme};
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(500);
@@ -81,10 +84,14 @@ impl Browser {
                 point(x, pointer.y - px(24.))
             }
         };
+        let shows_new_tab_page = self
+            .tabs
+            .iter()
+            .any(|shown| shown.id == tab && is_new_tab_page(&shown.url));
         let Some(hovered) = &mut self.hovered_tab else {
             return;
         };
-        if hovered.tab != tab {
+        if hovered.tab != tab || shows_new_tab_page {
             return;
         }
         hovered.position = Some(position);
@@ -133,6 +140,9 @@ impl Browser {
             return None;
         }
         let tab = self.tabs.iter().find(|tab| tab.id == hovered.tab)?;
+        if is_new_tab_page(&tab.url) {
+            return None;
+        }
         let title = if tab.title.is_empty() {
             "New Tab".into()
         } else {
@@ -166,6 +176,7 @@ impl Browser {
                     .snap_to_window_with_margin(px(8.))
                     .child(
                         div()
+                            .debug_selector(|| "tab-preview".into())
                             .w(px(CARD_WIDTH))
                             .rounded_lg()
                             .overflow_hidden()

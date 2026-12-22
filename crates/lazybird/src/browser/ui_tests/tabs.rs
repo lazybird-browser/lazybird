@@ -322,3 +322,26 @@ fn a_click_on_a_notification_shows_its_tab(cx: &mut TestAppContext) {
     test.send(EngineEvent::ShowTab(background));
     assert_eq!(test.active_tab(), background);
 }
+
+#[gpui::test]
+fn hovering_a_tab_shows_its_preview_except_on_the_new_tab_page(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "about:newtab"]);
+    let tabs = test.tabs();
+    let (page, new_tab_page) = (tabs[0], tabs[1]);
+    test.click(&format!("tab-{new_tab_page}"));
+
+    test.hover(&format!("tab-{page}"));
+    test.wait(std::time::Duration::from_secs(1));
+    assert!(test.shows("tab-preview"));
+
+    test.click(&format!("tab-{page}"));
+    test.commands();
+    test.hover(&format!("tab-{new_tab_page}"));
+    test.wait(std::time::Duration::from_secs(1));
+    assert!(!test.shows("tab-preview"));
+    assert!(
+        !test
+            .commands()
+            .contains(&Command::RequestPreview(new_tab_page))
+    );
+}

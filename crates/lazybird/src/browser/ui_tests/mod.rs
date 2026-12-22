@@ -221,6 +221,13 @@ impl BrowserTest {
         self.cx.run_until_parked();
     }
 
+    pub fn hover(&mut self, selector: &str) {
+        let position = self.center_of(selector);
+        self.cx
+            .simulate_mouse_move(position, None, Modifiers::none());
+        self.cx.run_until_parked();
+    }
+
     /// `fraction` is the part of the width from the left edge, from 0 to 1. The click is at the vertical middle.
     pub fn click_across(&mut self, selector: &str, fraction: f32) {
         let bounds = self
