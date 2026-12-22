@@ -3,19 +3,6 @@
 Problems in Ladybird that Lazybird waits on. After each update of Ladybird, check each issue here. When an issue is
 fixed, do what its entry says and remove the entry.
 
-## declarativeNetRequest: Kagi in private windows
-
-[LadybirdBrowser/ladybird#19288](https://github.com/LadybirdBrowser/ladybird/issues/19288), filed at Ladybird
-`c9ca19807c5`.
-
-Ladybird has no `browser.declarativeNetRequest`. Kagi Search for Firefox (`search@kagi.com`) uses
-`declarativeNetRequest.updateDynamicRules` to add an `X-Kagi-Authorization` header, which logs the user in to kagi.com
-in private windows. Until Ladybird has the API, the extension cannot do this in Lazybird.
-
-When it is fixed: Kagi in private windows should work without a change to Lazybird, because an extension that the user
-allowed in private windows shows its button there. Try it. The issue has a reduced test case, an extension of two
-files; run it with `Ladybird --temporary-profile --load-extension <dir>`.
-
 ## Root scrollbar covers a nested scroller's scrollbar (LinkedIn)
 
 [LadybirdBrowser/ladybird#19418](https://github.com/LadybirdBrowser/ladybird/issues/19418), filed at Ladybird

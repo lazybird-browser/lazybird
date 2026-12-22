@@ -976,7 +976,7 @@ void Engine::open_devtools()
             return;
         }
     }
-    auto port = browser_options().devtools_port.value_or(WebView::default_devtools_port);
+    auto port = bound_devtools_port().value_or(WebView::default_devtools_port);
     if (auto result = launch_devtools_client(); result.is_error()) {
         // A client that is already connected shows the developer tools. So do nothing.
         if (result.error().string_literal() == "A DevTools client is already connected"sv)
@@ -995,8 +995,7 @@ void Engine::close_devtools()
 
 void Engine::on_devtools_enabled() const
 {
-    auto port = browser_options().devtools_port.value_or(WebView::default_devtools_port);
-    m_callbacks.devtools_changed(m_callbacks.context, true, port);
+    m_callbacks.devtools_changed(m_callbacks.context, true, *bound_devtools_port());
 }
 
 void Engine::on_devtools_disabled() const
