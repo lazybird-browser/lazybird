@@ -9,8 +9,8 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, CloseDevTools, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools, OpenSettings,
-    Privacy, ShowExtensions, TakeScreenshot, ViewSource, page_popups::Entry, tabs::on_browser,
-    toolbar_button,
+    Privacy, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource, page_popups::Entry,
+    tabs::on_browser, toolbar_button,
 };
 use crate::{engine::Zoom, theme::Theme};
 
@@ -116,6 +116,14 @@ impl Browser {
                 }),
             )
             .shortcut(NewPrivateWindow),
+            Entry::Separator,
+            Entry::item(
+                "Downloads",
+                on_browser(&browser, |this, window, cx| {
+                    this.show_downloads(&ShowDownloads, window, cx)
+                }),
+            )
+            .shortcut(ShowDownloads),
             Entry::Separator,
             Entry::item(
                 "Extensions",

@@ -74,12 +74,11 @@ fn the_downloads_button_shows_the_downloads(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn the_browser_menu_leaves_the_downloads_to_the_button(cx: &mut TestAppContext) {
+fn the_browser_menu_opens_the_downloads_panel(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.send(download(1, DownloadStatus::Completed));
     test.click("app-menu-button");
-    let labels = test.menu_labels();
-    assert!(!labels.contains(&"Downloads".to_owned()), "{labels:?}");
+    test.choose_menu_item("Downloads");
+    assert!(test.shows("downloads-panel"));
 }
 
 #[gpui::test]
