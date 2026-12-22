@@ -1,6 +1,6 @@
 ---
 name: update-ladybird
-description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test and commit. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
+description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
 ---
 
 # Updating Ladybird
@@ -108,3 +108,25 @@ Name what the pin moved to in the subject, as "Update Ladybird to 2026.51.1" or 
 changed, and README.md when users will notice something new from Ladybird, such as a setting.
 
 Others take the update with `git pull`, `git submodule update` and `mise run ladybird`.
+
+## 8. Give the user a changelog
+
+End by giving the user a changelog of the update, in the chat. Write it for a person who uses the browser and works on
+it, not as a list of commits:
+
+```sh
+cd third_party/ladybird
+git log --no-merges --format='%s' OLD..NEW | sed 's/:.*//' | tr '+' '\n' | sort | uniq -c | sort -rn   # by part
+git log --no-merges --format='%s' OLD..NEW                                                          # every subject
+```
+
+- A heading with the old and new pin, what the pin moved to, and how many commits the update brings.
+- **Lazybird changes**: what the bridge and the shell changed and what a user notices of it.
+- **What users get from Ladybird**: the changes a user can see or feel, grouped (pages and rendering, speed and memory,
+  extensions, privacy and downloads, media), each in a line. Leave out tests, CI, refactors and internal moves, and
+  name a large internal change in one line only when users feel it, such as a new memory allocator.
+- **Gaps**: engine features that Ladybird's UI shows but Lazybird does not yet, such as new `on_*` hooks of
+  `ViewImplementation` that the bridge leaves unset. Say what a page gets without them (refused, or waiting), and
+  what supporting them would take. Check that a new helper process goes into the bundle (`script/bundle-macos`).
+- **Still waiting on Ladybird**: the issues in docs/ladybird-notes.md that are still open, and the ones the update
+  fixed.
