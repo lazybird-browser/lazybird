@@ -27,6 +27,8 @@ jobs:
     outputs:
       glibc: ${{ steps.glibc.outputs.version }}
     env:
+      # Formatting and the website need these; the build does not.
+      MISE_DISABLE_TOOLS: pipx:clang-format,node,pnpm
       VCPKG_CACHE_DIR: ${{ github.workspace }}/third_party/ladybird/Build/caches/vcpkg-binary-cache
 
     steps:
@@ -75,6 +77,7 @@ jobs:
             -e CCACHE_MAXSIZE=3G \
             -e CCACHE_COMPILERCHECK="%compiler% -v" \
             -e RUNNER_OWNER="$(id -u):$(id -g)" \
+            -e MISE_DISABLE_TOOLS \
             lazybird-linux sh -c '
               set -e
               # The checkout belongs to the runner user, not to the container root that Git runs as.

@@ -38,6 +38,8 @@ jobs:
     outputs:
       signed: ${{ steps.signing.outputs.signed }}
     env:
+      # Formatting and the website need these; the build does not.
+      MISE_DISABLE_TOOLS: pipx:clang-format,node,pnpm
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 3G
       # Xcode is installed fresh on each runner, so ccache's default check of the compiler's modification time would
