@@ -13,7 +13,15 @@
 	import birdUrl from '../assets/lazybird.glb?url';
 	import cupUrl from '../assets/cup.glb?url';
 	import { glassMaterial, Liquid, Water } from './bottle';
-	import { climb, CYCLE_SECONDS, inBottle, START_SECONDS, tiltDegrees } from './drinking-cycle';
+	import {
+		climb,
+		CYCLE_SECONDS,
+		DIPPED_DEGREES,
+		inBottle,
+		ripples,
+		START_SECONDS,
+		tiltDegrees,
+	} from './drinking-cycle';
 	import { Marquee } from './marquee';
 
 	// "Feet" stays still.
@@ -134,7 +142,7 @@
 							? { climb: 0, inBottle: 1 }
 							: { climb: climb(cycleSeconds), inBottle: inBottle(cycleSeconds) },
 					);
-					stage.water?.update(seconds);
+					stage.water?.update(seconds, reduceMotion.matches ? [] : ripples(cycleSeconds));
 				}
 				lastMilliseconds = milliseconds;
 
@@ -180,6 +188,9 @@
 			(part): part is THREE.Object3D => part !== undefined,
 		);
 
+		const head = bird.getObjectByName('Head');
+		if (water && head instanceof THREE.Mesh) water.rippleCenter = beakTipDipped(bird, parts, head);
+
 		// Fit the bird at both ends of its swing.
 		let lowest = 0;
 		let highest = 0;
@@ -194,6 +205,20 @@
 		}
 
 		return { bird, parts, liquid, water, waterCenter, bounds: bounds.getBoundingSphere(new THREE.Sphere()) };
+	}
+
+	/** The head's lowest point, in the world, while the bird drinks: its beak's tip, in the water. */
+	function beakTipDipped(bird: THREE.Object3D, parts: THREE.Object3D[], head: THREE.Mesh): THREE.Vector3 {
+		for (const part of parts) part.rotation.x = THREE.MathUtils.degToRad(DIPPED_DEGREES);
+		bird.updateMatrixWorld();
+		const positions = head.geometry.getAttribute('position');
+		const point = new THREE.Vector3();
+		const tip = new THREE.Vector3(0, Infinity, 0);
+		for (let i = 0; i < positions.count; i++) {
+			point.fromBufferAttribute(positions, i).applyMatrix4(head.matrixWorld);
+			if (point.y < tip.y) tip.copy(point);
+		}
+		return tip;
 	}
 
 	/**

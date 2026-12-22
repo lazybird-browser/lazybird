@@ -20,6 +20,17 @@ const SLOSH_DAMPING = 3.5;
 const SLOSH_INERTIA = 0.25;
 const MAX_SLOSH = 0.35;
 
+/** The rings' height at the start, in world units. */
+const RIPPLE_HEIGHT = 0.02;
+/** World units a second. */
+const RIPPLE_SPEED = 1.3;
+const RIPPLE_WAVELENGTH = 0.32;
+/** How far behind its front a ring train dies out, in world units. */
+const RIPPLE_TRAIL = 0.5;
+const RIPPLE_FADE_SECONDS = 1.1;
+/** An age long past, for no ripple. */
+const NO_RIPPLE = 1e4;
+
 /**
  * Thin glass, nearly clear, that turns opaque where it reflects light or is seen edge on. It isn't
  * transmissive: transmission only sees opaque objects, so the cup's glass would hide its water.
@@ -61,6 +72,9 @@ function surfaceUniforms(look: { thickness: number; foamColor: THREE.Color; foam
 		uFoamDepth: { value: look.foamDepth },
 		uColumnBottom: { value: 1e9 },
 		uColumnTop: { value: 1e9 },
+		uRippleCenter: { value: new THREE.Vector2() },
+		uRippleAges: { value: new THREE.Vector2(NO_RIPPLE, NO_RIPPLE) },
+		uRippleStrengths: { value: new THREE.Vector2() },
 	};
 }
 
@@ -105,7 +119,26 @@ function cutAtSurface(material: THREE.MeshPhysicalMaterial, uniforms: SurfaceUni
 				uniform float uColumnTop;
 				varying vec3 vLiquidWorld;
 				varying float vLiquidAlong;
-				float liquidHeight;`,
+				uniform vec2 uRippleCenter;
+				uniform vec2 uRippleAges;
+				uniform vec2 uRippleStrengths;
+				float liquidHeight;
+				vec2 rippleSlope;
+
+				float ring(vec2 across, float age, float strength) {
+					float distanceOut = distance(across, uRippleCenter);
+					float behind = age * ${glslFloat(RIPPLE_SPEED)} - distanceOut;
+					if (behind <= 0.0 || strength <= 0.0) return 0.0;
+					float envelope = smoothstep(0.0, 0.12, behind) * exp(-behind / ${glslFloat(RIPPLE_TRAIL)});
+					float height = strength * ${glslFloat(RIPPLE_HEIGHT)} * exp(-age / ${glslFloat(RIPPLE_FADE_SECONDS)});
+					return height * envelope / sqrt(0.4 + distanceOut)
+						* sin(behind * ${glslFloat((2 * Math.PI) / RIPPLE_WAVELENGTH)});
+				}
+
+				float rippleHeight(vec2 across) {
+					return ring(across, uRippleAges.x, uRippleStrengths.x)
+						+ ring(across, uRippleAges.y, uRippleStrengths.y);
+				}`,
 			)
 			.replace(
 				'#include <clipping_planes_fragment>',
@@ -115,7 +148,22 @@ function cutAtSurface(material: THREE.MeshPhysicalMaterial, uniforms: SurfaceUni
 					+ 0.5 * sin(dot(across, vec2(-6.0, 11.0)) - 2.3 * uTime);
 				liquidHeight = dot(vLiquidWorld, uSurfaceNormal) - uSurfaceLevel - uWaveHeight * waves;
 				if (vLiquidAlong > uColumnBottom) liquidHeight = min(liquidHeight, vLiquidAlong - uColumnTop);
-				if (liquidHeight > 0.0) discard;`,
+				liquidHeight -= rippleHeight(across);
+				if (liquidHeight > 0.0) discard;
+
+				// A back face is seen through the surface: ripple the surface where the view crosses it.
+				rippleSlope = vec2(0.0);
+				if (!gl_FrontFacing) {
+					vec3 view = normalize(vLiquidWorld - cameraPosition);
+					float toSurface = (uSurfaceLevel - dot(cameraPosition, uSurfaceNormal)) / dot(view, uSurfaceNormal);
+					vec2 onSurface = (cameraPosition + view * toSurface).xz;
+					const float probe = 0.01;
+					float here = rippleHeight(onSurface);
+					rippleSlope = vec2(
+						rippleHeight(onSurface + vec2(probe, 0.0)) - here,
+						rippleHeight(onSurface + vec2(0.0, probe)) - here
+					) / probe;
+				}`,
 			)
 			.replace(
 				'#include <color_fragment>',
@@ -126,7 +174,10 @@ function cutAtSurface(material: THREE.MeshPhysicalMaterial, uniforms: SurfaceUni
 			.replace(
 				'#include <normal_fragment_maps>',
 				/* glsl */ `#include <normal_fragment_maps>
-				if (!gl_FrontFacing) normal = normalize((viewMatrix * vec4(uSurfaceNormal, 0.0)).xyz);`,
+				if (!gl_FrontFacing) {
+					vec3 surfaceNormal = normalize(uSurfaceNormal - vec3(rippleSlope.x, 0.0, rippleSlope.y));
+					normal = normalize((viewMatrix * vec4(surfaceNormal, 0.0)).xyz);
+				}`,
 			);
 	};
 }
@@ -352,9 +403,25 @@ export class Water {
 		this.#uniforms.uWaveHeight.value = 0.004;
 	}
 
-	update(seconds: number) {
+	/**
+	 * `ripples` are the rings spreading from `rippleCenter`, a point in the world over the water:
+	 * how long ago each started, in seconds, and how strong it is.
+	 */
+	update(seconds: number, ripples: { age: number; strength: number }[] = []) {
 		this.#uniforms.uTime.value = seconds;
+		const ages = this.#uniforms.uRippleAges.value;
+		const strengths = this.#uniforms.uRippleStrengths.value;
+		ages.set(ripples[0]?.age ?? NO_RIPPLE, ripples[1]?.age ?? NO_RIPPLE);
+		strengths.set(ripples[0]?.strength ?? 0, ripples[1]?.strength ?? 0);
 	}
+
+	set rippleCenter(point: THREE.Vector3) {
+		this.#uniforms.uRippleCenter.value.set(point.x, point.z);
+	}
+}
+
+function glslFloat(value: number): string {
+	return Number.isInteger(value) ? `${value}.0` : `${value}`;
 }
 
 /**

@@ -75,3 +75,18 @@ export function climb(seconds: number): number {
 	if (standing < swingSeconds) return (standing / swingSeconds) ** 1.2;
 	return 1 - (standing - swingSeconds) / FALL_SECONDS;
 }
+
+/** The beak meets the water this long before the bird is fully down. */
+const SPLASH_LEAD_SECONDS = 0.06;
+
+/**
+ * The rings on the water: one from the beak hitting it, and a weaker one from the beak leaving it.
+ * Each is how long ago it started, in seconds, and how strong it is.
+ */
+export function ripples(seconds: number): { age: number; strength: number }[] {
+	const t = ((seconds % CYCLE_SECONDS) + CYCLE_SECONDS) % CYCLE_SECONDS;
+	return [
+		{ age: (t + SPLASH_LEAD_SECONDS) % CYCLE_SECONDS, strength: 1 },
+		{ age: (t - DRINK_SECONDS + CYCLE_SECONDS) % CYCLE_SECONDS, strength: 0.5 },
+	];
+}
