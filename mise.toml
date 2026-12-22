@@ -25,6 +25,8 @@ ccache = "4.14"
 "conda:make" = { version = "4.4.1", os = ["macos"] }
 "conda:nasm" = { version = "2.16.03", os = ["macos"] }
 "conda:pkg-config" = { version = "0.29.2", os = ["macos"] }
+node = "26.15.1"
+pnpm = "12.30.1"
 
 [env]
 # conda:libtool puts GNU libtool on the PATH, before Apple's libtool. Skia's build runs `libtool -static`, which only
@@ -93,10 +95,7 @@ run = "cargo run --"
 
 [tasks.fmt]
 description = "Format the Rust and the bridge's C++"
-run = [
-    "cargo fmt --all",
-    "clang-format -i bridge/*.cpp bridge/*.h bridge/*.mm",
-]
+run = ["cargo fmt --all", "clang-format -i bridge/*.cpp bridge/*.h bridge/*.mm"]
 
 [tasks.lint]
 description = "Check formatting and run Clippy"
@@ -123,3 +122,8 @@ run = "script/test-linux"
 description = "Run the end-to-end tests, which start the browser with the Ladybird engine and show its windows"
 depends = ["ladybird:first"]
 run = "cargo test -p lazybird --test e2e -- --ignored --test-threads=1"
+
+[tasks."website:dev"]
+description = "Run the website's dev server"
+dir = "{{ config_root }}/website"
+run = "pnpm dev"

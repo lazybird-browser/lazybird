@@ -1,0 +1,55 @@
+---
+title: Lazybird
+description: A web browser for macOS and Linux, with Ladybird as its engine and GPUI for its interface.
+template: splash
+hero:
+  title: Lazybird
+  tagline: <a href="https://ladybird.org" target="_blank" rel="noopener">Ladybird</a> web browser + <a href="https://gpui.rs/" target="_blank" rel="noopener">GPUI</a> interface
+  actions:
+    - text: Get Lazybird
+      link: '#get-lazybird'
+      icon: right-arrow
+---
+
+import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+
+<CardGrid>
+	<Card title="Simple and minimal" icon="seti:config">
+		Uncluttered interface without too many bells and whistles.
+
+		Still adds some missing features from Ladybird, like tab groups/splitting and screenshot tools.
+	</Card>
+	<Card title="Ladybird browser engine" icon="puzzle">
+		Lazybird is **not** a fork!
+
+		This uses Ladybird as-is, replacing Ladybird's Qt UI with GPUI.
+		This means updating to the latest version of Ladybird stays dead simple.
+	</Card>
+</CardGrid>
+
+## Get Lazybird
+
+<Aside type="caution" title="Experimental">
+	Lazybird is experimental. Use it at your own risk.
+</Aside>
+
+For now, builds are DIY.
+
+<Steps>
+
+1. Install [mise](https://mise.jdx.dev). On macOS, install Xcode 26 or later. On Linux, follow
+   [Ladybird's build instructions](https://github.com/LadybirdBrowser/ladybird/blob/master/Documentation/BuildInstructionsLadybird.md).
+
+2. Clone to repo and run:
+
+   ```sh
+   mise install
+   mise run dev
+   ```
+
+   This builds Ladybird, then Lazybird, then starts the browser. Building Ladybird the first time takes a
+   while, get some coffee.
+
+3. On macOS, `mise run bundle` makes a `Lazybird.app`.
+
+</Steps>

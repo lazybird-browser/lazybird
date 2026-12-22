@@ -1,0 +1,254 @@
+---
+// The drinking bird at its cup, in front of the scrolling name.
+---
+
+<drinking-bird role="img" aria-label="A drinking bird dipping its beak into a glass of water"
+></drinking-bird>
+
+<script>
+	import * as THREE from 'three';
+	import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+	import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+	import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+	import birdUrl from '../assets/lazybird.glb?url';
+	import cupUrl from '../assets/cup.glb?url';
+	import { glassMaterial, Liquid, Water } from './bottle';
+	import { climb, CYCLE_SECONDS, inBottle, START_SECONDS, tiltDegrees } from './drinking-cycle';
+	import { Marquee } from './marquee';
+
+	// "Feet" stays still.
+	const TIPPING_PARTS = ['Body', 'Eyes', 'Hat', 'Head', 'Holder', 'Pupils'];
+	/** The water's height in the cup's own units: above the beak when it dips. */
+	const WATER_LEVEL = 4.0;
+	/** The letters' height, as a share of the stage's height. */
+	const LETTER_HEIGHT = 0.55;
+	/**
+	 * The share of the framed view cut off its top. The framing leaves room above the bird for its
+	 * upright hat, which is empty while it drinks; more than this clips the hat.
+	 */
+	const TOP_CROP = 0.12;
+	/** Where the camera starts, from the middle of the scene: to the bird's side and in front. */
+	const START_VIEW = new THREE.Vector3(0.9, 0.06, 0.45).normalize();
+
+	interface Stage {
+		bird: THREE.Object3D;
+		parts: THREE.Object3D[];
+		liquid?: Liquid;
+		water?: Water;
+		/** Where the letters run: through the middle of the water, as the starting view sees it. */
+		waterCenter: THREE.Vector3;
+		/** A sphere around the whole swing, for the camera to fit. */
+		bounds: THREE.Sphere;
+	}
+
+	class DrinkingBird extends HTMLElement {
+		#renderer?: THREE.WebGLRenderer;
+		#marquee?: Marquee;
+		#controls?: OrbitControls;
+		#resizeObserver?: ResizeObserver;
+		#themeObserver?: MutationObserver;
+
+		connectedCallback() {
+			const renderer = new THREE.WebGLRenderer({ antialias: true });
+			renderer.setPixelRatio(window.devicePixelRatio);
+			this.#renderer = renderer;
+			this.append(renderer.domElement);
+
+			const scene = new THREE.Scene();
+			const environment = new THREE.PMREMGenerator(renderer);
+			scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
+			environment.dispose();
+
+			const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+			// Away from the controls' target: until the models load, they would divide by zero.
+			camera.position.copy(START_VIEW);
+
+			// Dragging only turns the camera. Zoom would take the page's scroll wheel.
+			const controls = new OrbitControls(camera, renderer.domElement);
+			controls.enableZoom = false;
+			controls.enablePan = false;
+			controls.enableDamping = true;
+			controls.rotateSpeed = 0.6;
+			controls.minPolarAngle = 0.15 * Math.PI;
+			controls.maxPolarAngle = 0.9 * Math.PI;
+			// OrbitControls takes every touch; this leaves vertical swipes to scroll the page.
+			renderer.domElement.style.touchAction = 'pan-y';
+			this.#controls = controls;
+
+			const marquee = new Marquee('Lazybird', getComputedStyle(document.body).fontFamily);
+			this.#marquee = marquee;
+			scene.add(marquee.mesh);
+
+			// The canvas is opaque, for the water to refract the letters, so it paints the page's colours.
+			const applyTheme = () => {
+				const style = getComputedStyle(this);
+				marquee.setColors(style.backgroundColor, style.color);
+			};
+			applyTheme();
+			this.#themeObserver = new MutationObserver(applyTheme);
+			this.#themeObserver.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+
+			let stage: Stage | undefined;
+			// The letters' row, as a share of the stage's height from the bottom. It stays put while the
+			// camera turns, so the row doesn't slide about with the camera.
+			let rowShare = 0.5;
+			const resize = () => {
+				const { clientWidth: width, clientHeight: height } = this;
+				if (width === 0 || height === 0) return;
+				renderer.setSize(width, height, false);
+				const framedHeight = height / (1 - TOP_CROP);
+				camera.aspect = width / framedHeight;
+				camera.setViewOffset(width, framedHeight, 0, framedHeight - height, width, height);
+				if (stage) {
+					frame(camera, controls, stage.bounds);
+					rowShare = startingRowShare(camera, stage);
+				}
+			};
+			this.#resizeObserver = new ResizeObserver(resize);
+			this.#resizeObserver.observe(this);
+			resize();
+
+			const loader = new GLTFLoader();
+			Promise.all([loader.loadAsync(birdUrl), loader.loadAsync(cupUrl)]).then(([birdFile, cupFile]) => {
+				stage = setUpStage(scene, birdFile.scene, cupFile.scene);
+				frame(camera, controls, stage.bounds, START_VIEW);
+				rowShare = startingRowShare(camera, stage);
+			});
+
+			const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+			let lastMilliseconds: number | undefined;
+			renderer.setAnimationLoop((milliseconds) => {
+				const seconds = milliseconds / 1000;
+				const { clientWidth: width, clientHeight: height } = this;
+
+				if (stage) {
+					const cycleSeconds = START_SECONDS + seconds;
+					const angle = THREE.MathUtils.degToRad(reduceMotion.matches ? 0 : tiltDegrees(cycleSeconds));
+					for (const part of stage.parts) part.rotation.x = angle;
+					stage.bird.updateMatrixWorld();
+					stage.liquid?.update(
+						angle,
+						seconds,
+						seconds - (lastMilliseconds ?? milliseconds) / 1000,
+						reduceMotion.matches
+							? { climb: 0, inBottle: 1 }
+							: { climb: climb(cycleSeconds), inBottle: inBottle(cycleSeconds) },
+					);
+					stage.water?.update(seconds);
+				}
+				lastMilliseconds = milliseconds;
+
+				controls.update();
+				marquee.layout(width, height, rowShare * height, LETTER_HEIGHT * height);
+				marquee.update(reduceMotion.matches ? 0 : seconds);
+				renderer.render(scene, camera);
+			});
+		}
+
+		disconnectedCallback() {
+			this.#resizeObserver?.disconnect();
+			this.#themeObserver?.disconnect();
+			this.#controls?.dispose();
+			this.#renderer?.setAnimationLoop(null);
+			this.#marquee?.dispose();
+			this.#renderer?.dispose();
+			this.#renderer?.domElement.remove();
+		}
+	}
+
+	function setUpStage(scene: THREE.Scene, bird: THREE.Object3D, cup: THREE.Object3D): Stage {
+		scene.add(bird, cup);
+
+		let water: Water | undefined;
+		const waterCenter = new THREE.Vector3();
+		cup.traverse((part) => {
+			if (part instanceof THREE.Mesh && !water) {
+				part.material = glassMaterial();
+				water = new Water(part, WATER_LEVEL);
+				part.localToWorld(waterCenter.set(0, WATER_LEVEL / 2, 0));
+			}
+		});
+
+		const body = bird.getObjectByName('Body');
+		let liquid: Liquid | undefined;
+		if (body instanceof THREE.Mesh) {
+			body.material = glassMaterial();
+			liquid = new Liquid(body);
+		}
+
+		const parts = TIPPING_PARTS.map((name) => bird.getObjectByName(name)).filter(
+			(part): part is THREE.Object3D => part !== undefined,
+		);
+
+		// Fit the bird at both ends of its swing.
+		let lowest = 0;
+		let highest = 0;
+		for (let seconds = 0; seconds < CYCLE_SECONDS; seconds += 0.02) {
+			lowest = Math.min(lowest, tiltDegrees(seconds));
+			highest = Math.max(highest, tiltDegrees(seconds));
+		}
+		const bounds = new THREE.Box3().setFromObject(cup);
+		for (const degrees of [lowest, highest]) {
+			for (const part of parts) part.rotation.x = THREE.MathUtils.degToRad(degrees);
+			bounds.expandByObject(bird);
+		}
+
+		return { bird, parts, liquid, water, waterCenter, bounds: bounds.getBoundingSphere(new THREE.Sphere()) };
+	}
+
+	/**
+	 * Fits the sphere in whichever of the camera's width and height is narrower, looking from `view`,
+	 * or else from where the camera has been turned to.
+	 */
+	function frame(
+		camera: THREE.PerspectiveCamera,
+		controls: OrbitControls,
+		bounds: THREE.Sphere,
+		view = camera.position.clone().sub(controls.target).normalize(),
+	) {
+		placeCamera(camera, bounds, view);
+		controls.target.copy(bounds.center);
+		controls.update();
+	}
+
+	function placeCamera(camera: THREE.PerspectiveCamera, bounds: THREE.Sphere, view: THREE.Vector3) {
+		const halfHeight = THREE.MathUtils.degToRad(camera.fov / 2);
+		const halfWidth = Math.atan(Math.tan(halfHeight) * camera.aspect);
+		const distance = bounds.radius / Math.sin(Math.min(halfHeight, halfWidth));
+		camera.position.copy(bounds.center).addScaledVector(view, distance);
+		camera.lookAt(bounds.center);
+		camera.updateMatrixWorld();
+	}
+
+	/** Where the middle of the water is on screen from the starting view, as a share of the height. */
+	function startingRowShare(camera: THREE.PerspectiveCamera, stage: Stage): number {
+		const startingCamera = camera.clone();
+		placeCamera(startingCamera, stage.bounds, START_VIEW);
+		const onScreen = stage.waterCenter.clone().project(startingCamera);
+		return onScreen.y * 0.5 + 0.5;
+	}
+
+	customElements.define('drinking-bird', DrinkingBird);
+</script>
+
+<style is:global>
+	drinking-bird {
+		display: block;
+		width: 100%;
+		height: 100%;
+		/* The canvas reads these to paint the page's colours. */
+		background-color: var(--sl-color-bg);
+		color: var(--sl-color-gray-2);
+	}
+
+	drinking-bird canvas {
+		display: block;
+		width: 100%;
+		height: 100%;
+		cursor: grab;
+	}
+
+	drinking-bird canvas:active {
+		cursor: grabbing;
+	}
+</style>

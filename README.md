@@ -1,7 +1,7 @@
 <h1 align="center">Lazybird</h1>
 
 <p align="center">
-  <img src="icons/lazybird-circle.svg" alt="Lazybird logo: drinking bird" width="128">
+  <img src="website/public/lazybird-circle.svg" alt="Lazybird logo: drinking bird" width="128">
 </p>
 
 <p align="center">
