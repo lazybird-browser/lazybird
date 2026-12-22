@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-<a href="https://ladybird.org">lazybirdbrowser.com</a>
+<a href="https://lazybirdbrowser.com">lazybirdbrowser.com</a>
 </p>
 
 <p align="center">
