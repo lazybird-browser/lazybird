@@ -227,7 +227,11 @@ impl Browser {
                 (true, false) => saved.url.clone().into(),
                 (true, true) => tab.title,
             };
-            tab.url = saved.url.into();
+            tab.url = if saved.url.is_empty() {
+                super::new_tab_page::NEW_TAB_PAGE_URL.into()
+            } else {
+                saved.url.into()
+            };
             tab.pinned = saved.pinned;
             tab.group = saved.group.and_then(|group| groups.get(&group).copied());
             tab.is_loading = false;

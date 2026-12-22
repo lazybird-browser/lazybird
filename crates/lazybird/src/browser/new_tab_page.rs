@@ -467,9 +467,13 @@ fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyE
         .into_any_element()
 }
 
+/// A tab that has no URL yet waits for the engine to report one. A tab opened for a link shows the link's page next,
+/// so treating it as the new tab page would flash that page.
 pub(super) fn is_new_tab_page(url: &str) -> bool {
-    url.is_empty() || url == "about:newtab"
+    url == NEW_TAB_PAGE_URL
 }
+
+pub(super) const NEW_TAB_PAGE_URL: &str = "about:newtab";
 
 /// Removing a site also removes its subdomains, which Ladybird would offer in its place.
 fn is_removed(host: &str, removed: &[String]) -> bool {

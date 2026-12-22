@@ -171,3 +171,26 @@ fn a_top_site_s_large_favicon_is_shrunk_to_the_size_it_shows_at(cx: &mut TestApp
     });
     assert_eq!(shown, Some((52, 52)));
 }
+
+#[gpui::test]
+fn a_tab_opened_for_a_link_does_not_show_the_new_tab_page_before_the_link_loads(
+    cx: &mut TestAppContext,
+) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let opener = test.active_tab();
+    let window = test.read(|browser, _| browser.window_id);
+    let tab = 100;
+    test.send(EngineEvent::TabOpened {
+        tab,
+        opener: Some(opener),
+        window: Some(window),
+        activate: true,
+        is_private: false,
+    });
+    assert_eq!(test.active_tab(), tab);
+    assert!(!test.shows("new-tab-page-date"));
+    assert_eq!(test.background(), WindowBackgroundAppearance::Opaque);
+
+    test.load(tab, "https://example.com/link", "Link");
+    assert!(!test.shows("new-tab-page-date"));
+}

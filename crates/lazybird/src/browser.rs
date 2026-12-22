@@ -766,6 +766,10 @@ impl Browser {
         }
 
         let mut new_tab = Tab::new(tab);
+        // The engine opens the new tab page for an empty location. The page shows before the engine reports its URL.
+        if text.is_empty() {
+            new_tab.url = new_tab_page::NEW_TAB_PAGE_URL.into();
+        }
         new_tab.pinned = options.pinned;
         new_tab.history_key = history_key;
         let pinned_count = self.pinned_count();
@@ -1079,7 +1083,7 @@ impl Browser {
 
     pub(super) fn active_tab_is_new_tab_page(&self) -> bool {
         self.active_tab()
-            .is_some_and(|tab| tab.url.is_empty() || tab.url == "about:newtab")
+            .is_some_and(|tab| new_tab_page::is_new_tab_page(&tab.url))
     }
 }
 

@@ -84,7 +84,8 @@ impl BrowserTest {
             })
             .collect();
         for (tab, url) in tabs {
-            test.load(tab, &url, "Page");
+            let url = if url.is_empty() { "about:newtab" } else { &url };
+            test.load(tab, url, "Page");
         }
         // The window makes the first tab active, but the tests expect the last tab to be active.
         if let Some(last) = test.tabs().last().copied() {
