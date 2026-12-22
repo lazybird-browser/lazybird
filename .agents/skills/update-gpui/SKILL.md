@@ -95,6 +95,21 @@ Then:
 - Keep the changes in the copy few. A change Lazybird needs that other users of gpui-component would want, such as a
   bug fix, is worth offering to Longbridge (`https://github.com/longbridge/gpui-kit`, the `crates/component`
   directory), and the `LAZYBIRD:` comment then links to it.
+- For each `LAZYBIRD:` change that applied, see whether the new release does the same thing itself. An addition applies
+  cleanly even when the release made it unneeded, so no `.rej` file shows it. Delete such a change, and the code in
+  Lazybird that calls it.
+
+From gpui-kit 1.2.0, `PopupMenu` highlights its checked item when it opens (longbridge/gpui-kit#4986), and highlights
+an item when the user types the start of its label (longbridge/gpui-kit#4987). Then:
+
+- Delete `select_checked_item` and `select_item_starting_with` from the copy's `popup_menu.rs`, and the call to
+  `select_checked_item` where `browser/page_popups.rs` builds the menu.
+- Delete Lazybird's typeahead from `browser/page_popups.rs`: the `typed` and `typed_at` fields, `TYPEAHEAD_TIMEOUT`
+  and the key handler that calls `select_item_starting_with`. If it stays, the menu and Lazybird both handle each
+  typed letter.
+- Keep the rule that a space on its own picks the option, if Lazybird still needs it. The menu does not do this: it
+  ignores a leading space and lets the key go on. Make sure with a UI test that presses `space` in an open `<select>`.
+- Run the `<select>` UI tests and `mise run test:e2e`, and type in a page's `<select>` popup by hand.
 
 ## 4. Build and fix
 
