@@ -78,7 +78,8 @@ When the bridge doesn't compile, fix it in `bridge/`, never in the submodule:
 - If a fix changes the bridge's C interface (`bridge/lazybird_bridge.h`), change `crates/ladybird_sys/src/lib.rs` to
   match exactly, as AGENTS.md says.
 
-Then build the shell with `cargo build`.
+Then build the shell with `mise run build`. A plain `cargo build` outside mise takes the default Rust toolchain, not
+the one in `mise.toml`, and fails on dependencies that need a newer Rust.
 
 ## 6. Test
 
