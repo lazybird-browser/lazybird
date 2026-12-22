@@ -33,7 +33,7 @@ SOURCE_IN_CONTAINER = "/source"
 WORK_IN_CONTAINER = "/work"
 
 # The copy leaves out what each side builds for itself: the Mac's Ladybird build would be taken for the container's.
-SYNC_EXCLUDES = ["/target/", "/third_party/ladybird/Build/", ".git", "__pycache__/"]
+SYNC_EXCLUDES = ["/target/", "/third_party/ladybird/Build/", ".git", "__pycache__/", "/.env"]
 
 # Before anything else, the tasks need mise to trust the config, and the tests need a display with text on its
 # clipboard. GPUI reads an empty WAYLAND_DISPLAY as a Wayland session and finds no display, so it must be unset, not

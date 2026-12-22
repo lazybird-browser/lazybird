@@ -6,8 +6,10 @@ from the Ladybird build, so that the app runs on its own, wherever it is copied.
 
 Usage: script/bundle-macos [--sign IDENTITY] [--output DIR]
 
-Without --sign, the app is signed ad hoc, which runs on this Mac. To give the app to others, sign it with a Developer
-ID (--sign "Developer ID Application: …") and have Apple notarize it.
+Without --sign or LAZYBIRD_SIGN_IDENTITY, the app is signed ad hoc, which runs on this Mac. To give the app to others,
+sign it with a Developer ID ("Developer ID Application: …"). With a Developer ID, the app is also notarized and the
+ticket stapled to it, when LAZYBIRD_NOTARY_APPLE_ID and LAZYBIRD_NOTARY_PASSWORD (an app-specific password of that
+Apple ID) are set.
 """
 
 import argparse
@@ -91,6 +93,28 @@ def find_entitlements(name, release):
     return matches[0] if matches else None
 
 
+def notary_credentials(identity):
+    """The arguments that give notarytool its credentials, from the environment, or None."""
+    apple_id = os.environ.get("LAZYBIRD_NOTARY_APPLE_ID")
+    if not apple_id:
+        return None
+    team = re.search(r"\(([A-Z0-9]{10})\)$", identity)
+    if not team:
+        sys.exit(f"The team ID is not at the end of the identity {identity!r}, as in \"… (TEAMID)\".")
+    return ["--apple-id", apple_id, "--password", os.environ["LAZYBIRD_NOTARY_PASSWORD"], "--team-id", team.group(1)]
+
+
+def notarize(app, credentials):
+    with tempfile.TemporaryDirectory() as directory:
+        archive = Path(directory) / "Lazybird.zip"
+        run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, archive)
+        try:
+            run("xcrun", "notarytool", "submit", archive, "--wait", *credentials)
+        except subprocess.CalledProcessError:
+            sys.exit("Notarization failed; notarytool's message is above.")
+    run("xcrun", "stapler", "staple", app)
+
+
 def info_plist(version):
     return {
         "CFBundleDevelopmentRegion": "en",
@@ -133,7 +157,9 @@ def info_plist(version):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--sign", default="-", help="the signing identity; - signs ad hoc")
+    parser.add_argument(
+        "--sign", default=os.environ.get("LAZYBIRD_SIGN_IDENTITY") or "-", help="the signing identity; - signs ad hoc"
+    )
     parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
     args = parser.parse_args()
     release_signing = args.sign != "-"
@@ -228,6 +254,13 @@ def main():
         runtime = ["-o", "runtime"] if release_signing else []
         run(*sign, *runtime, *(["--entitlements", entitlements] if entitlements else []), app)
     run("codesign", "--verify", "--deep", "--strict", app)
+
+    credentials = notary_credentials(args.sign) if release_signing else None
+    if credentials:
+        print("Notarizing (this takes a few minutes)...")
+        notarize(app, credentials)
+    elif release_signing:
+        print("No notarization credentials are set, so the app is signed but not notarized.")
 
     size = output("du", "-sh", app).split()[0]
     print(f"Made {app} ({size}). Open it with: open {app}")

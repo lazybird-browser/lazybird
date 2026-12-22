@@ -38,6 +38,7 @@ ACLOCAL_PATH = { value = """{{
     [tools[t].path ~ '/share/aclocal' for t in ['conda:libtool', 'conda:autoconf-archive', 'conda:pkg-config'] if t in tools]
     | join(sep=':')
 }}""", tools = true }
+_.file = { path = ".env", redact = true }
 
 [hooks]
 # Checks Ladybird out on the first `mise install`. A postinstall hook runs even when every tool is installed already;

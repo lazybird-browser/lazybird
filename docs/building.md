@@ -64,6 +64,10 @@ at it with `LAZYBIRD_LADYBIRD_BUILD_DIR`.
 | `LAZYBIRD_CONTAINER_ENGINE`   | `podman` or `docker`, for `mise run test:linux`                  |
 | `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing)   |
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
+| `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
+| `LAZYBIRD_NOTARY_*`           | Notarization credentials for it; `script/bundle-macos --help`    |
+
+Set these in `.env`, which mise loads and Git ignores; `.env.example` lists the ones for signing.
 
 ## Updating dependencies
 
