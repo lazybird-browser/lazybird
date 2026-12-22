@@ -59,7 +59,7 @@ impl BrowserTest {
         self.cx
             .cx
             .update(|cx| Hub::open_window_with_privacy(WindowContents::Urls(urls), privacy, cx));
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         let window = self
             .windows()
             .into_iter()

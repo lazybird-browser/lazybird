@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
+use gpui::{Modifiers, Pixels, Point, TestAppContext, VisualTestContext, point, px, size};
 
 use super::BrowserTest;
 use crate::{
@@ -56,6 +56,12 @@ impl BrowserTest {
     }
 }
 
+/// Moves the pointer, and draws the frame that shows what the move changed.
+fn move_pointer(window: &mut VisualTestContext, position: Point<Pixels>) {
+    window.simulate_mouse_move(position, None, Modifiers::default());
+    window.run_until_parked_with_frame();
+}
+
 #[gpui::test]
 fn a_loaded_page_gets_the_button_that_pops_out_its_videos(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
@@ -100,7 +106,7 @@ fn the_speed_button_opens_into_a_menu_of_the_speeds(cx: &mut TestAppContext) {
     let mut window = test.open_picture_in_picture(tab);
     assert!(window.debug_bounds("picture-in-picture-speed").is_none());
 
-    window.simulate_mouse_move(point(px(200.), px(100.)), None, Modifiers::default());
+    move_pointer(&mut window, point(px(200.), px(100.)));
     let button = window
         .debug_bounds("picture-in-picture-speed")
         .expect("the controls show while the pointer moves over the window");
@@ -110,7 +116,7 @@ fn the_speed_button_opens_into_a_menu_of_the_speeds(cx: &mut TestAppContext) {
             .is_none()
     );
 
-    window.simulate_mouse_move(button.center(), None, Modifiers::default());
+    move_pointer(&mut window, button.center());
     let menu = window
         .debug_bounds("picture-in-picture-speed-menu")
         .expect("the menu opens over the speed button");
@@ -128,6 +134,7 @@ fn the_speed_button_opens_into_a_menu_of_the_speeds(cx: &mut TestAppContext) {
     assert!(faster.top() < normal.top());
 
     window.simulate_click(faster.center(), Modifiers::default());
+    window.run_until_parked_with_frame();
     let scripts = test.scripts_run_on(tab);
     assert_eq!(scripts.len(), 1);
     assert!(scripts[0].contains("video.playbackRate = 1.5;"));
@@ -145,7 +152,7 @@ fn the_speed_button_opens_into_a_menu_of_the_speeds(cx: &mut TestAppContext) {
             .is_some()
     );
 
-    window.simulate_mouse_move(point(px(100.), px(100.)), None, Modifiers::default());
+    move_pointer(&mut window, point(px(100.), px(100.)));
     test.wait(Duration::from_millis(500));
     assert!(
         window
@@ -165,14 +172,14 @@ fn the_volume_slider_shows_over_the_mute_button(cx: &mut TestAppContext) {
     let mut window = test.open_picture_in_picture(tab);
     let viewport = window.update(|window, _| window.viewport_size());
 
-    window.simulate_mouse_move(point(px(200.), px(100.)), None, Modifiers::default());
+    move_pointer(&mut window, point(px(200.), px(100.)));
     assert!(window.debug_bounds("picture-in-picture-volume").is_none());
 
     let mute_button = point(viewport.width - px(23.), viewport.height - px(23.));
-    window.simulate_mouse_move(mute_button, None, Modifiers::default());
+    move_pointer(&mut window, mute_button);
     assert!(window.debug_bounds("picture-in-picture-volume").is_some());
 
-    window.simulate_mouse_move(point(px(200.), px(100.)), None, Modifiers::default());
+    move_pointer(&mut window, point(px(200.), px(100.)));
     test.wait(Duration::from_millis(500));
     assert!(window.debug_bounds("picture-in-picture-volume").is_none());
 }

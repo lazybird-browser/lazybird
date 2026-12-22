@@ -1,4 +1,4 @@
-use gpui::{ClipboardEntry, Pixels, Point, TestAppContext, point, px};
+use gpui::{ClipboardEntry, Pixels, Platform as _, Point, TestAppContext, point, px};
 use serde_json::Value;
 
 use super::BrowserTest;
@@ -80,7 +80,11 @@ impl BrowserTest {
     }
 
     fn clipboard_png(&mut self) -> Vec<u8> {
-        let item = self.cx.read_from_clipboard().expect("something was copied");
+        let item = self
+            .cx
+            .platform()
+            .read_from_clipboard()
+            .expect("something was copied");
         match item.entries() {
             [ClipboardEntry::Image(image)] => image.bytes.clone(),
             entries => panic!("an image was not copied: {entries:?}"),

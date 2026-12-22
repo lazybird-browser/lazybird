@@ -194,7 +194,7 @@ fn browse_zed_themes_opens_the_picker_at_zeds_themes(cx: &mut TestAppContext) {
     test.browser
         .cx
         .update(|window, cx| window.dispatch_action(Box::new(BrowseThemes), cx));
-    test.browser.cx.run_until_parked();
+    test.browser.cx.run_until_parked_with_frame();
     assert!(test.browser.shows("extension-night"));
 
     // The picker's own shortcut goes to its list from there.

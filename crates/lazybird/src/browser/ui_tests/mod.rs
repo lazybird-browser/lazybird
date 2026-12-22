@@ -26,7 +26,8 @@ mod unloading;
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    App, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, WindowHandle,
+    App, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, TestBackgroundExecutorExt as _,
+    VisualTestContext, WindowHandle,
 };
 
 use super::{Browser, Privacy, WindowContents, page_popups::Entry};
@@ -62,7 +63,7 @@ impl BrowserTest {
             Hub::init_for_test(engine, cx);
             Hub::open_window_with_privacy(WindowContents::Urls(urls.clone()), privacy, cx);
         });
-        cx.run_until_parked();
+        cx.run_until_parked_with_frame();
         let window = cx
             .update(|cx| Hub::global(cx).handles().first().copied())
             .expect("the browser window opened");
@@ -138,12 +139,12 @@ impl BrowserTest {
     pub fn open_urls(&mut self, urls: &[&str]) {
         let urls = urls.iter().map(|url| url.to_string()).collect();
         self.cx.cx.update(|cx| Hub::open_urls(urls, cx));
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     pub fn send(&mut self, event: EngineEvent) {
         self.cx.cx.update(|cx| Hub::dispatch(event, cx));
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// Takes the commands that the window gave the engine since the last call. So each call returns only newer
@@ -171,7 +172,7 @@ impl BrowserTest {
             .window
             .update(&mut self.cx.cx, f)
             .expect("the window is open");
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         result
     }
 
@@ -189,7 +190,7 @@ impl BrowserTest {
         // GPUI needs a static string for the selector. A test asks for few selectors, so the leak is small.
         let selector: &'static str = Box::leak(selector.to_owned().into_boxed_str());
         self.cx.update(|window, _| window.refresh());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         self.cx.debug_bounds(selector)
     }
 
@@ -201,7 +202,7 @@ impl BrowserTest {
 
     /// The file the browser last asked the system to open in its default app.
     pub fn opened_file(&self) -> Option<std::path::PathBuf> {
-        self.cx.opened_path()
+        self.cx.platform().opened_path()
     }
 
     pub fn shows(&mut self, selector: &str) -> bool {
@@ -219,14 +220,14 @@ impl BrowserTest {
         self.cx
             .simulate_mouse_move(position, None, Modifiers::none());
         self.cx.simulate_click(position, Modifiers::none());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     pub fn hover(&mut self, selector: &str) {
         let position = self.center_of(selector);
         self.cx
             .simulate_mouse_move(position, None, Modifiers::none());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// `fraction` is the part of the width from the left edge, from 0 to 1. The click is at the vertical middle.
@@ -241,20 +242,20 @@ impl BrowserTest {
         self.cx
             .simulate_mouse_move(position, None, Modifiers::none());
         self.cx.simulate_click(position, Modifiers::none());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// The user resizes the window, as the platform reports it.
     pub fn resize(&mut self, size: gpui::Size<Pixels>) {
         self.cx.simulate_resize(size);
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     pub fn drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
         self.cx.simulate_mouse_move(from, None, Modifiers::none());
         self.cx
             .simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         // A real drag first moves less than GPUI's drag threshold. That move can render the window again before the
         // drag starts.
         self.cx.simulate_mouse_move(
@@ -262,16 +263,16 @@ impl BrowserTest {
             Some(MouseButton::Left),
             Modifiers::none(),
         );
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         for step in 1..=4 {
             let position = from + (to - from) * (step as f32 / 4.);
             self.cx
                 .simulate_mouse_move(position, Some(MouseButton::Left), Modifiers::none());
-            self.cx.run_until_parked();
+            self.cx.run_until_parked_with_frame();
         }
         self.cx
             .simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// The user drags files from another application into the window, through each point in turn. `end` says how the drag
@@ -289,22 +290,22 @@ impl BrowserTest {
             position: *first,
             paths: gpui::ExternalPaths(paths.iter().map(std::path::PathBuf::from).collect()),
         });
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
         for position in rest {
             self.cx.simulate_event(gpui::FileDropEvent::Pending {
                 position: *position,
             });
-            self.cx.run_until_parked();
+            self.cx.run_until_parked_with_frame();
         }
         if end == FileDragEnd::Drop {
             let position = *through.last().unwrap_or(first);
             self.cx
                 .simulate_event(gpui::FileDropEvent::Submit { position });
-            self.cx.run_until_parked();
+            self.cx.run_until_parked_with_frame();
         }
         // The system ends each drag with an exit, also after a drop.
         self.cx.simulate_event(gpui::FileDropEvent::Exited);
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     pub fn scale_factor(&mut self) -> f32 {
@@ -319,7 +320,7 @@ impl BrowserTest {
             .simulate_mouse_down(position, MouseButton::Right, Modifiers::none());
         self.cx
             .simulate_mouse_up(position, MouseButton::Right, Modifiers::none());
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// The user scrolls a touchpad over the point, in pixels. A positive `delta_y` moves the content down.
@@ -331,24 +332,24 @@ impl BrowserTest {
             delta: gpui::ScrollDelta::Pixels(gpui::point(gpui::px(0.), gpui::px(delta_y))),
             ..Default::default()
         });
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// `keystrokes` uses the keystroke format of GPUI, for example `secondary-alt-u escape`.
     pub fn keys(&mut self, keystrokes: &str) {
         self.cx.simulate_keystrokes(keystrokes);
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     pub fn type_text(&mut self, text: &str) {
         self.cx.simulate_input(text);
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 
     /// Advances the test clock, so timers fire. No real time passes.
     pub fn wait(&mut self, duration: Duration) {
-        self.cx.executor().advance_clock(duration);
-        self.cx.run_until_parked();
+        self.cx.background_executor().advance_clock(duration);
+        self.cx.run_until_parked_with_frame();
     }
 
     /// The `bool` is whether the user can pick the item. An item of a submenu has the name of the submenu in front, for
@@ -415,6 +416,6 @@ impl BrowserTest {
         assert!(enabled, "the menu item {path:?} can't be picked");
         self.update(|browser, _, cx| browser.close_page_popup(cx));
         self.cx.update(|window, cx| on_click(window, cx));
-        self.cx.run_until_parked();
+        self.cx.run_until_parked_with_frame();
     }
 }
