@@ -221,6 +221,7 @@ impl Browser {
         let button = |id: (&'static str, u64), icon: IconName, tooltip: &'static str| {
             div()
                 .id(id)
+                .debug_selector(move || format!("{}-{}", id.0, id.1))
                 .flex_none()
                 .size(px(26.))
                 .flex()
@@ -238,7 +239,11 @@ impl Browser {
         let downloads = self.downloads.clone();
         let act = move |action: DownloadAction| {
             let downloads = downloads.clone();
-            move |_: &ClickEvent, _: &mut Window, cx: &mut App| downloads.read(cx).act(id, action)
+            move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                // A click on a button would otherwise also reach the row, which opens the file.
+                cx.stop_propagation();
+                downloads.read(cx).act(id, action)
+            }
         };
 
         div()
@@ -254,11 +259,8 @@ impl Browser {
             .hover(|this| this.bg(theme.hover.opacity(0.6)))
             .when(is_done, |this| {
                 let path = path.clone();
-                this.cursor_pointer().on_click(move |event, _, cx| {
-                    if event.click_count() == 2 {
-                        cx.open_with_system(&path)
-                    }
-                })
+                this.cursor_pointer()
+                    .on_click(move |_, _, cx| cx.open_with_system(&path))
             })
             .child(
                 div()
@@ -371,7 +373,10 @@ impl Browser {
                                 IconName::FolderOpen,
                                 crate::platform_text::SHOW_IN_FILE_MANAGER,
                             )
-                            .on_click(move |_, _, cx| cx.reveal_path(&path)),
+                            .on_click(move |_, _, cx| {
+                                cx.stop_propagation();
+                                cx.reveal_path(&path)
+                            }),
                         )
                     })
                     .when(!item.status.is_active(), |this| {

@@ -192,6 +192,11 @@ impl BrowserTest {
         self.cx.debug_bounds(selector)
     }
 
+    /// The file the browser last asked the system to open in its default app.
+    pub fn opened_file(&self) -> Option<std::path::PathBuf> {
+        self.cx.opened_path()
+    }
+
     pub fn shows(&mut self, selector: &str) -> bool {
         self.find(selector).is_some()
     }

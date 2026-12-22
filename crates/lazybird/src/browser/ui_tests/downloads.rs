@@ -101,6 +101,38 @@ fn clear_finished_removes_the_downloads_that_ended(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn clicking_a_finished_download_opens_the_file(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(download(1, DownloadStatus::Completed));
+    test.send(download(2, DownloadStatus::InProgress));
+    test.keys("secondary-shift-j");
+
+    test.click_across("download-2", 0.3);
+    assert_eq!(test.opened_file(), None, "an unfinished file does not open");
+
+    test.click_across("download-1", 0.3);
+    assert_eq!(test.opened_file(), Some("/tmp/file-1.zip".into()));
+}
+
+#[gpui::test]
+fn a_download_button_does_not_also_open_the_file(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(download(1, DownloadStatus::Completed));
+    test.keys("secondary-shift-j");
+    test.commands();
+
+    test.click("remove-1");
+    assert_eq!(
+        test.commands(),
+        [Command::DownloadAction {
+            id: 1,
+            action: DownloadAction::Remove
+        }]
+    );
+    assert_eq!(test.opened_file(), None);
+}
+
+#[gpui::test]
 fn show_all_downloads_opens_ladybirds_downloads_page(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.keys("secondary-shift-j");
