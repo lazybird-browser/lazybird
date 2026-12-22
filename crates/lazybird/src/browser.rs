@@ -1283,7 +1283,6 @@ impl Render for Browser {
             .children(self.render_passkey_prompt(theme, cx))
             .children(self.render_page_bubbles(theme, cx))
             .children(self.render_site_settings(theme, cx))
-            .children(self.render_downloads_panel(theme, cx))
             .children(self.render_extensions_panel(theme, cx))
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))

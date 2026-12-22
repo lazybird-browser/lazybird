@@ -192,6 +192,12 @@ impl BrowserTest {
         self.cx.debug_bounds(selector)
     }
 
+    /// Unlike `find`, this draws no new frame. So it sees what the user saw after the last input.
+    pub fn find_as_drawn(&mut self, selector: &str) -> Option<Bounds<Pixels>> {
+        let selector: &'static str = Box::leak(selector.to_owned().into_boxed_str());
+        self.cx.debug_bounds(selector)
+    }
+
     /// The file the browser last asked the system to open in its default app.
     pub fn opened_file(&self) -> Option<std::path::PathBuf> {
         self.cx.opened_path()

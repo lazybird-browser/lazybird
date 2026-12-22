@@ -198,6 +198,7 @@ impl Browser {
             .on_click(
                 cx.listener(|this, _, window, cx| this.show_downloads(&ShowDownloads, window, cx)),
             )
+            .children(self.render_downloads_panel(theme, cx))
             .into_any_element()
     }
 }

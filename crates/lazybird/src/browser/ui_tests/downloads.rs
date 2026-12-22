@@ -1,7 +1,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, Download, DownloadAction, DownloadStatus, EngineEvent};
+use crate::engine::{Command, Download, DownloadAction, DownloadStatus, EngineEvent, TabSettings};
 
 fn download(id: u64, status: DownloadStatus) -> EngineEvent {
     EngineEvent::DownloadChanged(Download {
@@ -58,6 +58,32 @@ fn the_downloads_key_opens_and_closes_the_panel_in_the_window(cx: &mut TestAppCo
     test.keys("secondary-shift-j");
     test.keys("escape");
     assert!(!test.shows("downloads-panel"));
+}
+
+#[gpui::test]
+fn the_panel_hangs_from_the_button_in_its_first_frame(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-shift-j");
+    let button = test.find_as_drawn("downloads-button").unwrap();
+    let panel = test.find_as_drawn("downloads-panel").unwrap();
+    assert_eq!(panel.right(), button.right());
+    assert!(panel.top() > button.bottom());
+}
+
+#[gpui::test]
+fn the_panel_stands_above_the_button_in_the_sidebar_in_its_first_frame(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(EngineEvent::TabSettings(TabSettings {
+        vertical_tabs: true,
+        vertical_tabs_expanded: true,
+        everything_in_sidebar: true,
+        ..TabSettings::default()
+    }));
+    test.keys("secondary-shift-j");
+    let button = test.find_as_drawn("downloads-button").unwrap();
+    let panel = test.find_as_drawn("downloads-panel").unwrap();
+    assert_eq!(panel.left(), button.left());
+    assert!(panel.bottom() < button.top());
 }
 
 #[gpui::test]

@@ -1,6 +1,6 @@
 use gpui::{
     Anchor, AnyElement, App, ClickEvent, Context, FocusHandle, KeyDownEvent, MouseButton,
-    SharedString, Window, anchored, deferred, div, point, prelude::*, px, relative,
+    SharedString, Window, anchored, deferred, div, prelude::*, px, relative,
 };
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
@@ -175,29 +175,28 @@ impl Browser {
             .child(div().mx_3().h(px(1.)).bg(theme.border))
             .child(show_all);
 
-        // The panel hangs under the button in the toolbar, and stands above it in the sidebar's footer.
-        let button = self.downloads_button.get();
-        let (position, corner) = if self.toolbar_in_sidebar() {
-            (
-                point(button.left(), button.top() - px(6.)),
-                Anchor::BottomLeft,
-            )
+        // The panel is drawn inside the downloads button, so it takes the button's place from the same layout. Bounds
+        // that the button records as it paints are a frame late, and the button only shows once the panel opens.
+        // It hangs under the button in the toolbar, and stands above it in the sidebar's footer.
+        let (anchor, corner) = if self.toolbar_in_sidebar() {
+            (div().left_0().top(px(-6.)), Anchor::BottomLeft)
         } else {
-            (
-                point(button.right(), button.bottom() + px(6.)),
-                Anchor::TopRight,
-            )
+            (div().right_0().bottom(px(-6.)), Anchor::TopRight)
         };
         Some(
-            deferred(
-                anchored()
-                    .position(position)
-                    .anchor(corner)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(card),
-            )
-            .with_priority(1)
-            .into_any_element(),
+            anchor
+                .absolute()
+                .size_0()
+                .child(
+                    deferred(
+                        anchored()
+                            .anchor(corner)
+                            .snap_to_window_with_margin(px(8.))
+                            .child(card),
+                    )
+                    .with_priority(1),
+                )
+                .into_any_element(),
         )
     }
 
