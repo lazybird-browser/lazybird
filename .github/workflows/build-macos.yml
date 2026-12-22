@@ -1,0 +1,196 @@
+name: Build for macOS
+
+# Builds Lazybird.app and uploads it, in a disk image, as the artifact `lazybird-macos`. The nightly and release workflows call
+# this one. With the secrets MACOS_CERTIFICATE_P12 (the Developer ID certificate and key, as base64) and
+# MACOS_CERTIFICATE_PASSWORD, the app is signed with that certificate, and notarized with NOTARY_APPLE_ID and
+# NOTARY_PASSWORD (an app-specific password). Without a certificate, it is signed ad hoc.
+
+on:
+  workflow_call:
+    inputs:
+      dmg_name:
+        description: The name of the disk image in the artifact
+        required: true
+        type: string
+      save_caches:
+        description: Whether to save the compiler caches for later builds
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      signed:
+        description: Whether the app is signed with a Developer ID, not ad hoc
+        value: ${{ jobs.build.outputs.signed }}
+    secrets:
+      MACOS_CERTIFICATE_P12:
+        required: false
+      MACOS_CERTIFICATE_PASSWORD:
+        required: false
+      NOTARY_APPLE_ID:
+        required: false
+      NOTARY_PASSWORD:
+        required: false
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 360
+    outputs:
+      signed: ${{ steps.signing.outputs.signed }}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 3G
+      # Xcode is installed fresh on each runner, so ccache's default check of the compiler's modification time would
+      # miss every time.
+      CCACHE_COMPILERCHECK: "%compiler% -v"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: 2G
+      SCCACHE_IDLE_TIMEOUT: "0"
+      RUSTC_WRAPPER: sccache
+      VCPKG_CACHE_DIR: ${{ github.workspace }}/third_party/ladybird/Build/caches/vcpkg-binary-cache
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+
+      - uses: maxim-lobanov/setup-xcode@v1.7.0
+        with:
+          xcode-version: latest-stable
+
+      # Ladybird's build takes far more disk than the runner has free at the start.
+      - name: Free disk space
+        run: |
+          df -h /
+          for xcode in /Applications/Xcode_*.app; do
+            [ "$(realpath "$xcode")" = "$(realpath "$(xcode-select -p)/../..")" ] || sudo rm -rf "$xcode"
+          done
+          xcrun simctl runtime delete all || true
+          sudo rm -rf "${ANDROID_HOME:-/nonexistent}" ~/.dotnet /usr/local/share/dotnet || true
+          df -h /
+
+      - uses: jdx/mise-action@v5.6.2
+
+      - name: Install sccache
+        run: brew install sccache
+
+      - name: Date stamp
+        id: stamp
+        run: echo "value=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .ccache
+          key: ccache-macos-${{ steps.stamp.outputs.value }}
+          restore-keys: ccache-macos-
+
+      - name: Restore sccache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .sccache
+          key: sccache-macos-${{ steps.stamp.outputs.value }}
+          restore-keys: sccache-macos-
+
+      - name: Restore vcpkg's binary cache
+        id: vcpkg
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE_DIR }}
+          key: vcpkg-macos-${{ hashFiles('mise.toml', 'third_party/ladybird/vcpkg.json', 'third_party/ladybird/Meta/CMake/vcpkg/**') }}
+          restore-keys: vcpkg-macos-
+
+      - name: Build Ladybird and the bridge
+        run: |
+          ccache -z
+          script/build-ladybird --portable
+          ccache -s
+
+      - name: Set up signing
+        id: signing
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
+        run: |
+          if [ -z "$CERTIFICATE_P12" ]; then
+            echo "No certificate is set, so the app is signed ad hoc."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 24)
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          echo "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -f pkcs12 \
+            -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+
+          identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: .*"' | head -1 | tr -d '"')
+          if [ -z "$identity" ]; then
+            echo "::error::The certificate has no Developer ID Application identity."
+            exit 1
+          fi
+          echo "LAZYBIRD_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+          if [ -n "$NOTARY_APPLE_ID" ]; then
+            {
+              echo "LAZYBIRD_NOTARY_APPLE_ID=$NOTARY_APPLE_ID"
+              echo "LAZYBIRD_NOTARY_PASSWORD=$NOTARY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "::warning::No notarization credentials are set, so the app is signed but not notarized."
+          fi
+
+      - name: Put Lazybird.app and its disk image together
+        run: script/bundle-macos --dmg
+
+      - name: Remove the signing keychain
+        if: ${{ always() && steps.signing.outputs.signed == 'true' }}
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+
+      - name: Name the disk image
+        run: |
+          mkdir dist
+          mv target/release/Lazybird.dmg "dist/${{ inputs.dmg_name }}"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: lazybird-macos
+          path: dist/${{ inputs.dmg_name }}
+          if-no-files-found: error
+
+      - name: Prune old ccache entries
+        if: ${{ inputs.save_caches }}
+        run: ccache --evict-older-than=7d
+
+      - name: Stop sccache
+        if: ${{ inputs.save_caches }}
+        run: sccache --stop-server || true
+
+      - name: Save ccache
+        if: ${{ inputs.save_caches }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .ccache
+          key: ccache-macos-${{ steps.stamp.outputs.value }}
+
+      - name: Save sccache
+        if: ${{ inputs.save_caches }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .sccache
+          key: sccache-macos-${{ steps.stamp.outputs.value }}
+
+      - name: Save vcpkg's binary cache
+        if: ${{ inputs.save_caches && steps.vcpkg.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE_DIR }}
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}

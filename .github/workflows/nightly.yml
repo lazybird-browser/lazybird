@@ -1,0 +1,73 @@
+name: Nightly
+
+# Builds `main` each night, when it has changed, and puts the build in the `nightly` pre-release, in place of the last
+# one.
+
+on:
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
+    steps:
+      - name: Compare main with the last nightly
+        id: compare
+        run: |
+          last=$(git ls-remote "https://github.com/${{ github.repository }}.git" refs/tags/nightly | cut -f1)
+          if [ "${{ github.event_name }}" = workflow_dispatch ] || [ "$last" != "${{ github.sha }}" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main has not changed since the last nightly."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  macos:
+    needs: check
+    if: ${{ needs.check.outputs.changed == 'true' }}
+    uses: ./.github/workflows/build-macos.yml
+    secrets: inherit
+    with:
+      dmg_name: Lazybird-nightly-macos-arm64.dmg
+      save_caches: true
+
+  publish:
+    needs: macos
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: lazybird-macos
+          path: dist
+
+      - name: Replace the nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ needs.macos.outputs.signed }}
+        run: |
+          notes="Built from ${GITHUB_SHA::10} on $(date -u '+%Y-%m-%d %H:%M UTC')."
+          if [ "$SIGNED" != true ]; then
+            notes="$notes
+
+          This build is signed ad hoc, not by an Apple developer, so macOS refuses to open it at first. After copying it to
+          Applications, run \`xattr -dr com.apple.quarantine /Applications/Lazybird.app\`, or open it once and allow it in System
+          Settings, Privacy & Security."
+          fi
+          git tag -f nightly "$GITHUB_SHA"
+          git push -f origin refs/tags/nightly
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release edit nightly --prerelease --title "Nightly" --notes "$notes"
+          else
+            gh release create nightly --prerelease --title "Nightly" --notes "$notes" --verify-tag
+          fi
+          gh release upload nightly dist/* --clobber

@@ -51,6 +51,26 @@ takes an hour or more; the container's volume keeps the build for later runs.
 `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point Lazybird
 at it with `LAZYBIRD_LADYBIRD_BUILD_DIR`.
 
+## Nightly and release builds
+
+GitHub Actions builds `Lazybird.app` with `script/build-ladybird --portable`, which compiles for every Apple Silicon
+Mac and not only the runner's CPU, and then `script/bundle-macos --dmg`, and gives out the disk image. With these
+repository secrets, the app is signed with a Developer ID and notarized; without them, it is signed ad hoc:
+
+| Secret                       | What it holds                                                         |
+| ---------------------------- | --------------------------------------------------------------------- |
+| `MACOS_CERTIFICATE_P12`      | The Developer ID Application certificate and its key, as base64       |
+| `MACOS_CERTIFICATE_PASSWORD` | The password of that `.p12` file                                      |
+| `NOTARY_APPLE_ID`            | The Apple ID to notarize with                                         |
+| `NOTARY_PASSWORD`            | An app-specific password of that Apple ID                             |
+
+- `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
+  it by hand from the Actions tab to build now.
+- `release.yml` runs when a tag such as `v0.2.0` is pushed. The tag must match the version in `Cargo.toml`. It makes a
+  draft release, which you publish by hand.
+
+The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it.
+
 ## Environment variables
 
 | Variable                      | What it does                                                     |
