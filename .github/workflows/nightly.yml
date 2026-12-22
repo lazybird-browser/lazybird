@@ -37,8 +37,18 @@ jobs:
       dmg_name: Lazybird-nightly-macos-arm64.dmg
       save_caches: true
 
+  linux:
+    needs: check
+    if: ${{ needs.check.outputs.changed == 'true' }}
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      tarball_name: Lazybird-nightly-linux-x86_64.tar.gz
+      save_caches: true
+
+  # A failed Linux build leaves the macOS one to publish, and the other way round.
   publish:
-    needs: macos
+    needs: [macos, linux]
+    if: ${{ !cancelled() && (needs.macos.result == 'success' || needs.linux.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -47,16 +57,24 @@ jobs:
 
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: lazybird-macos
+          pattern: lazybird-*
+          merge-multiple: true
           path: dist
 
       - name: Replace the nightly release
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ needs.macos.outputs.signed }}
+          GLIBC: ${{ needs.linux.outputs.glibc }}
         run: |
           notes="Built from ${GITHUB_SHA::10} on $(date -u '+%Y-%m-%d %H:%M UTC')."
-          if [ "$SIGNED" != true ]; then
+          if [ -n "$GLIBC" ]; then
+            notes="$notes
+
+          The Linux build needs glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Unpack it and run
+          \`Lazybird/bin/lazybird\`."
+          fi
+          if [ -n "$SIGNED" ] && [ "$SIGNED" != true ]; then
             notes="$notes
 
           This build is signed ad hoc, not by an Apple developer, so macOS refuses to open it at first. After copying it to

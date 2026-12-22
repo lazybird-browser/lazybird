@@ -65,6 +65,10 @@ repository secrets, the app is signed with a Developer ID and notarized; without
 | `NOTARY_APPLE_ID`            | The Apple ID to notarize with                                         |
 | `NOTARY_PASSWORD`            | An app-specific password of that Apple ID                             |
 
+For Linux, `build-linux.yml` builds in the Fedora container of `script/linux/Containerfile`, as `mise run test:linux`
+does, and `script/bundle-linux --tarball` packages it for x86_64. The tarball needs a glibc at least as new as Fedora
+45's; the release notes give its version.
+
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   it by hand from the Actions tab to build now.
 - `release.yml` runs when a tag such as `v0.2.0` is pushed. The tag must match the version in `Cargo.toml`. It makes a

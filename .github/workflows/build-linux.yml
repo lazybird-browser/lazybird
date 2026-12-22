@@ -1,0 +1,127 @@
+name: Build for Linux
+
+# Builds Lazybird for x86_64 Linux in the Fedora container of script/linux/Containerfile, as `mise run test:linux` does,
+# and uploads Lazybird.tar.gz as the artifact `lazybird-linux`. The nightly and release workflows call this one.
+
+on:
+  workflow_call:
+    inputs:
+      tarball_name:
+        description: The name of the tarball in the artifact
+        required: true
+        type: string
+      save_caches:
+        description: Whether to save the compiler caches for later builds
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      glibc:
+        description: The version of glibc that the build needs at least
+        value: ${{ jobs.build.outputs.glibc }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    outputs:
+      glibc: ${{ steps.glibc.outputs.version }}
+    env:
+      VCPKG_CACHE_DIR: ${{ github.workspace }}/third_party/ladybird/Build/caches/vcpkg-binary-cache
+
+    steps:
+      # The container runs on the runner's disk, which has too little free for Ladybird's build until the preinstalled
+      # SDKs are gone. A job container could not remove them, so the build runs in `docker run`.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force >/dev/null
+          df -h /
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: true
+
+      - name: Build the container image
+        run: docker build -t lazybird-linux -f script/linux/Containerfile script/linux
+
+      - name: Date stamp
+        id: stamp
+        run: echo "value=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .ccache
+          key: ccache-linux-${{ steps.stamp.outputs.value }}
+          restore-keys: ccache-linux-
+
+      - name: Restore vcpkg's binary cache
+        id: vcpkg
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE_DIR }}
+          key: vcpkg-linux-${{ hashFiles('mise.toml', 'script/linux/Containerfile', 'third_party/ladybird/vcpkg.json', 'third_party/ladybird/Meta/CMake/vcpkg/**') }}
+          restore-keys: vcpkg-linux-
+
+      - name: Build and package
+        run: |
+          mkdir -p .ccache "$RUNNER_TEMP/home"
+          docker run --rm --init \
+            -v "$GITHUB_WORKSPACE:/work/lazybird" \
+            -v "$RUNNER_TEMP/home:/work/home" \
+            -e CCACHE_DIR=/work/lazybird/.ccache \
+            -e CCACHE_MAXSIZE=3G \
+            -e CCACHE_COMPILERCHECK="%compiler% -v" \
+            -e RUNNER_OWNER="$(id -u):$(id -g)" \
+            lazybird-linux sh -c '
+              set -e
+              # The checkout belongs to the runner user, not to the container root that Git runs as.
+              git config --global --add safe.directory "*"
+              mise trust --quiet
+              mise install --quiet
+              ccache -z
+              mise exec -- script/build-ladybird --portable
+              ccache -s
+              mise exec -- script/bundle-linux --tarball
+              ldd --version | head -1 | grep -o "[0-9.]*$" > target/release/glibc-version
+              # What the container wrote belongs to root, which the later steps on the runner cannot move or prune.
+              chown -R "$RUNNER_OWNER" target .ccache third_party/ladybird/Build/caches
+            '
+          df -h /
+
+      - name: Read the glibc version
+        id: glibc
+        run: echo "version=$(cat target/release/glibc-version)" >> "$GITHUB_OUTPUT"
+
+      - name: Name the tarball
+        run: |
+          mkdir dist
+          mv target/release/Lazybird.tar.gz "dist/${{ inputs.tarball_name }}"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: lazybird-linux
+          path: dist/${{ inputs.tarball_name }}
+          if-no-files-found: error
+
+      - name: Prune old ccache entries
+        if: ${{ inputs.save_caches }}
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE/.ccache:/ccache" -e CCACHE_DIR=/ccache -e RUNNER_OWNER="$(id -u):$(id -g)" \
+            lazybird-linux sh -c 'ccache --evict-older-than=7d && chown -R "$RUNNER_OWNER" /ccache'
+
+      - name: Save ccache
+        if: ${{ inputs.save_caches }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .ccache
+          key: ccache-linux-${{ steps.stamp.outputs.value }}
+
+      - name: Save vcpkg's binary cache
+        if: ${{ inputs.save_caches && steps.vcpkg.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE_DIR }}
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}

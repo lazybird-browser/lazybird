@@ -32,8 +32,14 @@ jobs:
     with:
       dmg_name: Lazybird-${{ needs.check.outputs.version }}-macos-arm64.dmg
 
+  linux:
+    needs: check
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      tarball_name: Lazybird-${{ needs.check.outputs.version }}-linux-x86_64.tar.gz
+
   publish:
-    needs: macos
+    needs: [macos, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -42,10 +48,16 @@ jobs:
 
       - uses: actions/download-artifact@v8.0.2
         with:
-          name: lazybird-macos
+          pattern: lazybird-*
+          merge-multiple: true
           path: dist
 
       - name: Make a draft release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --generate-notes --title "Lazybird $GITHUB_REF_NAME"
+          GLIBC: ${{ needs.linux.outputs.glibc }}
+        run: |
+          notes="The Linux build needs glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Unpack it
+          and run \`Lazybird/bin/lazybird\`."
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Lazybird $GITHUB_REF_NAME" \
+            --notes "$notes" --generate-notes
