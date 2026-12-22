@@ -650,6 +650,19 @@ typedef struct {
 #define LB_TAB_INDICATOR_USING_LOCATION (1u << 1)
 #define LB_TAB_INDICATOR_USING_MICROPHONE (1u << 2)
 #define LB_TAB_INDICATOR_USING_CAMERA (1u << 3)
+#define LB_TAB_INDICATOR_SHARING_DISPLAY (1u << 4)
+
+typedef enum {
+    LB_SHARED_DISPLAY_SCREEN = 0,
+    LB_SHARED_DISPLAY_WINDOW,
+} LbSharedDisplayKind;
+
+// A screen or a window that the page of a tab captures.
+typedef struct {
+    uint32_t kind; // LbSharedDisplayKind
+    // The name of the screen or the title of the window, which can be empty.
+    LbString label;
+} LbSharedDisplay;
 
 // The settings in the Tabs section of about:settings that the interface of the shell follows.
 typedef struct {
@@ -913,6 +926,9 @@ typedef struct {
     void (*session_history)(void* context, LbTabId tab, bool back, LbSessionHistoryEntry const* entries, size_t entry_count);
     // The user clicked a notification of the tab's page. The shell brings the tab and its window to the front.
     void (*show_tab)(void* context, LbTabId tab);
+    // What the tab shares changed. The engine calls this before it sets LB_TAB_INDICATOR_SHARING_DISPLAY, and with no
+    // displays once the indicator goes off. The displays are valid for the call.
+    void (*display_sharing_changed)(void* context, LbTabId tab, LbSharedDisplay const* displays, size_t display_count);
 } LbCallbacks;
 
 typedef struct {
@@ -1071,6 +1087,8 @@ LB_API void lb_engine_record_notifications(void);
 // For the automation channel only. Clicks the last kept notification with this title, as the user would.
 LB_API void lb_engine_click_notification(char const* title, size_t title_length);
 LB_API void lb_tab_set_muted(LbTabId tab, bool muted);
+// Ends the tab's capture of screens and windows. The page sees its tracks end.
+LB_API void lb_tab_stop_sharing_display(LbTabId tab);
 // Starts or stops the `site_settings` callbacks for the tab.
 LB_API void lb_tab_watch_site_settings(LbTabId tab, bool watch);
 // These change a setting of the site of the tab's page. Without `has_policy`, autoplay goes back to the default. A

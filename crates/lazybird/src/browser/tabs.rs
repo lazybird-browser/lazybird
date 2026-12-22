@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use gpui::{AnyElement, ClipboardItem, Context, WeakEntity, Window, div, prelude::*, px};
+use gpui::{
+    AnyElement, ClipboardItem, Context, SharedString, WeakEntity, Window, div, prelude::*, px,
+};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
@@ -69,6 +71,7 @@ impl Browser {
         };
         let pinned = self.tabs[index].pinned;
         let muted = self.tabs[index].muted;
+        let sharing_display = self.tabs[index].indicators.sharing_display;
         let unloaded = self.tabs[index].unloaded;
         let url = self.tabs[index].url.to_string();
         let has_others = self
@@ -125,6 +128,14 @@ impl Browser {
             )
             // A tab that has not loaded has no page to mute yet.
             .enabled(!unloaded),
+        ];
+        if sharing_display {
+            entries.push(Entry::item(
+                "Stop Sharing",
+                on_browser(&browser, move |this, _, _| this.stop_sharing_display(tab)),
+            ));
+        }
+        entries.extend([
             Entry::item(
                 unload_label(unload_check),
                 on_browser(&browser, move |this, window, cx| {
@@ -211,7 +222,7 @@ impl Browser {
                 }),
             )
             .enabled(has_below),
-        ];
+        ]);
         // The entries that move the tab to another window go after the split's entries.
         let at = entries
             .iter()
@@ -265,6 +276,12 @@ impl Browser {
         cx.notify();
     }
 
+    fn stop_sharing_display(&mut self, tab: TabId) {
+        if let Some(engine) = &self.engine {
+            engine.stop_sharing_display(tab);
+        }
+    }
+
     /// A muted tab keeps its sound button, because the user unmutes the tab with it.
     pub(super) fn render_tab_indicators(
         &self,
@@ -275,6 +292,7 @@ impl Browser {
         let indicators = tab.indicators;
         let shows_audio = indicators.playing_audio || tab.muted;
         if !shows_audio
+            && !indicators.sharing_display
             && !indicators.using_camera
             && !indicators.using_microphone
             && !indicators.using_location
@@ -295,6 +313,34 @@ impl Browser {
                 .flex()
                 .items_center()
                 .gap_1()
+                .when(indicators.sharing_display, |this| {
+                    let tooltip: SharedString = stop_sharing_tooltip(&tab.shared_displays).into();
+                    this.child(
+                        div()
+                            .id(("tab-stop-sharing", id))
+                            .debug_selector(move || format!("tab-stop-sharing-{id}"))
+                            .flex_none()
+                            .size(px(18.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_sm()
+                            .text_color(recording)
+                            .hover(|this| this.bg(theme.hover))
+                            .child(Icon::new(IconName::ScreenShare).size(px(13.)))
+                            .tooltip(move |window, cx| {
+                                gpui_component::tooltip::Tooltip::new(tooltip.clone())
+                                    .build(window, cx)
+                            })
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| {
+                                cx.stop_propagation()
+                            })
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.stop_sharing_display(id);
+                            })),
+                    )
+                })
                 .when(indicators.using_camera, |this| {
                     this.child(status_icon(IconName::Video, recording.into()))
                 })
@@ -362,7 +408,7 @@ impl Browser {
             .bg(theme.surface)
             .border_1()
             .border_color(theme.border);
-        if indicators.using_camera || indicators.using_microphone {
+        if indicators.using_camera || indicators.using_microphone || indicators.sharing_display {
             return Some(
                 badge
                     .child(
@@ -491,5 +537,46 @@ impl Browser {
         self.tabs.insert(to, moved);
         self.prune_groups();
         cx.notify();
+    }
+}
+
+fn stop_sharing_tooltip(displays: &[crate::engine::SharedDisplay]) -> String {
+    use crate::engine::SharedDisplayKind;
+    match displays {
+        [display] if !display.label.is_empty() => format!("Stop Sharing “{}”", display.label),
+        [display] => match display.kind {
+            SharedDisplayKind::Screen => "Stop Sharing Your Screen".to_owned(),
+            SharedDisplayKind::Window => "Stop Sharing a Window".to_owned(),
+        },
+        _ => "Stop Sharing".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::stop_sharing_tooltip;
+    use crate::engine::{SharedDisplay, SharedDisplayKind};
+
+    #[test]
+    fn the_stop_button_names_what_the_tab_shares() {
+        let display = |kind, label: &str| SharedDisplay {
+            kind,
+            label: label.to_owned(),
+        };
+        assert_eq!(
+            stop_sharing_tooltip(&[display(SharedDisplayKind::Window, "Notes")]),
+            "Stop Sharing “Notes”"
+        );
+        assert_eq!(
+            stop_sharing_tooltip(&[display(SharedDisplayKind::Screen, "")]),
+            "Stop Sharing Your Screen"
+        );
+        assert_eq!(
+            stop_sharing_tooltip(&[
+                display(SharedDisplayKind::Screen, "Built-in Display"),
+                display(SharedDisplayKind::Window, "Notes"),
+            ]),
+            "Stop Sharing"
+        );
     }
 }

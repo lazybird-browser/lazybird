@@ -876,6 +876,7 @@ impl Hub {
             | EngineEvent::ValidationMessage { tab, .. }
             | EngineEvent::TooltipChanged { tab, .. }
             | EngineEvent::TabIndicators { tab, .. }
+            | EngineEvent::DisplaySharing { tab, .. }
             | EngineEvent::ExternalUrlConfirmation(tab, _)
             | EngineEvent::PasteConfirmation { tab, .. }
             | EngineEvent::PasteConfirmationCancelled { tab, .. }

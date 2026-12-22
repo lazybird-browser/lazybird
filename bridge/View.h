@@ -131,6 +131,7 @@ private:
     void send_navigation_state();
     void send_screenshot(u64 request_id, Gfx::Bitmap const*);
     void send_tab_indicators();
+    void send_shared_displays();
     void send_site_settings();
     void install_navigation_hooks();
     void install_pointer_hooks();
@@ -161,6 +162,7 @@ private:
     // Ladybird reports the page's background with every frame. The shell hears only of a change.
     Optional<u32> m_reported_page_background;
     bool m_reported_muted { false };
+    Vector<ScreenCapture::SourceDescription> m_reported_shared_displays;
     bool m_watches_site_settings { false };
     bool m_activates_new_tab { true };
     // Ladybird decides that a middle-click or a ⌘-click opens its link in a background tab, but does not pass that on

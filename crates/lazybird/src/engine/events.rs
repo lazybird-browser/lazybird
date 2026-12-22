@@ -139,6 +139,11 @@ pub enum EngineEvent {
         back: bool,
         entries: Vec<SessionHistoryEntry>,
     },
+    /// What the tab shares changed. It shares nothing once the indicator goes off.
+    DisplaySharing {
+        tab: TabId,
+        displays: Vec<SharedDisplay>,
+    },
     /// The user asked to install an extension. The shell asks the user for the file and gives it to
     /// [`Engine::install_extension`].
     ChooseExtensionFile,
@@ -487,6 +492,22 @@ pub struct TabIndicators {
     pub using_location: bool,
     pub using_microphone: bool,
     pub using_camera: bool,
+    /// The page captures a screen or a window. [`EngineEvent::DisplaySharing`] says which, before this is set.
+    pub sharing_display: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SharedDisplayKind {
+    Screen,
+    Window,
+}
+
+/// A screen or a window that the page of a tab captures.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SharedDisplay {
+    pub kind: SharedDisplayKind,
+    /// The name of the screen or the title of the window, which can be empty.
+    pub label: String,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

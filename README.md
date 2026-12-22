@@ -161,6 +161,7 @@ _Note:_ This will probably not work on every video.
 - Unit and e2e test suites
 - Mute/unmute tabs
 - Trackpad back/forward navigation and zoom
+- Screen sharing: the system picks the screen or window to share, and a red button on the tab stops it
 - Drag files from another app onto a page's drop zone to upload them, or onto the new tab page to open them (a file dropped elsewhere on a page doesn't open yet)
 
 ### Not included

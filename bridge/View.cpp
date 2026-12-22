@@ -1063,6 +1063,9 @@ void View::send_tab_indicators()
         indicators |= LB_TAB_INDICATOR_USING_MICROPHONE;
     if (tab_indicator_visible(WebView::TabIndicator::UsingCamera))
         indicators |= LB_TAB_INDICATOR_USING_CAMERA;
+    if (tab_indicator_visible(WebView::TabIndicator::SharingDisplay))
+        indicators |= LB_TAB_INDICATOR_SHARING_DISPLAY;
+    send_shared_displays();
     bool muted = page_mute_state() == Web::HTML::MuteState::Muted;
     if (m_reported_indicators == indicators && m_reported_muted == muted)
         return;
@@ -1071,6 +1074,38 @@ void View::send_tab_indicators()
 
     auto const& callbacks = m_engine.callbacks();
     callbacks.tab_indicators_changed(callbacks.context, m_tab_id, indicators, muted);
+}
+
+void View::send_shared_displays()
+{
+    // Ladybird keeps the sources after the sharing ends, while the indicator lingers. The shell shows them as long as
+    // it shows the indicator.
+    Vector<ScreenCapture::SourceDescription> displays;
+    if (tab_indicator_visible(WebView::TabIndicator::SharingDisplay))
+        displays = shared_display_sources();
+    auto is_reported = [&] {
+        if (displays.size() != m_reported_shared_displays.size())
+            return false;
+        for (size_t i = 0; i < displays.size(); ++i) {
+            if (displays[i].kind != m_reported_shared_displays[i].kind || displays[i].label != m_reported_shared_displays[i].label)
+                return false;
+        }
+        return true;
+    };
+    if (is_reported())
+        return;
+
+    Vector<LbSharedDisplay> shell_displays;
+    shell_displays.ensure_capacity(displays.size());
+    for (auto const& display : displays) {
+        shell_displays.unchecked_append({
+            .kind = display.kind == ScreenCapture::SurfaceKind::Window ? LB_SHARED_DISPLAY_WINDOW : LB_SHARED_DISPLAY_SCREEN,
+            .label = lb_string(display.label),
+        });
+    }
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.display_sharing_changed(callbacks.context, m_tab_id, shell_displays.data(), shell_displays.size());
+    m_reported_shared_displays = move(displays);
 }
 
 void View::did_change_state()

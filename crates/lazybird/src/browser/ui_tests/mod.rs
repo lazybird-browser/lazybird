@@ -3,6 +3,7 @@
 mod bookmarks_bar;
 mod bubbles;
 mod clipboard;
+mod display_sharing;
 mod downloads;
 mod extension_windows;
 mod extensions;

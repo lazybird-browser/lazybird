@@ -169,6 +169,7 @@ pub enum Command {
     CloseDevTools,
     RecordNotifications,
     ClickNotification(String),
+    StopSharingDisplay(TabId),
     SetMuted {
         tab: TabId,
         muted: bool,
@@ -806,6 +807,10 @@ impl Engine {
         self.send(Command::SetMuted { tab, muted });
     }
 
+    pub fn stop_sharing_display(&self, tab: TabId) {
+        self.send(Command::StopSharingDisplay(tab));
+    }
+
     /// While `watch` is true, the engine sends [`EngineEvent::SiteSettings`] for the tab now, and again each time the
     /// settings change.
     pub fn watch_site_settings(&self, tab: TabId, watch: bool) {
@@ -1303,6 +1308,7 @@ fn run(shared: &Shared, command: Command) {
         }
         Command::CloseDevTools => sys::lb_engine_close_devtools(),
         Command::SetMuted { tab, muted } => sys::lb_tab_set_muted(tab, muted),
+        Command::StopSharingDisplay(tab) => sys::lb_tab_stop_sharing_display(tab),
         Command::WatchSiteSettings { tab, watch } => sys::lb_tab_watch_site_settings(tab, watch),
         Command::SetSiteAutoplay { tab, policy } => sys::lb_tab_set_site_autoplay(
             tab,

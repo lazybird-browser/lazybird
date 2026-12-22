@@ -585,6 +585,11 @@ void lb_tab_set_muted(LbTabId tab_id, bool muted)
     run_on_tab(tab_id, [muted](Lazybird::View& view) { view.set_muted(muted); });
 }
 
+void lb_tab_stop_sharing_display(LbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Lazybird::View& view) { view.stop_sharing_display(); });
+}
+
 void lb_tab_watch_site_settings(LbTabId tab_id, bool watch)
 {
     run_on_tab(tab_id, [watch](Lazybird::View& view) { view.watch_site_settings(watch); });

@@ -66,6 +66,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         picture_in_picture: on_picture_in_picture,
         session_history: on_session_history,
         show_tab: on_show_tab,
+        display_sharing_changed: on_display_sharing_changed,
     }
 }
 
@@ -884,6 +885,7 @@ unsafe extern "C" fn on_tab_indicators_changed(
             using_location: indicators & sys::LB_TAB_INDICATOR_USING_LOCATION != 0,
             using_microphone: indicators & sys::LB_TAB_INDICATOR_USING_MICROPHONE != 0,
             using_camera: indicators & sys::LB_TAB_INDICATOR_USING_CAMERA != 0,
+            sharing_display: indicators & sys::LB_TAB_INDICATOR_SHARING_DISPLAY != 0,
         },
         muted,
     });
@@ -1166,6 +1168,38 @@ unsafe extern "C" fn on_show_tab(context: *mut c_void, tab: TabId) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::ShowTab(tab));
+}
+
+unsafe extern "C" fn on_display_sharing_changed(
+    context: *mut c_void,
+    tab: TabId,
+    displays: *const sys::LbSharedDisplay,
+    display_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `display_count` displays that are valid for the call.
+    let (shared, displays) = unsafe {
+        (
+            shared(context),
+            if displays.is_null() {
+                &[][..]
+            } else {
+                slice::from_raw_parts(displays, display_count)
+            },
+        )
+    };
+    let displays = displays
+        .iter()
+        .map(|display| SharedDisplay {
+            kind: if display.kind == sys::LB_SHARED_DISPLAY_WINDOW {
+                SharedDisplayKind::Window
+            } else {
+                SharedDisplayKind::Screen
+            },
+            // SAFETY: The label is valid for the call.
+            label: unsafe { lb_string(display.label) }.unwrap_or_default(),
+        })
+        .collect();
+    shared.send(EngineEvent::DisplaySharing { tab, displays });
 }
 
 unsafe extern "C" fn on_tab_discarded(context: *mut c_void, tab: TabId) {

@@ -177,6 +177,8 @@ struct Tab {
     /// A factor of the page's normal size.
     zoom: f64,
     indicators: crate::engine::TabIndicators,
+    /// What the page captures, while `indicators` shows that it shares a display.
+    shared_displays: Vec<crate::engine::SharedDisplay>,
     /// The muted state that the tab shows. It changes as soon as the user mutes the tab.
     muted: bool,
     /// The muted state that the engine reported last.
@@ -243,6 +245,7 @@ impl Tab {
             input_method: Default::default(),
             zoom: 1.,
             indicators: Default::default(),
+            shared_displays: Vec::new(),
             muted: false,
             engine_muted: false,
             passkey: None,

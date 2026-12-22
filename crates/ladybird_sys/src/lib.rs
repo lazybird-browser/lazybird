@@ -583,6 +583,12 @@ pub struct LbCallbacks {
         entry_count: usize,
     ),
     pub show_tab: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId),
+    pub display_sharing_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        displays: *const LbSharedDisplay,
+        display_count: usize,
+    ),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -640,6 +646,16 @@ pub const LB_TAB_INDICATOR_PLAYING_AUDIO: u32 = 1 << 0;
 pub const LB_TAB_INDICATOR_USING_LOCATION: u32 = 1 << 1;
 pub const LB_TAB_INDICATOR_USING_MICROPHONE: u32 = 1 << 2;
 pub const LB_TAB_INDICATOR_USING_CAMERA: u32 = 1 << 3;
+pub const LB_TAB_INDICATOR_SHARING_DISPLAY: u32 = 1 << 4;
+
+pub const LB_SHARED_DISPLAY_SCREEN: u32 = 0;
+pub const LB_SHARED_DISPLAY_WINDOW: u32 = 1;
+
+#[repr(C)]
+pub struct LbSharedDisplay {
+    pub kind: u32,
+    pub label: LbString,
+}
 
 #[repr(C)]
 pub struct LbInputMethodState {
@@ -975,6 +991,7 @@ unsafe extern "C" {
     pub safe fn lb_engine_record_notifications();
     pub unsafe fn lb_engine_click_notification(title: *const c_char, title_length: usize);
     pub safe fn lb_tab_set_muted(tab: LbTabId, muted: bool);
+    pub safe fn lb_tab_stop_sharing_display(tab: LbTabId);
     pub safe fn lb_tab_watch_site_settings(tab: LbTabId, watch: bool);
     pub safe fn lb_tab_set_site_autoplay(tab: LbTabId, has_policy: bool, policy: u32);
     pub safe fn lb_tab_set_site_force_dark(tab: LbTabId, enabled: bool);

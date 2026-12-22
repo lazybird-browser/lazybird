@@ -358,6 +358,11 @@ impl Browser {
                     tab.engine_muted = muted;
                 }
             }
+            EngineEvent::DisplaySharing { tab, displays } => {
+                if let Some(tab) = self.tab_mut(tab) {
+                    tab.shared_displays = displays;
+                }
+            }
             EngineEvent::ExternalUrlConfirmation(tab, request) => {
                 self.show_external_url_confirmation(tab, request, window, cx)
             }
