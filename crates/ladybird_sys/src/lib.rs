@@ -55,6 +55,7 @@ pub const LB_CURSOR_NOT_ALLOWED: u32 = 12;
 pub const LB_CURSOR_HIDDEN: u32 = 13;
 pub const LB_CURSOR_DRAG_COPY: u32 = 14;
 pub const LB_CURSOR_DRAG_LINK: u32 = 15;
+pub const LB_CURSOR_VERTICAL_IBEAM: u32 = 16;
 
 pub const LB_ZOOM_IN: u32 = 0;
 pub const LB_ZOOM_OUT: u32 = 1;

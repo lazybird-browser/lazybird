@@ -1287,6 +1287,7 @@ unsafe extern "C" fn on_cursor_changed(context: *mut c_void, tab: TabId, cursor:
         }
         sys::LB_CURSOR_HAND => CursorStyle::PointingHand,
         sys::LB_CURSOR_IBEAM => CursorStyle::IBeam,
+        sys::LB_CURSOR_VERTICAL_IBEAM => CursorStyle::IBeamCursorForVerticalLayout,
         sys::LB_CURSOR_CROSSHAIR => CursorStyle::Crosshair,
         sys::LB_CURSOR_RESIZE_HORIZONTAL => CursorStyle::ResizeLeftRight,
         sys::LB_CURSOR_RESIZE_VERTICAL => CursorStyle::ResizeUpDown,

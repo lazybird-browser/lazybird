@@ -135,6 +135,7 @@ typedef enum {
     LB_CURSOR_HIDDEN,
     LB_CURSOR_DRAG_COPY,
     LB_CURSOR_DRAG_LINK,
+    LB_CURSOR_VERTICAL_IBEAM,
 } LbCursor;
 
 typedef enum {

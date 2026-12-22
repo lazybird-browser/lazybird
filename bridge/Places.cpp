@@ -18,6 +18,7 @@
 #include <LibURL/Parser.h>
 #include <LibWebCommon/Loader/UserAgent.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/UIRequestSession.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/WebUI.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
@@ -109,11 +110,12 @@ void Places::resolve_external_url_handler(URL::URL const& url, WebView::External
 Function<void()> Places::fetch_remote_suggestions(WebView::SearchEngine const& engine, String const& query, WebView::IsPrivate is_private, Function<void(RemoteResponse)> on_response)
 {
     auto url = engine.suggestions_url_for_query(query);
+    WebView::UIRequestSession session(is_private);
     RefPtr<Requests::Request> request;
     if (url.has_value()) {
         auto headers = HTTP::HeaderList::create();
         headers->set({ "User-Agent"sv, Web::default_user_agent });
-        if (auto client = WebView::Application::request_server_client(is_private); !client.is_error())
+        if (auto client = session.client(); !client.is_error())
             request = client.value()->start_request("GET"sv, *url, HTTP::Cookie::SameSiteContext::same_site(), *headers, {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes);
     }
     if (!request) {
@@ -125,7 +127,7 @@ Function<void()> Places::fetch_remote_suggestions(WebView::SearchEngine const& e
 
     auto request_id = m_next_suggestion_request_id++;
     request->set_buffered_request_finished_callback(
-        [this, request_id, on_response = move(on_response)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error,
+        [this, session = move(session), request_id, on_response = move(on_response)](u64, Requests::RequestTimingInfo const&, Optional<Requests::NetworkError> const& network_error,
             NonnullRefPtr<HTTP::HeaderList> response_headers, Optional<u32> response_code, Optional<String>, Requests::CacheState, Core::ImmutableBytes payload) mutable {
             auto content_type = response_headers->get("Content-Type"sv);
             auto body = ByteBuffer::copy(payload.bytes());

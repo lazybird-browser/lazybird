@@ -253,6 +253,8 @@ void View::install_pointer_hooks()
                     return LB_CURSOR_CROSSHAIR;
                 case Gfx::StandardCursor::IBeam:
                     return LB_CURSOR_IBEAM;
+                case Gfx::StandardCursor::VerticalIBeam:
+                    return LB_CURSOR_VERTICAL_IBEAM;
                 case Gfx::StandardCursor::ResizeHorizontal:
                     return LB_CURSOR_RESIZE_HORIZONTAL;
                 case Gfx::StandardCursor::ResizeVertical:
