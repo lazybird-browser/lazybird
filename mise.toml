@@ -128,3 +128,8 @@ run = "cargo test -p lazybird --test e2e -- --ignored --test-threads=1"
 description = "Run the website's dev server"
 dir = "{{ config_root }}/website"
 run = "pnpm dev"
+
+[tasks."website:deploy"]
+description = "Build the website and deploy it to Cloudflare"
+dir = "{{ config_root }}/website"
+run = "pnpm run deploy"

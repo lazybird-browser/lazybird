@@ -6,13 +6,18 @@
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro build",
-    "preview": "astro preview",
-    "astro": "astro"
+    "preview": "astro build && wrangler dev",
+    "astro": "astro",
+    "deploy": "astro build && wrangler deploy"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.4",
     "astro": "^7.3.6",
     "sharp": "^0.35.3",
     "three": "^0.188.0"
-  }
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.2"
+  },
+  "packageManager": "pnpm@12.30.1"
 }

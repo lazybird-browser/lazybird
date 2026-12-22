@@ -5,6 +5,10 @@
 </p>
 
 <p align="center">
+<a href="https://ladybird.org">lazybirdbrowser.com</a>
+</p>
+
+<p align="center">
 Web browser using <a href="https://ladybird.org">Ladybird</a> as an engine and <a href="https://github.com/zed-industries/gpui">GPUI</a> for an interface.
 </p>
 
