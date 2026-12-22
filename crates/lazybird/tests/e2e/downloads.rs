@@ -4,6 +4,20 @@ use serde_json::json;
 
 use crate::support::{Browser, Pages};
 
+fn download_paths(state: &serde_json::Value) -> Vec<String> {
+    state["downloads"]
+        .as_array()
+        .map(|downloads| {
+            downloads
+                .iter()
+                .filter(|download| download["status"] == "Completed")
+                .filter_map(|download| download["path"].as_str())
+                .map(|path| path.rsplit('/').next().unwrap_or_default().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 const LINK: &str = "<!doctype html><title>link</title><a id=get href=/notes.txt download>Get</a>";
 
 #[test]
@@ -30,4 +44,39 @@ fn ladybirds_downloads_page_lists_the_downloads() {
         "document.querySelector('.download-name')?.textContent ?? ''",
         json!("notes.txt"),
     );
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_downloads_stay_listed_until_they_are_cleared() {
+    let pages = Pages::serve(&[("/page.html", LINK), ("/notes.txt", "notes")]);
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
+    std::fs::create_dir_all(browser.home().join("Downloads")).unwrap();
+    browser.click_page("#get");
+    browser.wait_for("the download to finish", |state| {
+        download_paths(state) == ["notes.txt"]
+    });
+    browser.quit();
+
+    let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
+    browser.wait_for("the download of the last run", |state| {
+        download_paths(state) == ["notes.txt"]
+    });
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
+    browser.request(json!({ "op": "type", "text": "about:downloads" }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for_eval(
+        "document.querySelector('.download-name')?.textContent ?? ''",
+        json!("notes.txt"),
+    );
+    browser.click_page("#prune-inactive-downloads");
+    browser.wait_for("the download to leave the list", |state| {
+        state["downloads"].as_array().is_some_and(Vec::is_empty)
+    });
+    browser.quit();
+
+    // The engine sends the downloads when it becomes ready, before the page has loaded.
+    let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
+    assert_eq!(download_paths(&browser.state()), Vec::<String>::new());
 }

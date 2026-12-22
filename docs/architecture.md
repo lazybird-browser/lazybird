@@ -69,6 +69,8 @@ Lazybird adds some features Ladybird doesn't have:
   (`browser/find_in_page.js`).
 - **Themes** come from Ladybird's color themes and Zed's theme extensions (`theme.rs`,
   `zed_themes.rs`, `browser/theme_browser.rs`).
+- **Downloads of earlier runs**: Ladybird keeps only the downloads it can still resume.
+  `bridge/DownloadHistory.cpp` keeps those that ended, for the downloads panel and about:downloads.
 
 ## The profile
 
@@ -83,6 +85,7 @@ extensions there. Lazybird's own files are named `lazybird-*`:
 | `lazybird-ui.json`               | The interface's own state, such as the themes   |
 | `lazybird-themes/`               | Zed theme files and installed theme extensions  |
 | `data/lazybird-tab-histories.db` | The back and forward history of each tab        |
+| `data/lazybird-downloads.db`     | The downloads that ended                        |
 
 Private windows leave nothing in the profile.
 
@@ -94,6 +97,8 @@ Private windows leave nothing in the profile.
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the
   defaults, swipes between pages don't exist, and hidden and image cursors show as the arrow.
 - Find doesn't reach frames of other sites.
+- Clearing the download history in about:settings leaves the downloads of earlier runs: Ladybird
+  doesn't tell its UI that it cleared it.
 - `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
 - An extension's popup window (`windows.create({ type: "popup" })`) opens as a normal window, and a
   minimized window doesn't report that it is minimized.

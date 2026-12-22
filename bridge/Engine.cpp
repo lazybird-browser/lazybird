@@ -49,7 +49,7 @@ Engine::Engine(ByteString ladybird_app_directory, LbCallbacks callbacks)
     m_download_observer = make<DownloadObserver>(m_callbacks);
 }
 
-void DownloadObserver::send(WebView::FileDownloader::Download const& download) const
+void DownloadObserver::send(WebView::FileDownloader::Download const& download, u64 shown_id) const
 {
     // The shell also gets private downloads. It forgets them when the private session ends. The private session ends
     // when the last private window closes.
@@ -58,7 +58,7 @@ void DownloadObserver::send(WebView::FileDownloader::Download const& download) c
     auto error = download.error.has_value() ? download.error->to_byte_string() : ByteString {};
     auto url_bytes = url.bytes_as_string_view();
     LbDownload shell_download {
-        .id = download.id,
+        .id = shown_id,
         .url = { url_bytes.characters_without_null_termination(), url_bytes.length() },
         .path = { path.characters(), path.length() },
         .status = static_cast<u32>(download.status),
@@ -77,18 +77,18 @@ void DownloadObserver::send(WebView::FileDownloader::Download const& download) c
 void DownloadObserver::download_added(WebView::FileDownloader::Download const& download)
 {
     m_download_statuses.set(download.id, download.status);
-    send(download);
+    send(download, shown_download_id(download.id));
 }
 
 void DownloadObserver::download_removed(u64 id, WebView::IsPrivate)
 {
     m_download_statuses.remove(id);
-    m_callbacks.download_removed(m_callbacks.context, id);
+    m_callbacks.download_removed(m_callbacks.context, shown_download_id(id));
 }
 
 void DownloadObserver::download_updated(WebView::FileDownloader::Download const& download)
 {
-    send(download);
+    send(download, shown_download_id(download.id));
     using Status = WebView::FileDownloader::DownloadStatus;
     // Ladybird updates a download often while it runs, and once more each time it ends. A retry can make a download end
     // again. So tell the shell only when the status changes.
@@ -1085,7 +1085,8 @@ void Engine::did_start()
 
     // Each page asks whether there is a spell checker when it starts. So it's set before the shell opens a tab.
     set_spell_checker(create_spell_checker());
-    m_places = make<Places>(m_callbacks);
+    m_download_history = DownloadHistory::open(m_callbacks);
+    m_places = make<Places>(m_callbacks, m_download_history.ptr());
     m_tab_histories = TabHistories::open();
     m_appearance_observer = make<AppearanceObserver>(*this);
     update_theme();
@@ -1202,8 +1203,12 @@ void Engine::send_appearance_settings() const
 
 void Engine::send_downloads() const
 {
+    if (m_download_history) {
+        for (auto const& download : m_download_history->earlier_downloads())
+            m_download_observer->send(download, download.id);
+    }
     for (auto const& download : const_cast<Engine*>(this)->file_downloader().downloads())
-        m_download_observer->send(download);
+        m_download_observer->send(download, shown_download_id(download.id));
 }
 
 void Engine::send_tab_settings() const

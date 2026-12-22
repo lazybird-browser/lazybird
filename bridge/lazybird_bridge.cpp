@@ -894,23 +894,30 @@ void lb_engine_set_show_bookmarks_bar(uint32_t show)
 
 void lb_engine_download_action(uint64_t id, uint32_t action)
 {
-    run_on_engine([id, action](Lazybird::Engine& engine) {
+    run_on_engine([shown_id = id, action](Lazybird::Engine& engine) {
+        auto id = Lazybird::ladybird_download_id(shown_id);
+        if (!id.has_value()) {
+            // A download of an earlier run has ended, so it can only be removed.
+            if (action == LB_DOWNLOAD_REMOVE && engine.download_history())
+                engine.download_history()->remove_earlier_download(shown_id);
+            return;
+        }
         auto& downloader = engine.file_downloader();
         switch (action) {
         case LB_DOWNLOAD_PAUSE:
-            downloader.pause_download(id);
+            downloader.pause_download(*id);
             break;
         case LB_DOWNLOAD_RESUME:
-            downloader.resume_download(id);
+            downloader.resume_download(*id);
             break;
         case LB_DOWNLOAD_CANCEL:
-            downloader.cancel_download(id);
+            downloader.cancel_download(*id);
             break;
         case LB_DOWNLOAD_RETRY:
-            downloader.retry_download(id);
+            downloader.retry_download(*id);
             break;
         case LB_DOWNLOAD_REMOVE:
-            downloader.remove_inactive_download(id);
+            downloader.remove_inactive_download(*id);
             break;
         default:
             break;

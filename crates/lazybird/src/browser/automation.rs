@@ -29,6 +29,8 @@
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
 //! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
+//! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path` and
+//! `status`.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
@@ -688,6 +690,11 @@ impl Browser {
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "extensions": self.automation_extensions(),
+            "downloads": self.downloads.read(cx).items().iter().map(|item| json!({
+                "id": item.id,
+                "path": item.path,
+                "status": format!("{:?}", item.status),
+            })).collect::<Vec<_>>(),
             "scale_factor": window.scale_factor(),
             "refresh_rate": self.display().map(|display| display.refresh_rate),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],

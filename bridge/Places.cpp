@@ -31,8 +31,9 @@ namespace Lazybird {
 static constexpr size_t DEFAULT_HISTORY_PAGE_SIZE = 50;
 static constexpr size_t MAX_HISTORY_PAGE_SIZE = 100;
 
-Places::Places(LbCallbacks const& callbacks)
+Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
     : m_callbacks(callbacks)
+    , m_download_history(download_history)
 {
     auto const& data_directory = WebView::Application::profile().paths().data;
     auto uses_sql_database = WebView::Application::browser_options().disable_sql_database == WebView::DisableSQLDatabase::No;
@@ -78,7 +79,7 @@ Places::Places(LbCallbacks const& callbacks)
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = [this](u64 id, String const& host, WebView::IsPrivate is_private) {
             if (host == "downloads"sv)
-                m_downloads_pages.set(id, make<DownloadsPage>(id, is_private, m_callbacks)); },
+                m_downloads_pages.set(id, make<DownloadsPage>(id, is_private, m_callbacks, m_download_history)); },
         .on_message = [this](u64 id, String name, JsonValue data) {
             if (auto page = m_downloads_pages.get(id); page.has_value())
                 (*page)->received_message(name, data);
@@ -86,11 +87,19 @@ Places::Places(LbCallbacks const& callbacks)
                 history_page_received_message(id, name, data); },
         .on_close = [this](u64 id) { m_downloads_pages.remove(id); },
     });
+    if (m_download_history) {
+        m_download_history->on_earlier_download_removed = [this](u64 shown_id) {
+            for (auto& [_, page] : m_downloads_pages)
+                page->earlier_download_removed(shown_id);
+        };
+    }
 }
 
 Places::~Places()
 {
     WebView::ApplicationWebUI::set_callbacks({});
+    if (m_download_history)
+        m_download_history->on_earlier_download_removed = {};
     for (auto& [_, request] : m_suggestion_requests)
         request->stop();
 }

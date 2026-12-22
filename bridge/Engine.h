@@ -17,6 +17,7 @@
 #include <LibWebView/SessionHistory.h>
 #include <LibWebView/Settings.h>
 
+#include "DownloadHistory.h"
 #include "Places.h"
 #include "SystemColors.h"
 #include "TabHistories.h"
@@ -80,7 +81,8 @@ public:
     {
     }
 
-    void send(WebView::FileDownloader::Download const&) const;
+    // The shell sees the IDs of shown_download_id(), and those of the downloads of earlier runs.
+    void send(WebView::FileDownloader::Download const&, u64 shown_id) const;
 
 private:
     virtual void download_added(WebView::FileDownloader::Download const&) override;
@@ -146,6 +148,7 @@ public:
 
     Core::AnonymousBuffer const& theme() const { return m_theme; }
     Places& places() { return *m_places; }
+    DownloadHistory* download_history() { return m_download_history.ptr(); }
     bool theme_is_dark() const { return m_theme_is_dark.value_or(false); }
 
     // The tabs that the engine opens start with the viewport of the tab that the shell opened last.
@@ -276,6 +279,8 @@ private:
     // The history of each tab that the user closed and may reopen, until the shell forgets it.
     HashMap<LbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
     OwnPtr<TabHistories> m_tab_histories;
+    // Before m_places, whose about:downloads pages use it.
+    OwnPtr<DownloadHistory> m_download_history;
     // The shell's key of each tab of a normal window, under which the profile keeps the tab's history.
     HashMap<LbTabId, u64> m_history_keys;
     // The tabs whose history changed since the last save. The engine saves them together, a moment after a change.

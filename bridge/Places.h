@@ -15,6 +15,7 @@
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
 
+#include "DownloadHistory.h"
 #include "DownloadsPage.h"
 #include "lazybird_bridge.h"
 
@@ -25,7 +26,7 @@ class Places final : public WebView::AutocompleteHost {
     AK_ALLOC_WITH_KMALLOC;
 
 public:
-    explicit Places(LbCallbacks const&);
+    Places(LbCallbacks const&, DownloadHistory*);
     virtual ~Places() override;
 
     WebView::HistoryStore& history() { return *m_history_store; }
@@ -51,6 +52,7 @@ private:
     void send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const&, WebView::AutocompleteResultKind);
 
     LbCallbacks const& m_callbacks;
+    DownloadHistory* m_download_history { nullptr };
     OwnPtr<WebView::FaviconStore> m_favicon_store;
     OwnPtr<WebView::HistoryStore> m_history_store;
     OwnPtr<WebView::AutocompleteService> m_autocomplete_service;
