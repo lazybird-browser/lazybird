@@ -111,6 +111,8 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Write a comment only when deleting it could cause a wrong change (external behavior, non-obvious guard, rejected simpler design, or workaround); update or delete comments your edit invalidates. Name symbols for the domain job from the caller's view, not the underlying API or generic buckets like `data`, `payload`, or `input`.
 - [README.md](README.md) is for the people who use the browser: what it does and how, in their
   words, without the implementation. Update it when a change is something users notice.
+  A new feature in its feature list is a name of a few words, as `Screen sharing`, with no
+  explanation of how it works or what it lacks.
 - [docs/](docs/) is for the people who work on it: the architecture, the build and the tests, as a
   short map. Leave out what the code and its comments already say. Update it when a change alters
   the map, such as a new part, task, environment variable or profile file.
