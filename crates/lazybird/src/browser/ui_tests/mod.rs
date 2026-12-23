@@ -20,6 +20,7 @@ mod screenshot;
 mod site_settings;
 mod split;
 mod tab_drag;
+mod tab_groups;
 mod tabs;
 mod theme_browser;
 mod unloading;

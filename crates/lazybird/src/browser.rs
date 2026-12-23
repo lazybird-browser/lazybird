@@ -215,6 +215,8 @@ struct OpenTab {
     closed_tab: Option<TabId>,
     /// The key of the tab's kept history, for a tab that opens again.
     history_key: Option<u64>,
+    /// The new tab goes at the end of this group.
+    group: Option<GroupId>,
 }
 
 impl Tab {
@@ -779,10 +781,13 @@ impl Browser {
         }
         new_tab.pinned = options.pinned;
         new_tab.history_key = history_key;
+        let group = options.group.filter(|group| self.group(*group).is_some());
+        new_tab.group = group;
         let pinned_count = self.pinned_count();
-        let after = match options.placement {
-            TabPlacement::After(after) => self.tab_index(after),
-            TabPlacement::Start | TabPlacement::End => None,
+        let after = match (group, options.placement) {
+            (Some(group), _) => self.tabs.iter().rposition(|tab| tab.group == Some(group)),
+            (None, TabPlacement::After(after)) => self.tab_index(after),
+            (None, TabPlacement::Start | TabPlacement::End) => None,
         };
         let index = match (after, options.placement) {
             (Some(index), _) => index + 1,

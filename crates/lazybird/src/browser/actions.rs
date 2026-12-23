@@ -9,8 +9,16 @@ use super::{
 use crate::engine::{ShowBookmarksBar, Zoom};
 
 impl Browser {
+    /// The new tab joins the active tab's group.
     pub(super) fn new_tab(&mut self, _: &NewTab, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_tab("", window, cx);
+        let group = self
+            .active_tab
+            .and_then(|tab| self.tab_index(tab))
+            .and_then(|index| self.tabs[index].group);
+        match group {
+            Some(group) => self.new_tab_in_group(group, window, cx),
+            None => self.open_tab("", window, cx),
+        }
     }
 
     pub(super) fn close_active_tab(

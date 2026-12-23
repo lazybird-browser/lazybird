@@ -147,13 +147,18 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         self.close_group_editor(window, cx);
-        self.open_tab("", window, cx);
-        if let Some(tab) = self.active_tab {
-            self.drop_tab_on_group(tab, id, cx);
-            if let Some(group) = self.group_mut(id) {
-                group.collapsed = false;
-            }
+        if let Some(group) = self.group_mut(id) {
+            group.collapsed = false;
         }
+        self.open_tab_with(
+            "",
+            super::OpenTab {
+                group: Some(id),
+                ..Default::default()
+            },
+            window,
+            cx,
+        );
     }
 
     pub(super) fn render_group(

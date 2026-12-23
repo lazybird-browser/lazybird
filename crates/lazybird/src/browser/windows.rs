@@ -571,6 +571,8 @@ impl Browser {
             background: false,
             closed_tab: saved.engine_tab,
             history_key: saved.history_key,
+            // The tab goes back to its own place, not to the end of its group.
+            group: None,
         };
         if let Some(tab) = self.open_tab_with(&saved.url, options, window, cx)
             && let Some(tab) = self.tab_mut(tab)
