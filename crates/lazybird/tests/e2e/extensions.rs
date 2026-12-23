@@ -357,3 +357,55 @@ fn a_new_tab_opens_the_new_tab_page_of_an_extension() {
     assert_eq!(tab["url"], "about:newtab", "{tab:#}");
     assert_ne!(tab["title"], "Extension New Tab", "{tab:#}");
 }
+
+/// A click on the extension's button makes the first tab current, as an extension that lists tabs does.
+const ACTIVATE_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Activate Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "activate-test@lazybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Activate Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.browserAction.onClicked.addListener(async () => {
+  const [first] = await browser.tabs.query({ index: 0, currentWindow: true });
+  await browser.tabs.update(first.id, { active: true });
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_makes_a_tab_current() {
+    let extension = extension_directory(ACTIVATE_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    let state = browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "activate-test@lazybird.org"
+    });
+    let first = state["active_tab"].clone();
+    // Extensions see only the tabs that show a page. So the second tab opens as a user opens one.
+    browser.action("lazybird::NewTab");
+    let two = pages.url("/two.html");
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
+    browser.request(json!({ "op": "type", "text": two.trim_start_matches("http://") }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for("the second tab's page", |state| {
+        state["active_tab"] != first
+            && state["tabs"]
+                .as_array()
+                .is_some_and(|tabs| tabs.iter().any(|tab| tab["title"] == "two"))
+    });
+
+    browser.request(json!({ "op": "extension_button", "extension": "activate-test@lazybird.org" }));
+    browser.wait_for("the first tab to show", |state| {
+        state["active_tab"] == first
+    });
+}

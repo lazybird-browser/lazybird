@@ -108,6 +108,9 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
         callbacks.find_result(callbacks.context, m_tab_id, current_match_index, count);
     };
 
+    on_activate_tab = [this, &callbacks] { callbacks.activate_tab(callbacks.context, m_tab_id); };
+    on_activate_tab_and_window = [this, &callbacks] { callbacks.show_tab(callbacks.context, m_tab_id); };
+
     on_input_method_state_change = [this, &callbacks] {
         auto const& state = input_method_state();
         LbInputMethodState shell_state {

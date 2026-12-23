@@ -345,3 +345,20 @@ fn hovering_a_tab_shows_its_preview_except_on_the_new_tab_page(cx: &mut TestAppC
             .contains(&Command::RequestPreview(new_tab_page))
     );
 }
+
+#[gpui::test]
+fn an_extension_makes_a_tab_current(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.example", "https://b.example"]);
+    let tabs = test.tabs();
+    assert_eq!(test.active_tab(), tabs[1]);
+
+    test.send(EngineEvent::ActivateTab(tabs[0]));
+    assert_eq!(test.active_tab(), tabs[0]);
+    assert!(
+        test.commands().contains(&Command::SetTabActive {
+            tab: tabs[0],
+            active: true
+        }),
+        "the engine hears that the tab shows"
+    );
+}

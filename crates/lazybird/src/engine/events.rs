@@ -26,6 +26,8 @@ pub enum EngineEvent {
     TabDiscarded(TabId),
     /// The user clicked a notification of the tab's page. The window brings the tab and itself to the front.
     ShowTab(TabId),
+    /// An extension made the tab the current tab of its window. Its window stays where it is.
+    ActivateTab(TabId),
     /// The user asked about:downloads to open the file, or with `reveal`, to show it in the file manager.
     OpenDownloadedFile {
         path: PathBuf,

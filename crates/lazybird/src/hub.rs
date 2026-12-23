@@ -861,6 +861,7 @@ impl Hub {
             EngineEvent::TabClosed(tab)
             | EngineEvent::TabDiscarded(tab)
             | EngineEvent::ShowTab(tab)
+            | EngineEvent::ActivateTab(tab)
             | EngineEvent::TitleChanged(tab, _)
             | EngineEvent::UrlChanged { tab, .. }
             | EngineEvent::LoadingChanged(tab, _)

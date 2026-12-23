@@ -929,7 +929,8 @@ typedef struct {
     // The answer to lb_tab_query_session_history(): the pages that the tab can go to in the direction of `back`, the
     // nearest first.
     void (*session_history)(void* context, LbTabId tab, bool back, LbSessionHistoryEntry const* entries, size_t entry_count);
-    // The user clicked a notification of the tab's page. The shell brings the tab and its window to the front.
+    // The user clicked a notification of the tab's page, or an extension showed the tab, such as its options page. The
+    // shell brings the tab and its window to the front.
     void (*show_tab)(void* context, LbTabId tab);
     // What the tab shares changed. The engine calls this before it sets LB_TAB_INDICATOR_SHARING_DISPLAY, and with no
     // displays once the indicator goes off. The displays are valid for the call.
@@ -938,6 +939,9 @@ typedef struct {
     // user chose in Ladybird's settings. The engine sends it when it starts, and again each time it changes. A new tab of
     // a private window always opens about:newtab.
     void (*new_tab_page_changed)(void* context, LbString url);
+    // An extension made the tab the current tab of its window, with tabs.update(). The shell shows the tab, without
+    // bringing its window to the front.
+    void (*activate_tab)(void* context, LbTabId tab);
 } LbCallbacks;
 
 typedef struct {

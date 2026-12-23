@@ -68,7 +68,14 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         show_tab: on_show_tab,
         display_sharing_changed: on_display_sharing_changed,
         new_tab_page_changed: on_new_tab_page_changed,
+        activate_tab: on_activate_tab,
     }
+}
+
+unsafe extern "C" fn on_activate_tab(context: *mut c_void, tab: TabId) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ActivateTab(tab));
 }
 
 unsafe extern "C" fn on_new_tab_page_changed(context: *mut c_void, url: sys::LbString) {

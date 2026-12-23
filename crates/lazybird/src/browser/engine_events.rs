@@ -79,6 +79,11 @@ impl Browser {
             EngineEvent::TabClosed(tab) => self.remove_tab(tab, window, cx),
             EngineEvent::TabDiscarded(tab) => self.tab_discarded(tab, window, cx),
             EngineEvent::ShowTab(tab) => self.show_tab(tab, window, cx),
+            EngineEvent::ActivateTab(tab) => {
+                if self.active_tab != Some(tab) && self.has_tab(tab) {
+                    self.activate_tab(tab, window, cx);
+                }
+            }
             EngineEvent::OpenDownloadedFile { path, reveal } => {
                 if reveal {
                     cx.reveal_path(&path);
