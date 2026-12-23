@@ -1,3 +1,6 @@
 /target
 .DS_Store
 /.env
+
+# Plans for features not yet built. Kept out of git.
+/plans

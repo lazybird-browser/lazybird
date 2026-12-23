@@ -14,6 +14,16 @@ hero:
 import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
 import { Image } from 'astro:assets';
 import overview from '../../assets/screenshots/overview.png';
+import tab_preview from '../../assets/screenshots/tab-preview.png';
+import tab_groups from '../../assets/screenshots/tab-groups.png';
+import split_view from '../../assets/screenshots/split-view.png';
+import screenshot from '../../assets/screenshots/screenshot.png';
+import theme_1 from '../../assets/screenshots/theme-1.png';
+import theme_2 from '../../assets/screenshots/theme-2.png';
+import reader from '../../assets/screenshots/reader.png';
+import pip_button from '../../assets/screenshots/picture-in-picture-button.png';
+import pip_controls from '../../assets/screenshots/picture-in-picture-controls.png';
+import extensions from '../../assets/screenshots/extensions.png';
 
 <Image
 	src={overview}
@@ -23,17 +33,110 @@ import overview from '../../assets/screenshots/overview.png';
 	loading="eager"
 />
 
+## Features
+
 <CardGrid>
-	<Card title="Simple and minimal" icon="seti:config">
-		Uncluttered interface without too many bells and whistles.
+	<Card title="Tab previews" icon="magnifier">
+		Hover over a tab to see a preview of its page.
 
-		Still adds some missing features from Ladybird, like themes, tab previews/groups/splitting and screenshot tools.
+		<Image
+			src={tab_preview}
+			alt="The preview of Wikipedia's Drinking bird article that shows when the pointer is on its tab"
+			widths={[600, tab_preview.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
 	</Card>
-	<Card title="Ladybird browser engine" icon="puzzle">
-		Lazybird is **not** a fork!
+	<Card title="Split tabs" icon="window">
+		Split the window in twain and see two websites at once.
 
-		It uses Ladybird as-is, replacing its Qt UI with GPUI.
-		This means updating to the latest version of Ladybird stays dead simple.
+		<Image
+			src={split_view}
+			alt="Wikipedia's Drinking bird article and an eBay listing side by side in one window"
+			widths={[600, split_view.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Tab groups" icon="list-format">
+		Drag tabs into groups to stay organized.
+
+		<Image
+			src={tab_groups}
+			alt="The sidebar with three tab groups: Drinking bird research and Shopping open, and Read later folded with 6 tabs"
+			widths={[600, tab_groups.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Screenshot tool" icon="download">
+		Dedicated button to take screenshots and copy them to the clipboard or save them to your downloads.
+
+		<Image
+			src={screenshot}
+			alt="An area of a Wikipedia article selected for a screenshot, with Copy and Download buttons below it"
+			widths={[600, screenshot.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Hundreds and hundreds of themes" icon="zed">
+		Lazybird uses [GPUI](https://gpui.rs/), which means that every [Zed](https://zed.dev/) theme works in Lazybird.
+
+		See the full theme list of [themes in the Zed marketplace](https://zed.dev/extensions?filter=themes) or quickly make your own with [Zed's theme builder](https://zed.dev/theme-builder)
+
+		<Image
+			src={theme_1}
+			alt="The Zed theme list in Lazybird with a dark Nightfox theme, the pointer on Nordfox - blurred"
+			widths={[600, theme_1.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+		<Image
+			src={theme_2}
+			alt="The Zed theme list in Lazybird with a light theme, the pointer on Nord Light"
+			widths={[600, theme_2.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Reader mode" icon="open-book">
+		Open pages in a distraction-free reader mode that uses [Mozilla's readability library](https://github.com/mozilla/readability)
+
+		<Image
+			src={reader}
+			alt="Wikipedia's Drinking bird article in reader mode, with buttons to close it, change the font and change the colors"
+			widths={[600, reader.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Picture-in-picture button and enhanced controls" icon="desktop">
+		When hovering over videos, a dedicated button to open the video in picture-in-picture mode appears.
+
+		Video speed and volume can be controlled from the popup.
+
+		<Image
+			src={pip_button}
+			alt="A YouTube video with the picture-in-picture button on it, under the pointer"
+			widths={[600, pip_button.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+
+		<Image
+			src={pip_controls}
+			alt="A YouTube video playing in picture-in-picture, with its speed and volume controls"
+			widths={[600, pip_controls.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Browser extensions" icon="puzzle">
+		Most Firefox extensions will work out of the box.
+
+		1. Find the extension in the [Firefox add-ons store](https://addons.mozilla.org/en-US/firefox/extensions/)
+		2. Click "Download file"
+		3. Open Lazybird's extensions page
+		4. Click "Install from file..."
+
+		<Image
+			src={extensions}
+			alt="Lazybird's extensions page with three extensions installed and the Install from file button"
+			widths={[600, extensions.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
 	</Card>
 </CardGrid>
 

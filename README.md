@@ -12,6 +12,8 @@
 Web browser using <a href="https://ladybird.org">Ladybird</a> as an engine and <a href="https://github.com/zed-industries/gpui">GPUI</a> for an interface.
 </p>
 
+![Lazybird with vertical tabs and tab groups in the sidebar, showing ladybird.org and Wikipedia's Drinking bird article side by side in a split view](./website/src/assets/screenshots/overview.png)
+
 ## Project goals
 
 **This project, along with Ladybird, is experimental!** Use at your own risk.
@@ -97,61 +99,69 @@ An extension can replace the new tab page with its own. Private windows keep the
 
 ### Tab previews
 
-Hover over a tab to show a preview of it.
+Hover over a tab to see a preview of its page.
 
-![Tab preview](./screenshots/preview.png)
-
-### Tab groups
-
-Tabs can be grouped together. Groups can be named and given colors.
-
-![Tab groups](./screenshots/groups.png)
+![The preview of Wikipedia's Drinking bird article that shows when the pointer is on its tab](./website/src/assets/screenshots/tab-preview.png)
 
 ### Split tabs
 
-Tab view can be split to see two pages at once.
+Split the window in twain and see two websites at once.
 
-![Split](./screenshots/split.png)
+![Wikipedia's Drinking bird article and an eBay listing side by side in one window](./website/src/assets/screenshots/split-view.png)
+
+### Tab groups
+
+Drag tabs into groups to stay organized.
+
+![The sidebar with three tab groups: Drinking bird research and Shopping open, and Read later folded with 6 tabs](./website/src/assets/screenshots/tab-groups.png)
+
+### Screenshot tool
+
+Dedicated button to take screenshots and copy them to the clipboard or save them to your downloads.
+
+![An area of a Wikipedia article selected for a screenshot, with Copy and Download buttons below it](./website/src/assets/screenshots/screenshot.png)
+
+### Hundreds and hundreds of themes
+
+Lazybird uses [GPUI](https://gpui.rs/), which means that every [Zed](https://zed.dev/) theme works in Lazybird.
+
+See the full theme list of [themes in the Zed marketplace](https://zed.dev/extensions?filter=themes) or quickly make your own with [Zed's theme builder](https://zed.dev/theme-builder)
+
+![The Zed theme list in Lazybird with a dark Nightfox theme, the pointer on Nordfox - blurred](./website/src/assets/screenshots/theme-1.png)
+
+![The Zed theme list in Lazybird with a light theme, the pointer on Nord Light](./website/src/assets/screenshots/theme-2.png)
 
 ### Reader mode
 
-Click a buttont to get a distraction-free view of the current page using [Mozilla's readability library](https://github.com/mozilla/readability).
+Open pages in a distraction-free reader mode that uses [Mozilla's readability library](https://github.com/mozilla/readability)
 
-![Reader mode](./screenshots/reader.png)
+![Wikipedia's Drinking bird article in reader mode, with buttons to close it, change the font and change the colors](./website/src/assets/screenshots/reader.png)
 
-### Screenshots
+### Picture-in-picture button and enhanced controls
 
-Take a screenshot of the page and copy it to the clipboard or save it to the downloads folder.
+When hovering over videos, a dedicated button to open the video in picture-in-picture mode appears.
 
-![Starting a screenshot](./screenshots/screenshot-1.png)
+Video speed and volume can be controlled from the popup.
 
-![Selecting a screenshot](./screenshots/screenshot-2.png)
+![A YouTube video with the picture-in-picture button on it, under the pointer](./website/src/assets/screenshots/picture-in-picture-button.png)
 
-### Zed themes
+![A YouTube video playing in picture-in-picture, with its speed and volume controls](./website/src/assets/screenshots/picture-in-picture-controls.png)
 
-Since Lazybird is built with GPUI, it supports all the themes that [Zed](https://zed.dev/) does!
+### Browser extensions
 
-Included is a theme searcher that can search for all themes in the [Zed extensions marketplace](https://zed.dev/extensions?filter=themes) or using [Zed's theme builder](https://zed.dev/theme-builder)
+Most Firefox extensions will work out of the box.
 
-![Selecting the Tokyo Night theme](./screenshots/themes-1.png)
+1. Find the extension in the [Firefox add-ons store](https://addons.mozilla.org/en-US/firefox/extensions/)
+2. Click "Download file"
+3. Open Lazybird's extensions page
+4. Click "Install from file..."
 
-![Selecting the Nord Light theme](./screenshots/themes-2.png)
-
-### Video picture-in-picture button
-
-Dedicated button to pop a video out into a hovering window that stays on top of everything else.
-
-Volume and playback speed can be controlled from the floating window.
-
-_Note:_ This will probably not work on every video.
-
-![Picture in picture](./screenshots/picture-in-picture.png)
+![Lazybird's extensions page with three extensions installed and the Install from file button](./website/src/assets/screenshots/extensions.png)
 
 ### Everything else
 
 - History, downloads, bookmarks
 - Find in page (with regex!)
-- Browser extensions
 - Veritcal tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
 - Drag tabs between windows

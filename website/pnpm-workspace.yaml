@@ -1,5 +1,6 @@
 minimumReleaseAgeExclude:
   - '@astrojs/starlight@0.43.4'
+  - wrangler@4.177.0
 allowBuilds:
   esbuild: true
   workerd: true
