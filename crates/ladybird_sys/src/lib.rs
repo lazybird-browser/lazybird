@@ -259,6 +259,9 @@ pub struct LbMouseEvent {
     pub wheel_is_precise: bool,
     pub wheel_phase: u32,
     pub gesture: u64,
+    pub has_locked_movement: bool,
+    pub locked_movement_x: f32,
+    pub locked_movement_y: f32,
 }
 
 pub const LB_PANE_MAIN: u32 = 0;
@@ -607,6 +610,8 @@ pub struct LbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, request_id: u64),
     pub dictionary_lookup:
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, lookup: *const LbDictionaryLookup),
+    pub pointer_lock_changed:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, locked: bool, host: LbString),
 }
 
 #[repr(C)]
@@ -1064,6 +1069,8 @@ unsafe extern "C" {
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);
     pub safe fn lb_tab_click_extension_menu_item(tab: LbTabId, item_id: u64, modifiers: u32);
     pub safe fn lb_tab_look_up(tab: LbTabId, x: i32, y: i32);
+    pub safe fn lb_tab_pointer_captured(tab: LbTabId);
+    pub safe fn lb_tab_exit_pointer_lock(tab: LbTabId);
     pub safe fn lb_tab_select_dropdown_closed(
         tab: LbTabId,
         request_id: u64,

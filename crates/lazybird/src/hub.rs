@@ -917,6 +917,7 @@ impl Hub {
             | EngineEvent::Authentication(tab, _)
             | EngineEvent::AuthenticationCancelled { tab, .. }
             | EngineEvent::DictionaryLookup(tab, _)
+            | EngineEvent::PointerLock { tab, .. }
             | EngineEvent::PasteConfirmation { tab, .. }
             | EngineEvent::PasteConfirmationCancelled { tab, .. }
             | EngineEvent::PasskeyPrompt(tab, _)

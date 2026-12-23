@@ -317,6 +317,25 @@ impl Browser {
         }
     }
 
+    /// The native view that shows the tab's page through a remote layer, if one does.
+    pub(super) fn native_page_view_of(&self, tab: TabId) -> Option<&PageView> {
+        match (&self.split, &self.split_pane) {
+            (Some(split), Some(pane)) if split.right == tab => {
+                pane.view.as_ref().filter(|_| pane.layer.is_some())
+            }
+            _ if self.main_pane_tab() == Some(tab) && self.shows_remote_layer() => {
+                self.page_view.as_ref()
+            }
+            _ => None,
+        }
+    }
+
+    pub(super) fn native_page_views(&self) -> impl Iterator<Item = &PageView> {
+        self.page_view
+            .iter()
+            .chain(self.split_pane.as_ref().and_then(|pane| pane.view.as_ref()))
+    }
+
     pub(super) fn active_pane_focus(&self) -> gpui::FocusHandle {
         match (&self.split, &self.split_pane, self.active_tab) {
             (Some(split), Some(pane), Some(active)) if split.right == active => pane.focus.clone(),

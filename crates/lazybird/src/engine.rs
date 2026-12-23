@@ -185,6 +185,8 @@ pub enum Command {
         x: i32,
         y: i32,
     },
+    PointerCaptured(TabId),
+    ExitPointerLock(TabId),
     WatchSiteSettings {
         tab: TabId,
         watch: bool,
@@ -837,6 +839,16 @@ impl Engine {
         self.send(Command::LookUp { tab, x, y });
     }
 
+    /// The shell holds the pointer that [`EngineEvent::PointerLock`] asked it to lock.
+    pub fn pointer_captured(&self, tab: TabId) {
+        self.send(Command::PointerCaptured(tab));
+    }
+
+    /// Refuses the page's request to lock the pointer, or takes the lock from the page.
+    pub fn exit_pointer_lock(&self, tab: TabId) {
+        self.send(Command::ExitPointerLock(tab));
+    }
+
     pub fn stop_sharing_display(&self, tab: TabId) {
         self.send(Command::StopSharingDisplay(tab));
     }
@@ -1362,6 +1374,8 @@ fn run(shared: &Shared, command: Command) {
         Command::CloseDevTools => sys::lb_engine_close_devtools(),
         Command::SetMuted { tab, muted } => sys::lb_tab_set_muted(tab, muted),
         Command::LookUp { tab, x, y } => sys::lb_tab_look_up(tab, x, y),
+        Command::PointerCaptured(tab) => sys::lb_tab_pointer_captured(tab),
+        Command::ExitPointerLock(tab) => sys::lb_tab_exit_pointer_lock(tab),
         Command::StopSharingDisplay(tab) => sys::lb_tab_stop_sharing_display(tab),
         Command::WatchSiteSettings { tab, watch } => sys::lb_tab_watch_site_settings(tab, watch),
         Command::SetSiteAutoplay { tab, policy } => sys::lb_tab_set_site_autoplay(

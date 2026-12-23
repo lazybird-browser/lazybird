@@ -20,6 +20,7 @@ mod page_dialogs;
 mod page_popups;
 mod passkey_prompt;
 mod permission_prompts;
+mod pointer_lock;
 mod reader_view;
 mod screenshot;
 mod sidebar;
@@ -347,6 +348,7 @@ pub struct Browser {
     /// The last definition that the window showed. AppKit draws the popover, so tests and the automation channel read
     /// this.
     shown_definition: Option<look_up::ShownDefinition>,
+    pointer_lock: Option<pointer_lock::PointerLock>,
     paste_prompt: Option<page_bubbles::PastePrompt>,
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
@@ -559,6 +561,7 @@ impl Browser {
             tooltip: None,
             validation_message: None,
             shown_definition: None,
+            pointer_lock: None,
             paste_prompt: None,
             swipe: None,
             find_bar: None,
@@ -1109,6 +1112,7 @@ impl Browser {
 impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
+        self.end_lost_pointer_lock(window, cx);
 
         let title = self
             .active_tab()
@@ -1143,6 +1147,7 @@ impl Render for Browser {
             .text_color(theme.text)
             .font_family(".SystemUIFont")
             .text_size(px(13.))
+            .capture_key_down(cx.listener(Self::escape_pointer_lock))
             .on_key_down(cx.listener(Self::handle_popup_typeahead))
             .map(|this| self.follow_tab_drags(this, cx))
             .on_action(cx.listener(Self::new_tab))

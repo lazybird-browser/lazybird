@@ -402,6 +402,9 @@ impl Browser {
             EngineEvent::DictionaryLookup(tab, lookup) => {
                 self.show_definition(tab, lookup, window, cx)
             }
+            EngineEvent::PointerLock { tab, locked, host } => {
+                self.pointer_lock_changed(tab, locked, host, window, cx)
+            }
             EngineEvent::PermissionPrompt(tab, prompt) => {
                 self.show_permission_prompt(tab, prompt, cx)
             }

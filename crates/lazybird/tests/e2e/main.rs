@@ -17,6 +17,7 @@ mod look_up;
 mod media;
 mod menus;
 mod notifications;
+mod pointer_lock;
 mod prompts;
 mod reader_view;
 mod screenshot;

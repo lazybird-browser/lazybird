@@ -72,7 +72,23 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         authentication: on_authentication,
         authentication_cancelled: on_authentication_cancelled,
         dictionary_lookup: on_dictionary_lookup,
+        pointer_lock_changed: on_pointer_lock_changed,
     }
+}
+
+unsafe extern "C" fn on_pointer_lock_changed(
+    context: *mut c_void,
+    tab: TabId,
+    locked: bool,
+    host: sys::LbString,
+) {
+    // SAFETY: The engine calls back with its context. The host is valid for the call.
+    let (shared, host) = unsafe { (shared(context), lb_string(host)) };
+    shared.send(EngineEvent::PointerLock {
+        tab,
+        locked,
+        host: host.filter(|host| !host.is_empty()),
+    });
 }
 
 unsafe extern "C" fn on_dictionary_lookup(

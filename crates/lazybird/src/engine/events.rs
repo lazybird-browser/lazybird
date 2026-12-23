@@ -198,6 +198,15 @@ pub enum EngineEvent {
     },
     /// The answer to [`Engine::look_up`] or to [`ContextMenuAction::LookUp`].
     DictionaryLookup(TabId, DictionaryLookup),
+    /// The page asks to lock the pointer, with `locked`, or its lock ended. The shell answers a request with
+    /// [`Engine::pointer_captured`] or [`Engine::exit_pointer_lock`].
+    PointerLock {
+        tab: TabId,
+        locked: bool,
+        /// The host of the page that locks the pointer, which the shell names to the user. `None` for an opaque origin,
+        /// and when the lock ended.
+        host: Option<String>,
+    },
     /// The page wants to read the clipboard. The user allows it with a Paste button at `position`, in device pixels of
     /// the page. The shell must answer with [`Engine::answer_paste`].
     PasteConfirmation {

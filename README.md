@@ -176,6 +176,7 @@ Most Firefox extensions will work out of the box.
 - HTTP sign-in
 - Spellcheck with the macOS dictionary (macOS only for now)
 - Look Up definitions (macOS only)
+- Pointer lock (macOS only for now)
 - Private browsing
 - Unit and e2e test suites
 - Mute/unmute tabs

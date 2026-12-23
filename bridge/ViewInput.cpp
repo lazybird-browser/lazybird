@@ -81,6 +81,8 @@ void View::handle_mouse_event(LbMouseEvent const& shell_event)
         if (shell_event.gesture != 0)
             event.browser_data = make<ShellGestureData>(shell_event.gesture);
     }
+    if (shell_event.has_locked_movement)
+        event.locked_pointer_movement = Gfx::FloatPoint { shell_event.locked_movement_x, shell_event.locked_movement_y };
 
     enqueue_input_event(move(event));
 }

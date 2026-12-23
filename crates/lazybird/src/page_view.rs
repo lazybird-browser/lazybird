@@ -60,6 +60,12 @@ const SWIPE_TRACKING_CLAMP_GESTURE_AMOUNT: usize = 1 << 1;
 /// In points. A press that the page does not claim moves a picture-in-picture window once the pointer moves this far.
 const WINDOW_DRAG_DISTANCE: f64 = 4.;
 
+// NSEventMask
+const MASK_MOUSE_MOVED: u64 = 1 << 5;
+const MASK_LEFT_MOUSE_DRAGGED: u64 = 1 << 6;
+const MASK_RIGHT_MOUSE_DRAGGED: u64 = 1 << 7;
+const MASK_OTHER_MOUSE_DRAGGED: u64 = 1 << 27;
+
 /// In AppKit's units of a swipe's gesture amount. The swipe navigates when the fingers lift after they moved this far.
 const GESTURE_AMOUNT_TO_NAVIGATE: f64 = 0.3;
 
@@ -99,6 +105,15 @@ struct State {
     window_press: Cell<Option<WindowPress>>,
     /// Hears where the pointer moved over the view, or that it left it, with `None`.
     pointer_listener: RefCell<Option<PointerListener>>,
+    pointer_lock: RefCell<Option<HeldPointer>>,
+}
+
+/// The pointer that the page locked. The cursor is hidden and detached from the mouse, so it stays where the lock began,
+/// and AppKit still reports how far the mouse moves.
+struct HeldPointer {
+    /// In device pixels of the page.
+    position: (f32, f32),
+    monitor: Retained<AnyObject>,
 }
 
 /// What the view shows its page in.
@@ -213,6 +228,7 @@ impl PageView {
             kind,
             window_press: Cell::new(None),
             pointer_listener: RefCell::default(),
+            pointer_lock: RefCell::default(),
         });
         STATES.with_borrow_mut(|states| {
             states.insert(Retained::as_ptr(&view).addr(), state.clone());
@@ -299,6 +315,7 @@ impl PageView {
     /// The view sends its input to this tab. The tab does not change what the view shows.
     pub fn set_tab(&self, tab: Option<TabId>) {
         if self.state.tab.replace(tab) != tab {
+            release_pointer(&self.state);
             self.state.pressed_buttons.set(0);
             self.state.control_click.set(false);
         }
@@ -449,6 +466,69 @@ impl PageView {
         }
     }
 
+    /// Hides the cursor and keeps it where it is. The page then gets how far the mouse moves, until
+    /// [`Self::release_pointer`]. Returns `false` when the view cannot hold the pointer.
+    pub fn hold_pointer(&self) -> bool {
+        if self.state.pointer_lock.borrow().is_some() {
+            return true;
+        }
+        // SAFETY: The view is live, and its window is null or live. The monitor's handler runs on the main thread, and
+        // returns the event that it got, so that the event goes on to the view.
+        let held = unsafe {
+            let window: *mut AnyObject = msg_send![&*self.view, window];
+            if window.is_null() {
+                return false;
+            }
+            let on_screen = mouse_location();
+            let in_window: CGPoint = msg_send![window, convertPointFromScreen: on_screen];
+            let in_view: CGPoint = msg_send![
+                &*self.view,
+                convertPoint: in_window,
+                fromView: ptr::null::<AnyObject>()
+            ];
+            let scale: f64 = msg_send![window, backingScaleFactor];
+            let state = Rc::downgrade(&self.state);
+            let window_address = window.addr();
+            // AppKit sends the moves of a cursor that stays still to the window, and the view's tracking area may not
+            // get them. Ladybird's Qt UI reads them the same way.
+            let handler =
+                block2::RcBlock::new(move |event: NonNull<AnyObject>| -> *mut AnyObject {
+                    let event_ref = event.as_ref();
+                    let event_window: *mut AnyObject = msg_send![event_ref, window];
+                    if event_window.addr() == window_address
+                        && let Some(state) = state.upgrade()
+                    {
+                        send_locked_move(&state, event_ref, scale);
+                    }
+                    event.as_ptr()
+                });
+            let monitor: Option<Retained<AnyObject>> = msg_send![
+                class!(NSEvent),
+                addLocalMonitorForEventsMatchingMask: MASK_MOUSE_MOVED
+                    | MASK_LEFT_MOUSE_DRAGGED
+                    | MASK_RIGHT_MOUSE_DRAGGED
+                    | MASK_OTHER_MOUSE_DRAGGED,
+                handler: &*handler
+            ];
+            let Some(monitor) = monitor else {
+                return false;
+            };
+            let _: () = msg_send![class!(NSCursor), hide];
+            objc2_core_graphics::CGAssociateMouseAndMouseCursorPosition(false);
+            HeldPointer {
+                position: ((in_view.x * scale) as f32, (in_view.y * scale) as f32),
+                monitor,
+            }
+        };
+        *self.state.pointer_lock.borrow_mut() = Some(held);
+        true
+    }
+
+    /// Shows the cursor again where the lock began. AppKit counts the hides of the cursor, so this undoes only a hold.
+    pub fn release_pointer(&self) {
+        release_pointer(&self.state);
+    }
+
     pub fn set_cursor(&self, cursor: &PageCursor) {
         let cursor = native_cursor(cursor);
         if self.state.hovered.get() && !self.state.covered.get() {
@@ -460,9 +540,62 @@ impl PageView {
 
 impl Drop for PageView {
     fn drop(&mut self) {
+        release_pointer(&self.state);
         let key = Retained::as_ptr(&self.view).addr();
         STATES.with_borrow_mut(|states| states.remove(&key));
     }
+}
+
+fn release_pointer(state: &State) {
+    let Some(held) = state.pointer_lock.borrow_mut().take() else {
+        return;
+    };
+    // SAFETY: The monitor is the one that `hold_pointer` added. The cursor was hidden there.
+    unsafe {
+        let _: () = msg_send![class!(NSEvent), removeMonitor: &*held.monitor];
+        let _: () = msg_send![class!(NSCursor), unhide];
+    }
+    objc2_core_graphics::CGAssociateMouseAndMouseCursorPosition(true);
+}
+
+/// # Safety
+///
+/// `event` must be a live mouse NSEvent.
+unsafe fn send_locked_move(state: &State, event: &AnyObject, scale: f64) {
+    let Some(tab) = state.tab.get() else {
+        return;
+    };
+    let Some(position) = state
+        .pointer_lock
+        .borrow()
+        .as_ref()
+        .map(|held| held.position)
+    else {
+        return;
+    };
+    // SAFETY: The caller makes sure that `event` is a mouse event. Its deltas are in points.
+    let (delta_x, delta_y, modifiers) = unsafe {
+        let delta_x: f64 = msg_send![event, deltaX];
+        let delta_y: f64 = msg_send![event, deltaY];
+        (delta_x, delta_y, modifier_bits(event))
+    };
+    if delta_x == 0. && delta_y == 0. {
+        return;
+    }
+    state.engine.mouse_event(
+        tab,
+        &sys::LbMouseEvent {
+            r#type: sys::LB_MOUSE_MOVE,
+            x: position.0,
+            y: position.1,
+            buttons: state.pressed_buttons.get(),
+            modifiers,
+            has_locked_movement: true,
+            locked_movement_x: (delta_x * scale) as f32,
+            locked_movement_y: (delta_y * scale) as f32,
+            ..Default::default()
+        },
+    );
 }
 
 fn cg_color(color: Hsla) -> objc2_core_foundation::CFRetained<CGColor> {
@@ -823,6 +956,10 @@ extern "C" fn mouse_moved(this: &AnyObject, _: Sel, event: &AnyObject) {
     let Some(input) = (unsafe { mouse_input(this, event) }) else {
         return;
     };
+    // The monitor of the held pointer sends the moves.
+    if input.state.pointer_lock.borrow().is_some() {
+        return;
+    }
     // SAFETY: As above.
     unsafe { tell_pointer_listener(&input.state, this, Some(event)) };
     // SAFETY: As above.

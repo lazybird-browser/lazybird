@@ -728,6 +728,16 @@ void lb_tab_look_up(LbTabId tab_id, int32_t x, int32_t y)
     run_on_tab(tab_id, [x, y](Lazybird::View& view) { view.look_up({ x, y }); });
 }
 
+void lb_tab_pointer_captured(LbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Lazybird::View& view) { view.did_capture_pointer(); });
+}
+
+void lb_tab_exit_pointer_lock(LbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Lazybird::View& view) { view.exit_pointer_lock(); });
+}
+
 void lb_tab_click_extension_menu_item(LbTabId tab_id, uint64_t item_id, uint32_t modifiers)
 {
     run_on_tab(tab_id, [item_id, modifiers](Lazybird::View& view) {

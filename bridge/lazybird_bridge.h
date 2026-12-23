@@ -80,6 +80,11 @@ typedef struct {
     uint32_t wheel_phase; // LbWheelPhase
     // The touchpad gesture that this wheel event is a step of, or 0 for none. `swipe_available` uses the same ID.
     uint64_t gesture;
+    // While the pointer is locked: how far the mouse moved, in device pixels. The position is then the one where the lock
+    // began.
+    bool has_locked_movement;
+    float locked_movement_x;
+    float locked_movement_y;
 } LbMouseEvent;
 
 // The same values as Web::ScrollGesturePhase.
@@ -974,6 +979,10 @@ typedef struct {
     // The answer to lb_tab_look_up() or to LB_CONTEXT_MENU_LOOK_UP: the shell shows the definition of the text over it.
     // The lookup is valid for the call. The engine does not answer when there is no text to look up.
     void (*dictionary_lookup)(void* context, LbTabId tab, LbDictionaryLookup const* lookup);
+    // The page asks to lock the pointer, with `locked`, or its lock ended. The shell holds the pointer and answers with
+    // lb_tab_pointer_captured(), or refuses with lb_tab_exit_pointer_lock(). The shell names `host` to the user: the host
+    // of the page that locks the pointer, empty for an opaque origin, and always empty when `locked` is false.
+    void (*pointer_lock_changed)(void* context, LbTabId tab, bool locked, LbString host);
 } LbCallbacks;
 
 typedef struct {
@@ -1172,6 +1181,11 @@ LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint
 // Looks up the word, or the selected text, at (x, y) in device pixels of the page, as a force click does. The engine
 // answers with the `dictionary_lookup` callback. It does nothing outside macOS.
 LB_API void lb_tab_look_up(LbTabId tab, int32_t x, int32_t y);
+// The shell holds the pointer that `pointer_lock_changed` asked it to lock. Mouse events then carry the locked movement.
+LB_API void lb_tab_pointer_captured(LbTabId tab);
+// Refuses the page's request to lock the pointer, or takes the lock from the page. The engine answers with
+// `pointer_lock_changed` when the page had asked for the lock or held it.
+LB_API void lb_tab_exit_pointer_lock(LbTabId tab);
 // The user picked the item with this ID from the options, or none when `has_item` is false.
 LB_API void lb_tab_select_dropdown_closed(LbTabId tab, uint64_t request_id, bool has_item, uint32_t item_id);
 

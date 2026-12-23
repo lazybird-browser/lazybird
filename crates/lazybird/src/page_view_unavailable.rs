@@ -68,6 +68,14 @@ impl PageView {
         match *self {}
     }
 
+    pub fn hold_pointer(&self) -> bool {
+        match *self {}
+    }
+
+    pub fn release_pointer(&self) {
+        match *self {}
+    }
+
     pub fn set_cursor(&self, _: &PageCursor) {
         match *self {}
     }

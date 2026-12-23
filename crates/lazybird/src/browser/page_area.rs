@@ -118,6 +118,7 @@ impl Browser {
                     .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))
+                    .children(self.render_pointer_lock_notice(theme))
                     .into_any_element()
             }
             (EngineState::Running, Some(_), Some(tab))
@@ -170,6 +171,7 @@ impl Browser {
                     .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
                     .children(self.render_notice(theme, cx))
+                    .children(self.render_pointer_lock_notice(theme))
                     .when_some(tab.hovered_link.clone(), |this, link| {
                         this.child(
                             div()

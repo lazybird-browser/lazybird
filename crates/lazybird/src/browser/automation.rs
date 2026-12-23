@@ -17,6 +17,9 @@
 //!   tab, as a force click does. `state` shows the definition that the window showed last under `definition`: the
 //!   `tab`, the `text`, the start of its baseline as the engine gave it in device pixels of the page (`position`) and in
 //!   the window (`window_position`), and the `font` family. The engine answers on macOS only.
+//! - `{"op": "locked_move", "dx": 10, "dy": -5}` moves the pointer that the page of the active tab locked, by `dx` and
+//!   `dy` in device pixels. It sends the engine the same mouse event as a move of the mouse while the pointer is locked.
+//!   `state` shows the lock under `pointer_lock`: the `tab`, and the `notice` while it shows.
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
 //!   active tab. `{"op": "history_menu", "back": true}` opens the menu of the pages that the active tab can go back
 //!   to, or forward to when `back` is false, as a right click on the back or forward button does.
@@ -312,6 +315,7 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             }
             "click_page" => browser.automation_click_page(request, window, cx),
             "look_up" => browser.automation_look_up(request, window, cx),
+            "locked_move" => browser.automation_locked_move(request),
             "tab_menu" => {
                 let tab = browser.active_tab.ok_or("no tab is active")?;
                 browser.show_tab_menu(tab, window, cx);
@@ -696,6 +700,10 @@ impl Browser {
                 "font": shown.lookup.font.as_ref().map(|font| font.family.clone()),
             })),
             "notice": self.notice_message(),
+            "pointer_lock": self.pointer_lock.as_ref().map(|lock| json!({
+                "tab": lock.tab(),
+                "notice": lock.shows_notice().then(|| lock.notice_text()),
+            })),
             "menu": menu,
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
@@ -798,6 +806,23 @@ impl Browser {
                 );
             }
         });
+        Ok(Value::Null)
+    }
+
+    fn automation_locked_move(&mut self, request: &Value) -> Result<Value, String> {
+        let (Some(engine), Some(tab)) = (&self.engine, self.active_tab) else {
+            return Err("no tab is active".into());
+        };
+        engine.mouse_event(
+            tab,
+            &ladybird_sys::LbMouseEvent {
+                r#type: ladybird_sys::LB_MOUSE_MOVE,
+                has_locked_movement: true,
+                locked_movement_x: request["dx"].as_f64().unwrap_or_default() as f32,
+                locked_movement_y: request["dy"].as_f64().unwrap_or_default() as f32,
+                ..Default::default()
+            },
+        );
         Ok(Value::Null)
     }
 

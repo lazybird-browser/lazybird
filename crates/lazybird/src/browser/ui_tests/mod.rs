@@ -15,6 +15,7 @@ mod menus;
 mod new_tab_page;
 mod page_background;
 mod picture_in_picture;
+mod pointer_lock;
 mod prompts;
 mod reader_view;
 mod screenshot;
@@ -341,6 +342,12 @@ impl BrowserTest {
     /// `keystrokes` uses the keystroke format of GPUI, for example `secondary-alt-u escape`.
     pub fn keys(&mut self, keystrokes: &str) {
         self.cx.simulate_keystrokes(keystrokes);
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// The user switches to another application or window.
+    pub fn deactivate_window(&mut self) {
+        self.cx.deactivate_window();
         self.cx.run_until_parked_with_frame();
     }
 

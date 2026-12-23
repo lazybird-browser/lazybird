@@ -298,6 +298,9 @@ void View::install_pointer_hooks()
     on_leave_tooltip_area = [this, &callbacks] {
         callbacks.tooltip_changed(callbacks.context, m_tab_id, 0, 0, nullptr, 0);
     };
+    on_pointer_lock_change = [this, &callbacks](bool locked, String const& host) {
+        callbacks.pointer_lock_changed(callbacks.context, m_tab_id, locked, lb_string(host));
+    };
 
     // Without the hook, Ladybird finds no text to look up, and leaves the lookup out of the context menu.
 #ifdef AK_OS_MACOS

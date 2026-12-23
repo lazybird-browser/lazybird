@@ -96,6 +96,9 @@ Private windows leave nothing in the profile.
 - On Linux, pages are copies of their frames, which costs a copy and an upload each frame, and
   resizing isn't synchronized with the page. A remote layer there would need the Compositor to share
   its textures (dmabuf) and GPUI to show another process's texture.
+- Pages can't lock the pointer where they are copies of their frames, as on Linux: GPUI reports
+  only where the pointer is, not how far the mouse moved. A lock there would need the Wayland
+  pointer-constraints and relative-pointer protocols, or an X11 pointer grab.
 - On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the
   defaults, swipes between pages don't exist, and hidden and image cursors show as the arrow.
 - Find doesn't reach frames of other sites.
