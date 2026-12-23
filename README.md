@@ -162,6 +162,7 @@ _Note:_ This will probably not work on every video.
 - Mute/unmute tabs
 - Media controls
 - Passkeys
+- HTTP sign-in
 - Spellcheck with the macOS dictionary (macOS only for now)
 - Private browsing
 - Unit and e2e test suites

@@ -19,6 +19,8 @@
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
+//!   `{"op": "answer", "prompt": "authentication", "accept": true, "username": "...", "password": "..."}` types the
+//!   user name and password into the sign-in dialog first.
 //! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
 //! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
@@ -854,6 +856,22 @@ impl Browser {
                 }
                 self.close_page_dialog(tab, accept, window, cx);
             }
+            "authentication" => {
+                let Some(PageDialog::Authentication {
+                    username, password, ..
+                }) = self.active_tab().and_then(|tab| tab.dialog.as_ref())
+                else {
+                    return Err("no sign-in dialog shows".into());
+                };
+                for (input, field) in [
+                    (username.clone(), "username"),
+                    (password.clone(), "password"),
+                ] {
+                    let text = request[field].as_str().unwrap_or_default().to_owned();
+                    input.update(cx, |input, cx| input.set_value(text, window, cx));
+                }
+                self.close_page_dialog(tab, accept, window, cx);
+            }
             "paste" => {
                 let prompt = self.paste_prompt.as_ref().ok_or("no Paste button shows")?;
                 if accept && !prompt.enabled() {
@@ -926,6 +944,13 @@ fn automation_dialog(dialog: &PageDialog, speaker: &str) -> Value {
             "kind": "ExternalUrl",
             "url": url.as_ref(),
             "application": application.as_ref().map(|name| name.as_ref()),
+        }),
+        PageDialog::Authentication {
+            origin, message, ..
+        } => json!({
+            "kind": "Authentication",
+            "origin": origin.as_ref(),
+            "message": message.as_ref(),
         }),
     }
 }

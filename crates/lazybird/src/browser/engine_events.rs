@@ -375,6 +375,12 @@ impl Browser {
             EngineEvent::ExternalUrlConfirmation(tab, request) => {
                 self.show_external_url_confirmation(tab, request, window, cx)
             }
+            EngineEvent::Authentication(tab, request) => {
+                self.show_authentication(tab, request, window, cx)
+            }
+            EngineEvent::AuthenticationCancelled { tab, request } => {
+                self.cancel_authentication(tab, request, window, cx)
+            }
             EngineEvent::PasteConfirmation {
                 tab,
                 request,

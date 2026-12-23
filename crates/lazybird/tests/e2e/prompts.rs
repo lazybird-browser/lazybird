@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::support::{Browser, Pages};
+use crate::support::{Browser, PRIVATE_USER, Pages};
 
 const FORM: &str = r#"<!doctype html><title>form</title>
 <form><input id=email type=email required><button id=submit>Submit</button></form>"#;
@@ -17,6 +17,43 @@ const PASSKEY: &str = r#"<!doctype html><title>passkey</title>
 
 const ALERT: &str = r#"<!doctype html><title>alert</title>
 <button id=ask onclick="document.title = confirm('Sure?') ? 'yes' : 'no'">Ask</button>"#;
+
+const PRIVATE: &str = "<!doctype html><title>signed in</title>";
+const TO_PRIVATE: &str =
+    r#"<!doctype html><title>start</title><a id=private href="/private/page.html">Private</a>"#;
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_that_needs_a_password_asks_until_the_password_is_right() {
+    let pages = Pages::serve(&[("/start.html", TO_PRIVATE), ("/private/page.html", PRIVATE)]);
+    // The browser starts once its pages load, and the private page does not load until the user signs in.
+    let mut browser = Browser::start(&[pages.url("/start.html")]);
+    let (username, password) = PRIVATE_USER;
+    browser.click_page("#private");
+
+    let state = browser.wait_for("the sign-in dialog", |state| {
+        state["dialog"]["kind"] == "Authentication"
+    });
+    assert_eq!(
+        state["dialog"]["message"],
+        json!("This site is asking you to sign in.")
+    );
+    browser.answer(
+        "authentication",
+        json!({ "accept": true, "username": username, "password": "wrong" }),
+    );
+    browser.wait_for("the sign-in dialog to go", |state| {
+        state["dialog"].is_null()
+    });
+    browser.wait_for("the sign-in dialog again", |state| {
+        state["dialog"]["kind"] == "Authentication"
+    });
+    browser.answer(
+        "authentication",
+        json!({ "accept": true, "username": username, "password": password }),
+    );
+    browser.wait_for_eval("document.title", json!("signed in"));
+}
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]

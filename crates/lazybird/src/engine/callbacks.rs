@@ -69,7 +69,36 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         display_sharing_changed: on_display_sharing_changed,
         new_tab_page_changed: on_new_tab_page_changed,
         activate_tab: on_activate_tab,
+        authentication: on_authentication,
+        authentication_cancelled: on_authentication_cancelled,
     }
+}
+
+unsafe extern "C" fn on_authentication(
+    context: *mut c_void,
+    tab: TabId,
+    request: u64,
+    origin: sys::LbString,
+    other_site: bool,
+    not_private: bool,
+) {
+    // SAFETY: The engine calls back with its context and a string that is valid for the call.
+    let (shared, origin) = unsafe { (shared(context), lb_string(origin)) };
+    shared.send(EngineEvent::Authentication(
+        tab,
+        AuthenticationRequest {
+            request,
+            origin: origin.unwrap_or_default(),
+            other_site,
+            not_private,
+        },
+    ));
+}
+
+unsafe extern "C" fn on_authentication_cancelled(context: *mut c_void, tab: TabId, request: u64) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::AuthenticationCancelled { tab, request });
 }
 
 unsafe extern "C" fn on_activate_tab(context: *mut c_void, tab: TabId) {

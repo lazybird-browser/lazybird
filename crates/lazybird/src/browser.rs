@@ -169,6 +169,8 @@ struct Tab {
     pinned: bool,
     /// The dialog shows only while the tab shows.
     dialog: Option<page_dialogs::PageDialog>,
+    /// A request to sign in, which waits for `dialog` to close.
+    waiting_authentication: Option<crate::engine::AuthenticationRequest>,
     /// The engine has no page for the tab: the tab comes from a restored session, or the engine discarded its page to
     /// free memory. The engine opens the page when the tab shows.
     unloaded: bool,
@@ -241,6 +243,7 @@ impl Tab {
             group: None,
             pinned: false,
             dialog: None,
+            waiting_authentication: None,
             unloaded: false,
             permission_prompts: Vec::new(),
             input_method: Default::default(),

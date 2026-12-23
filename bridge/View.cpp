@@ -14,6 +14,7 @@
 #include <LibWebCommon/HTML/SelectItem.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebCommon/Page/InputEvent.h>
+#include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/Application.h>
@@ -389,6 +390,16 @@ void View::install_prompt_hooks()
         auto application = handler.application_name().to_byte_string();
         auto lb = [](ByteString const& string) { return LbString { string.characters(), string.length() }; };
         callbacks.external_url_confirmation(callbacks.context, m_tab_id, id, lb(serialized_url), lb(initiator), lb(application));
+    };
+
+    on_request_authentication = [this, &callbacks](AuthenticationRequestId id, URL::URL const& url, NavigatesTopLevelTraversable navigates_top_level_traversable) {
+        auto other_site = navigates_top_level_traversable == NavigatesTopLevelTraversable::No && !url.origin().is_same_site(this->url().origin());
+        auto not_private = Web::SecureContexts::is_url_potentially_trustworthy(url) != Web::SecureContexts::Trustworthiness::PotentiallyTrustworthy;
+        auto origin = url.origin().serialize().to_byte_string();
+        callbacks.authentication(callbacks.context, m_tab_id, id, LbString { origin.characters(), origin.length() }, other_site, not_private);
+    };
+    on_cancel_authentication_request = [this, &callbacks](AuthenticationRequestId id) {
+        callbacks.authentication_cancelled(callbacks.context, m_tab_id, id);
     };
 
     on_request_paste_confirmation = [this, &callbacks](Function<void(bool)> on_answer) {

@@ -593,6 +593,16 @@ pub struct LbCallbacks {
     ),
     pub new_tab_page_changed: unsafe extern "C" fn(context: *mut c_void, url: LbString),
     pub activate_tab: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId),
+    pub authentication: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        request_id: u64,
+        origin: LbString,
+        other_site: bool,
+        not_private: bool,
+    ),
+    pub authentication_cancelled:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, request_id: u64),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -1004,6 +1014,15 @@ unsafe extern "C" {
     pub safe fn lb_tab_reset_site_settings(tab: LbTabId);
     pub safe fn lb_tab_answer_external_url(tab: LbTabId, request_id: u64, accepted: bool);
     pub safe fn lb_tab_answer_paste(tab: LbTabId, request_id: u64, accepted: bool);
+    pub fn lb_tab_answer_authentication(
+        tab: LbTabId,
+        request_id: u64,
+        signed_in: bool,
+        username: *const c_char,
+        username_length: usize,
+        password: *const c_char,
+        password_length: usize,
+    );
     pub safe fn lb_tab_zoom(tab: LbTabId, zoom: u32);
     pub safe fn lb_tab_edit(tab: LbTabId, command: u32);
     pub fn lb_tab_mouse_event(tab: LbTabId, event: *const LbMouseEvent);

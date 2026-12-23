@@ -13,12 +13,18 @@ use serde_json::{Value, json};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
 
+/// The user name and password that the pages under `/private/` take.
+pub const PRIVATE_USER: (&str, &str) = ("alice", "secret");
+/// `Basic` and the base64 of `alice:secret`.
+const PRIVATE_AUTHORIZATION: &str = "basic YWxpY2U6c2VjcmV0";
+
 pub struct Pages {
     port: u16,
 }
 
 impl Pages {
-    /// Each page has a path, for example `/form.html`. The server ignores a query string.
+    /// Each page has a path, for example `/form.html`. The server ignores a query string. A page under `/private/` asks
+    /// for the user name and password of [`PRIVATE_USER`].
     pub fn serve(pages: &[(&str, &str)]) -> Self {
         let pages: Arc<HashMap<String, String>> = Arc::new(
             pages
@@ -40,20 +46,33 @@ impl Pages {
                     }
                     // The server reads all the headers before it replies. Then the browser sees that the server took
                     // the whole request.
+                    let mut signed_in = false;
                     loop {
                         let mut header = String::new();
                         if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
                             break;
                         }
+                        let header = header.trim().to_ascii_lowercase();
+                        signed_in |= header.strip_prefix("authorization:").is_some_and(|value| {
+                            value.trim() == PRIVATE_AUTHORIZATION.to_ascii_lowercase()
+                        });
                     }
                     let path = request_line.split_whitespace().nth(1).unwrap_or("/");
                     let path = path.split('?').next().unwrap_or(path);
                     let (status, body) = match pages.get(path) {
+                        Some(_) if path.starts_with("/private/") && !signed_in => {
+                            ("401 Unauthorized", "")
+                        }
                         Some(body) => ("200 OK", body.as_str()),
                         None => ("404 Not Found", ""),
                     };
+                    let challenge = if status.starts_with("401") {
+                        "WWW-Authenticate: Basic realm=\"Lazybird\"\r\n"
+                    } else {
+                        ""
+                    };
                     let response = format!(
-                        "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        "HTTP/1.1 {status}\r\n{challenge}Content-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                         body.len()
                     );
                     stream.write_all(response.as_bytes()).ok();

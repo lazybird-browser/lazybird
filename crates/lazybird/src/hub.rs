@@ -892,6 +892,8 @@ impl Hub {
             | EngineEvent::TabIndicators { tab, .. }
             | EngineEvent::DisplaySharing { tab, .. }
             | EngineEvent::ExternalUrlConfirmation(tab, _)
+            | EngineEvent::Authentication(tab, _)
+            | EngineEvent::AuthenticationCancelled { tab, .. }
             | EngineEvent::PasteConfirmation { tab, .. }
             | EngineEvent::PasteConfirmationCancelled { tab, .. }
             | EngineEvent::PasskeyPrompt(tab, _)

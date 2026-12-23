@@ -13,7 +13,9 @@ use jiff::civil;
 
 use super::Browser;
 use crate::{
-    engine::{DatePickerRequest, Dialog, DialogKind, ExternalUrlRequest, TabId},
+    engine::{
+        AuthenticationRequest, DatePickerRequest, Dialog, DialogKind, ExternalUrlRequest, TabId,
+    },
     theme::Theme,
 };
 
@@ -56,6 +58,15 @@ pub(super) enum PageDialog {
         application: Option<SharedString>,
         focus: FocusHandle,
     },
+    Authentication {
+        request: u64,
+        origin: SharedString,
+        message: SharedString,
+        username: Entity<InputState>,
+        password: Entity<InputState>,
+        focus: FocusHandle,
+        _subscriptions: Vec<Subscription>,
+    },
 }
 
 impl PageDialog {
@@ -69,6 +80,7 @@ impl PageDialog {
                 time: Some(time),
                 ..
             } => time.focus_handle(cx),
+            PageDialog::Authentication { username, .. } => username.focus_handle(cx),
             PageDialog::Message { focus, .. }
             | PageDialog::Date { focus, .. }
             | PageDialog::Color { focus, .. }
@@ -85,6 +97,19 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // As in Ladybird's UI, the page cannot ask while the user is asked to sign in, except whether to leave it.
+        let request = match self.dialog_slot(tab).and_then(|dialog| dialog.as_ref()) {
+            Some(PageDialog::Authentication { request, .. }) => Some(*request),
+            _ => None,
+        };
+        if let (Some(request), Some(engine)) = (request, &self.engine) {
+            if dialog.kind == DialogKind::BeforeUnload {
+                engine.answer_authentication(tab, request, None);
+            } else {
+                engine.dialog_closed(tab, false, None);
+                return;
+            }
+        }
         let input = (dialog.kind == DialogKind::Prompt).then(|| {
             cx.new(|cx| {
                 let mut input = InputState::new(window, cx);
@@ -165,6 +190,97 @@ impl Browser {
             window,
             cx,
         );
+    }
+
+    pub(super) fn show_authentication(
+        &mut self,
+        tab: TabId,
+        request: AuthenticationRequest,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The request waits for the dialog that the page shows to close.
+        if self.dialog_slot(tab).is_some_and(|dialog| dialog.is_some()) {
+            if let Some(tab) = self.tab_mut(tab) {
+                tab.waiting_authentication = Some(request);
+            } else if let Some(engine) = &self.engine {
+                engine.answer_authentication(tab, request.request, None);
+            }
+            return;
+        }
+        let AuthenticationRequest {
+            request,
+            origin,
+            other_site,
+            not_private,
+        } = request;
+        let mut message = if other_site {
+            "Another site than the one in this tab is asking you to sign in.".to_owned()
+        } else {
+            "This site is asking you to sign in.".to_owned()
+        };
+        if not_private {
+            message.push_str(" Your connection to it is not private.");
+        }
+        let username = cx.new(|cx| InputState::new(window, cx).placeholder("Username"));
+        let password = cx.new(|cx| {
+            InputState::new(window, cx)
+                .masked(true)
+                .placeholder("Password")
+        });
+        let subscriptions = [&username, &password]
+            .map(|input| {
+                cx.subscribe_in(
+                    input,
+                    window,
+                    move |this, _, event: &InputEvent, window, cx| {
+                        if let InputEvent::PressEnter { .. } = event {
+                            this.close_page_dialog(tab, true, window, cx);
+                        }
+                    },
+                )
+            })
+            .into();
+        self.set_page_dialog(
+            tab,
+            PageDialog::Authentication {
+                request,
+                origin: origin.into(),
+                message: message.into(),
+                username,
+                password,
+                focus: cx.focus_handle(),
+                _subscriptions: subscriptions,
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn cancel_authentication(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(waiting) = self.tab_mut(tab).map(|tab| &mut tab.waiting_authentication)
+            && waiting
+                .as_ref()
+                .is_some_and(|waiting| waiting.request == request)
+        {
+            *waiting = None;
+        }
+        let Some(slot) = self.dialog_slot(tab) else {
+            return;
+        };
+        if !matches!(slot, Some(PageDialog::Authentication { request: shown, .. }) if *shown == request)
+        {
+            return;
+        }
+        *slot = None;
+        self.page_dialog_closed(tab, window, cx);
+        cx.notify();
     }
 
     pub(super) fn show_file_picker(
@@ -442,13 +558,33 @@ impl Browser {
             PageDialog::ExternalUrl { request, .. } => {
                 engine.answer_external_url(tab, *request, accepted);
             }
+            PageDialog::Authentication {
+                request,
+                username,
+                password,
+                ..
+            } => {
+                let credentials = accepted.then(|| {
+                    (
+                        username.read(cx).value().to_string(),
+                        password.read(cx).value().to_string(),
+                    )
+                });
+                engine.answer_authentication(tab, *request, credentials);
+            }
         }
-        self.focus_after_dialog(tab, window, cx);
+        self.page_dialog_closed(tab, window, cx);
         cx.notify();
     }
 
-    fn focus_after_dialog(&self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        if self.extension_popup_tab() == Some(tab) {
+    /// Shows the request to sign in that waited for the dialog, if there is one.
+    fn page_dialog_closed(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(request) = self
+            .tab_mut(tab)
+            .and_then(|tab| tab.waiting_authentication.take())
+        {
+            self.show_authentication(tab, request, window, cx);
+        } else if self.extension_popup_tab() == Some(tab) {
             if let Some(focus) = self.extension_popup_focus(cx) {
                 window.focus(&focus, cx);
             }
@@ -605,7 +741,7 @@ impl Browser {
                                 if let Some(slot) = this.dialog_slot(tab_id) {
                                     *slot = None;
                                 }
-                                this.focus_after_dialog(tab_id, window, cx);
+                                this.page_dialog_closed(tab_id, window, cx);
                                 cx.notify();
                             }))
                             .into_any_element(),
@@ -754,6 +890,49 @@ impl Browser {
                     ];
                     (Some(title), body, buttons)
                 }
+                PageDialog::Authentication {
+                    origin,
+                    message,
+                    username,
+                    password,
+                    ..
+                } => {
+                    let body = div()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .child(div().whitespace_normal().child(message.clone()))
+                        .child(
+                            div()
+                                .debug_selector(|| "authentication-username".into())
+                                .child(Input::new(username).h(px(30.))),
+                        )
+                        .child(
+                            div()
+                                .debug_selector(|| "authentication-password".into())
+                                .child(Input::new(password).h(px(30.))),
+                        )
+                        .into_any_element();
+                    let buttons = vec![
+                        Button::new("authentication-cancel")
+                            .debug_selector(|| "authentication-cancel".into())
+                            .label("Cancel")
+                            .ghost()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.close_page_dialog(tab_id, false, window, cx)
+                            }))
+                            .into_any_element(),
+                        Button::new("authentication-sign-in")
+                            .debug_selector(|| "authentication-sign-in".into())
+                            .label("Sign In")
+                            .primary()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.close_page_dialog(tab_id, true, window, cx)
+                            }))
+                            .into_any_element(),
+                    ];
+                    (Some(origin.clone()), body, buttons)
+                }
             };
         // Enter does not accept a request to open another application. A key press that the user meant for the page
         // could otherwise open it.
@@ -763,7 +942,8 @@ impl Browser {
             PageDialog::Message { focus, .. }
             | PageDialog::Date { focus, .. }
             | PageDialog::Color { focus, .. }
-            | PageDialog::ExternalUrl { focus, .. } => focus.clone(),
+            | PageDialog::ExternalUrl { focus, .. }
+            | PageDialog::Authentication { focus, .. } => focus.clone(),
         };
         div()
             .id("page-dialog")

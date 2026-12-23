@@ -189,6 +189,13 @@ pub enum EngineEvent {
     /// The page wants to open a link with another application. The shell must answer with
     /// [`Engine::answer_external_url`].
     ExternalUrlConfirmation(TabId, ExternalUrlRequest),
+    /// A server asks the user to sign in. The engine asks one at a time. The shell must answer with
+    /// [`Engine::answer_authentication`], unless the engine cancels the request first.
+    Authentication(TabId, AuthenticationRequest),
+    AuthenticationCancelled {
+        tab: TabId,
+        request: u64,
+    },
     /// The page wants to read the clipboard. The user allows it with a Paste button at `position`, in device pixels of
     /// the page. The shell must answer with [`Engine::answer_paste`].
     PasteConfirmation {
@@ -488,6 +495,17 @@ pub struct ExternalUrlRequest {
     pub initiator: Option<String>,
     /// `None` when the application that opens the link is not known.
     pub application: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct AuthenticationRequest {
+    pub request: u64,
+    /// The origin of the server that asks.
+    pub origin: String,
+    /// The server is of another site than the page of the tab.
+    pub other_site: bool,
+    /// The connection to the server is not secure.
+    pub not_private: bool,
 }
 
 /// Each indicator stays on for a few seconds after the page stops.

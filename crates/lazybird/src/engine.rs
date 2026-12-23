@@ -154,6 +154,12 @@ pub enum Command {
         request: u64,
         accepted: bool,
     },
+    /// `credentials` are the user name and password, or `None` when the user cancelled.
+    AnswerAuthentication {
+        tab: TabId,
+        request: u64,
+        credentials: Option<(String, String)>,
+    },
     AnswerPaste {
         tab: TabId,
         request: u64,
@@ -762,6 +768,19 @@ impl Engine {
         });
     }
 
+    pub fn answer_authentication(
+        &self,
+        tab: TabId,
+        request: u64,
+        credentials: Option<(String, String)>,
+    ) {
+        self.send(Command::AnswerAuthentication {
+            tab,
+            request,
+            credentials,
+        });
+    }
+
     pub fn answer_paste(&self, tab: TabId, request: u64, accepted: bool) {
         self.send(Command::AnswerPaste {
             tab,
@@ -1281,6 +1300,29 @@ fn run(shared: &Shared, command: Command) {
             request,
             accepted,
         } => sys::lb_tab_answer_paste(tab, request, accepted),
+        Command::AnswerAuthentication {
+            tab,
+            request,
+            credentials,
+        } => {
+            let (username, password) = credentials
+                .as_ref()
+                .map_or(("", ""), |(username, password)| {
+                    (username.as_str(), password.as_str())
+                });
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_tab_answer_authentication(
+                    tab,
+                    request,
+                    credentials.is_some(),
+                    username.as_ptr().cast(),
+                    username.len(),
+                    password.as_ptr().cast(),
+                    password.len(),
+                )
+            };
+        }
         Command::AnswerPasskeyPrompt {
             tab,
             request,

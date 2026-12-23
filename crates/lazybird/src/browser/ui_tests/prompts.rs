@@ -4,9 +4,9 @@ use gpui::TestAppContext;
 
 use super::BrowserTest;
 use crate::engine::{
-    Command, Dialog, DialogKind, EngineEvent, ExternalUrlRequest, PasskeyAnswer, PasskeyChoiceKind,
-    PasskeyMessage, PasskeyPrompt, PasskeyStep, Permission, PermissionOutcome, PermissionPrompt,
-    PinReason, QrCode, TabId,
+    AuthenticationRequest, Command, Dialog, DialogKind, EngineEvent, ExternalUrlRequest,
+    PasskeyAnswer, PasskeyChoiceKind, PasskeyMessage, PasskeyPrompt, PasskeyStep, Permission,
+    PermissionOutcome, PermissionPrompt, PinReason, QrCode, TabId,
 };
 
 fn passkey(tab: TabId, request: u64, step: PasskeyStep) -> EngineEvent {
@@ -276,6 +276,126 @@ fn a_page_dialog_goes_before_another_application(cx: &mut TestAppContext) {
     test.send(external_url(tab, 1));
     assert_eq!(external_url_answers(test.commands()), vec![(1, false)]);
     assert!(test.shows("dialog-accept"), "the alert still shows");
+}
+
+fn authentication(tab: TabId, request: u64) -> EngineEvent {
+    EngineEvent::Authentication(
+        tab,
+        AuthenticationRequest {
+            request,
+            origin: "https://example.com".into(),
+            other_site: false,
+            not_private: false,
+        },
+    )
+}
+
+type Credentials = Option<(String, String)>;
+
+fn authentication_answers(commands: Vec<Command>) -> Vec<(u64, Credentials)> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::AnswerAuthentication {
+                request,
+                credentials,
+                ..
+            } => Some((request, credentials)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn alert(tab: TabId) -> EngineEvent {
+    EngineEvent::Dialog(
+        tab,
+        Dialog {
+            kind: DialogKind::Alert,
+            message: "Hello".into(),
+            default_text: String::new(),
+        },
+    )
+}
+
+#[gpui::test]
+fn signing_in_gives_the_user_name_and_password(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(authentication(tab, 1));
+    assert!(test.shows("authentication-sign-in"));
+
+    test.type_text("alice");
+    test.click("authentication-password");
+    test.type_text("secret");
+    test.click("authentication-sign-in");
+    assert_eq!(
+        authentication_answers(test.commands()),
+        vec![(1, Some(("alice".into(), "secret".into())))]
+    );
+    assert!(!test.shows("page-dialog"));
+
+    test.send(authentication(tab, 2));
+    test.type_text("bob");
+    test.keys("enter");
+    assert_eq!(
+        authentication_answers(test.commands()),
+        vec![(2, Some(("bob".into(), String::new())))]
+    );
+}
+
+#[gpui::test]
+fn cancelling_a_sign_in_gives_no_credentials(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(authentication(tab, 1));
+    test.type_text("alice");
+    test.click("authentication-cancel");
+    assert_eq!(authentication_answers(test.commands()), vec![(1, None)]);
+
+    test.send(authentication(tab, 2));
+    test.keys("escape");
+    assert_eq!(authentication_answers(test.commands()), vec![(2, None)]);
+    assert!(!test.shows("page-dialog"));
+}
+
+#[gpui::test]
+fn a_sign_in_the_engine_cancels_goes_away(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(authentication(tab, 1));
+    test.send(EngineEvent::AuthenticationCancelled { tab, request: 1 });
+    assert!(!test.shows("page-dialog"));
+    assert_eq!(authentication_answers(test.commands()), vec![]);
+}
+
+#[gpui::test]
+fn a_sign_in_waits_for_the_dialog_of_the_page(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(alert(tab));
+    test.send(authentication(tab, 1));
+    assert!(test.shows("dialog-accept"), "the alert still shows");
+    assert!(!test.shows("authentication-sign-in"));
+
+    test.click("dialog-accept");
+    assert!(test.shows("authentication-sign-in"));
+    assert_eq!(authentication_answers(test.commands()), vec![]);
+}
+
+#[gpui::test]
+fn the_page_cannot_show_an_alert_over_a_sign_in(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(authentication(tab, 1));
+    test.send(alert(tab));
+    assert!(test.shows("authentication-sign-in"));
+    assert!(test.commands().iter().any(|command| matches!(
+        command,
+        Command::DialogClosed {
+            accepted: false,
+            ..
+        }
+    )));
 }
 
 fn paste_answers(commands: Vec<Command>) -> Vec<(u64, bool)> {

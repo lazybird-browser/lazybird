@@ -575,6 +575,14 @@ void lb_tab_answer_external_url(LbTabId tab_id, uint64_t request_id, bool accept
     run_on_tab(tab_id, [request_id, accepted](Lazybird::View& view) { view.answer_external_url(request_id, accepted); });
 }
 
+void lb_tab_answer_authentication(LbTabId tab_id, uint64_t request_id, bool signed_in, char const* username, size_t username_length, char const* password, size_t password_length)
+{
+    Optional<WebView::AuthenticationStore::Credentials> credentials;
+    if (signed_in)
+        credentials = WebView::AuthenticationStore::Credentials { .username = ByteString(username, username_length), .password = ByteString(password, password_length) };
+    run_on_tab(tab_id, [request_id, credentials = move(credentials)](Lazybird::View& view) mutable { view.authentication_closed(request_id, move(credentials)); });
+}
+
 void lb_tab_answer_paste(LbTabId tab_id, uint64_t request_id, bool accepted)
 {
     run_on_tab(tab_id, [request_id, accepted](Lazybird::View& view) { view.answer_paste(request_id, accepted); });

@@ -942,6 +942,12 @@ typedef struct {
     // An extension made the tab the current tab of its window, with tabs.update(). The shell shows the tab, without
     // bringing its window to the front.
     void (*activate_tab)(void* context, LbTabId tab);
+    // A server asks for a user name and password, for a page of the tab or a part of it. The shell answers with
+    // lb_tab_answer_authentication(). The engine asks one at a time, and cancels a request that is no longer needed with
+    // authentication_cancelled. `origin` is the origin of the server. `other_site` is true when the server is of another
+    // site than the page of the tab. `not_private` is true when the connection to it is not secure.
+    void (*authentication)(void* context, LbTabId tab, uint64_t request_id, LbString origin, bool other_site, bool not_private);
+    void (*authentication_cancelled)(void* context, LbTabId tab, uint64_t request_id);
 } LbCallbacks;
 
 typedef struct {
@@ -1160,6 +1166,9 @@ LB_API void lb_tab_answer_passkey_prompt(LbTabId tab, uint64_t request_id, bool 
 LB_API void lb_tab_answer_external_url(LbTabId tab, uint64_t request_id, bool accepted);
 // Whether the user lets the page read the clipboard.
 LB_API void lb_tab_answer_paste(LbTabId tab, uint64_t request_id, bool accepted);
+// The user name and password that the user gave for a request of authentication(), or nothing when `signed_in` is
+// false.
+LB_API void lb_tab_answer_authentication(LbTabId tab, uint64_t request_id, bool signed_in, char const* username, size_t username_length, char const* password, size_t password_length);
 // The files that the user picked, as absolute paths, or none when the user cancelled.
 LB_API void lb_tab_file_picker_closed(LbTabId tab, LbString const* paths, size_t path_count);
 // The value that the user picked, in the format of the input, or none when `has_value` is false.
