@@ -79,6 +79,9 @@ pub enum EngineEvent {
     /// The engine sends this when it starts, and again each time the Appearance settings change.
     AppearanceSettings(AppearanceSettings),
     TabSettings(TabSettings),
+    /// The page that a new tab of a normal window opens: about:newtab, or a page of an extension or of the user's
+    /// choice. The engine sends this when it starts, and again each time it changes.
+    NewTabPage(String),
     /// The page could not scroll with the touchpad gesture. So the tab can go back or forward in its history with it.
     SwipeAvailable {
         tab: TabId,

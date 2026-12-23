@@ -67,7 +67,14 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         session_history: on_session_history,
         show_tab: on_show_tab,
         display_sharing_changed: on_display_sharing_changed,
+        new_tab_page_changed: on_new_tab_page_changed,
     }
+}
+
+unsafe extern "C" fn on_new_tab_page_changed(context: *mut c_void, url: sys::LbString) {
+    // SAFETY: The engine calls back with its context and a string that is valid for the call.
+    let (shared, url) = unsafe { (shared(context), lb_string(url)) };
+    shared.send(EngineEvent::NewTabPage(url.unwrap_or_default()));
 }
 
 unsafe extern "C" fn on_session_history(

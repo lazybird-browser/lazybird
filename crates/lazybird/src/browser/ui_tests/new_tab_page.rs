@@ -1,7 +1,10 @@
 use gpui::{TestAppContext, WindowBackgroundAppearance};
 
 use super::BrowserTest;
-use crate::engine::{Command, EngineEvent, HistoryPage};
+use crate::{
+    browser::Privacy,
+    engine::{Command, EngineEvent, HistoryPage},
+};
 
 fn pages(urls: &[&str]) -> EngineEvent {
     EngineEvent::TopSites(
@@ -193,4 +196,83 @@ fn a_tab_opened_for_a_link_does_not_show_the_new_tab_page_before_the_link_loads(
 
     test.load(tab, "https://example.com/link", "Link");
     assert!(!test.shows("new-tab-page-date"));
+}
+
+const EXTENSION_PAGE: &str = "extension://new-tab-extension/tab.html";
+
+impl BrowserTest {
+    fn location_bar_text(&mut self) -> String {
+        self.read(|browser, cx| browser.location_bar.read(cx).text(cx))
+    }
+
+    fn active_tab_url(&mut self) -> String {
+        self.read(|browser, _| {
+            browser
+                .active_tab()
+                .map(|tab| tab.url.to_string())
+                .unwrap_or_default()
+        })
+    }
+}
+
+#[gpui::test]
+fn a_new_tab_opens_the_new_tab_page_of_an_extension(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(EngineEvent::NewTabPage(EXTENSION_PAGE.into()));
+
+    test.keys("secondary-t");
+    assert!(
+        !test.shows("new-tab-page-date"),
+        "the extension's page shows in place of the browser's"
+    );
+    assert_eq!(test.active_tab_url(), EXTENSION_PAGE);
+    assert_eq!(test.location_bar_text(), "");
+    let created: Vec<String> = test
+        .commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::CreateTab { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(created, [""], "the engine picks the new tab page");
+
+    let tab = test.active_tab();
+    test.load(tab, EXTENSION_PAGE, "New Tab");
+    // A focused field keeps what the user types. So the user clicks the page first.
+    test.click("page-area");
+    assert_eq!(
+        test.location_bar_text(),
+        "",
+        "the page's address stays out of the location bar"
+    );
+    test.keys("secondary-1");
+    assert!(test.location_bar_text().contains("example.com"));
+    test.keys("secondary-2");
+    assert_eq!(test.location_bar_text(), "");
+
+    test.load(tab, "https://example.org/", "Example");
+    assert!(test.location_bar_text().contains("example.org"));
+    test.load(tab, EXTENSION_PAGE, "New Tab");
+    assert_eq!(test.location_bar_text(), "");
+}
+
+#[gpui::test]
+fn the_browsers_new_tab_page_comes_back_when_the_extension_lets_it_go(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(EngineEvent::NewTabPage(EXTENSION_PAGE.into()));
+    test.send(EngineEvent::NewTabPage("about:newtab".into()));
+
+    test.keys("secondary-t");
+    assert!(test.shows("new-tab-page-date"));
+}
+
+#[gpui::test]
+fn a_private_window_keeps_the_browsers_new_tab_page(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    test.send(EngineEvent::NewTabPage(EXTENSION_PAGE.into()));
+
+    test.keys("secondary-t");
+    assert!(test.shows("new-tab-page-date"));
+    assert_eq!(test.active_tab_url(), "about:newtab");
 }

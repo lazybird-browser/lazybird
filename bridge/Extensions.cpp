@@ -102,6 +102,8 @@ static u32 rgba_of(Optional<Array<u8, 4>> const& color)
 void Engine::extensions_did_change()
 {
     send_extension_actions();
+    // Ladybird tells of an extension that loads or unloads here, after it took the extension's new tab page or let it go.
+    send_new_tab_page();
 }
 
 void Engine::send_extension_actions()

@@ -68,6 +68,7 @@ private:
     virtual void appearance_changed() override;
     virtual void tab_settings_changed() override;
     virtual void restore_previous_session_changed() override;
+    virtual void new_tab_page_url_changed() override;
 
     Engine& m_engine;
 };
@@ -176,6 +177,7 @@ public:
     void set_system_appearance(bool dark, SystemColors);
     void appearance_settings_changed();
     void send_tab_settings() const;
+    void send_new_tab_page();
     void set_tab_settings(LbTabSettings const&);
     void send_downloads() const;
 
@@ -245,6 +247,7 @@ private:
     void update_theme();
     void send_appearance_settings() const;
     void open_urls_from_another_browser(Vector<URL::URL>);
+    URL::URL new_tab_page_url(WebView::IsPrivate) const;
     void window_requested(WebView::WindowRequest const&, WebView::ExtensionTabs::WindowRequestCallback);
     void answer_window_request(u64 request_id, Optional<String> error, Optional<LbWindowId> new_window);
     bool window_has_tabs(LbWindowId) const;
@@ -303,6 +306,7 @@ private:
     // The requests to close a window that the shell did. Extensions see a window until the views of its tabs are gone,
     // so the engine answers them only then.
     HashMap<u64, LbWindowId> m_closing_windows;
+    Optional<URL::URL> m_sent_new_tab_page;
     // 0 means that no window is open.
     LbWindowId m_focused_window { 0 };
     // The shell sends input to the popup by its tab ID, as it does to a tab. The application owns the popup.

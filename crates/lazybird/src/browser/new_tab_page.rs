@@ -11,7 +11,7 @@ use gpui::{
 use gpui_component::slider::{Slider, SliderEvent, SliderState};
 
 use super::{Browser, EngineState, page_popups::Entry, tabs::on_browser};
-use crate::{engine::HistoryPage, theme::Theme};
+use crate::{engine::HistoryPage, hub::Hub, theme::Theme};
 
 const TOP_SITE_COUNT: usize = 8;
 const GLOW_SIZE: f32 = 8.;
@@ -37,6 +37,38 @@ pub(super) struct NewTabPage {
 }
 
 impl Browser {
+    /// The page that the engine opens in a new tab of this window.
+    pub(super) fn new_tab_url(&self, cx: &App) -> SharedString {
+        self.custom_new_tab_page(cx)
+            .unwrap_or_else(|| NEW_TAB_PAGE_URL.into())
+    }
+
+    /// The location bar leaves out the address of a custom new tab page, as it does that of the new tab page.
+    fn is_custom_new_tab_page(&self, url: &str, cx: &App) -> bool {
+        self.custom_new_tab_page(cx).is_some_and(|page| page == url)
+    }
+
+    /// What the location bar shows for a tab's URL and address text.
+    pub(super) fn location_bar_address<'a>(
+        &self,
+        url: &'a str,
+        address_text: &'a str,
+        cx: &App,
+    ) -> (&'a str, &'a str) {
+        if self.is_custom_new_tab_page(url, cx) {
+            ("", "")
+        } else {
+            (url, address_text)
+        }
+    }
+
+    fn custom_new_tab_page(&self, cx: &App) -> Option<SharedString> {
+        if self.privacy.is_private() {
+            return None;
+        }
+        Hub::global(cx).custom_new_tab_page()
+    }
+
     pub(super) fn active_tab_shows_new_tab_page(&self) -> bool {
         self.active_tab()
             .is_some_and(|tab| is_new_tab_page(&tab.url))
@@ -473,7 +505,7 @@ pub(super) fn is_new_tab_page(url: &str) -> bool {
     url == NEW_TAB_PAGE_URL
 }
 
-pub(super) const NEW_TAB_PAGE_URL: &str = "about:newtab";
+pub(crate) const NEW_TAB_PAGE_URL: &str = "about:newtab";
 
 /// Removing a site also removes its subdomains, which Ladybird would offer in its place.
 fn is_removed(host: &str, removed: &[String]) -> bool {

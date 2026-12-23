@@ -934,6 +934,10 @@ typedef struct {
     // What the tab shares changed. The engine calls this before it sets LB_TAB_INDICATOR_SHARING_DISPLAY, and with no
     // displays once the indicator goes off. The displays are valid for the call.
     void (*display_sharing_changed)(void* context, LbTabId tab, LbSharedDisplay const* displays, size_t display_count);
+    // The page that a new tab of a normal window opens: about:newtab, or the page of an extension, or the page that the
+    // user chose in Ladybird's settings. The engine sends it when it starts, and again each time it changes. A new tab of
+    // a private window always opens about:newtab.
+    void (*new_tab_page_changed)(void* context, LbString url);
 } LbCallbacks;
 
 typedef struct {

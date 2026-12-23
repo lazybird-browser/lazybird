@@ -57,6 +57,9 @@ pub struct Hub {
     /// The latest settings and toolbar buttons. A window that opens later starts with them.
     appearance_settings: Option<AppearanceSettings>,
     tab_settings: Option<TabSettings>,
+    /// The page that a new tab of a normal window opens in place of the new tab page that the browser draws: an
+    /// extension's, or the one the user chose in Ladybird's settings.
+    custom_new_tab_page: Option<SharedString>,
     extension_actions: Option<(Vec<ExtensionAction>, bool)>,
     /// `None` when the developer tools server does not run.
     devtools_port: Option<u16>,
@@ -164,6 +167,7 @@ impl Hub {
             ui_state: Rc::new(RefCell::new(ui_state)),
             appearance_settings: None,
             tab_settings: None,
+            custom_new_tab_page: None,
             extension_actions: None,
             devtools_port: None,
             closed: Vec::new(),
@@ -221,6 +225,10 @@ impl Hub {
 
     pub fn tab_settings(&self) -> Option<TabSettings> {
         self.tab_settings
+    }
+
+    pub fn custom_new_tab_page(&self) -> Option<SharedString> {
+        self.custom_new_tab_page.clone()
     }
 
     pub fn devtools_port(&self) -> Option<u16> {
@@ -784,6 +792,11 @@ impl Hub {
                 let settings = Self::migrate_tab_settings(settings, cx);
                 cx.update_global(|hub: &mut Self, _| hub.tab_settings = Some(settings));
                 Self::broadcast(|| EngineEvent::TabSettings(settings), cx);
+            }
+            EngineEvent::NewTabPage(url) => {
+                let page = (!url.is_empty() && url != crate::browser::NEW_TAB_PAGE_URL)
+                    .then(|| SharedString::from(url));
+                cx.update_global(|hub: &mut Self, _| hub.custom_new_tab_page = page);
             }
             EngineEvent::ExtensionActions {
                 window,

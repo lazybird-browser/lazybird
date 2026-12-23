@@ -591,6 +591,7 @@ pub struct LbCallbacks {
         displays: *const LbSharedDisplay,
         display_count: usize,
     ),
+    pub new_tab_page_changed: unsafe extern "C" fn(context: *mut c_void, url: LbString),
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;

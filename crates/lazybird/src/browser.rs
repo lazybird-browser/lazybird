@@ -38,6 +38,7 @@ mod windows;
 
 pub use automation::Automation;
 pub use extension_windows::{apply_requested_bounds, do_window_request, set_window_state};
+pub(crate) use new_tab_page::NEW_TAB_PAGE_URL;
 pub use windows::{Privacy, WindowContents};
 
 use std::{
@@ -768,7 +769,7 @@ impl Browser {
         let mut new_tab = Tab::new(tab);
         // The engine opens the new tab page for an empty location. The page shows before the engine reports its URL.
         if text.is_empty() {
-            new_tab.url = new_tab_page::NEW_TAB_PAGE_URL.into();
+            new_tab.url = self.new_tab_url(cx);
         }
         new_tab.pinned = options.pinned;
         new_tab.history_key = history_key;
@@ -882,6 +883,8 @@ impl Browser {
             .active_tab()
             .map(|tab| (tab.url.clone(), tab.address_text.clone()))
             .unwrap_or_default();
+        let (url, address_text) = self.location_bar_address(&url, &address_text, cx);
+        let (url, address_text) = (url.to_owned(), address_text.to_owned());
         self.location_bar.update(cx, |location_bar, cx| {
             location_bar.set_url(&url, &address_text, window, cx)
         });

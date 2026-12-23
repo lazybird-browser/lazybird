@@ -469,7 +469,7 @@ void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, Web:
     Optional<URL::URL> url;
     if (!text.is_empty())
         url = WebView::sanitize_url(text, settings().search_engine_settings().engine);
-    view.load_from_browser_ui(url.value_or(URL::URL::about("newtab"sv)));
+    view.load_from_browser_ui(url.value_or_lazy_evaluated([&] { return new_tab_page_url(view.is_private()); }));
 }
 
 void Engine::close_tab(LbTabId tab_id, ClosedTabHistory history)
@@ -947,6 +947,11 @@ void AppearanceObserver::restore_previous_session_changed()
     m_engine.send_tab_settings();
 }
 
+void AppearanceObserver::new_tab_page_url_changed()
+{
+    m_engine.send_new_tab_page();
+}
+
 void Engine::did_clear_history_since(UnixDateTime since) const
 {
     if (m_places)
@@ -1059,7 +1064,7 @@ void Engine::show_extension_notice(String const& title, String const& text)
 void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
 {
     if (urls.is_empty())
-        urls.append(URL::URL::about("newtab"sv));
+        urls.append(new_tab_page_url(WebView::IsPrivate::No));
     for (auto const& url : urls) {
         auto view = View::create(*this, lb_allocate_tab_id(), WebView::IsPrivate::No, m_last_viewport_size, m_last_device_pixel_ratio);
         if (view.is_error())
@@ -1083,6 +1088,7 @@ void Engine::did_start()
     send_appearance_settings();
     send_tab_settings();
     send_extension_actions();
+    send_new_tab_page();
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done) { window_requested(request, move(on_done)); });
 }
 
@@ -1215,6 +1221,24 @@ void Engine::send_tab_settings() const
         .restore_previous_session = settings().restore_previous_session(),
     };
     m_callbacks.tab_settings_changed(m_callbacks.context, &shell_settings);
+}
+
+URL::URL Engine::new_tab_page_url(WebView::IsPrivate is_private) const
+{
+    if (!has_extension_registry())
+        return settings().new_tab_page_url();
+    // Ladybird picks the page of the newest extension that names one, unless the user chose a page.
+    return extension_registry().new_tab_page_url(is_private, settings().new_tab_page_url());
+}
+
+void Engine::send_new_tab_page()
+{
+    auto url = new_tab_page_url(WebView::IsPrivate::No);
+    if (m_sent_new_tab_page == url)
+        return;
+    m_sent_new_tab_page = url;
+    auto serialized = url.serialize().to_byte_string();
+    m_callbacks.new_tab_page_changed(m_callbacks.context, lb_string(serialized));
 }
 
 void Engine::set_tab_settings(LbTabSettings const& shell_settings)

@@ -298,3 +298,62 @@ fn the_engine_reports_the_color_of_a_popups_page() {
         state["popup_background"] == "#202020"
     });
 }
+
+const NEW_TAB_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "New Tab Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "new-tab-test@lazybird.org" } },
+  "browser_action": { "default_title": "New Tab Test" },
+  "chrome_url_overrides": { "newtab": "tab.html" }
+}"#,
+    ),
+    (
+        "tab.html",
+        "<!doctype html><title>Extension New Tab</title>",
+    ),
+];
+
+fn active_tab(state: &Value) -> &Value {
+    state["tabs"]
+        .as_array()
+        .and_then(|tabs| tabs.iter().find(|tab| tab["id"] == state["active_tab"]))
+        .unwrap_or(&Value::Null)
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_new_tab_opens_the_new_tab_page_of_an_extension() {
+    let extension = extension_directory(NEW_TAB_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "new-tab-test@lazybird.org"
+    });
+
+    browser.action("lazybird::NewTab");
+    let state = browser.wait_for("the extension's new tab page", |state| {
+        active_tab(state)["title"] == "Extension New Tab"
+    });
+    assert_eq!(
+        state["location_bar"]["text"], "",
+        "the location bar leaves out the page's address: {:#}",
+        state["location_bar"]
+    );
+
+    browser.action("lazybird::NewPrivateWindow");
+    let state = browser.wait_for("the private window", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let private = state["windows"][1].clone();
+    let state = browser.wait_for_in(&private, "the private window's new tab page", |state| {
+        let tab = active_tab(state);
+        tab["loading"] == false && tab["title"].as_str().is_some_and(|title| !title.is_empty())
+    });
+    let tab = active_tab(&state);
+    assert_eq!(tab["url"], "about:newtab", "{tab:#}");
+    assert_ne!(tab["title"], "Extension New Tab", "{tab:#}");
+}

@@ -91,6 +91,8 @@ Sites can be removed from the list, or the list can be turned off completely.
 
 New tab page opacity can be controlled in its settings (bottom-right)
 
+An extension can replace the new tab page with its own. Private windows keep the built-in page.
+
 ![New tab page](./screenshots/new-tab.png)
 
 ### Tab previews

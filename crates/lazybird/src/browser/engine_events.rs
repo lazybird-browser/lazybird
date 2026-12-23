@@ -121,8 +121,12 @@ impl Browser {
                     tab.address_text = address_text.clone().into();
                 }
                 if is_active {
+                    let (shown_url, shown_address_text) =
+                        self.location_bar_address(&url, &address_text, cx);
+                    let (shown_url, shown_address_text) =
+                        (shown_url.to_owned(), shown_address_text.to_owned());
                     self.location_bar.update(cx, |location_bar, cx| {
-                        location_bar.set_url(&url, &address_text, window, cx)
+                        location_bar.set_url(&shown_url, &shown_address_text, window, cx)
                     });
                     if super::new_tab_page::is_new_tab_page(&url) && !was_new_tab_page {
                         self.new_tab_page_shown(window, cx);
@@ -430,11 +434,13 @@ impl Browser {
                 .downloads
                 .update(cx, |downloads, cx| downloads.remove(id, cx)),
             // The clipboard belongs to the app, so the hub reads and writes it. The hub also does the requests of
-            // extensions for the windows, and picture-in-picture windows are windows of their own.
+            // extensions for the windows, and picture-in-picture windows are windows of their own. The hub keeps the
+            // new tab page, which each window reads when it opens a tab.
             EngineEvent::ReadClipboard(_)
             | EngineEvent::WriteClipboard(_)
             | EngineEvent::WindowRequest(_)
-            | EngineEvent::PictureInPicture(_) => {}
+            | EngineEvent::PictureInPicture(_)
+            | EngineEvent::NewTabPage(_) => {}
         }
         self.sync_location_bar(cx);
         cx.notify();
