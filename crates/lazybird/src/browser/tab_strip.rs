@@ -213,13 +213,7 @@ impl Browser {
         } else {
             tab.title.clone()
         };
-        let dragged = DraggedTab {
-            tab: id,
-            title: title.clone(),
-            favicon: tab.favicon.clone(),
-            theme,
-            width: MAX_TAB_WIDTH,
-        };
+        let dragged = DraggedTab::new(id, title.clone(), tab.favicon.clone(), theme, MAX_TAB_WIDTH);
         let group_color = group.map(|group| group.color.hsla());
 
         div()
@@ -294,15 +288,7 @@ impl Browser {
                         .bg(color),
                 )
             })
-            .on_drag(dragged, |dragged, _, _, cx| {
-                cx.new(|_| DraggedTab {
-                    tab: dragged.tab,
-                    title: dragged.title.clone(),
-                    favicon: dragged.favicon.clone(),
-                    theme: dragged.theme,
-                    width: dragged.width,
-                })
-            })
+            .on_drag(dragged, |dragged, grab, _, cx| dragged.start(grab, cx))
             .drag_over::<DraggedTab>(move |style, _, _, _| {
                 style.border_l_2().border_color(theme.accent)
             })

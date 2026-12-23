@@ -1,4 +1,4 @@
-use gpui::{Bounds, Pixels, Point, TestAppContext, point, px};
+use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px};
 
 use super::BrowserTest;
 use crate::{
@@ -70,6 +70,46 @@ impl BrowserTest {
         self.commands();
     }
 
+    /// The user presses on `from`, and moves through the points without letting go.
+    fn press_and_move(&mut self, from: Point<Pixels>, through: &[Point<Pixels>]) {
+        self.cx.simulate_mouse_move(from, None, Modifiers::none());
+        self.cx
+            .simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+        self.cx.run_until_parked_with_frame();
+        for position in std::iter::once(from + point(px(1.), px(0.))).chain(through.iter().copied())
+        {
+            self.cx
+                .simulate_mouse_move(position, Some(MouseButton::Left), Modifiers::none());
+            self.cx.run_until_parked_with_frame();
+        }
+    }
+
+    /// The pointer moves on through the points, with the button still down.
+    fn press_and_move_on(&mut self, through: &[Point<Pixels>]) {
+        for position in through {
+            self.cx
+                .simulate_mouse_move(*position, Some(MouseButton::Left), Modifiers::none());
+            self.cx.run_until_parked_with_frame();
+        }
+    }
+
+    fn release(&mut self, at: Point<Pixels>) {
+        self.cx
+            .simulate_mouse_up(at, MouseButton::Left, Modifiers::none());
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// The bounds of each ghost window, on the screen.
+    fn ghosts(&mut self) -> Vec<Bounds<Pixels>> {
+        self.cx.cx.update(|cx| {
+            cx.windows()
+                .into_iter()
+                .filter_map(|handle| handle.downcast::<crate::browser::tab_drag::TabGhost>())
+                .filter_map(|handle| handle.update(cx, |_, window, _| window.bounds()).ok())
+                .collect()
+        })
+    }
+
     /// Where a point on the screen is in this window.
     fn in_this_window(&mut self, on_screen: Point<Pixels>) -> Point<Pixels> {
         let this = self.window_id();
@@ -96,7 +136,8 @@ fn dragging_a_tab_out_of_the_window_opens_it_in_a_new_window(cx: &mut TestAppCon
     };
     let from = test.find(&format!("tab-{second}")).unwrap().center();
     let size = test.window_bounds_of(window).size;
-    let outside = point(size.width + px(200.), from.y + px(100.));
+    // Near the bottom of the screen, the new window would hang off the screen's edge.
+    let outside = point(size.width + px(200.), size.height + px(50.));
 
     test.drag(from, outside);
 
@@ -119,6 +160,17 @@ fn dragging_a_tab_out_of_the_window_opens_it_in_a_new_window(cx: &mut TestAppCon
         "the new window opens under the pointer: {bounds:?}, {dropped_at:?}"
     );
     assert_eq!(bounds.size, size, "the new window is as large as the first");
+    let screen = test
+        .cx
+        .cx
+        .update(|cx| cx.primary_display())
+        .expect("a display")
+        .visible_bounds();
+    assert!(
+        screen.contains(&bounds.origin)
+            && screen.contains(&(bounds.bottom_right() - point(px(1.), px(1.)))),
+        "the new window is on the screen: {bounds:?} on {screen:?}"
+    );
 }
 
 #[gpui::test]
@@ -191,4 +243,66 @@ fn a_tab_dropped_on_a_window_of_other_privacy_opens_in_a_new_window(cx: &mut Tes
         panic!("one new window opened");
     };
     assert_eq!(test.tabs_of(new_window), [second]);
+}
+
+#[gpui::test]
+fn the_ghost_of_a_tab_follows_the_pointer_inside_the_window_and_out(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let window = test.window_id();
+    let [first, second] = test.tabs()[..] else {
+        panic!("two tabs opened");
+    };
+    let size = test.window_bounds_of(window).size;
+    let origin = test.window_bounds_of(window).origin;
+
+    for place in ["inside", "outside"] {
+        // A drop inside the window moves the rows. So each drag finds the tab again.
+        let row = test.find(&format!("tab-{second}")).unwrap();
+        let from = row.center();
+        // The drag starts once the pointer moves a little. The pointer holds the tab there.
+        let started = from + point(px(8.), px(0.));
+        let grab = started - row.origin;
+        let at = match place {
+            // At the top of the other tab, where a drop moves the tab before it.
+            "inside" => {
+                let other = test.find(&format!("tab-{first}")).unwrap();
+                point(other.center().x, other.top() + px(3.))
+            }
+            _ => point(size.width + px(200.), from.y + px(50.)),
+        };
+
+        test.press_and_move(from, &[started, at]);
+        let [ghost] = test.ghosts()[..] else {
+            panic!("one ghost shows {place} the window");
+        };
+        assert!(
+            ghost.contains(&(origin + at - grab + point(px(1.), px(1.)))),
+            "{place} the window, the pointer holds the ghost where it took the tab: {ghost:?}"
+        );
+        test.release(at);
+        assert_eq!(
+            test.ghosts(),
+            [],
+            "the ghost goes when the tab is dropped {place} the window"
+        );
+    }
+}
+
+#[gpui::test]
+fn the_ghost_moves_with_the_pointer(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let second = test.tabs()[1];
+    let from = test.find(&format!("tab-{second}")).unwrap().center();
+    let started = from + point(px(8.), px(0.));
+
+    // The drag starts on one move, and moves on the next.
+    test.press_and_move(from, &[started, started + point(px(10.), px(0.))]);
+    let [first] = test.ghosts()[..] else {
+        panic!("one ghost shows");
+    };
+    test.press_and_move_on(&[started + point(px(310.), px(200.))]);
+    let [moved] = test.ghosts()[..] else {
+        panic!("one ghost shows");
+    };
+    assert_eq!(moved.origin - first.origin, point(px(300.), px(200.)));
 }

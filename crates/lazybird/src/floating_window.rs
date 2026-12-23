@@ -1,4 +1,5 @@
-//! On macOS, what a picture-in-picture window needs of AppKit that GPUI's window options lack.
+//! On macOS, what the picture-in-picture window and the ghost of a dragged tab need of AppKit that GPUI's window
+//! options lack.
 
 use gpui::{Size, Window};
 use objc2::{msg_send, runtime::AnyObject};
@@ -39,6 +40,17 @@ pub fn set_up(window: &Window) {
                 let _: () = msg_send![button, setHidden: true];
             }
         }
+    }
+}
+
+/// The mouse acts on what is under the window, as if the window were not there.
+pub fn ignore_mouse(window: &Window) {
+    let Some(native_window) = native_window(window) else {
+        return;
+    };
+    // SAFETY: `native_window` is the window's live NSWindow, on the main thread.
+    unsafe {
+        let _: () = msg_send![native_window, setIgnoresMouseEvents: true];
     }
 }
 

@@ -1,9 +1,9 @@
-use std::{sync::Arc, time::Duration};
+use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
-    Anchor, Animation, AnimationExt as _, AnyElement, Context, DragMoveEvent, Empty, MouseButton,
-    MouseMoveEvent, PathBuilder, RenderImage, SharedString, Window, canvas, div, ease_out_quint,
-    img, point, prelude::*, px,
+    Anchor, Animation, AnimationExt as _, AnyElement, App, Context, Div, DragMoveEvent, Empty,
+    Entity, MouseButton, MouseMoveEvent, PathBuilder, Pixels, Point, RenderImage, SharedString,
+    Size, Window, canvas, div, ease_out_quint, img, point, prelude::*, px, size,
 };
 use gpui_kit_assets::IconName;
 
@@ -50,20 +50,53 @@ impl Render for DraggedSidebarEdge {
     }
 }
 
+#[derive(Clone)]
 pub struct DraggedTab {
     pub(super) tab: TabId,
     pub(super) title: SharedString,
     pub(super) favicon: Option<Arc<RenderImage>>,
     pub(super) theme: Theme,
     pub(super) width: f32,
+    /// Where the pointer took the tab, from the tab's top left.
+    pub(super) grab: Rc<Cell<Point<Pixels>>>,
 }
 
-impl Render for DraggedTab {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+impl DraggedTab {
+    pub(super) fn new(
+        tab: TabId,
+        title: SharedString,
+        favicon: Option<Arc<RenderImage>>,
+        theme: Theme,
+        width: f32,
+    ) -> Self {
+        Self {
+            tab,
+            title,
+            favicon,
+            theme,
+            width,
+            grab: Rc::default(),
+        }
+    }
+
+    /// The view that follows the pointer in the window. It draws nothing where the tab's ghost follows the pointer
+    /// instead, since the window would cut it off at its edges.
+    pub(super) fn start(&self, grab: Point<Pixels>, cx: &mut App) -> Entity<DragPreview> {
+        self.grab.set(grab);
+        let shows = !super::tab_drag::has_ghosts(cx);
+        let dragged = self.clone();
+        cx.new(|_| DragPreview { dragged, shows })
+    }
+
+    pub(super) fn size(&self) -> Size<Pixels> {
+        size(px(self.width - 24.), px(TAB_HEIGHT))
+    }
+
+    pub(super) fn look(&self, opacity: f32) -> Div {
         let theme = self.theme;
         div()
-            .w(px(self.width - 24.))
-            .h(px(TAB_HEIGHT))
+            .w(self.size().width)
+            .h(self.size().height)
             .px_2()
             .flex()
             .items_center()
@@ -73,7 +106,7 @@ impl Render for DraggedTab {
             .border_1()
             .border_color(theme.border)
             .shadow_lg()
-            .opacity(0.9)
+            .opacity(opacity)
             .text_color(theme.text)
             .font_family(".SystemUIFont")
             .text_size(px(13.))
@@ -87,6 +120,17 @@ impl Render for DraggedTab {
                     .text_ellipsis()
                     .child(self.title.clone()),
             )
+    }
+}
+
+pub struct DragPreview {
+    dragged: DraggedTab,
+    shows: bool,
+}
+
+impl Render for DragPreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().when(self.shows, |this| this.child(self.dragged.look(0.9)))
     }
 }
 
@@ -681,13 +725,13 @@ impl Browser {
         } else {
             tab.title.clone()
         };
-        let dragged = DraggedTab {
-            tab: id,
-            title: title.clone(),
-            favicon: tab.favicon.clone(),
+        let dragged = DraggedTab::new(
+            id,
+            title.clone(),
+            tab.favicon.clone(),
             theme,
-            width: self.sidebar_width,
-        };
+            self.sidebar_width,
+        );
         let drop_color = tab
             .group
             .and_then(|group| self.group(group))
@@ -730,15 +774,7 @@ impl Browser {
                     })
                 })
             })
-            .on_drag(dragged, |dragged, _, _, cx| {
-                cx.new(|_| DraggedTab {
-                    tab: dragged.tab,
-                    title: dragged.title.clone(),
-                    favicon: dragged.favicon.clone(),
-                    theme: dragged.theme,
-                    width: dragged.width,
-                })
-            })
+            .on_drag(dragged, |dragged, grab, _, cx| dragged.start(grab, cx))
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
                     let position = event.event.position;
@@ -898,13 +934,7 @@ impl Browser {
         } else {
             tab.title.clone()
         };
-        let dragged = DraggedTab {
-            tab: id,
-            title,
-            favicon: tab.favicon.clone(),
-            theme,
-            width: self.sidebar_width,
-        };
+        let dragged = DraggedTab::new(id, title, tab.favicon.clone(), theme, self.sidebar_width);
         div()
             .id(("pinned-tab", id))
             .debug_selector(move || format!("pinned-tab-{id}"))
@@ -924,15 +954,7 @@ impl Browser {
             .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
             .child(self.tab_bounds_recorder(id))
             .child(self.render_badged_tab_icon(tab, theme, cx))
-            .on_drag(dragged, |dragged, _, _, cx| {
-                cx.new(|_| DraggedTab {
-                    tab: dragged.tab,
-                    title: dragged.title.clone(),
-                    favicon: dragged.favicon.clone(),
-                    theme: dragged.theme,
-                    width: dragged.width,
-                })
-            })
+            .on_drag(dragged, |dragged, grab, _, cx| dragged.start(grab, cx))
             .drag_over::<DraggedTab>(move |style, _, _, _| {
                 style.border_1().border_color(theme.accent)
             })
