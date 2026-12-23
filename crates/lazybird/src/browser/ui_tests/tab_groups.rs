@@ -53,3 +53,17 @@ fn a_new_tab_opens_at_the_end_of_the_active_tab_s_group(cx: &mut TestAppContext)
     assert_eq!(test.tabs(), [a, b, new, c, outside]);
     assert_eq!(test.group_of(outside), None);
 }
+
+#[gpui::test]
+fn a_right_click_on_a_group_opens_its_settings(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.example", "https://b.example"]);
+    let [a, b] = test.tabs()[..] else {
+        panic!("two tabs are open");
+    };
+    let group = test.group_tabs(b, a);
+    test.click(&format!("tab-{a}"));
+    assert!(!test.shows("group-editor"));
+
+    test.right_click(&format!("group-{}", group.0));
+    assert!(test.shows("group-editor"));
+}

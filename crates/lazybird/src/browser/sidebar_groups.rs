@@ -183,6 +183,7 @@ impl Browser {
 
         let header = div()
             .id(("group", id.0))
+            .debug_selector(move || format!("group-{}", id.0))
             .group("group-header")
             .relative()
             .h(px(28.))
@@ -197,6 +198,13 @@ impl Browser {
                 this.drop_tab_on_group(dragged.tab, id, cx)
             }))
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_group_collapsed(id, cx)))
+            .on_mouse_down(
+                gpui::MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.edit_group(id, window, cx)
+                }),
+            )
             .child(
                 div()
                     .w(px(16.))
@@ -316,6 +324,7 @@ impl Browser {
                 .child(
                     div()
                         .id("group-editor")
+                        .debug_selector(|| "group-editor".into())
                         .occlude()
                         .w(px(232.))
                         .p_2()
