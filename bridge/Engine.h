@@ -210,6 +210,7 @@ private:
     // to this one and stops. Only the owner of the profile can install and remove extensions.
     virtual bool should_coordinate_browser_process() const override { return true; }
     virtual bool should_use_os_geolocation() const override { return false; }
+    virtual OwnPtr<WebView::MediaSessionPlatformBackend> create_media_session_platform_backend() override;
     virtual Optional<WebView::ViewImplementation&> active_web_view() const override;
     virtual bool ui_places_tabs_in_windows() const override { return true; }
     virtual Optional<WebView::ViewImplementation&> open_blank_new_tab(Web::HTML::ActivateTab, WebView::ViewImplementation const* related_view, MayBePrivate) const override;

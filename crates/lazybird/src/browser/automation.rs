@@ -30,7 +30,8 @@
 //! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path` and
-//! `status`.
+//! `status`. It shows what the system's media controls show under `now_playing`, on macOS only: the `title`, and
+//! whether it is `playing`.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
@@ -698,6 +699,7 @@ impl Browser {
             "scale_factor": window.scale_factor(),
             "refresh_rate": self.display().map(|display| display.refresh_rate),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
+            "now_playing": now_playing(),
         })
     }
 
@@ -940,4 +942,54 @@ fn find_item(entries: &[Entry], prefix: &str, path: &str) -> Option<Entry> {
 /// `JSON.stringify(...)` for other values. This function parses that JSON, or else returns the string.
 fn script_value(text: &str) -> Option<Value> {
     Some(serde_json::from_str(text).unwrap_or_else(|_| Value::String(text.to_owned())))
+}
+
+/// What the system's media controls show as playing: its `title`, and whether it is `playing`. Null when nothing plays,
+/// or where the shell cannot read the controls.
+#[cfg(target_os = "macos")]
+fn now_playing() -> Value {
+    use std::ffi::{CStr, c_char};
+
+    use objc2::{
+        class, msg_send,
+        runtime::{AnyClass, AnyObject},
+    };
+
+    // MediaPlayer comes with the bridge, which links it. The class is missing until the bridge loads.
+    let Some(center_class) = AnyClass::get(c"MPNowPlayingInfoCenter") else {
+        return Value::Null;
+    };
+    // SAFETY: These are the documented messages of MPNowPlayingInfoCenter, NSDictionary and NSString, on the main
+    // thread, which MediaPlayer requires. Each object is checked for null before use.
+    unsafe {
+        let center: *mut AnyObject = msg_send![center_class, defaultCenter];
+        if center.is_null() {
+            return Value::Null;
+        }
+        let info: *mut AnyObject = msg_send![center, nowPlayingInfo];
+        if info.is_null() {
+            return Value::Null;
+        }
+        let key: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: c"title".as_ptr()];
+        let title: *mut AnyObject = msg_send![info, objectForKey: key];
+        let title = if title.is_null() {
+            String::new()
+        } else {
+            let utf8: *const c_char = msg_send![title, UTF8String];
+            if utf8.is_null() {
+                String::new()
+            } else {
+                CStr::from_ptr(utf8).to_string_lossy().into_owned()
+            }
+        };
+        // MPNowPlayingPlaybackStatePlaying.
+        let state: usize = msg_send![center, playbackState];
+        json!({ "title": title, "playing": state == 1 })
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn now_playing() -> Value {
+    Value::Null
 }

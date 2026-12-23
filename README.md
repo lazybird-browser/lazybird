@@ -160,6 +160,7 @@ _Note:_ This will probably not work on every video.
 - Developer tools
 - Automatic tab unloading
 - Mute/unmute tabs
+- Media controls
 - Passkeys
 - Spellcheck with the macOS dictionary (macOS only for now)
 - Private browsing

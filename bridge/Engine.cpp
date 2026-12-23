@@ -25,6 +25,7 @@
 #include "Extensions.h"
 #include "ExternalURLHandler.h"
 #include "LbString.h"
+#include "MediaControls.h"
 #include "Notifications.h"
 #include "PictureInPicture.h"
 #include "SpellChecking.h"
@@ -240,6 +241,11 @@ Optional<LbTabId> Engine::tab_showing(WebView::ViewImplementation const& view) c
 NonnullOwnPtr<WebView::NotificationBackend> Engine::create_notification_backend()
 {
     return Lazybird::create_notification_backend();
+}
+
+OwnPtr<WebView::MediaSessionPlatformBackend> Engine::create_media_session_platform_backend()
+{
+    return create_media_controls_backend();
 }
 
 void Engine::focus_page_from_notification(WebView::WebContentPage& page)

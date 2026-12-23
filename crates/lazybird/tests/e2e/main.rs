@@ -11,6 +11,7 @@ mod bookmarks;
 mod downloads;
 mod extensions;
 mod input;
+mod media;
 mod menus;
 mod notifications;
 mod prompts;
