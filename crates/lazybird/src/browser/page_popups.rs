@@ -270,7 +270,9 @@ impl Browser {
         };
         let (x, y, width, height) = dropdown.rect;
         let position = self.page_to_window(tab, x, y + height);
-        let shown = self.active_tab == Some(tab) || self.extension_popup_tab() == Some(tab);
+        let shown = self.active_tab == Some(tab)
+            || self.extension_popup_tab() == Some(tab)
+            || self.shown_extension_sidebar_tab() == Some(tab);
         let (Some(position), true) = (position, shown) else {
             engine.select_dropdown_closed(tab, dropdown.request, None);
             return;

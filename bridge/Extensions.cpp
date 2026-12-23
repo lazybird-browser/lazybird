@@ -10,11 +10,13 @@
 #include <LibWebView/Extension.h>
 #include <LibWebView/ExtensionActions.h>
 #include <LibWebView/ExtensionRegistry.h>
+#include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/ExtensionToolbarIcons.h>
 #include <LibWebView/PageHost.h>
 
 #include "Engine.h"
 #include "Extensions.h"
+#include "LbString.h"
 #include "View.h"
 
 namespace Lazybird {
@@ -71,6 +73,36 @@ void ExtensionPopupInShell::send(LbExtensionPopupEvent event) const
     auto const& callbacks = m_engine.callbacks();
     auto id = extension_id().bytes_as_string_view();
     callbacks.extension_popup(callbacks.context, event, m_view->tab_id(), m_owner_tab, { id.characters_without_null_termination(), id.length() }, size().width(), size().height());
+}
+
+ExtensionSidebarInShell::ExtensionSidebarInShell(Engine& engine, NonnullOwnPtr<View> view, LbWindowId window, String extension_id)
+    : ExtensionSidebar(move(extension_id))
+    , m_engine(engine)
+    , m_view(move(view))
+    , m_window(window)
+{
+    m_engine.extension_sidebar_did_open(*this);
+}
+
+ExtensionSidebarInShell::~ExtensionSidebarInShell()
+{
+    m_engine.extension_sidebar_will_close(*this);
+}
+
+WebView::ViewImplementation& ExtensionSidebarInShell::view()
+{
+    return *m_view;
+}
+
+void ExtensionSidebarInShell::set_view_visible(bool visible)
+{
+    m_view->set_system_visibility_state(visible ? Web::HTML::VisibilityState::Visible : Web::HTML::VisibilityState::Hidden);
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.extension_sidebar_visibility(callbacks.context, m_view->tab_id(), visible);
+    m_engine.show_visible_extension_sidebar(m_window);
+    // The shell drops the frames of a sidebar that it hides.
+    if (visible)
+        m_view->send_frame();
 }
 
 static Vector<u8> bgra_pixels_of(Gfx::Bitmap const& bitmap)
@@ -213,6 +245,23 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
         });
     }
     m_callbacks.extension_actions_changed(m_callbacks.context, window_id, actions.data(), actions.size(), has_extensions);
+
+    struct Sidebar {
+        ByteString id;
+        ByteString name;
+    };
+    Vector<Sidebar> sidebars;
+    for (auto const& extension : extension_registry().extensions()) {
+        if (!extension->is_loaded() || !extension->may_run_in(is_private) || !extension->has_sidebar())
+            continue;
+        if (tab_view_id.has_value() && !extension->sidebar_state(tab_view_id).has_value())
+            continue;
+        sidebars.append({ extension->id().to_byte_string(), extension->name().to_byte_string() });
+    }
+    Vector<LbExtensionSidebarChoice> choices;
+    for (auto const& sidebar : sidebars)
+        choices.append({ .id = lb(sidebar.id), .name = lb(sidebar.name) });
+    m_callbacks.extension_sidebars_changed(m_callbacks.context, window_id, choices.data(), choices.size());
 }
 
 void Engine::click_extension_action(LbTabId tab_id, StringView extension_id)
@@ -306,6 +355,97 @@ void Engine::close_extension_popup_of(LbTabId owner_tab)
 {
     if (auto* view = find_tab(owner_tab))
         close_extension_popup(view->view_id());
+}
+
+void Engine::toggle_extension_sidebar(LbTabId tab_id, StringView extension_id)
+{
+    auto* view = find_tab(tab_id);
+    if (!view)
+        return;
+    if (auto result = WebView::ExtensionActions::toggle_sidebar(*view, extension_id); result.is_error()) {
+        auto message = result.error().to_byte_string();
+        m_callbacks.error(m_callbacks.context, message.characters(), message.length());
+    }
+}
+
+OwnPtr<WebView::ExtensionSidebar> Engine::create_extension_sidebar(WebView::ViewImplementation& tab, u64 window_id, String extension_id)
+{
+    auto window = WebView::ExtensionTabs::window_key_of(window_id);
+    if (!window.has_value() || !m_windows.contains(*window))
+        return {};
+    auto view = View::create_extension_sidebar(*this, lb_allocate_tab_id(), tab, window_id);
+    if (view.is_error()) {
+        warnln("Lazybird: Unable to open the sidebar of the extension {}: {}", extension_id, view.error());
+        return {};
+    }
+    return make<ExtensionSidebarInShell>(*this, view.release_value(), *window, move(extension_id));
+}
+
+void Engine::extension_sidebar_did_open(ExtensionSidebarInShell& sidebar)
+{
+    auto& view = sidebar.sidebar_view();
+    auto window_id = sidebar.window();
+    m_sidebars.set(view.tab_id(), &sidebar);
+    if (auto window = m_windows.get(window_id); window.has_value())
+        apply_window_display(view, *window);
+
+    auto id = sidebar.extension_id().to_byte_string();
+    ByteString name = id;
+    if (auto extension = extension_registry().find_by_id(sidebar.extension_id()))
+        name = extension->name().to_byte_string();
+    m_callbacks.extension_sidebar_opened(m_callbacks.context, window_id, view.tab_id(), lb_string(id), lb_string(name));
+    view.report_page_background();
+
+    // A view in a page host presents into its remote layer. Where the shell paints copies of the frames, the view must
+    // present from CPU memory, as the tabs do outside a page host.
+    if (shows_remote_layer()) {
+        auto host_id = page_host_id(window_id, LB_PANE_EXTENSION_SIDEBAR);
+        if (!WebView::PageHost::find(host_id)) {
+            WebView::PageHost::create(host_id,
+                [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_EXTENSION_SIDEBAR, context_id_of(host_handle)); });
+        }
+        if (auto* page_host = WebView::PageHost::find(host_id))
+            page_host->add_view(view);
+    }
+    show_visible_extension_sidebar(window_id);
+}
+
+void Engine::extension_sidebar_will_close(ExtensionSidebarInShell& sidebar)
+{
+    auto& view = sidebar.sidebar_view();
+    auto window_id = sidebar.window();
+    m_sidebars.remove(view.tab_id());
+    if (auto* page_host = WebView::PageHost::find(page_host_id(window_id, LB_PANE_EXTENSION_SIDEBAR))) {
+        page_host->show_view(nullptr);
+        page_host->remove_view(view);
+    }
+    show_visible_extension_sidebar(window_id);
+    m_callbacks.extension_sidebar_closed(m_callbacks.context, view.tab_id());
+}
+
+void Engine::show_visible_extension_sidebar(LbWindowId window_id)
+{
+    auto* page_host = WebView::PageHost::find(page_host_id(window_id, LB_PANE_EXTENSION_SIDEBAR));
+    if (!page_host)
+        return;
+    View* shown = nullptr;
+    for (auto& [_, sidebar] : m_sidebars) {
+        if (sidebar->window() == window_id && sidebar->visible())
+            shown = &sidebar->sidebar_view();
+    }
+    page_host->show_view(shown);
+}
+
+void Engine::extension_sidebar_placed(LbTabId sidebar_tab)
+{
+    if (auto sidebar = m_sidebars.get(sidebar_tab); sidebar.has_value())
+        extension_sidebar_opened((*sidebar)->view().view_id());
+}
+
+void Engine::close_extension_sidebar_by_user(LbTabId sidebar_tab)
+{
+    if (auto sidebar = m_sidebars.get(sidebar_tab); sidebar.has_value())
+        close_extension_sidebar_view((*sidebar)->view().view_id());
 }
 
 void Engine::window_requested(WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done)

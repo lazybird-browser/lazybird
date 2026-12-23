@@ -73,6 +73,13 @@ impl Browser {
     pub(super) fn page_background(&self, tab: TabId) -> gpui::Hsla {
         let reported = if self.extension_popup_tab() == Some(tab) {
             self.extension_buttons.popup_background
+        } else if let Some(sidebar) = self
+            .extension_sidebars
+            .sidebars
+            .iter()
+            .find(|sidebar| sidebar.tab == tab)
+        {
+            sidebar.background
         } else {
             self.tabs
                 .iter()

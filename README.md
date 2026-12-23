@@ -175,6 +175,7 @@ Most Firefox extensions will work out of the box.
 - Trackpad back/forward navigation and zoom
 - Screen sharing
 - File drag and drop
+- Extension sidebars
 - macOS-only features, for now:
   - Look Up definitions
   - Pointer lock (i.e. when playing games)

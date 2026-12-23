@@ -402,6 +402,23 @@ void lb_engine_close_extension_popup(LbTabId owner_tab)
     run_on_engine([owner_tab](Lazybird::Engine& engine) { engine.close_extension_popup_of(owner_tab); });
 }
 
+void lb_tab_toggle_extension_sidebar(LbTabId tab_id, char const* extension_id, size_t extension_id_length)
+{
+    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Lazybird::Engine& engine) {
+        engine.toggle_extension_sidebar(tab_id, extension_id);
+    });
+}
+
+void lb_extension_sidebar_placed(LbTabId sidebar_tab)
+{
+    run_on_engine([sidebar_tab](Lazybird::Engine& engine) { engine.extension_sidebar_placed(sidebar_tab); });
+}
+
+void lb_extension_sidebar_close(LbTabId sidebar_tab)
+{
+    run_on_engine([sidebar_tab](Lazybird::Engine& engine) { engine.close_extension_sidebar_by_user(sidebar_tab); });
+}
+
 void lb_picture_in_picture_close(LbTabId tab_id)
 {
     run_on_engine([tab_id](Lazybird::Engine& engine) { engine.close_picture_in_picture(tab_id); });

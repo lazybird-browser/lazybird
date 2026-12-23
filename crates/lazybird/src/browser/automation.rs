@@ -11,6 +11,7 @@
 //!   an event.
 //! - `{"op": "action", "name": "lazybird::ViewSource"}` dispatches an action, as its key binding does.
 //! - `{"op": "eval", "script": "document.title"}` runs a script in the page of the active tab and returns the result.
+//!   With `"tab": 7`, it runs the script in the page of that tab, which can be an extension's sidebar.
 //! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the page of the active tab. It
 //!   sends the engine the same mouse events as a click on the page.
 //! - `{"op": "look_up", "selector": "#word"}` looks up the word in the middle of the element in the page of the active
@@ -38,6 +39,8 @@
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
 //! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
+//! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
+//! `size`, and lists the extensions whose sidebar the user can show under `extension_sidebars`.
 //! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path` and
 //! `status`. It shows what the system's media controls show under `now_playing`, on macOS only: the `title`, and
 //! whether it is `playing`.
@@ -588,7 +591,8 @@ async fn eval(request: &Value, cx: &mut AsyncApp) -> Result<Value, String> {
             .ok_or("no browser window is open")?;
         handle
             .update(cx, |browser, _, cx| {
-                let (Some(engine), Some(tab)) = (browser.engine.clone(), browser.active_tab) else {
+                let tab = request["tab"].as_u64().or(browser.active_tab);
+                let (Some(engine), Some(tab)) = (browser.engine.clone(), tab) else {
                     return Err("no tab is active".to_owned());
                 };
                 browser.next_script_request += 1;
@@ -713,6 +717,8 @@ impl Browser {
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "extensions": self.automation_extensions(),
+            "extension_sidebar": self.automation_extension_sidebar(),
+            "extension_sidebars": self.extension_sidebars.choices.iter().map(|choice| choice.id.clone()).collect::<Vec<_>>(),
             "downloads": self.downloads.read(cx).items().iter().map(|item| json!({
                 "id": item.id,
                 "path": item.path,

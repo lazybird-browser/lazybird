@@ -797,7 +797,10 @@ impl Hub {
             ),
             EngineEvent::RemoteLayerChanged(window, _)
             | EngineEvent::SplitLayerChanged(window, _)
-            | EngineEvent::ExtensionPopupLayerChanged(window, _) => {
+            | EngineEvent::ExtensionPopupLayerChanged(window, _)
+            | EngineEvent::ExtensionSidebarLayerChanged(window, _)
+            | EngineEvent::ExtensionSidebarOpened { window, .. }
+            | EngineEvent::ExtensionSidebars { window, .. } => {
                 Self::send_to_window(window, event, cx)
             }
             EngineEvent::AppearanceSettings(settings) => {
@@ -881,6 +884,8 @@ impl Hub {
             }
             EngineEvent::PictureInPicture(change) => PictureInPicture::dispatch(change, cx),
             EngineEvent::TabClosed(tab)
+            | EngineEvent::ExtensionSidebarVisibility { tab, .. }
+            | EngineEvent::ExtensionSidebarClosed(tab)
             | EngineEvent::TabDiscarded(tab)
             | EngineEvent::ShowTab(tab)
             | EngineEvent::ActivateTab(tab)

@@ -60,6 +60,7 @@ the same Ladybird classes:
 - **History and location bar suggestions**: `bridge/Places.cpp`, in Ladybird's `History` database.
 - **Tab histories** (back and forward across restarts): `bridge/TabHistories.cpp`.
 - **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, `browser/extension_windows.rs`.
+  An extension's sidebar shows beside the pages (`browser/extension_sidebar.rs`), in a page host of its own.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
 - **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
@@ -105,6 +106,8 @@ Private windows leave nothing in the profile.
 - Clearing the download history in about:settings leaves the downloads of earlier runs: Ladybird
   doesn't tell its UI that it cleared it.
 - `data:` URLs can't be saved from a context menu, as in Ladybird's own UI.
+- The system's input methods don't compose text in an extension's sidebar, and the menu bar has no items for the
+  sidebars: they are in the browser menu.
 - An extension's popup window (`windows.create({ type: "popup" })`) opens as a normal window, and a
   minimized window doesn't report that it is minimized.
 - Picture-in-picture's speed and volume controls start at normal speed and full volume, and don't

@@ -5,6 +5,7 @@ mod bubbles;
 mod clipboard;
 mod display_sharing;
 mod downloads;
+mod extension_sidebar;
 mod extension_windows;
 mod extensions;
 mod file_drop;

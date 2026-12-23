@@ -8,6 +8,7 @@
 
 #include <AK/NonnullOwnPtr.h>
 #include <LibWebView/ExtensionPopup.h>
+#include <LibWebView/ExtensionSidebar.h>
 
 #include "lazybird_bridge.h"
 
@@ -41,6 +42,27 @@ private:
     LbTabId m_owner_tab { 0 };
     LbWindowId m_window { 0 };
     bool m_is_ready_to_show { false };
+};
+
+// The shell shows the visible sidebar of a window beside its pages, in the window's page host of the sidebar pane.
+// Ladybird owns the sidebar, and keeps the hidden sidebars of other tabs.
+class ExtensionSidebarInShell final : public WebView::ExtensionSidebar {
+public:
+    AK_ALLOC_WITH_KMALLOC;
+
+    ExtensionSidebarInShell(Engine&, NonnullOwnPtr<View>, LbWindowId, String extension_id);
+    virtual ~ExtensionSidebarInShell() override;
+
+    virtual WebView::ViewImplementation& view() override;
+    View& sidebar_view() { return *m_view; }
+    LbWindowId window() const { return m_window; }
+
+private:
+    virtual void set_view_visible(bool) override;
+
+    Engine& m_engine;
+    NonnullOwnPtr<View> m_view;
+    LbWindowId m_window { 0 };
 };
 
 }

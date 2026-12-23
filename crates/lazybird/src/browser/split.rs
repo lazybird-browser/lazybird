@@ -283,7 +283,8 @@ impl Browser {
             self.split_pane
                 .as_ref()
                 .map(|pane| (pane.view.as_ref(), &pane.state, right)),
-        );
+        )
+        .chain(self.extension_sidebar_pane());
         for (view, state, tab) in panes {
             if let Some(view) = view {
                 view.release_buttons_taken_by_menu();
@@ -310,6 +311,9 @@ impl Browser {
             return Some(
                 origin + gpui::point(gpui::px(x / scale_factor), gpui::px(y / scale_factor)),
             );
+        }
+        if self.shown_extension_sidebar_tab() == Some(tab) {
+            return self.extension_sidebars.state.borrow().to_window(x, y);
         }
         match (&self.split, &self.split_pane) {
             (Some(split), Some(pane)) if split.right == tab => pane.state.borrow().to_window(x, y),

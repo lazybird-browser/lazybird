@@ -35,6 +35,8 @@ public:
     // page opened.
     static ErrorOr<NonnullOwnPtr<View>> create(Engine&, LbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio, Optional<WebView::CanonicalTraversable&> = {});
     static ErrorOr<NonnullOwnPtr<View>> create_extension_popup(Engine&, LbTabId, WebView::ViewImplementation& owner_view);
+    // `window_id` is Ladybird's ID of the window, which the sidebar's page reports to its extension.
+    static ErrorOr<NonnullOwnPtr<View>> create_extension_sidebar(Engine&, LbTabId, WebView::ViewImplementation& tab, u64 window_id);
     // The view of a picture-in-picture window shows the traversable that Ladybird made for the owner's video.
     static ErrorOr<NonnullOwnPtr<View>> create_picture_in_picture(Engine&, LbTabId, WebView::ViewImplementation& owner_view, WebView::CanonicalTraversable&, Web::DevicePixelSize, double device_pixel_ratio);
 

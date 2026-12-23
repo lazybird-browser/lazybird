@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::support::{Browser, Pages, extension_directory};
+use crate::support::{Browser, Frames, Pages, extension_directory};
 
 /// The badge of the extension's button names the page of the tab.
 const BADGE_EXTENSION: &[(&str, &str)] = &[
@@ -407,5 +407,67 @@ fn an_extension_makes_a_tab_current() {
     browser.request(json!({ "op": "extension_button", "extension": "activate-test@lazybird.org" }));
     browser.wait_for("the first tab to show", |state| {
         state["active_tab"] == first
+    });
+}
+
+/// The button toggles the sidebar. The sidebar's title says whether the engine counts the sidebar as open, which it
+/// does only once the window shows the sidebar.
+const SIDEBAR_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Sidebar Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "sidebar-test@lazybird.org" } },
+  "browser_action": { "default_title": "Sidebar Test" },
+  "sidebar_action": { "default_title": "Sidebar Test", "default_panel": "panel.html" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        "browser.browserAction.onClicked.addListener(() => browser.sidebarAction.toggle());",
+    ),
+    (
+        "panel.html",
+        r#"<!doctype html><title>panel</title><body>Panel<script src="panel.js"></script></body>"#,
+    ),
+    (
+        "panel.js",
+        r#"setInterval(() => browser.sidebarAction.isOpen({}).then(open => {
+  document.title = open ? 'open' : 'closed';
+}), 100);"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extensions_sidebar_opens_beside_the_page() {
+    let extension = extension_directory(SIDEBAR_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    // The sidebar has a page host of its own only where the pages show in remote layers.
+    let mut browser = Browser::start_with_extension_and_frames(
+        &[pages.url("/one.html")],
+        extension.path(),
+        Frames::Remote,
+    );
+    browser.wait_for("the extension's sidebar", |state| {
+        state["extension_sidebars"][0] == "sidebar-test@lazybird.org"
+    });
+
+    browser.request(json!({ "op": "extension_button", "extension": "sidebar-test@lazybird.org" }));
+    let state = browser.wait_for("the sidebar to show", |state| {
+        state["extension_sidebar"]["extension"] == "sidebar-test@lazybird.org"
+            && state["extension_sidebar"]["size"].is_array()
+    });
+    assert_eq!(state["extension_sidebar"]["name"], "Sidebar Test");
+    let sidebar = state["extension_sidebar"]["tab"].clone();
+    browser.wait_for_eval_in(&sidebar, "document.title", json!("open"));
+    browser.wait_for_eval_in(&sidebar, "String(innerWidth)", json!(320));
+
+    browser.request(json!({ "op": "extension_button", "extension": "sidebar-test@lazybird.org" }));
+    browser.wait_for("the sidebar to close", |state| {
+        state["extension_sidebar"].is_null()
     });
 }

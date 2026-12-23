@@ -113,6 +113,25 @@ pub enum EngineEvent {
     /// `width` and `height` are in CSS pixels. Input to the popup's page goes to `popup_tab`.
     ExtensionPopup(ExtensionPopupChange),
     ExtensionPopupLayerChanged(WindowId, Option<NonZeroU32>),
+    /// An extension opened its sidebar in the window. Its page is `tab`, which takes input and a size as a tab does. The
+    /// shell answers with [`Engine::extension_sidebar_placed`] once the sidebar shows.
+    ExtensionSidebarOpened {
+        window: WindowId,
+        tab: TabId,
+        extension_id: String,
+        name: String,
+    },
+    ExtensionSidebarVisibility {
+        tab: TabId,
+        visible: bool,
+    },
+    ExtensionSidebarClosed(TabId),
+    ExtensionSidebarLayerChanged(WindowId, Option<NonZeroU32>),
+    /// The extensions whose sidebar the user can show in the window.
+    ExtensionSidebars {
+        window: WindowId,
+        sidebars: Vec<ExtensionSidebarChoice>,
+    },
     PictureInPicture(PictureInPictureChange),
     DownloadChanged(Download),
     DownloadRemoved(u64),
@@ -748,6 +767,12 @@ pub struct ExtensionAction {
     pub pinned: bool,
     pub has_options_page: bool,
     pub icon: Option<Frame>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtensionSidebarChoice {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

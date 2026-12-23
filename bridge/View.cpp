@@ -66,6 +66,20 @@ ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, LbTabI
     return view;
 }
 
+ErrorOr<NonnullOwnPtr<View>> View::create_extension_sidebar(Engine& engine, LbTabId tab_id, WebView::ViewImplementation& tab, u64 window_id)
+{
+    auto device_pixel_ratio = tab.device_pixel_ratio();
+    // The shell gives the sidebar its size as soon as it shows the sidebar.
+    auto size = tab.viewport_size();
+    size.set_width(Web::DevicePixels { static_cast<int>(320 * device_pixel_ratio) });
+    auto view = adopt_own(*new View(engine, tab_id, tab.is_private(), size, device_pixel_ratio));
+    view->m_extension_sidebar_window = window_id;
+    TRY(view->initialize_tab(Web::HTML::VisibilityState::Visible));
+    view->set_presents_from_cpu_memory(!engine.shows_remote_layer());
+    view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
+    return view;
+}
+
 ErrorOr<NonnullOwnPtr<View>> View::create_picture_in_picture(Engine& engine, LbTabId tab_id, WebView::ViewImplementation& owner_view, WebView::CanonicalTraversable& traversable, Web::DevicePixelSize size, double device_pixel_ratio)
 {
     auto view = adopt_own(*new View(engine, tab_id, owner_view.is_private(), size, device_pixel_ratio));
@@ -689,7 +703,7 @@ void View::close_to_discard()
 
 bool View::supports_discarding() const
 {
-    return !m_is_extension_popup && !m_is_picture_in_picture;
+    return !m_is_extension_popup && !m_is_picture_in_picture && !m_extension_sidebar_window.has_value();
 }
 
 void View::did_request_discard()

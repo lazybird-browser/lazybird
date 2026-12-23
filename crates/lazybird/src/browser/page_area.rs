@@ -77,8 +77,11 @@ impl Browser {
     pub(super) fn render_page_column(
         &self,
         theme: Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let mut extension_sidebar = self.render_extension_sidebar(theme, window, cx);
+        let on_left = self.extension_sidebar_on_left();
         let shows_bookmarks_bar = !self.toolbar_in_sidebar();
         let floats = self.appearance_settings.show_bookmarks_bar == ShowBookmarksBar::OnHover;
         div()
@@ -95,7 +98,15 @@ impl Browser {
                         .map(|bar| self.slide(bar)),
                 )
             })
-            .child(self.render_page_area(theme, cx))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .when(on_left, |this| this.children(extension_sidebar.take()))
+                    .child(self.render_page_area(theme, cx))
+                    .children(extension_sidebar),
+            )
             .when(shows_bookmarks_bar, |this| {
                 this.children(self.render_hovered_bookmarks_bar(theme, cx))
             })
@@ -217,7 +228,7 @@ impl Browser {
             .debug_selector(|| "page-area".into())
             .relative()
             .flex_1()
-            .min_h_0()
+            .min_w_0()
             .when(!shows_page_view, |this| this.track_focus(&self.page_focus))
             .key_context("Page")
             .on_key_down(cx.listener(Self::handle_page_key_down))

@@ -429,6 +429,11 @@ impl Browser {
         if self.extension_popup_tab() == Some(tab) {
             return Some(&mut self.extension_buttons.popup_dialog);
         }
+        if self.has_extension_sidebar(tab) {
+            return self
+                .extension_sidebar_mut(tab)
+                .map(|sidebar| &mut sidebar.dialog);
+        }
         self.tab_mut(tab).map(|tab| &mut tab.dialog)
     }
 
@@ -439,7 +444,9 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let is_shown = self.active_tab == Some(tab) || self.extension_popup_tab() == Some(tab);
+        let is_shown = self.active_tab == Some(tab)
+            || self.extension_popup_tab() == Some(tab)
+            || self.shown_extension_sidebar_tab() == Some(tab);
         let focus = dialog.focus_target(cx);
         let Some(slot) = self.dialog_slot(tab) else {
             return;
@@ -588,6 +595,10 @@ impl Browser {
             if let Some(focus) = self.extension_popup_focus(cx) {
                 window.focus(&focus, cx);
             }
+        } else if self.shown_extension_sidebar_tab() == Some(tab) {
+            if let Some(focus) = self.extension_sidebar_focus() {
+                window.focus(&focus, cx);
+            }
         } else if self.active_tab == Some(tab) {
             window.focus(&self.page_focus, cx);
         }
@@ -612,6 +623,36 @@ impl Browser {
                 .bg(gpui::black().opacity(if theme.is_dark { 0.4 } else { 0.15 }))
                 .occlude()
                 .child(self.render_dialog_card(tab.id, &host_of(&tab.url), dialog, theme, cx))
+                .into_any_element(),
+        )
+    }
+
+    pub(super) fn render_extension_sidebar_dialog(
+        &self,
+        tab: TabId,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let sidebar = self
+            .extension_sidebars
+            .sidebars
+            .iter()
+            .find(|sidebar| sidebar.tab == tab)?;
+        let dialog = sidebar.dialog.as_ref()?;
+        Some(
+            div()
+                .id("extension-sidebar-dialog-scrim")
+                .debug_selector(|| "extension-sidebar-dialog-scrim".into())
+                .absolute()
+                .inset_0()
+                .flex()
+                .justify_center()
+                .items_start()
+                .pt(px(24.))
+                .px_2()
+                .bg(gpui::black().opacity(if theme.is_dark { 0.4 } else { 0.15 }))
+                .occlude()
+                .child(self.render_dialog_card(tab, &sidebar.name, dialog, theme, cx))
                 .into_any_element(),
         )
     }

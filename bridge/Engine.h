@@ -44,11 +44,12 @@ enum class ClosedTabHistory {
 
 class Engine;
 class ExtensionPopupInShell;
+class ExtensionSidebarInShell;
 class PictureInPictureInShell;
 class View;
 
-// Each window has one page host for each pane: the main pane with the active tab, the second pane of a split, and the
-// popup of an extension's toolbar button.
+// Each window has one page host for each pane: the main pane with the active tab, the second pane of a split, the popup
+// of an extension's toolbar button, and the visible sidebar of an extension. Four panes fill the IDs of a window.
 constexpr u64 page_host_id(LbWindowId window, LbPane pane)
 {
     return window * 4 + static_cast<u64>(pane) + 1;
@@ -199,6 +200,13 @@ public:
     void extension_popup_view_will_close(ExtensionPopupInShell&, LbWindowId);
     void extension_popup_shown(LbTabId popup_tab);
     void close_extension_popup_of(LbTabId owner_tab);
+    void toggle_extension_sidebar(LbTabId, StringView extension_id);
+    void extension_sidebar_did_open(ExtensionSidebarInShell&);
+    void extension_sidebar_will_close(ExtensionSidebarInShell&);
+    // Shows the visible sidebar of the window in the window's sidebar pane, or nothing.
+    void show_visible_extension_sidebar(LbWindowId);
+    void extension_sidebar_placed(LbTabId sidebar_tab);
+    void close_extension_sidebar_by_user(LbTabId sidebar_tab);
 
     void picture_in_picture_did_open(PictureInPictureInShell&);
     void picture_in_picture_will_close(PictureInPictureInShell&);
@@ -246,6 +254,7 @@ private:
     virtual void show_extension_notice(String const& title, String const& text) override;
     virtual void extensions_did_change() override;
     virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;
+    virtual OwnPtr<WebView::ExtensionSidebar> create_extension_sidebar(WebView::ViewImplementation& tab, u64 window_id, String extension_id) override;
     virtual bool supports_picture_in_picture() const override { return true; }
     virtual OwnPtr<WebView::PictureInPictureWindow> create_picture_in_picture_window(WebView::WebContentPage& requesting_page, WebView::CanonicalTraversable&, Gfx::IntSize video_size) override;
     virtual NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend() override;
@@ -325,6 +334,8 @@ private:
     ExtensionPopupInShell* m_popup { nullptr };
     // Ladybird's PictureInPictureManager owns the windows. A window that the manager retired stays until its page closes.
     HashMap<LbTabId, PictureInPictureInShell*> m_picture_in_pictures;
+    // Ladybird owns the sidebars. The shell sends input to each by its tab ID.
+    HashMap<LbTabId, ExtensionSidebarInShell*> m_sidebars;
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };

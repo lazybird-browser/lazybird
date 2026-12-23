@@ -28,8 +28,9 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        let in_popup = self.extension_popup_tab() == Some(tab);
-        if self.active_tab != Some(tab) && !in_popup {
+        let in_extension_page = self.extension_popup_tab() == Some(tab)
+            || self.shown_extension_sidebar_tab() == Some(tab);
+        if self.active_tab != Some(tab) && !in_extension_page {
             return;
         }
         let (x, y) = context_menu.position;
@@ -38,7 +39,7 @@ impl Browser {
         };
         let (can_go_back, can_go_forward) = self
             .active_tab()
-            .filter(|_| !in_popup)
+            .filter(|_| !in_extension_page)
             .map_or((false, false), |tab| (tab.can_go_back, tab.can_go_forward));
 
         let entries = context_menu_entries(

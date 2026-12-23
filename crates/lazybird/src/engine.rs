@@ -335,6 +335,12 @@ pub enum Command {
     },
     ExtensionPopupShown(TabId),
     CloseExtensionPopup(TabId),
+    ToggleExtensionSidebar {
+        tab: TabId,
+        extension_id: String,
+    },
+    ExtensionSidebarPlaced(TabId),
+    CloseExtensionSidebar(TabId),
     ClosePictureInPicture(TabId),
     RequestPreview(TabId),
     TakeScreenshot {
@@ -1136,6 +1142,23 @@ impl Engine {
         self.send(Command::CloseExtensionPopup(owner_tab));
     }
 
+    /// Shows the extension's sidebar in the window of the tab, or closes it when it shows.
+    pub fn toggle_extension_sidebar(&self, tab: TabId, extension_id: &str) {
+        self.send(Command::ToggleExtensionSidebar {
+            tab,
+            extension_id: extension_id.to_owned(),
+        });
+    }
+
+    /// Call this when the window shows the sidebar. The extension then hears that its sidebar opened.
+    pub fn extension_sidebar_placed(&self, sidebar_tab: TabId) {
+        self.send(Command::ExtensionSidebarPlaced(sidebar_tab));
+    }
+
+    pub fn close_extension_sidebar(&self, sidebar_tab: TabId) {
+        self.send(Command::CloseExtensionSidebar(sidebar_tab));
+    }
+
     /// The user closed the picture-in-picture window without its controls. The video stops.
     pub fn close_picture_in_picture(&self, tab: TabId) {
         self.send(Command::ClosePictureInPicture(tab));
@@ -1714,6 +1737,20 @@ fn run(shared: &Shared, command: Command) {
         }
         Command::ExtensionPopupShown(popup_tab) => sys::lb_engine_extension_popup_shown(popup_tab),
         Command::CloseExtensionPopup(owner_tab) => sys::lb_engine_close_extension_popup(owner_tab),
+        Command::ToggleExtensionSidebar { tab, extension_id } => {
+            // SAFETY: The ID is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_toggle_extension_sidebar(
+                    tab,
+                    extension_id.as_ptr().cast(),
+                    extension_id.len(),
+                )
+            };
+        }
+        Command::ExtensionSidebarPlaced(sidebar_tab) => {
+            sys::lb_extension_sidebar_placed(sidebar_tab)
+        }
+        Command::CloseExtensionSidebar(sidebar_tab) => sys::lb_extension_sidebar_close(sidebar_tab),
         Command::ClosePictureInPicture(tab) => sys::lb_picture_in_picture_close(tab),
         Command::RequestPreview(tab) => sys::lb_tab_request_preview(tab),
         Command::TakeScreenshot {

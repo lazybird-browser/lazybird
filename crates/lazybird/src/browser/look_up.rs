@@ -20,7 +20,8 @@ impl Browser {
     ) {
         let shown = self.active_tab == Some(tab)
             || self.is_split(tab)
-            || self.extension_popup_tab() == Some(tab);
+            || self.extension_popup_tab() == Some(tab)
+            || self.shown_extension_sidebar_tab() == Some(tab);
         if !shown {
             return;
         }

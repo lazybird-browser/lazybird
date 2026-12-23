@@ -73,7 +73,65 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         authentication_cancelled: on_authentication_cancelled,
         dictionary_lookup: on_dictionary_lookup,
         pointer_lock_changed: on_pointer_lock_changed,
+        extension_sidebar_opened: on_extension_sidebar_opened,
+        extension_sidebar_visibility: on_extension_sidebar_visibility,
+        extension_sidebar_closed: on_extension_sidebar_closed,
+        extension_sidebars_changed: on_extension_sidebars_changed,
     }
+}
+
+unsafe extern "C" fn on_extension_sidebar_opened(
+    context: *mut c_void,
+    window: WindowId,
+    tab: TabId,
+    extension_id: sys::LbString,
+    name: sys::LbString,
+) {
+    // SAFETY: The engine calls back with its context. The strings are valid for the call.
+    let (shared, extension_id, name) =
+        unsafe { (shared(context), lb_string(extension_id), lb_string(name)) };
+    shared.send(EngineEvent::ExtensionSidebarOpened {
+        window,
+        tab,
+        extension_id: extension_id.unwrap_or_default(),
+        name: name.unwrap_or_default(),
+    });
+}
+
+unsafe extern "C" fn on_extension_sidebar_visibility(
+    context: *mut c_void,
+    tab: TabId,
+    visible: bool,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ExtensionSidebarVisibility { tab, visible });
+}
+
+unsafe extern "C" fn on_extension_sidebar_closed(context: *mut c_void, tab: TabId) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ExtensionSidebarClosed(tab));
+}
+
+unsafe extern "C" fn on_extension_sidebars_changed(
+    context: *mut c_void,
+    window: WindowId,
+    choices: *const sys::LbExtensionSidebarChoice,
+    choice_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `choice_count` choices, whose strings are valid for the call.
+    let (shared, choices) = unsafe { (shared(context), slice_or_empty(choices, choice_count)) };
+    let sidebars = choices
+        .iter()
+        .map(|choice| ExtensionSidebarChoice {
+            // SAFETY: As above.
+            id: unsafe { lb_string(choice.id) }.unwrap_or_default(),
+            // SAFETY: As above.
+            name: unsafe { lb_string(choice.name) }.unwrap_or_default(),
+        })
+        .collect();
+    shared.send(EngineEvent::ExtensionSidebars { window, sidebars });
 }
 
 unsafe extern "C" fn on_pointer_lock_changed(
@@ -1479,6 +1537,9 @@ unsafe extern "C" fn on_remote_layer_changed(
     shared.send(match pane {
         sys::LB_PANE_SPLIT => EngineEvent::SplitLayerChanged(window, context_id),
         sys::LB_PANE_EXTENSION_POPUP => EngineEvent::ExtensionPopupLayerChanged(window, context_id),
+        sys::LB_PANE_EXTENSION_SIDEBAR => {
+            EngineEvent::ExtensionSidebarLayerChanged(window, context_id)
+        }
         _ => EngineEvent::RemoteLayerChanged(window, context_id),
     });
 }

@@ -104,6 +104,15 @@ impl Browser {
             .map(|extension| extension.name.clone())
     }
 
+    /// The icon of the extension's toolbar button, if it has one.
+    pub(super) fn extension_icon(&self, extension_id: &str) -> Option<Arc<RenderImage>> {
+        self.extension_buttons
+            .extensions
+            .iter()
+            .find(|extension| extension.id == extension_id)
+            .and_then(|extension| extension.icon.clone())
+    }
+
     pub(super) fn automation_extensions(&self) -> serde_json::Value {
         self.extension_buttons
             .extensions

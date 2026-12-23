@@ -37,6 +37,7 @@ typedef enum {
     LB_PANE_MAIN = 0,
     LB_PANE_SPLIT = 1,
     LB_PANE_EXTENSION_POPUP = 2,
+    LB_PANE_EXTENSION_SIDEBAR = 3,
 } LbPane;
 
 // The same bits as Web::UIEvents::KeyModifier.
@@ -465,6 +466,12 @@ typedef struct {
     size_t icon_stride;
     uint8_t const* icon_bgra;
 } LbExtensionAction;
+
+// An extension whose sidebar the user can show in the window, with lb_tab_toggle_extension_sidebar().
+typedef struct {
+    LbString id;
+    LbString name;
+} LbExtensionSidebarChoice;
 
 typedef enum {
     LB_EXTENSION_POPUP_OPEN = 0,
@@ -983,6 +990,16 @@ typedef struct {
     // lb_tab_pointer_captured(), or refuses with lb_tab_exit_pointer_lock(). The shell names `host` to the user: the host
     // of the page that locks the pointer, empty for an opaque origin, and always empty when `locked` is false.
     void (*pointer_lock_changed)(void* context, LbTabId tab, bool locked, LbString host);
+    // An extension opened its sidebar in `window`. The sidebar's page is `sidebar_tab`: send its size and input to it, as
+    // for a tab. The pane LB_PANE_EXTENSION_SIDEBAR shows the sidebar that is visible. Once the sidebar is in the
+    // window, the shell calls lb_extension_sidebar_placed(). `name` is the extension's name.
+    void (*extension_sidebar_opened)(void* context, LbWindowId window, LbTabId sidebar_tab, LbString extension_id, LbString name);
+    // The sidebar shows or hides, as when the user switches to a tab without the sidebar of a tab. A window shows one
+    // sidebar at a time. A sidebar starts visible.
+    void (*extension_sidebar_visibility)(void* context, LbTabId sidebar_tab, bool visible);
+    void (*extension_sidebar_closed)(void* context, LbTabId sidebar_tab);
+    // The extensions whose sidebar the user can show in `window`, for its active tab, each time they may have changed.
+    void (*extension_sidebars_changed)(void* context, LbWindowId window, LbExtensionSidebarChoice const* choices, size_t choice_count);
 } LbCallbacks;
 
 typedef struct {
@@ -1106,6 +1123,12 @@ LB_API void lb_engine_set_extension_pinned(char const* extension_id, size_t exte
 // The shell now shows the popup. From then on, the popup takes input.
 LB_API void lb_engine_extension_popup_shown(LbTabId popup_tab);
 LB_API void lb_engine_close_extension_popup(LbTabId owner_tab);
+// Shows the sidebar of the extension in the window of the tab, or closes it when it shows.
+LB_API void lb_tab_toggle_extension_sidebar(LbTabId tab, char const* extension_id, size_t extension_id_length);
+// The shell now shows the sidebar in its window. The extension hears that its sidebar opened.
+LB_API void lb_extension_sidebar_placed(LbTabId sidebar_tab);
+// The user closed the sidebar.
+LB_API void lb_extension_sidebar_close(LbTabId sidebar_tab);
 // The user closed the picture-in-picture window of `tab` without its controls. The video stops.
 LB_API void lb_picture_in_picture_close(LbTabId tab);
 // Asks for the toolbar buttons of the extensions. The answer comes through `extension_actions_changed`.

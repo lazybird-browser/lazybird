@@ -9,6 +9,8 @@ use crate::profile::profile_directory;
 pub struct UiState {
     pub sidebar_width: Option<f32>,
     pub sidebar_collapsed: bool,
+    /// The width of extensions' sidebars, in points.
+    pub extension_sidebar_width: Option<f32>,
     /// The theme names are the names that Zed's settings use.
     pub light_theme: Option<String>,
     pub dark_theme: Option<String>,

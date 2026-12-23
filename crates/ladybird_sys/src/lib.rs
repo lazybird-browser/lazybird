@@ -267,6 +267,7 @@ pub struct LbMouseEvent {
 pub const LB_PANE_MAIN: u32 = 0;
 pub const LB_PANE_SPLIT: u32 = 1;
 pub const LB_PANE_EXTENSION_POPUP: u32 = 2;
+pub const LB_PANE_EXTENSION_SIDEBAR: u32 = 3;
 
 pub const LB_EXTENSION_POPUP_OPEN: u32 = 0;
 pub const LB_EXTENSION_POPUP_RESIZE: u32 = 1;
@@ -311,6 +312,13 @@ pub struct LbExtensionAction {
     pub icon_height: u32,
     pub icon_stride: usize,
     pub icon_bgra: *const u8,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbExtensionSidebarChoice {
+    pub id: LbString,
+    pub name: LbString,
 }
 
 pub const LB_WHEEL_PHASE_NONE: u32 = 0;
@@ -612,6 +620,22 @@ pub struct LbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, lookup: *const LbDictionaryLookup),
     pub pointer_lock_changed:
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, locked: bool, host: LbString),
+    pub extension_sidebar_opened: unsafe extern "C" fn(
+        context: *mut c_void,
+        window: LbWindowId,
+        sidebar_tab: LbTabId,
+        extension_id: LbString,
+        name: LbString,
+    ),
+    pub extension_sidebar_visibility:
+        unsafe extern "C" fn(context: *mut c_void, sidebar_tab: LbTabId, visible: bool),
+    pub extension_sidebar_closed: unsafe extern "C" fn(context: *mut c_void, sidebar_tab: LbTabId),
+    pub extension_sidebars_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        window: LbWindowId,
+        choices: *const LbExtensionSidebarChoice,
+        choice_count: usize,
+    ),
 }
 
 #[repr(C)]
@@ -998,6 +1022,13 @@ unsafe extern "C" {
     );
     pub safe fn lb_engine_extension_popup_shown(popup_tab: LbTabId);
     pub safe fn lb_engine_close_extension_popup(owner_tab: LbTabId);
+    pub unsafe fn lb_tab_toggle_extension_sidebar(
+        tab: LbTabId,
+        extension_id: *const c_char,
+        extension_id_length: usize,
+    );
+    pub safe fn lb_extension_sidebar_placed(sidebar_tab: LbTabId);
+    pub safe fn lb_extension_sidebar_close(sidebar_tab: LbTabId);
     pub safe fn lb_picture_in_picture_close(tab: LbTabId);
     pub safe fn lb_engine_send_extension_actions();
     pub safe fn lb_tab_resize(tab: LbTabId, width: u32, height: u32, device_pixel_ratio: f64);

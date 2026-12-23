@@ -6,6 +6,7 @@ mod context_menu;
 mod downloads_panel;
 mod engine_events;
 mod extension_buttons;
+mod extension_sidebar;
 mod extension_windows;
 mod extensions;
 mod file_drop;
@@ -361,6 +362,7 @@ pub struct Browser {
     tab_drop_hint: Option<(TabId, sidebar::DropPlace)>,
     tab_drag: tab_drag::TabDrag,
     extension_buttons: extension_buttons::ExtensionButtons,
+    extension_sidebars: extension_sidebar::ExtensionSidebars,
     app_menu: app_menu::AppMenu,
     /// The latest is last. A split shows the latest beside the active tab.
     previous_active_tabs: Vec<TabId>,
@@ -571,6 +573,7 @@ impl Browser {
             hovered_tab: None,
             tab_drop_hint: None,
             extension_buttons: Default::default(),
+            extension_sidebars: Default::default(),
             app_menu: Default::default(),
             previous_active_tabs: Vec::new(),
             window_report: None,
@@ -1069,6 +1072,9 @@ impl Browser {
             let mut ui_state = self.ui_state.borrow_mut();
             ui_state.sidebar_width = Some(self.sidebar_width);
             ui_state.sidebar_collapsed = !self.sidebar_expanded;
+            if let Some(width) = self.extension_sidebars.width {
+                ui_state.extension_sidebar_width = Some(width);
+            }
             ui_state.clone()
         };
         self.save_ui_state = Some(cx.spawn(async move |this, cx| {
@@ -1299,7 +1305,7 @@ impl Render for Browser {
                         ))
                     })
                     .when(!on_right, |this| this.children(sidebar.take()))
-                    .child(self.render_page_column(theme, cx))
+                    .child(self.render_page_column(theme, window, cx))
                     .children(sidebar)
                     .when(has_sidebar, |this| {
                         this.children(self.render_sidebar_peek(theme, cx))

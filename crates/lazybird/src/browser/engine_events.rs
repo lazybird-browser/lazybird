@@ -47,6 +47,7 @@ impl Browser {
                 }
                 self.tabs.clear();
                 self.hidden_splits.clear();
+                self.extension_sidebars.sidebars.clear();
                 self.active_tab = None;
                 self.groups.clear();
                 self.group_editor = None;
@@ -178,7 +179,8 @@ impl Browser {
                 // Only the tabs that show keep their frames. When a tab shows again, the engine sends its frame again.
                 let shows = self.active_tab == Some(tab)
                     || self.is_split(tab)
-                    || self.extension_popup_tab() == Some(tab);
+                    || self.extension_popup_tab() == Some(tab)
+                    || self.shown_extension_sidebar_tab() == Some(tab);
                 if !shows {
                     return;
                 }
@@ -195,6 +197,8 @@ impl Browser {
                     self.extension_buttons
                         .popup_frame
                         .replace((image, scale_factor))
+                } else if let Some(sidebar) = self.extension_sidebar_mut(tab) {
+                    sidebar.frame.replace((image, scale_factor))
                 } else {
                     self.tab_mut(tab)
                         .and_then(|tab| tab.frame.replace((image, scale_factor)))
@@ -225,6 +229,7 @@ impl Browser {
                 }
                 self.split_tab_cursor_changed(tab, &cursor);
                 self.extension_popup_cursor_changed(tab, &cursor);
+                self.extension_sidebar_cursor_changed(tab, &cursor);
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.cursor = cursor;
                 }
@@ -232,6 +237,8 @@ impl Browser {
             EngineEvent::PageBackgroundChanged(tab, color) => {
                 if self.extension_popup_tab() == Some(tab) {
                     self.extension_buttons.popup_background = Some(color);
+                } else if let Some(sidebar) = self.extension_sidebar_mut(tab) {
+                    sidebar.background = Some(color);
                 } else if let Some(tab) = self.tab_mut(tab) {
                     tab.page_background = Some(color);
                 }
@@ -257,6 +264,24 @@ impl Browser {
                 }
             }
             EngineEvent::SplitLayerChanged(_, layer) => self.split_layer_changed(layer),
+            EngineEvent::ExtensionSidebarLayerChanged(_, layer) => {
+                self.extension_sidebar_layer_changed(layer)
+            }
+            EngineEvent::ExtensionSidebarOpened {
+                tab,
+                extension_id,
+                name,
+                ..
+            } => self.extension_sidebar_opened(tab, extension_id, name, window, cx),
+            EngineEvent::ExtensionSidebarVisibility { tab, visible } => {
+                self.extension_sidebar_visibility_changed(tab, visible, window, cx)
+            }
+            EngineEvent::ExtensionSidebarClosed(tab) => {
+                self.extension_sidebar_closed(tab, window, cx)
+            }
+            EngineEvent::ExtensionSidebars { sidebars, .. } => {
+                self.extension_sidebars_changed(sidebars, cx)
+            }
             EngineEvent::ExtensionActions {
                 actions,
                 has_extensions,

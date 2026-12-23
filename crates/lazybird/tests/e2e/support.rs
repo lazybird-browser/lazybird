@@ -194,14 +194,17 @@ impl Browser {
 
     /// The engine loads the unpacked extension in the directory, whose path has no spaces.
     pub fn start_with_extension(urls: &[String], extension: &Path) -> Self {
+        Self::start_with_extension_and_frames(urls, extension, Frames::Copied)
+    }
+
+    pub fn start_with_extension_and_frames(
+        urls: &[String],
+        extension: &Path,
+        frames: Frames,
+    ) -> Self {
         let extension = extension.to_str().expect("the extension's path as UTF-8");
         assert!(!extension.contains(' '), "the path {extension} has a space");
-        Self::start_with_ladybird_arguments(
-            urls,
-            Frames::Copied,
-            &["--load-extension", extension],
-            None,
-        )
+        Self::start_with_ladybird_arguments(urls, frames, &["--load-extension", extension], None)
     }
 
     fn start_with_ladybird_arguments(
@@ -376,9 +379,19 @@ impl Browser {
     }
 
     pub fn wait_for_eval(&mut self, script: &str, value: Value) {
+        self.wait_for_eval_request(json!({ "op": "eval", "script": script }), value);
+    }
+
+    /// Waits for the script to give the value in the page of the tab, which can be an extension's sidebar.
+    pub fn wait_for_eval_in(&mut self, tab: &Value, script: &str, value: Value) {
+        self.wait_for_eval_request(json!({ "op": "eval", "script": script, "tab": tab }), value);
+    }
+
+    fn wait_for_eval_request(&mut self, request: Value, value: Value) {
+        let script = request["script"].as_str().unwrap_or_default().to_owned();
         let started = Instant::now();
         loop {
-            let got = self.eval(script);
+            let got = self.request(request.clone())["value"].clone();
             if got == value {
                 return;
             }

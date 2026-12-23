@@ -124,6 +124,8 @@ Engine::~Engine()
 
 void Engine::close_all_tabs()
 {
+    // ~Application closes the sidebars too, but only after the members that they use are gone.
+    close_all_extension_sidebars();
     m_windows.clear();
     m_tab_windows.clear();
     m_tabs.clear();
@@ -140,6 +142,8 @@ View* Engine::find_tab(LbTabId tab_id)
             return &m_popup->popup_view();
         if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
             return &(*picture_in_picture)->view();
+        if (auto sidebar = m_sidebars.get(tab_id); sidebar.has_value())
+            return &(*sidebar)->sidebar_view();
         return nullptr;
     }
     return it->value.ptr();
@@ -387,7 +391,7 @@ Optional<LbWindowId> Engine::window_for_opened_tab(View const& view, Optional<Lb
 void Engine::close_window(LbWindowId window)
 {
     // The shell closes the window's tabs before the window. A page host goes away when it holds no view.
-    for (auto pane : { LB_PANE_MAIN, LB_PANE_SPLIT, LB_PANE_EXTENSION_POPUP }) {
+    for (auto pane : { LB_PANE_MAIN, LB_PANE_SPLIT, LB_PANE_EXTENSION_POPUP, LB_PANE_EXTENSION_SIDEBAR }) {
         if (auto* page_host = WebView::PageHost::find(page_host_id(window, pane)))
             page_host->show_view(nullptr);
     }
@@ -433,6 +437,10 @@ void Engine::set_window_display(LbWindowId window_id, Optional<u64> display_id, 
     }
     if (m_popup && m_popup->window() == window_id)
         apply_window_display(m_popup->popup_view(), window);
+    for (auto& [_, sidebar] : m_sidebars) {
+        if (sidebar->window() == window_id)
+            apply_window_display(sidebar->sidebar_view(), window);
+    }
 }
 
 void Engine::apply_window_display(View& view, WindowState const& window)
@@ -799,6 +807,8 @@ void Engine::remote_layer_changed(LbWindowId window_id, Compositing::RemoteLayer
         view->set_presents_from_cpu_memory(!shows_remote_layer());
     for (auto& [_, picture_in_picture] : m_picture_in_pictures)
         picture_in_picture->view().set_presents_from_cpu_memory(!shows_remote_layer());
+    for (auto& [_, sidebar] : m_sidebars)
+        sidebar->sidebar_view().set_presents_from_cpu_memory(!shows_remote_layer());
     m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_MAIN, context_id);
 
     if (!shows_remote_layer()) {

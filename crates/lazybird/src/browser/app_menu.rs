@@ -101,7 +101,7 @@ impl Browser {
         let browser = cx.entity().downgrade();
         let zoom_browser = browser.clone();
         let theme = self.theme;
-        let entries = vec![
+        let mut entries = vec![
             Entry::item(
                 "New Window",
                 on_browser(&browser, |this, window, cx| {
@@ -131,6 +131,9 @@ impl Browser {
                     this.show_extensions(&ShowExtensions, window, cx)
                 }),
             ),
+        ];
+        entries.extend(self.extension_sidebar_menu_entries(cx));
+        entries.extend([
             Entry::item(
                 "Take Screenshot",
                 on_browser(&browser, |this, window, cx| {
@@ -181,7 +184,7 @@ impl Browser {
                 }),
             )
             .shortcut(OpenSettings),
-        ];
+        ]);
 
         let button = self.app_menu.button_bounds.get();
         let position = point(button.right(), button.bottom() + px(4.));

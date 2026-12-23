@@ -65,9 +65,12 @@ impl MovedTab {
 }
 
 impl Browser {
-    /// The extension popup of the window also counts, because its events come as the events of a tab.
+    /// The extension popup and the extension sidebars of the window also count, because their events come as the
+    /// events of a tab.
     pub fn has_tab(&self, tab: TabId) -> bool {
-        self.tab_index(tab).is_some() || self.extension_popup_tab() == Some(tab)
+        self.tab_index(tab).is_some()
+            || self.extension_popup_tab() == Some(tab)
+            || self.has_extension_sidebar(tab)
     }
 
     pub fn privacy(&self) -> Privacy {
