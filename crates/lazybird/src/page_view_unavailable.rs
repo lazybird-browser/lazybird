@@ -17,6 +17,7 @@ pub struct SwipeUpdate {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum PageViewKind {
+    #[allow(dead_code, reason = "only the macOS page view makes a browser window's view")]
     BrowserWindow,
     PictureInPicture,
 }
