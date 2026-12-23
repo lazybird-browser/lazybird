@@ -112,12 +112,13 @@ def main():
 
     for executable in executables:
         run("patchelf", "--set-rpath", "$ORIGIN/../lib", executable)
-    # Only the libraries that load others get a runpath. Rewriting ICU's data library, which loads none, moves its data
-    # on aarch64 away from where ICU looks for it, as Ladybird's Meta/package-appimage.sh found.
+    # Only the libraries that load others get a runpath, and are stripped. Rewriting ICU's data library, which loads
+    # none, moves its data on aarch64 away from where ICU looks for it, as Ladybird's Meta/package-appimage.sh found;
+    # after strip, ldd no longer takes it for a library.
     for library in loading_others:
         run("patchelf", "--set-rpath", "$ORIGIN", library)
     # Ladybird builds with debug information, which only a debugger reads.
-    for binary in [*executables, *libraries.values()]:
+    for binary in [*executables, *loading_others]:
         if is_elf(binary):
             run("strip", "--strip-debug", binary)
 
