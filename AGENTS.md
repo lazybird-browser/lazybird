@@ -71,6 +71,13 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   it. Nothing outside `engine.rs` and `engine/` calls the bridge, except the page view and
   `resize_sync.rs`, which only run with a native page view.
 
+## The website
+
+- `website/` is the public website, for the people who use the browser, as README.md is. Write it in
+  their words, without the implementation. Its own rules are in `website/AGENTS.md`.
+- Before committing a change there, run `mise run website:fmt` and `mise run website:check`. The
+  root `fmt` and `check` leave the website out, since CI builds the app without Node.
+
 ## Tests
 
 - Test a change to the browser window's interface in `browser/ui_tests/`, with `BrowserTest`: send

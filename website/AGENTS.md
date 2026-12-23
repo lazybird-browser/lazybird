@@ -1,3 +1,17 @@
+## Lazybird's website
+
+This is the public website of Lazybird, made with Astro and Starlight. The landing page is
+`src/content/docs/index.mdx`, and `src/components/` overrides Starlight's hero and site title.
+
+- Run pnpm through mise (`mise run website:…`, or `mise exec -- pnpm …`), which has the pinned
+  version.
+- `pnpm format` formats with Prettier, and `pnpm check` checks the formatting and runs
+  `astro check`. Prettier leaves `.mdx` files out, since it breaks the indentation inside
+  components: keep their indentation to tabs by hand.
+- `astro check` needs TypeScript 6; it refuses TypeScript 7.
+- Put images in `src/assets/` and show them with `astro:assets`' `<Image>`, which makes smaller
+  copies at build time.
+
 ## Development
 
 When starting the dev server, use background mode:

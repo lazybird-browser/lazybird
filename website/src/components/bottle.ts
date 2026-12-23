@@ -285,7 +285,11 @@ export class Liquid {
 		this.#sloshSpeed += (-SLOSH_STIFFNESS * this.#slosh - SLOSH_DAMPING * this.#sloshSpeed) * dt;
 		this.#slosh = THREE.MathUtils.clamp(this.#slosh + this.#sloshSpeed * dt, -MAX_SLOSH, MAX_SLOSH);
 
-		const up = this.#uniforms.uSurfaceNormal.value.set(0, Math.cos(this.#slosh), Math.sin(this.#slosh));
+		const up = this.#uniforms.uSurfaceNormal.value.set(
+			0,
+			Math.cos(this.#slosh),
+			Math.sin(this.#slosh),
+		);
 		this.#updateWorldPositions();
 		this.#uniforms.uSurfaceLevel.value = this.#levelHolding(this.#volume * flow.inBottle, up);
 		this.#uniforms.uWaveHeight.value = Math.min(
@@ -300,7 +304,9 @@ export class Liquid {
 		const local = this.#positions;
 		const world = this.#worldPositions;
 		for (let i = 0; i < local.length; i += 3) {
-			const x = local[i], y = local[i + 1], z = local[i + 2];
+			const x = local[i],
+				y = local[i + 1],
+				z = local[i + 2];
 			world[i] = m[0] * x + m[4] * y + m[8] * z + m[12];
 			world[i + 1] = m[1] * x + m[5] * y + m[9] * z + m[13];
 			world[i + 2] = m[2] * x + m[6] * y + m[10] * z + m[14];
@@ -338,7 +344,9 @@ export class Liquid {
 	#volumeBelow(up: THREE.Vector3, level: number): number {
 		const world = this.#worldPositions;
 		const triangles = this.#triangles;
-		const ox = up.x * level, oy = up.y * level, oz = up.z * level;
+		const ox = up.x * level,
+			oy = up.y * level,
+			oz = up.z * level;
 		const clipped: number[] = [];
 		let volume = 0;
 
@@ -347,8 +355,12 @@ export class Liquid {
 			for (let corner = 0; corner < 3; corner++) {
 				const a = triangles[t + corner] * 3;
 				const b = triangles[t + ((corner + 1) % 3)] * 3;
-				const ax = world[a] - ox, ay = world[a + 1] - oy, az = world[a + 2] - oz;
-				const bx = world[b] - ox, by = world[b + 1] - oy, bz = world[b + 2] - oz;
+				const ax = world[a] - ox,
+					ay = world[a + 1] - oy,
+					az = world[a + 2] - oz;
+				const bx = world[b] - ox,
+					by = world[b + 1] - oy,
+					bz = world[b + 2] - oz;
 				const da = up.x * ax + up.y * ay + up.z * az;
 				const db = up.x * bx + up.y * by + up.z * bz;
 				if (da <= 0) clipped.push(ax, ay, az);
@@ -399,7 +411,9 @@ export class Water {
 		glass.add(this.mesh);
 
 		glass.updateWorldMatrix(true, false);
-		this.#uniforms.uSurfaceLevel.value = new THREE.Vector3(0, level, 0).applyMatrix4(glass.matrixWorld).y;
+		this.#uniforms.uSurfaceLevel.value = new THREE.Vector3(0, level, 0).applyMatrix4(
+			glass.matrixWorld,
+		).y;
 		this.#uniforms.uWaveHeight.value = 0.004;
 	}
 
@@ -434,7 +448,9 @@ function innerSurface(geometry: THREE.BufferGeometry, level: number): THREE.Buff
 	const corner = (t: number) => (index ? index.getX(t) : t);
 	const count = index ? index.count : positions.count;
 
-	const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+	const a = new THREE.Vector3(),
+		b = new THREE.Vector3(),
+		c = new THREE.Vector3();
 	const normal = new THREE.Vector3();
 	const inner: number[] = [];
 	for (let t = 0; t < count; t += 3) {
@@ -442,7 +458,9 @@ function innerSurface(geometry: THREE.BufferGeometry, level: number): THREE.Buff
 		b.fromBufferAttribute(positions, corner(t + 1));
 		c.fromBufferAttribute(positions, corner(t + 2));
 		THREE.Triangle.getNormal(a, b, c, normal);
-		const x = (a.x + b.x + c.x) / 3, y = (a.y + b.y + c.y) / 3, z = (a.z + b.z + c.z) / 3;
+		const x = (a.x + b.x + c.x) / 3,
+			y = (a.y + b.y + c.y) / 3,
+			z = (a.z + b.z + c.z) / 3;
 		const outward = (normal.x * x + normal.z * z) / (Math.hypot(x, z) || 1);
 		const isWall = outward < -0.3;
 		const isFloor = normal.y > 0.7 && y < level;
@@ -457,9 +475,15 @@ function innerSurface(geometry: THREE.BufferGeometry, level: number): THREE.Buff
 }
 
 function tetrahedronVolume(points: number[], a: number, b: number, c: number): number {
-	const ax = points[a], ay = points[a + 1], az = points[a + 2];
-	const bx = points[b], by = points[b + 1], bz = points[b + 2];
-	const cx = points[c], cy = points[c + 1], cz = points[c + 2];
+	const ax = points[a],
+		ay = points[a + 1],
+		az = points[a + 2];
+	const bx = points[b],
+		by = points[b + 1],
+		bz = points[b + 2];
+	const cx = points[c],
+		cy = points[c + 1],
+		cz = points[c + 2];
 	return (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
 }
 

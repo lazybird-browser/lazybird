@@ -1,0 +1,7 @@
+dist/
+.astro/
+.wrangler/
+node_modules/
+pnpm-lock.yaml
+# Prettier's MDX parser only knows MDX 1 and breaks the indentation inside components.
+*.mdx

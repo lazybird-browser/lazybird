@@ -4,14 +4,24 @@ description: Open source web browser, Ladybird as an engine and GPUI for an inte
 template: splash
 hero:
   title: Lazybird
-  tagline: <a href="https://ladybird.org" target="_blank" rel="noopener">Ladybird</a> web browser + <a href="https://gpui.rs/" target="_blank" rel="noopener">GPUI</a> interface
+  tagline: Open source web browser powered by Ladybird and GPUI.
   actions:
-    - text: Get Lazybird
+    - text: Download Lazybird
       link: '#get-lazybird'
       icon: right-arrow
 ---
 
 import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+import { Image } from 'astro:assets';
+import overview from '../../assets/screenshots/overview.png';
+
+<Image
+	src={overview}
+	alt="Lazybird with vertical tabs and tab groups in the sidebar, showing ladybird.org and Wikipedia's Drinking bird article side by side in a split view"
+	widths={[800, 1600, overview.width]}
+	sizes="(max-width: 72rem) 100vw, 72rem"
+	loading="eager"
+/>
 
 <CardGrid>
 	<Card title="Simple and minimal" icon="seti:config">

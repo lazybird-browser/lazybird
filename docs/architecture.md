@@ -36,6 +36,8 @@ Ladybird build, or from the app bundle.
   the windows share, and sends each event to its window. `browser.rs` and `browser/` are a browser window and its parts.
 - **`third_party/gpui-component`**: a copy of Longbridge's component library, with the few changes
   Lazybird needs marked `LAZYBIRD:`.
+- **`website/`**: the public website, an Astro site with Starlight, deployed to Cloudflare. It is
+  separate from the app: nothing in the build uses it.
 
 ## Showing pages
 

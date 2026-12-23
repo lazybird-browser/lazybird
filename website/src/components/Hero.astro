@@ -15,18 +15,18 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
 	</div>
 	<div class="copy">
 		{tagline && <p class="tagline" set:html={tagline} />}
-		{
-			actions.length > 0 && (
-				<div class="actions">
-					{actions.map(({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+		{actions.length > 0 && (
+			<div class="actions">
+				{actions.map(
+					({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
 						<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
 							{text}
 							{icon?.html && <Fragment set:html={icon.html} />}
 						</LinkButton>
-					))}
-				</div>
-			)
-		}
+					),
+				)}
+			</div>
+		)}
 	</div>
 </div>
 

@@ -133,6 +133,16 @@ description = "Run the website's dev server"
 dir = "{{ config_root }}/website"
 run = "pnpm dev"
 
+[tasks."website:fmt"]
+description = "Format the website with Prettier"
+dir = "{{ config_root }}/website"
+run = "pnpm format"
+
+[tasks."website:check"]
+description = "Check the website's formatting and types"
+dir = "{{ config_root }}/website"
+run = "pnpm check"
+
 [tasks."website:deploy"]
 description = "Build the website and deploy it to Cloudflare"
 dir = "{{ config_root }}/website"

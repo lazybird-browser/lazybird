@@ -14,7 +14,9 @@ export default defineConfig({
 			},
 			pagefind: false,
 			routeMiddleware: './src/routeData.ts',
-			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/lazybird-browser/lazybird' }],
+			social: [
+				{ icon: 'github', label: 'GitHub', href: 'https://github.com/lazybird-browser/lazybird' },
+			],
 			sidebar: [
 				{
 					label: 'Guides',

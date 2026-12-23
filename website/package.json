@@ -1,23 +1,30 @@
 {
-  "name": "website",
-  "type": "module",
-  "version": "0.0.1",
-  "scripts": {
-    "dev": "astro dev",
-    "start": "astro dev",
-    "build": "astro build",
-    "preview": "astro build && wrangler dev",
-    "astro": "astro",
-    "deploy": "astro build && wrangler deploy"
-  },
-  "dependencies": {
-    "@astrojs/starlight": "^0.43.4",
-    "astro": "^7.3.6",
-    "sharp": "^0.35.3",
-    "three": "^0.188.0"
-  },
-  "devDependencies": {
-    "wrangler": "^4.176.2"
-  },
-  "packageManager": "pnpm@12.30.1"
+	"name": "website",
+	"type": "module",
+	"version": "0.0.1",
+	"scripts": {
+		"dev": "astro dev",
+		"start": "astro dev",
+		"build": "astro build",
+		"preview": "astro build && wrangler dev",
+		"astro": "astro",
+		"deploy": "astro build && wrangler deploy",
+		"format": "prettier --write .",
+		"check": "prettier --check . && astro check"
+	},
+	"dependencies": {
+		"@astrojs/starlight": "^0.43.4",
+		"astro": "^7.3.6",
+		"sharp": "^0.35.3",
+		"three": "^0.188.0"
+	},
+	"devDependencies": {
+		"@astrojs/check": "^0.9.12",
+		"@types/three": "~0.188.0",
+		"prettier": "^3.10.3",
+		"prettier-plugin-astro": "^1.1.2",
+		"typescript": "^6.0.3",
+		"wrangler": "^4.176.2"
+	},
+	"packageManager": "pnpm@12.30.1"
 }

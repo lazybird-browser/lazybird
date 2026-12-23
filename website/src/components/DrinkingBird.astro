@@ -2,7 +2,9 @@
 // The drinking bird at its cup, in front of the scrolling name.
 ---
 
-<drinking-bird role="img" aria-label="A drinking bird dipping its beak into a glass of water"
+<drinking-bird
+	role="img"
+	aria-label="A drinking bird dipping its beak into a glass of water"
 ></drinking-bird>
 
 <script>
@@ -94,7 +96,9 @@
 			};
 			applyTheme();
 			this.#themeObserver = new MutationObserver(applyTheme);
-			this.#themeObserver.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+			this.#themeObserver.observe(document.documentElement, {
+				attributeFilter: ['data-theme'],
+			});
 
 			let stage: Stage | undefined;
 			// The letters' row, as a share of the stage's height from the bottom. It stays put while the
@@ -117,11 +121,13 @@
 			resize();
 
 			const loader = new GLTFLoader();
-			Promise.all([loader.loadAsync(birdUrl), loader.loadAsync(cupUrl)]).then(([birdFile, cupFile]) => {
-				stage = setUpStage(scene, birdFile.scene, cupFile.scene);
-				frame(camera, controls, stage.bounds, START_VIEW);
-				rowShare = startingRowShare(camera, stage);
-			});
+			Promise.all([loader.loadAsync(birdUrl), loader.loadAsync(cupUrl)]).then(
+				([birdFile, cupFile]) => {
+					stage = setUpStage(scene, birdFile.scene, cupFile.scene);
+					frame(camera, controls, stage.bounds, START_VIEW);
+					rowShare = startingRowShare(camera, stage);
+				},
+			);
 
 			const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 			let lastMilliseconds: number | undefined;
@@ -131,7 +137,9 @@
 
 				if (stage) {
 					const cycleSeconds = START_SECONDS + seconds;
-					const angle = THREE.MathUtils.degToRad(reduceMotion.matches ? 0 : tiltDegrees(cycleSeconds));
+					const angle = THREE.MathUtils.degToRad(
+						reduceMotion.matches ? 0 : tiltDegrees(cycleSeconds),
+					);
 					for (const part of stage.parts) part.rotation.x = angle;
 					stage.bird.updateMatrixWorld();
 					stage.liquid?.update(
@@ -140,7 +148,10 @@
 						seconds - (lastMilliseconds ?? milliseconds) / 1000,
 						reduceMotion.matches
 							? { climb: 0, inBottle: 1 }
-							: { climb: climb(cycleSeconds), inBottle: inBottle(cycleSeconds) },
+							: {
+									climb: climb(cycleSeconds),
+									inBottle: inBottle(cycleSeconds),
+								},
 					);
 					stage.water?.update(seconds, reduceMotion.matches ? [] : ripples(cycleSeconds));
 				}
@@ -204,11 +215,22 @@
 			bounds.expandByObject(bird);
 		}
 
-		return { bird, parts, liquid, water, waterCenter, bounds: bounds.getBoundingSphere(new THREE.Sphere()) };
+		return {
+			bird,
+			parts,
+			liquid,
+			water,
+			waterCenter,
+			bounds: bounds.getBoundingSphere(new THREE.Sphere()),
+		};
 	}
 
 	/** The head's lowest point, in the world, while the bird drinks: its beak's tip, in the water. */
-	function beakTipDipped(bird: THREE.Object3D, parts: THREE.Object3D[], head: THREE.Mesh): THREE.Vector3 {
+	function beakTipDipped(
+		bird: THREE.Object3D,
+		parts: THREE.Object3D[],
+		head: THREE.Mesh,
+	): THREE.Vector3 {
 		for (const part of parts) part.rotation.x = THREE.MathUtils.degToRad(DIPPED_DEGREES);
 		bird.updateMatrixWorld();
 		const positions = head.geometry.getAttribute('position');

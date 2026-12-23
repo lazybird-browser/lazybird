@@ -41,6 +41,8 @@ update, with `mise run ladybird`.
 | `test:linux`     | Builds and tests for Linux in a Fedora container                    |
 | `check`          | `lint` and `test`, as before a commit                               |
 | `website:dev`    | Runs the dev server of the website in `website/` (Astro, with pnpm) |
+| `website:fmt`    | Formats the website with Prettier                                   |
+| `website:check`  | Checks the website's formatting and types                           |
 | `website:deploy` | Builds the website and deploys it to Cloudflare                     |
 
 Screenshots and screen recordings show the pages blank on macOS, because the pages are remote layers
