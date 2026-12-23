@@ -201,6 +201,53 @@ impl Browser {
         }
     }
 
+    /// Both tabs are in one split.
+    pub(super) fn are_split_partners(&self, tab: TabId, other: TabId) -> bool {
+        tab != other
+            && self
+                .split_of(tab)
+                .is_some_and(|split| split.contains(other))
+    }
+
+    /// The tabs of the tab's split trade panes and places in the tab list. Each keeps the width of its pane.
+    pub(super) fn swap_split_sides(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(split) = self.split_of(tab) else {
+            return;
+        };
+        let (left, right, ratio) = (split.left, split.right, split.ratio);
+        if !self.is_split(tab) {
+            if let Some(split) = self
+                .hidden_splits
+                .iter_mut()
+                .find(|split| split.contains(tab))
+            {
+                split.left = right;
+                split.right = left;
+                split.ratio = 1. - ratio;
+            }
+            self.drop_tab_beside(left, right, true, cx);
+            return;
+        }
+        let shows = self.active_tab;
+        // The main page host holds the left tab, so the panes take their tabs again.
+        self.close_split(window, cx);
+        self.activate_tab(right, window, cx);
+        if self.active_tab == Some(right) {
+            self.open_split(left, window, cx);
+            if let Some(split) = &mut self.split {
+                split.ratio = 1. - ratio;
+            }
+            if let Some(shows) = shows {
+                self.activate_tab(shows, window, cx);
+            }
+        }
+    }
+
     /// The tab shows alone again, in a split or not.
     pub(super) fn end_split_of(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_split(tab) {

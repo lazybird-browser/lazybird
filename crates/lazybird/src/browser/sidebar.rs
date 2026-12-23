@@ -779,17 +779,20 @@ impl Browser {
                 cx.listener(move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
                     let position = event.event.position;
                     let bounds = event.bounds;
-                    let place =
-                        (bounds.contains(&position) && event.drag(cx).tab != id).then(|| {
-                            let fraction = (position.y - bounds.top()) / bounds.size.height;
-                            if fraction < 0.3 {
-                                DropPlace::Before
-                            } else if fraction > 0.7 {
-                                DropPlace::After
-                            } else {
-                                DropPlace::Into
-                            }
-                        });
+                    let dragged = event.drag(cx).tab;
+                    let place = (bounds.contains(&position) && dragged != id).then(|| {
+                        let fraction = (position.y - bounds.top()) / bounds.size.height;
+                        // The other tab of the split trades places with this one.
+                        if this.are_split_partners(dragged, id) {
+                            DropPlace::Into
+                        } else if fraction < 0.3 {
+                            DropPlace::Before
+                        } else if fraction > 0.7 {
+                            DropPlace::After
+                        } else {
+                            DropPlace::Into
+                        }
+                    });
                     let hint = this.tab_drop_hint;
                     match place {
                         Some(place) if hint != Some((id, place)) => {
@@ -829,6 +832,10 @@ impl Browser {
                     .take()
                     .filter(|(tab, _)| *tab == id)
                     .map(|(_, place)| place);
+                if this.are_split_partners(dragged.tab, id) {
+                    this.swap_split_sides(id, window, cx);
+                    return;
+                }
                 // Before or after either tab of a split's row is before or after the whole row. On a tab of the row, the
                 // dropped tab takes its place in the split.
                 let split = in_split

@@ -292,9 +292,13 @@ impl Browser {
             .drag_over::<DraggedTab>(move |style, _, _, _| {
                 style.border_l_2().border_color(theme.accent)
             })
-            .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
+            .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
                 cx.stop_propagation();
-                this.drop_tab_before(dragged.tab, id, cx)
+                if this.are_split_partners(dragged.tab, id) {
+                    this.swap_split_sides(id, window, cx);
+                } else {
+                    this.drop_tab_before(dragged.tab, id, cx);
+                }
             }))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);

@@ -309,3 +309,39 @@ fn the_tab_that_shows_dropped_on_a_split_that_waits_shows_the_split(cx: &mut Tes
     assert_eq!(split_tabs(test.commands()).last(), Some(&Some(b)));
     assert_eq!(test.active_tab(), b);
 }
+
+#[gpui::test]
+fn dragging_a_tab_of_a_split_onto_the_other_swaps_their_sides(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    test.right_click(&format!("tab-{a}"));
+    test.choose_menu_item("Open in Split View");
+    assert_eq!(test.tabs(), [b, c, a]);
+    test.commands();
+
+    test.drag_tab(a, &format!("tab-{c}"), true);
+    assert_eq!(test.tabs(), [b, a, c], "the tabs trade places in the list");
+    assert_eq!(
+        split_tabs(test.commands()).last(),
+        Some(&Some(c)),
+        "the other tab shows in the second pane"
+    );
+    assert!(test.shows("split"));
+    assert!(test.shows("split-tabs"));
+    assert_eq!(test.active_tab(), c, "the active tab stays active");
+    let left = test.find(&format!("tab-{a}")).expect("the tab shows");
+    let right = test.find(&format!("tab-{c}")).expect("the tab shows");
+    assert!(
+        left.right() <= right.left(),
+        "the dragged tab is on the left"
+    );
+}
