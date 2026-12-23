@@ -23,6 +23,7 @@
 #include <LibWebView/PageBackingStores.h>
 #include <LibWebView/Settings.h>
 #include <LibWebView/URL.h>
+#include <LibWebView/Utilities.h>
 
 #include "Engine.h"
 #include "LbString.h"
@@ -107,6 +108,13 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
     on_find_in_page = [this, &callbacks](size_t current_match_index, Optional<size_t> const& total_match_count) {
         auto count = total_match_count.has_value() ? static_cast<i64>(*total_match_count) : -1;
         callbacks.find_result(callbacks.context, m_tab_id, current_match_index, count);
+    };
+
+    on_screen_wake_lock_state_changed = [this](Web::ScreenWakeLockState state) {
+        if (state == Web::ScreenWakeLockState::Released)
+            m_display_sleep_inhibitor.clear();
+        else if (!m_display_sleep_inhibitor.has_value())
+            m_display_sleep_inhibitor = WakeLock::DisplaySleepInhibitor::create(WebView::sleep_inhibition_reason("Keeping the display awake"sv, url(), is_private()));
     };
 
     on_activate_tab = [this, &callbacks] { callbacks.activate_tab(callbacks.context, m_tab_id); };

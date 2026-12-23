@@ -26,10 +26,27 @@ impl Pages {
     /// Each page has a path, for example `/form.html`. The server ignores a query string. A page under `/private/` asks
     /// for the user name and password of [`PRIVATE_USER`].
     pub fn serve(pages: &[(&str, &str)]) -> Self {
-        let pages: Arc<HashMap<String, String>> = Arc::new(
+        Self::serve_with_files(pages, &[])
+    }
+
+    /// `files` are served as they are, with the content type of their extension.
+    pub fn serve_with_files(pages: &[(&str, &str)], files: &[(&str, &[u8])]) -> Self {
+        let pages: Arc<HashMap<String, (&'static str, Vec<u8>)>> = Arc::new(
             pages
                 .iter()
-                .map(|(path, html)| (path.to_string(), html.to_string()))
+                .map(|(path, html)| {
+                    (
+                        path.to_string(),
+                        ("text/html; charset=utf-8", html.as_bytes().to_vec()),
+                    )
+                })
+                .chain(files.iter().map(|(path, bytes)| {
+                    let content_type = match path.rsplit_once('.').map(|(_, extension)| extension) {
+                        Some("webm") => "video/webm",
+                        _ => "application/octet-stream",
+                    };
+                    (path.to_string(), (content_type, bytes.to_vec()))
+                }))
                 .collect(),
         );
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port for the pages");
@@ -59,23 +76,24 @@ impl Pages {
                     }
                     let path = request_line.split_whitespace().nth(1).unwrap_or("/");
                     let path = path.split('?').next().unwrap_or(path);
-                    let (status, body) = match pages.get(path) {
+                    let (status, content_type, body) = match pages.get(path) {
                         Some(_) if path.starts_with("/private/") && !signed_in => {
-                            ("401 Unauthorized", "")
+                            ("401 Unauthorized", "text/html", &[][..])
                         }
-                        Some(body) => ("200 OK", body.as_str()),
-                        None => ("404 Not Found", ""),
+                        Some((content_type, body)) => ("200 OK", *content_type, body.as_slice()),
+                        None => ("404 Not Found", "text/html", &[][..]),
                     };
                     let challenge = if status.starts_with("401") {
                         "WWW-Authenticate: Basic realm=\"Lazybird\"\r\n"
                     } else {
                         ""
                     };
-                    let response = format!(
-                        "HTTP/1.1 {status}\r\n{challenge}Content-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    let head = format!(
+                        "HTTP/1.1 {status}\r\n{challenge}Content-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
-                    stream.write_all(response.as_bytes()).ok();
+                    stream.write_all(head.as_bytes()).ok();
+                    stream.write_all(body).ok();
                     let mut rest = Vec::new();
                     reader.read_to_end(&mut rest).ok();
                 });
@@ -331,6 +349,25 @@ impl Browser {
             );
             std::thread::sleep(Duration::from_millis(100));
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    /// Waits for something outside the browser, such as what the system reports of it.
+    pub fn wait_until(&mut self, what: &str, done: impl Fn() -> bool) {
+        let started = Instant::now();
+        while !done() {
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "timed out waiting for {what}\n{}",
+                self.log_tail()
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn pid(&self) -> u32 {
+        self.child.id()
     }
 
     /// Runs the script in the page of the active tab.

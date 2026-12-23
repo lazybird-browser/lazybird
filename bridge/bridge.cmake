@@ -58,6 +58,7 @@ target_link_libraries(lazybird_bridge PRIVATE
     LibRequests
     LibThreading
     LibURL
+    LibWakeLock
     LibWebView
 )
 if (APPLE)

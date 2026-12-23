@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include <LibWakeLock/DisplaySleepInhibitor.h>
 #include <LibWebCommon/WebView/Debugger.h>
 #include <LibWebView/HeadlessWebView.h>
 
@@ -154,6 +155,8 @@ private:
 
     Engine& m_engine;
     LbTabId m_tab_id { 0 };
+    // Keeps the display awake while the page holds a screen wake lock.
+    Optional<WakeLock::DisplaySleepInhibitor> m_display_sleep_inhibitor;
     bool m_closing { false };
     bool m_is_picture_in_picture { false };
     bool m_discarding { false };

@@ -21,3 +21,6 @@ mod scripts;
 mod site_settings;
 mod support;
 mod tabs;
+// The test asks macOS which processes keep the display awake.
+#[cfg(target_os = "macos")]
+mod wake_lock;
