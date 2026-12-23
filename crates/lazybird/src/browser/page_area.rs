@@ -4,6 +4,7 @@ use super::{Browser, EngineState, message};
 use crate::{
     engine::{KeyEventKind, Pane, ShowBookmarksBar},
     page::{PageContents, PageSizing, modifier_bits, page, synchronized_page_size_tracker},
+    page_accessibility::accessible_page,
     theme::Theme,
 };
 
@@ -104,7 +105,7 @@ impl Browser {
                     .flex_1()
                     .min_h_0()
                     .when(on_left, |this| this.children(extension_sidebar.take()))
-                    .child(self.render_page_area(theme, cx))
+                    .child(self.render_page_area(theme, window, cx))
                     .children(extension_sidebar),
             )
             .when(shows_bookmarks_bar, |this| {
@@ -112,9 +113,32 @@ impl Browser {
             })
     }
 
+    /// GPUI draws the window again when an assistive technology starts to read it. Only then does the active tab's page
+    /// keep its accessibility tree up to date.
+    pub(super) fn request_accessibility_tree(&mut self, window: &Window) {
+        if !window.is_a11y_active() && !self.automation_reads_accessibility {
+            return;
+        }
+        let Some(engine) = self.engine.clone() else {
+            return;
+        };
+        if !matches!(self.engine_state, EngineState::Running) {
+            return;
+        }
+        let Some(tab) = self.active_tab.and_then(|tab| self.tab_mut(tab)) else {
+            return;
+        };
+        if tab.unloaded || tab.accessibility.is_some() {
+            return;
+        }
+        tab.accessibility = Some(Default::default());
+        engine.request_accessibility_tree(tab.id);
+    }
+
     pub(super) fn render_page_area(
         &self,
         theme: Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         // Where the page view shows, it tracks the page's focus itself. Elsewhere, the page area tracks the focus.
@@ -173,6 +197,14 @@ impl Browser {
                     )
                     .into_any_element(),
                 };
+                let page = accessible_page(
+                    page,
+                    tab.id,
+                    tab.accessibility.clone(),
+                    &self.page_focus,
+                    engine.clone(),
+                    f64::from(window.scale_factor()) * tab.zoom,
+                );
                 self.file_drop_target(tab.id, cx)
                     .child(page)
                     .children(self.render_find_markers(theme))

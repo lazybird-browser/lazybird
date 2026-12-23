@@ -35,6 +35,12 @@
 //!   `"visible"` saves the visible part of the page, and `"full_page"` saves the whole page. `"copy"`, `"download"` and
 //!   `"cancel"` do what the buttons of the selection or the picture do. `state` shows the screenshot under
 //!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in page points.
+//! - `{"op": "accessibility"}` asks for the active tab's accessibility tree, as an assistive technology does, and
+//!   returns the tree that the window holds: the `nodes`, the root first and each before its children, with their `id`,
+//!   `role`, `name`, `value` and `children`, and the `focus`, `null` while the root has it. The first request returns no
+//!   nodes: repeat it until the engine sent the tree. From then on, the window keeps the trees of the tabs it shows.
+//! - `{"op": "accessibility_action", "node": 4, "action": "click"}` does to the node what an assistive technology
+//!   does: `click`, `focus`, `scroll_into_view`, or `set_value` with a `value`.
 //!
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
 //! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
@@ -319,6 +325,12 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
             "click_page" => browser.automation_click_page(request, window, cx),
             "look_up" => browser.automation_look_up(request, window, cx),
             "locked_move" => browser.automation_locked_move(request),
+            "accessibility" => {
+                browser.automation_reads_accessibility = true;
+                browser.request_accessibility_tree(window);
+                Ok(browser.automation_accessibility())
+            }
+            "accessibility_action" => browser.automation_accessibility_action(request),
             "tab_menu" => {
                 let tab = browser.active_tab.ok_or("no tab is active")?;
                 browser.show_tab_menu(tab, window, cx);
@@ -812,6 +824,61 @@ impl Browser {
                 );
             }
         });
+        Ok(Value::Null)
+    }
+
+    fn automation_accessibility(&self) -> Value {
+        let Some(tree) = self.active_tab().and_then(|tab| tab.accessibility.as_ref()) else {
+            return json!({ "nodes": [], "focus": null });
+        };
+        let tree = tree.borrow();
+        let nodes: Vec<Value> = tree
+            .nodes_in_tree_order()
+            .into_iter()
+            .map(|node| {
+                json!({
+                    "id": node.id,
+                    "role": node.role,
+                    "name": node.name,
+                    "value": node.value,
+                    "children": node.children,
+                })
+            })
+            .collect();
+        json!({ "nodes": nodes, "focus": tree.focus() })
+    }
+
+    fn automation_accessibility_action(&mut self, request: &Value) -> Result<Value, String> {
+        use gpui::accesskit::{Action, ActionData};
+
+        let (Some(engine), Some(tab)) = (&self.engine, self.active_tab()) else {
+            return Err("no tab is active".into());
+        };
+        let tree = tab
+            .accessibility
+            .as_ref()
+            .ok_or("ask for the tree with `accessibility` first")?
+            .borrow();
+        let id = request["node"].as_i64().ok_or("`node` is missing")?;
+        let node = tree.node(id).ok_or(format!("the tree has no node {id}"))?;
+        let (action, data) = match request["action"].as_str() {
+            Some("click") => (Action::Click, None),
+            Some("focus") => (Action::Focus, None),
+            Some("scroll_into_view") => (Action::ScrollIntoView, None),
+            Some("set_value") => (
+                Action::SetValue,
+                Some(ActionData::Value(
+                    request["value"].as_str().unwrap_or_default().into(),
+                )),
+            ),
+            _ => return Err("`action` is not click, focus, scroll_into_view or set_value".into()),
+        };
+        if !crate::page_accessibility::supported_actions(node).contains(&action) {
+            return Err(format!("node {id} has no {action:?} action"));
+        }
+        let command = crate::page_accessibility::engine_action(action, data.as_ref(), node)
+            .ok_or("the engine has no such action")?;
+        engine.accessibility_action(tab.id, id, command);
         Ok(Value::Null)
     }
 

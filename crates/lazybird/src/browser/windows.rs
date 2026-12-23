@@ -314,6 +314,8 @@ impl Browser {
         };
         state.unloaded = true;
         state.is_loading = false;
+        // The page that comes back has a tree of its own, which the browser asks for again.
+        state.accessibility = None;
         // The engine tells the history of the tab again when the tab comes back.
         state.can_go_back = false;
         state.can_go_forward = false;

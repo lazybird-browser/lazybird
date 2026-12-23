@@ -5,6 +5,7 @@ mod engine;
 mod favicon;
 mod hub;
 mod page;
+mod page_accessibility;
 mod picture_in_picture;
 mod platform_text;
 mod profile;

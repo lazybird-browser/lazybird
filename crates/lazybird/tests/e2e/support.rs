@@ -318,6 +318,11 @@ impl Browser {
         self.wait_for_state(json!({ "op": "state" }), what, done)
     }
 
+    /// Waits for the accessibility tree of the active tab's page, which the window holds once it asked for it.
+    pub fn wait_for_accessibility(&mut self, what: &str, done: impl Fn(&Value) -> bool) -> Value {
+        self.wait_for_state(json!({ "op": "accessibility" }), what, done)
+    }
+
     /// Waits for the state of the window with the ID, which need not be the window that the user works in.
     pub fn wait_for_in(
         &mut self,

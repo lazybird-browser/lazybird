@@ -68,6 +68,7 @@ use crate::{
     },
     hub::Hub,
     page::{PageFrame, PageState, modifier_bits},
+    page_accessibility::PageAccessibility,
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
     theme::{Theme, ThemeRegistry},
@@ -198,6 +199,8 @@ struct Tab {
     reader_view: ReaderView,
     /// The last script of reader view. Only the result of this script counts.
     reader_view_request: Option<u64>,
+    /// The page's accessibility tree, which the browser asks for only while an assistive technology reads the window.
+    accessibility: Option<Rc<RefCell<PageAccessibility>>>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -262,6 +265,7 @@ impl Tab {
             history_key: None,
             reader_view: ReaderView::Unavailable,
             reader_view_request: None,
+            accessibility: None,
         }
     }
 }
@@ -336,6 +340,8 @@ pub struct Browser {
     remote_layer: Option<NonZeroU32>,
     /// This handle has focus while keys go to the page. When there is a page view, the handle belongs to the page view.
     page_focus: FocusHandle,
+    /// The automation channel reads the pages' accessibility trees, as an assistive technology does.
+    automation_reads_accessibility: bool,
     /// A context menu or the options of a `<select>` element.
     page_popup: Option<page_popups::PagePopup>,
     history_menu_request: Option<history_menu::HistoryMenuRequest>,
@@ -554,6 +560,7 @@ impl Browser {
             page_view,
             remote_layer: None,
             page_focus,
+            automation_reads_accessibility: false,
             page_popup: None,
             history_menu_request: None,
             site_settings: None,
@@ -1119,6 +1126,7 @@ impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = self.theme;
         self.end_lost_pointer_lock(window, cx);
+        self.request_accessibility_tree(window);
 
         let title = self
             .active_tab()

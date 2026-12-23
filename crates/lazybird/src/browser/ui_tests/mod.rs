@@ -1,5 +1,6 @@
 //! These tests do not read or write the profile. `Hub::init_for_test` makes sure of this.
 
+mod accessibility;
 mod bookmarks_bar;
 mod bubbles;
 mod clipboard;
@@ -160,6 +161,21 @@ impl BrowserTest {
 
     pub fn commands(&self) -> Vec<Command> {
         self.recorder.take()
+    }
+
+    /// A screen reader starts to read the window.
+    pub fn start_screen_reader(&mut self) {
+        self.cx.simulate_accessibility_activation();
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// The accessibility tree that the window gave the screen reader last.
+    pub fn accessibility_tree(&mut self) -> gpui::accesskit::TreeUpdate {
+        self.cx.update(|window, _| window.refresh());
+        self.cx.run_until_parked_with_frame();
+        self.cx
+            .update(|window, _| window.last_a11y_tree_update().cloned())
+            .expect("the window gave a screen reader its tree")
     }
 
     pub fn read<R>(&mut self, f: impl FnOnce(&Browser, &App) -> R) -> R {

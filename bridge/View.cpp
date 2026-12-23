@@ -119,6 +119,7 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
     install_prompt_hooks();
     install_dialog_hooks();
     install_passkey_hooks();
+    install_accessibility_hooks();
 
     on_find_in_page = [this, &callbacks](size_t current_match_index, Optional<size_t> const& total_match_count) {
         auto count = total_match_count.has_value() ? static_cast<i64>(*total_match_count) : -1;

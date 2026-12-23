@@ -7,6 +7,7 @@
 //!
 //! `reading_the_clipboard_waits_for_the_paste_button` needs text on the clipboard.
 
+mod accessibility;
 mod bookmarks;
 mod downloads;
 mod extensions;

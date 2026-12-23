@@ -808,6 +808,90 @@ typedef struct {
     int32_t y;
 } LbDictionaryLookup;
 
+// The states of an LbAccessibilityNode. Which node has the focus comes with `accessibility_focus`.
+enum {
+    LB_ACCESSIBILITY_DISABLED = 1 << 0,
+    LB_ACCESSIBILITY_SELECTED = 1 << 1,
+    LB_ACCESSIBILITY_EDITABLE = 1 << 2,
+    LB_ACCESSIBILITY_MULTI_LINE = 1 << 3,
+    LB_ACCESSIBILITY_PASSWORD = 1 << 4,
+    LB_ACCESSIBILITY_READ_ONLY = 1 << 5,
+    LB_ACCESSIBILITY_REQUIRED = 1 << 6,
+    LB_ACCESSIBILITY_INVALID = 1 << 7,
+    LB_ACCESSIBILITY_MULTI_SELECTABLE = 1 << 8,
+    LB_ACCESSIBILITY_VISITED = 1 << 9,
+};
+
+// The same values as Ladybird's AccessibilityNodeData::CheckedState, ExpandedState and PressedState: 0 where the state
+// doesn't apply.
+typedef enum {
+    LB_ACCESSIBILITY_TRISTATE_NOT_APPLICABLE = 0,
+    LB_ACCESSIBILITY_TRISTATE_OFF = 1,
+    LB_ACCESSIBILITY_TRISTATE_ON = 2,
+    LB_ACCESSIBILITY_TRISTATE_MIXED = 3,
+} LbAccessibilityTristate;
+
+// A node of a page's accessibility tree, as Ladybird's AccessibilityNodeData has it.
+typedef struct {
+    int64_t id;
+    int64_t parent_id; // -1 for the root
+    int64_t const* child_ids;
+    size_t child_count;
+    // An ARIA role, such as "button", or "text leaf" for text, or "document" for the root.
+    LbString role;
+    LbString name;
+    LbString description;
+    LbString value;
+    // A link's URL.
+    LbString url;
+    LbString keybinding;
+    // In CSS pixels, relative to the top-left of the nearest ancestor that has bounds, and the root's to the viewport.
+    // A node without bounds has all four at 0.
+    int32_t x;
+    int32_t y;
+    int32_t width;
+    int32_t height;
+    uint32_t states;            // LB_ACCESSIBILITY_* bits
+    uint8_t checked;            // LbAccessibilityTristate
+    uint8_t expanded;           // LbAccessibilityTristate, with OFF for collapsed
+    uint8_t pressed;            // LbAccessibilityTristate
+    int32_t heading_level;      // 0 for no heading
+    int32_t hierarchical_level; // 0 for none
+    // A slider's, progress bar's or meter's values, when the has_ bits say so.
+    bool has_numeric_value;
+    bool has_minimum_value;
+    bool has_maximum_value;
+    bool has_value_step;
+    double numeric_value;
+    double minimum_value;
+    double maximum_value;
+    double value_step;
+    // For a table: its counts of rows and columns, or -1. For a row: its index, or -1. For a cell: its column and spans.
+    int32_t table_row_count;
+    int32_t table_column_count;
+    int32_t table_row_index;
+    int32_t cell_column_index;
+    int32_t row_span;
+    int32_t column_span;
+} LbAccessibilityNode;
+
+// What lb_tab_accessibility_action() does to a node.
+typedef enum {
+    // Clicks it, as a press of a button does.
+    LB_ACCESSIBILITY_ACTION_PRESS = 0,
+    // Focuses it, or shows a focus ring on it when it can't take focus, and scrolls it into view.
+    LB_ACCESSIBILITY_ACTION_FOCUS = 1,
+    LB_ACCESSIBILITY_ACTION_SCROLL_INTO_VIEW = 2,
+    // Sets a slider to `number`.
+    LB_ACCESSIBILITY_ACTION_SET_VALUE = 3,
+    // Replaces the text of a text field with `text`.
+    LB_ACCESSIBILITY_ACTION_SET_TEXT = 4,
+    // Replaces the selected text of a text field with `text`.
+    LB_ACCESSIBILITY_ACTION_REPLACE_SELECTED_TEXT = 5,
+    // Selects the text of a text field from `selection_start` to `selection_end`, in UTF-16 code units.
+    LB_ACCESSIBILITY_ACTION_SET_TEXT_SELECTION = 6,
+} LbAccessibilityAction;
+
 typedef struct {
     void* context;
 
@@ -1000,6 +1084,16 @@ typedef struct {
     void (*extension_sidebar_closed)(void* context, LbTabId sidebar_tab);
     // The extensions whose sidebar the user can show in `window`, for its active tab, each time they may have changed.
     void (*extension_sidebars_changed)(void* context, LbWindowId window, LbExtensionSidebarChoice const* choices, size_t choice_count);
+    // The tab's accessibility tree, after lb_tab_request_accessibility_tree(), and each change to it from then on. With
+    // `whole_tree`, `nodes` are every node of the tree, in tree order, and replace the tree that the shell holds.
+    // Otherwise, they are the nodes that are new or changed, and `removed_ids` are those no longer in the tree. The
+    // nodes are valid for the call.
+    void (*accessibility_tree)(void* context, LbTabId tab, bool whole_tree, int64_t root_id, LbAccessibilityNode const* nodes, size_t node_count, int64_t const* removed_ids, size_t removed_count);
+    // The node that has the focus changed, after the tree that holds it.
+    void (*accessibility_focus)(void* context, LbTabId tab, int64_t node_id);
+    // A live region of the page changed. The shell has the assistive technology announce `text`, at once when
+    // `assertive`, and after what it says now otherwise.
+    void (*accessibility_announcement)(void* context, LbTabId tab, LbString text, bool assertive);
 } LbCallbacks;
 
 typedef struct {
@@ -1204,6 +1298,12 @@ LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint
 // Looks up the word, or the selected text, at (x, y) in device pixels of the page, as a force click does. The engine
 // answers with the `dictionary_lookup` callback. It does nothing outside macOS.
 LB_API void lb_tab_look_up(LbTabId tab, int32_t x, int32_t y);
+// The engine sends the tab's whole accessibility tree with `accessibility_tree`, and every change to it from then on.
+// Ask only for an assistive technology: the page then keeps the tree up to date, which costs it time. Asking again sends
+// the whole tree again.
+LB_API void lb_tab_request_accessibility_tree(LbTabId tab);
+// `action` is an LbAccessibilityAction. The others are the action's arguments, and ignored by the actions without them.
+LB_API void lb_tab_accessibility_action(LbTabId tab, int64_t node_id, uint32_t action, double number, char const* text, size_t text_length, uint32_t selection_start, uint32_t selection_end);
 // The shell holds the pointer that `pointer_lock_changed` asked it to lock. Mouse events then carry the locked movement.
 LB_API void lb_tab_pointer_captured(LbTabId tab);
 // Refuses the page's request to lock the pointer, or takes the lock from the page. The engine answers with

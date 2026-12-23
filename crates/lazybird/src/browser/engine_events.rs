@@ -427,6 +427,30 @@ impl Browser {
             EngineEvent::DictionaryLookup(tab, lookup) => {
                 self.show_definition(tab, lookup, window, cx)
             }
+            EngineEvent::AccessibilityTree(tab, update) => {
+                if let Some(tree) = self.tab_mut(tab).and_then(|tab| tab.accessibility.as_ref()) {
+                    tree.borrow_mut().update(tab, update);
+                    cx.notify();
+                }
+            }
+            EngineEvent::AccessibilityFocus { tab, node } => {
+                if let Some(tree) = self.tab_mut(tab).and_then(|tab| tab.accessibility.as_ref()) {
+                    tree.borrow_mut().set_focus(node);
+                    cx.notify();
+                }
+            }
+            EngineEvent::AccessibilityAnnouncement {
+                tab,
+                text,
+                assertive,
+            } => {
+                if self.active_tab == Some(tab)
+                    && let Some(tree) = self.tab_mut(tab).and_then(|tab| tab.accessibility.as_ref())
+                {
+                    tree.borrow_mut().announce(text, assertive);
+                    cx.notify();
+                }
+            }
             EngineEvent::PointerLock { tab, locked, host } => {
                 self.pointer_lock_changed(tab, locked, host, window, cx)
             }

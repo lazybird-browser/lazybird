@@ -922,6 +922,9 @@ impl Hub {
             | EngineEvent::Authentication(tab, _)
             | EngineEvent::AuthenticationCancelled { tab, .. }
             | EngineEvent::DictionaryLookup(tab, _)
+            | EngineEvent::AccessibilityTree(tab, _)
+            | EngineEvent::AccessibilityFocus { tab, .. }
+            | EngineEvent::AccessibilityAnnouncement { tab, .. }
             | EngineEvent::PointerLock { tab, .. }
             | EngineEvent::PasteConfirmation { tab, .. }
             | EngineEvent::PasteConfirmationCancelled { tab, .. }

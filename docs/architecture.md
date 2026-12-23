@@ -64,6 +64,10 @@ the same Ladybird classes:
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
 - **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
+- **Screen readers**: `bridge/ViewAccessibility.cpp` keeps each tab's accessibility tree with Ladybird's
+  `AccessibilityTreeManager`, and sends it and its changes to the shell. `page_accessibility.rs` puts the active tab's
+  tree into GPUI's AccessKit tree, inside the window's own. The browser asks for a tree only while an assistive
+  technology reads the window.
 
 Lazybird adds some features Ladybird doesn't have:
 
@@ -112,3 +116,9 @@ Private windows leave nothing in the profile.
   minimized window doesn't report that it is minimized.
 - Picture-in-picture's speed and volume controls start at normal speed and full volume, and don't
   reach a video in a frame of another site. On Wayland its window doesn't float above the others.
+- Screen readers read the pages' nodes and their names, but have no text ranges in them: AccessKit wants text runs with
+  character positions, which Ladybird has (`AccessibilityTextGeometry`) and the bridge doesn't pass yet. VoiceOver's
+  rotor and its commands that jump to the next heading or link don't work in pages, since AccessKit's macOS adapter
+  doesn't answer `AXUIElementsForSearchPredicate`.
+- GPUI builds the whole AccessKit tree again each frame, so a very large page (50,000 nodes) costs about 25 ms a frame
+  while a screen reader runs. The pages of a split, an extension's popup and its sidebar aren't in the tree yet.

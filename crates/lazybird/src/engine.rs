@@ -185,6 +185,12 @@ pub enum Command {
         x: i32,
         y: i32,
     },
+    RequestAccessibilityTree(TabId),
+    AccessibilityAction {
+        tab: TabId,
+        node: i64,
+        action: AccessibilityAction,
+    },
     PointerCaptured(TabId),
     ExitPointerLock(TabId),
     WatchSiteSettings {
@@ -845,6 +851,16 @@ impl Engine {
         self.send(Command::LookUp { tab, x, y });
     }
 
+    /// The engine answers with the whole tree in [`EngineEvent::AccessibilityTree`], and sends each change to it from
+    /// then on. Ask only for an assistive technology, since keeping the tree up to date costs the page time.
+    pub fn request_accessibility_tree(&self, tab: TabId) {
+        self.send(Command::RequestAccessibilityTree(tab));
+    }
+
+    pub fn accessibility_action(&self, tab: TabId, node: i64, action: AccessibilityAction) {
+        self.send(Command::AccessibilityAction { tab, node, action });
+    }
+
     /// The shell holds the pointer that [`EngineEvent::PointerLock`] asked it to lock.
     pub fn pointer_captured(&self, tab: TabId) {
         self.send(Command::PointerCaptured(tab));
@@ -1397,6 +1413,47 @@ fn run(shared: &Shared, command: Command) {
         Command::CloseDevTools => sys::lb_engine_close_devtools(),
         Command::SetMuted { tab, muted } => sys::lb_tab_set_muted(tab, muted),
         Command::LookUp { tab, x, y } => sys::lb_tab_look_up(tab, x, y),
+        Command::RequestAccessibilityTree(tab) => sys::lb_tab_request_accessibility_tree(tab),
+        Command::AccessibilityAction { tab, node, action } => {
+            let (kind, number, text, (start, end)) = match &action {
+                AccessibilityAction::Press => (sys::LB_ACCESSIBILITY_ACTION_PRESS, 0., "", (0, 0)),
+                AccessibilityAction::Focus => (sys::LB_ACCESSIBILITY_ACTION_FOCUS, 0., "", (0, 0)),
+                AccessibilityAction::ScrollIntoView => (
+                    sys::LB_ACCESSIBILITY_ACTION_SCROLL_INTO_VIEW,
+                    0.,
+                    "",
+                    (0, 0),
+                ),
+                AccessibilityAction::SetValue(value) => {
+                    (sys::LB_ACCESSIBILITY_ACTION_SET_VALUE, *value, "", (0, 0))
+                }
+                AccessibilityAction::SetText(text) => (
+                    sys::LB_ACCESSIBILITY_ACTION_SET_TEXT,
+                    0.,
+                    text.as_str(),
+                    (0, 0),
+                ),
+                AccessibilityAction::ReplaceSelectedText(text) => (
+                    sys::LB_ACCESSIBILITY_ACTION_REPLACE_SELECTED_TEXT,
+                    0.,
+                    text.as_str(),
+                    (0, 0),
+                ),
+            };
+            // SAFETY: The text is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_accessibility_action(
+                    tab,
+                    node,
+                    kind,
+                    number,
+                    text.as_ptr().cast(),
+                    text.len(),
+                    start,
+                    end,
+                )
+            };
+        }
         Command::PointerCaptured(tab) => sys::lb_tab_pointer_captured(tab),
         Command::ExitPointerLock(tab) => sys::lb_tab_exit_pointer_lock(tab),
         Command::StopSharingDisplay(tab) => sys::lb_tab_stop_sharing_display(tab),

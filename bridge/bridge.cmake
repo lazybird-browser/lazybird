@@ -12,6 +12,7 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SessionHistorySnapshotStorage.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/TabHistories.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewAccessibility.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewContextMenu.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewInput.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/lazybird_bridge.cpp"

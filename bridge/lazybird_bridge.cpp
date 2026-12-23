@@ -745,6 +745,35 @@ void lb_tab_look_up(LbTabId tab_id, int32_t x, int32_t y)
     run_on_tab(tab_id, [x, y](Lazybird::View& view) { view.look_up({ x, y }); });
 }
 
+void lb_tab_request_accessibility_tree(LbTabId tab_id)
+{
+    run_on_tab(tab_id, [](Lazybird::View& view) { view.send_accessibility_tree(); });
+}
+
+void lb_tab_accessibility_action(LbTabId tab_id, int64_t node_id, uint32_t action, double number, char const* text, size_t text_length, uint32_t selection_start, uint32_t selection_end)
+{
+    if (action > LB_ACCESSIBILITY_ACTION_SET_TEXT_SELECTION)
+        return;
+    run_on_tab(tab_id, [node_id, action, number, text = copy_string(text, text_length), selection_start, selection_end](Lazybird::View& view) {
+        WebView::AccessibilityActionValue value;
+        switch (action) {
+        case LB_ACCESSIBILITY_ACTION_SET_VALUE:
+            value = number;
+            break;
+        case LB_ACCESSIBILITY_ACTION_SET_TEXT:
+        case LB_ACCESSIBILITY_ACTION_REPLACE_SELECTED_TEXT:
+            value = Utf16String::from_utf8_with_replacement_character(text);
+            break;
+        case LB_ACCESSIBILITY_ACTION_SET_TEXT_SELECTION:
+            value = WebView::AccessibilityTextRange { selection_start, selection_end };
+            break;
+        default:
+            break;
+        }
+        view.do_accessibility_action(node_id, static_cast<LbAccessibilityAction>(action), move(value));
+    });
+}
+
 void lb_tab_pointer_captured(LbTabId tab_id)
 {
     run_on_tab(tab_id, [](Lazybird::View& view) { view.did_capture_pointer(); });

@@ -636,7 +636,82 @@ pub struct LbCallbacks {
         choices: *const LbExtensionSidebarChoice,
         choice_count: usize,
     ),
+    pub accessibility_tree: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        whole_tree: bool,
+        root_id: i64,
+        nodes: *const LbAccessibilityNode,
+        node_count: usize,
+        removed_ids: *const i64,
+        removed_count: usize,
+    ),
+    pub accessibility_focus: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, node_id: i64),
+    pub accessibility_announcement:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, text: LbString, assertive: bool),
 }
+
+pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
+pub const LB_ACCESSIBILITY_SELECTED: u32 = 1 << 1;
+pub const LB_ACCESSIBILITY_EDITABLE: u32 = 1 << 2;
+pub const LB_ACCESSIBILITY_MULTI_LINE: u32 = 1 << 3;
+pub const LB_ACCESSIBILITY_PASSWORD: u32 = 1 << 4;
+pub const LB_ACCESSIBILITY_READ_ONLY: u32 = 1 << 5;
+pub const LB_ACCESSIBILITY_REQUIRED: u32 = 1 << 6;
+pub const LB_ACCESSIBILITY_INVALID: u32 = 1 << 7;
+pub const LB_ACCESSIBILITY_MULTI_SELECTABLE: u32 = 1 << 8;
+pub const LB_ACCESSIBILITY_VISITED: u32 = 1 << 9;
+
+pub const LB_ACCESSIBILITY_TRISTATE_NOT_APPLICABLE: u8 = 0;
+pub const LB_ACCESSIBILITY_TRISTATE_OFF: u8 = 1;
+pub const LB_ACCESSIBILITY_TRISTATE_ON: u8 = 2;
+pub const LB_ACCESSIBILITY_TRISTATE_MIXED: u8 = 3;
+
+#[repr(C)]
+pub struct LbAccessibilityNode {
+    pub id: i64,
+    pub parent_id: i64,
+    pub child_ids: *const i64,
+    pub child_count: usize,
+    pub role: LbString,
+    pub name: LbString,
+    pub description: LbString,
+    pub value: LbString,
+    pub url: LbString,
+    pub keybinding: LbString,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+    pub states: u32,
+    pub checked: u8,
+    pub expanded: u8,
+    pub pressed: u8,
+    pub heading_level: i32,
+    pub hierarchical_level: i32,
+    pub has_numeric_value: bool,
+    pub has_minimum_value: bool,
+    pub has_maximum_value: bool,
+    pub has_value_step: bool,
+    pub numeric_value: f64,
+    pub minimum_value: f64,
+    pub maximum_value: f64,
+    pub value_step: f64,
+    pub table_row_count: i32,
+    pub table_column_count: i32,
+    pub table_row_index: i32,
+    pub cell_column_index: i32,
+    pub row_span: i32,
+    pub column_span: i32,
+}
+
+pub const LB_ACCESSIBILITY_ACTION_PRESS: u32 = 0;
+pub const LB_ACCESSIBILITY_ACTION_FOCUS: u32 = 1;
+pub const LB_ACCESSIBILITY_ACTION_SCROLL_INTO_VIEW: u32 = 2;
+pub const LB_ACCESSIBILITY_ACTION_SET_VALUE: u32 = 3;
+pub const LB_ACCESSIBILITY_ACTION_SET_TEXT: u32 = 4;
+pub const LB_ACCESSIBILITY_ACTION_REPLACE_SELECTED_TEXT: u32 = 5;
+pub const LB_ACCESSIBILITY_ACTION_SET_TEXT_SELECTION: u32 = 6;
 
 #[repr(C)]
 pub struct LbDictionaryLookup {
@@ -1100,6 +1175,17 @@ unsafe extern "C" {
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);
     pub safe fn lb_tab_click_extension_menu_item(tab: LbTabId, item_id: u64, modifiers: u32);
     pub safe fn lb_tab_look_up(tab: LbTabId, x: i32, y: i32);
+    pub safe fn lb_tab_request_accessibility_tree(tab: LbTabId);
+    pub fn lb_tab_accessibility_action(
+        tab: LbTabId,
+        node_id: i64,
+        action: u32,
+        number: f64,
+        text: *const c_char,
+        text_length: usize,
+        selection_start: u32,
+        selection_end: u32,
+    );
     pub safe fn lb_tab_pointer_captured(tab: LbTabId);
     pub safe fn lb_tab_exit_pointer_lock(tab: LbTabId);
     pub safe fn lb_tab_select_dropdown_closed(

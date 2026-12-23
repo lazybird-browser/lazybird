@@ -9,6 +9,7 @@
 
 #include <LibWakeLock/DisplaySleepInhibitor.h>
 #include <LibWebCommon/WebView/Debugger.h>
+#include <LibWebView/AccessibilityTreeManager.h>
 #include <LibWebView/HeadlessWebView.h>
 
 #include "lazybird_bridge.h"
@@ -65,6 +66,10 @@ public:
     void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);
     void look_up(Gfx::IntPoint position);
+
+    // Sends the whole accessibility tree to the shell, and from then on each change to it.
+    void send_accessibility_tree();
+    void do_accessibility_action(i64 node_id, LbAccessibilityAction, WebView::AccessibilityActionValue);
 
     // Does nothing when the frames go through the remote layer.
     void send_frame();
@@ -143,6 +148,9 @@ private:
     void install_picker_hooks();
     void install_prompt_hooks();
     void install_passkey_hooks();
+    void install_accessibility_hooks();
+    void send_accessibility_nodes(bool whole_tree, ReadonlySpan<WebView::AccessibilityNodeData const*>, ReadonlySpan<i64> removed_ids);
+    void send_accessibility_focus();
     // If the user did not answer the previous step, this answers it with nothing.
     u64 begin_passkey_step(LbPasskeyStep);
     void send_passkey_prompt(u64 request_id, LbPasskeyStep, u32 kind, String const& site, Vector<ByteString> const& options = {}, ReadonlyBytes qr_code = {});
@@ -219,6 +227,11 @@ private:
     Optional<u64> m_pending_full_page_screenshot;
     // In device pixels.
     Gfx::IntPoint m_last_mouse_position;
+    // The tree that the shell holds, once it asked for one.
+    OwnPtr<WebView::AccessibilityTreeManager> m_accessibility_tree;
+    // The whole tree was asked for. The changes before it comes are to a tree that the view no longer holds.
+    bool m_accessibility_whole_tree_pending { false };
+    Optional<i64> m_reported_accessibility_focus;
 };
 
 }
