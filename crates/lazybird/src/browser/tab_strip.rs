@@ -244,6 +244,7 @@ impl Browser {
                     .hover(|this| this.bg(theme.hover))
             })
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .child(self.tab_bounds_recorder(id))
             .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
             .child(
                 div()

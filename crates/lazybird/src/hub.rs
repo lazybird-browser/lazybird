@@ -255,6 +255,23 @@ impl Hub {
         Self::open_window_with(contents, privacy_and_focus(Privacy::Normal, false), cx);
     }
 
+    /// Opens a focused window at `bounds`.
+    pub fn open_window_at(
+        contents: WindowContents,
+        privacy: Privacy,
+        bounds: Bounds<gpui::Pixels>,
+        cx: &mut App,
+    ) {
+        Self::open_window_with(
+            contents,
+            NewWindow {
+                bounds: Some(bounds),
+                ..privacy_and_focus(privacy, true)
+            },
+            cx,
+        );
+    }
+
     /// Opens the window that an extension asked for. The window answers the request once extensions can see it.
     pub fn open_window_for_request(
         contents: WindowContents,
@@ -268,6 +285,7 @@ impl Hub {
             NewWindow {
                 privacy,
                 focus,
+                bounds: None,
                 request: Some(request),
             },
             cx,
@@ -278,6 +296,7 @@ impl Hub {
         let NewWindow {
             privacy,
             focus,
+            bounds,
             request,
         } = new_window;
         let (id, count) = cx.update_global(|hub: &mut Self, _| {
@@ -285,11 +304,14 @@ impl Hub {
             hub.next_window_id += 1;
             (id, hub.windows.len())
         });
-        let mut bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
-        // Each window opens a little below and to the right of the last window. So a new window does not hide the last
-        // window exactly.
-        let offset = 24. * (count % 8) as f32;
-        bounds.origin += point(px(offset), px(offset));
+        let mut bounds = bounds.unwrap_or_else(|| {
+            let mut bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
+            // Each window opens a little below and to the right of the last window. So a new window does not hide the
+            // last window exactly.
+            let offset = 24. * (count % 8) as f32;
+            bounds.origin += point(px(offset), px(offset));
+            bounds
+        });
         if let Some(request) = &request {
             crate::browser::apply_requested_bounds(&mut bounds, &request.change);
         }
@@ -927,6 +949,7 @@ impl Hub {
 struct NewWindow {
     privacy: Privacy,
     focus: bool,
+    bounds: Option<Bounds<gpui::Pixels>>,
     request: Option<WindowForRequest>,
 }
 
@@ -944,6 +967,7 @@ fn privacy_and_focus(privacy: Privacy, focus: bool) -> NewWindow {
     NewWindow {
         privacy,
         focus,
+        bounds: None,
         request: None,
     }
 }

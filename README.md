@@ -154,6 +154,7 @@ _Note:_ This will probably not work on every video.
 - Browser extensions
 - Veritcal tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
+- Drag tabs between windows
 - Built-in content blocking
   - You probably don't need ublock!
 - Built-in search engines

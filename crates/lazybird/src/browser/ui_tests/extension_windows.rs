@@ -15,11 +15,11 @@ impl BrowserTest {
         self.send(EngineEvent::WindowRequest(WindowRequest { id, kind }));
     }
 
-    fn window_id(&mut self) -> WindowId {
+    pub(super) fn window_id(&mut self) -> WindowId {
         self.read(|browser, _| browser.window_id)
     }
 
-    fn windows(&mut self) -> Vec<(WindowId, WindowHandle<Browser>)> {
+    pub(super) fn windows(&mut self) -> Vec<(WindowId, WindowHandle<Browser>)> {
         self.cx.cx.read(|cx| {
             let hub = Hub::global(cx);
             hub.window_ids()
@@ -29,7 +29,7 @@ impl BrowserTest {
         })
     }
 
-    fn tabs_of(&mut self, window: WindowId) -> Vec<TabId> {
+    pub(super) fn tabs_of(&mut self, window: WindowId) -> Vec<TabId> {
         let (_, handle) = self
             .windows()
             .into_iter()
@@ -41,7 +41,7 @@ impl BrowserTest {
         })
     }
 
-    fn active_tab_of(&mut self, window: WindowId) -> Option<TabId> {
+    pub(super) fn active_tab_of(&mut self, window: WindowId) -> Option<TabId> {
         let (_, handle) = self
             .windows()
             .into_iter()
@@ -53,7 +53,7 @@ impl BrowserTest {
     }
 
     /// Opens another window with a loaded tab for the URL, and returns the window.
-    fn open_other_window(&mut self, url: &str, privacy: Privacy) -> WindowId {
+    pub(super) fn open_other_window(&mut self, url: &str, privacy: Privacy) -> WindowId {
         let before: Vec<WindowId> = self.windows().into_iter().map(|(id, _)| id).collect();
         let urls = vec![url.to_owned()];
         self.cx

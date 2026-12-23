@@ -815,6 +815,7 @@ impl Browser {
                     (_, None) => this.drop_tab_on_tab(dragged.tab, id, window, cx),
                 }
             }))
+            .child(self.tab_bounds_recorder(id))
             .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
             .child(
                 div()
@@ -907,6 +908,7 @@ impl Browser {
         div()
             .id(("pinned-tab", id))
             .debug_selector(move || format!("pinned-tab-{id}"))
+            .relative()
             .flex_none()
             .map(|this| match width {
                 Some(width) => this.w(px(width)),
@@ -920,6 +922,7 @@ impl Browser {
             .bg(theme.hover.opacity(0.5))
             .when(is_active, |this| this.bg(theme.selected).shadow_sm())
             .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
+            .child(self.tab_bounds_recorder(id))
             .child(self.render_badged_tab_icon(tab, theme, cx))
             .on_drag(dragged, |dragged, _, _, cx| {
                 cx.new(|_| DraggedTab {

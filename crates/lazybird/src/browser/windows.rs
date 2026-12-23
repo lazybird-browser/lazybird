@@ -58,6 +58,12 @@ impl Privacy {
 
 pub struct MovedTab(Tab);
 
+impl MovedTab {
+    pub(super) fn id(&self) -> TabId {
+        self.0.id
+    }
+}
+
 impl Browser {
     /// The extension popup of the window also counts, because its events come as the events of a tab.
     pub fn has_tab(&self, tab: TabId) -> bool {

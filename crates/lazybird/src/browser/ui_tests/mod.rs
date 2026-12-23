@@ -19,6 +19,7 @@ mod reader_view;
 mod screenshot;
 mod site_settings;
 mod split;
+mod tab_drag;
 mod tabs;
 mod theme_browser;
 mod unloading;

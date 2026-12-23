@@ -26,6 +26,7 @@ mod sidebar_groups;
 mod site_settings;
 mod split;
 mod swipe;
+mod tab_drag;
 mod tab_previews;
 mod tab_strip;
 mod tabs;
@@ -350,6 +351,7 @@ pub struct Browser {
     hovered_tab: Option<tab_previews::HoveredTab>,
     /// The tab under the pointer, and the place next to it where the dragged tab would go.
     tab_drop_hint: Option<(TabId, sidebar::DropPlace)>,
+    tab_drag: tab_drag::TabDrag,
     extension_buttons: extension_buttons::ExtensionButtons,
     app_menu: app_menu::AppMenu,
     /// The latest is last. A split shows the latest beside the active tab.
@@ -573,6 +575,7 @@ impl Browser {
             next_script_request: 0,
             page_state: Rc::default(),
             file_drag_tab: None,
+            tab_drag: tab_drag::TabDrag::default(),
             resize_sync: crate::resize_sync::ResizeSync::new(window_id),
             display: None,
             ui_state,
@@ -1131,6 +1134,7 @@ impl Render for Browser {
             .font_family(".SystemUIFont")
             .text_size(px(13.))
             .on_key_down(cx.listener(Self::handle_popup_typeahead))
+            .map(|this| self.follow_tab_drags(this, cx))
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::new_private_window))
