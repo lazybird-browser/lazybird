@@ -92,6 +92,8 @@ struct State {
     latest_finger_event: RefCell<Option<Retained<AnyObject>>>,
     /// The page got a step of the current pinch. So the next steps continue the same gesture.
     pinching: Cell<bool>,
+    /// The stage of the last pressure event of a force touch trackpad: 1 for a click, 2 for a force click.
+    pressure_stage: Cell<isize>,
     kind: PageViewKind,
     /// The press of the primary button in a picture-in-picture window, which can move the window.
     window_press: Cell<Option<WindowPress>>,
@@ -206,6 +208,7 @@ impl PageView {
             covered: Cell::new(false),
             gesture: Cell::new(0),
             pinching: Cell::new(false),
+            pressure_stage: Cell::new(0),
             latest_finger_event: RefCell::default(),
             kind,
             window_press: Cell::new(None),
@@ -527,6 +530,14 @@ fn page_view_class() -> &'static AnyClass {
             builder.add_method(sel!(magnifyWithEvent:), magnify as extern "C" fn(_, _, _));
             builder.add_method(sel!(swipeWithEvent:), swipe as extern "C" fn(_, _, _));
             builder.add_method(sel!(keyUp:), key_up as extern "C" fn(_, _, _));
+            builder.add_method(
+                sel!(quickLookWithEvent:),
+                quick_look as extern "C" fn(_, _, _),
+            );
+            builder.add_method(
+                sel!(pressureChangeWithEvent:),
+                pressure_change as extern "C" fn(_, _, _),
+            );
         }
         builder.register()
     })
@@ -1022,6 +1033,81 @@ extern "C" fn swipe(this: &AnyObject, _: Sel, event: &AnyObject) {
         state.engine.go_back(tab);
     } else if delta_x < 0. {
         state.engine.go_forward(tab);
+    }
+}
+
+/// AppKit sends this for the Look Up tap of the trackpad and for Control-Command-D, the system's Look Up shortcut,
+/// which never arrives as a key press. The word looked up is the one under the pointer.
+extern "C" fn quick_look(this: &AnyObject, _: Sel, event: &AnyObject) {
+    // SAFETY: AppKit sends the message to a live page view, on the main thread.
+    unsafe {
+        let window: *mut AnyObject = msg_send![this, window];
+        if window.is_null()
+            || !look_up_at(this, msg_send![window, mouseLocationOutsideOfEventStream])
+        {
+            let _: () = msg_send![super(this, class!(NSView)), quickLookWithEvent: event];
+        }
+    }
+}
+
+/// A force click looks up the word under the pointer, when the user chose that in the trackpad's settings.
+extern "C" fn pressure_change(this: &AnyObject, _: Sel, event: &AnyObject) {
+    let Some(state) = state_of(this) else {
+        return;
+    };
+    // SAFETY: AppKit sends the message to a live page view with a pressure event, on the main thread.
+    unsafe {
+        let stage: isize = msg_send![event, stage];
+        if state.pressure_stage.replace(stage) != 1 || stage != 2 {
+            return;
+        }
+        let defaults: *mut AnyObject = msg_send![class!(NSUserDefaults), standardUserDefaults];
+        let key = ns_string(c"com.apple.trackpad.forceClick");
+        let force_click_looks_up: isize = msg_send![defaults, integerForKey: &*key];
+        if force_click_looks_up == 1 {
+            look_up_at(this, msg_send![event, locationInWindow]);
+        }
+    }
+}
+
+/// Returns `false` when the view shows no tab.
+///
+/// # Safety
+///
+/// `this` must be a live page view, on the main thread.
+unsafe fn look_up_at(this: &AnyObject, in_window: CGPoint) -> bool {
+    let Some(state) = state_of(this) else {
+        return false;
+    };
+    let Some(tab) = state.tab.get() else {
+        return false;
+    };
+    // SAFETY: The caller makes sure that `this` is a live view.
+    let (position, scale) = unsafe {
+        let position: CGPoint =
+            msg_send![this, convertPoint: in_window, fromView: ptr::null::<AnyObject>()];
+        let window: *mut AnyObject = msg_send![this, window];
+        let scale: f64 = if window.is_null() {
+            1.
+        } else {
+            msg_send![window, backingScaleFactor]
+        };
+        (position, scale)
+    };
+    state.engine.look_up(
+        tab,
+        (position.x * scale).round() as i32,
+        (position.y * scale).round() as i32,
+    );
+    true
+}
+
+fn ns_string(text: &CStr) -> Retained<AnyObject> {
+    // SAFETY: NSString copies the C string. The class method returns an autoreleased string, which this retains.
+    unsafe {
+        let string: *mut AnyObject =
+            msg_send![class!(NSString), stringWithUTF8String: text.as_ptr()];
+        Retained::retain(string).expect("an NSString of a C string")
     }
 }
 

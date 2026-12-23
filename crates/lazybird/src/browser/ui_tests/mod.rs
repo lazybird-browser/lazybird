@@ -10,6 +10,7 @@ mod extensions;
 mod file_drop;
 mod history_menu;
 mod location_bar;
+mod look_up;
 mod menus;
 mod new_tab_page;
 mod page_background;

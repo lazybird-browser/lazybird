@@ -71,7 +71,37 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         activate_tab: on_activate_tab,
         authentication: on_authentication,
         authentication_cancelled: on_authentication_cancelled,
+        dictionary_lookup: on_dictionary_lookup,
     }
+}
+
+unsafe extern "C" fn on_dictionary_lookup(
+    context: *mut c_void,
+    tab: TabId,
+    lookup: *const sys::LbDictionaryLookup,
+) {
+    // SAFETY: The engine calls back with its context and a lookup. Its strings are valid for the call.
+    let (shared, lookup) = unsafe { (shared(context), &*lookup) };
+    // SAFETY: As above.
+    let Some(text) = (unsafe { lb_string(lookup.text) }) else {
+        return;
+    };
+    let font = lookup.has_style.then(|| LookUpFont {
+        // SAFETY: As above.
+        family: unsafe { lb_string(lookup.font_family) }.unwrap_or_default(),
+        weight: lookup.weight,
+        italic: lookup.italic,
+        point_size: lookup.point_size,
+        optical_size: (lookup.optical_size > 0.).then_some(lookup.optical_size),
+    });
+    shared.send(EngineEvent::DictionaryLookup(
+        tab,
+        DictionaryLookup {
+            text,
+            font,
+            position: (lookup.x as f32, lookup.y as f32),
+        },
+    ));
 }
 
 unsafe extern "C" fn on_authentication(
@@ -1501,6 +1531,7 @@ unsafe extern "C" fn on_context_menu(
             }),
             can_inspect_element: menu.can_inspect_element,
             makes_link_to_highlight: menu.makes_link_to_highlight,
+            look_up_text: lb_string(menu.look_up_text),
             extension_items: extension_items
                 .iter()
                 .map(|item| ExtensionMenuItem {

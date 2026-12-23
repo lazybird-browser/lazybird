@@ -156,6 +156,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         .media_playback_rate = media.playback_rate.value_or(0),
         .extension_items = extension_items.data(),
         .extension_item_count = extension_items.size(),
+        .look_up_text = request.dictionary_lookup.has_value() ? lb_string(request.dictionary_lookup->text) : LbString {},
     };
 
     m_copies_link_to_highlight_when_made = false;
@@ -278,6 +279,10 @@ void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
             copy_url(*m_link_to_highlight);
         else
             m_copies_link_to_highlight_when_made = true;
+        break;
+    case LB_CONTEXT_MENU_LOOK_UP:
+        if (request.dictionary_lookup.has_value())
+            send_dictionary_lookup(*request.dictionary_lookup, request.dictionary_lookup_position);
         break;
     case LB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE:
         if (request.media.has_value() && request.media->playback_rate.has_value() && argument > 0)

@@ -17,6 +17,7 @@
 #include <LibWebCommon/SecureContexts/AbstractOperations.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/WebView/Debugger.h>
+#include <LibWebCommon/WebView/DictionaryLookup.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/CaptureAuthorizer.h>
 #include <LibWebView/ExtensionPopup.h>
@@ -297,6 +298,36 @@ void View::install_pointer_hooks()
     on_leave_tooltip_area = [this, &callbacks] {
         callbacks.tooltip_changed(callbacks.context, m_tab_id, 0, 0, nullptr, 0);
     };
+
+    // Without the hook, Ladybird finds no text to look up, and leaves the lookup out of the context menu.
+#ifdef AK_OS_MACOS
+    on_request_dictionary_lookup = [this](WebView::DictionaryLookup const& lookup, Gfx::IntPoint position) {
+        send_dictionary_lookup(lookup, position);
+    };
+#endif
+}
+
+void View::look_up(Gfx::IntPoint position)
+{
+    look_up_selected_text_at(position);
+}
+
+void View::send_dictionary_lookup(WebView::DictionaryLookup const& lookup, Gfx::IntPoint position)
+{
+    auto style = lookup.style.value_or(WebView::DictionaryLookupTextStyle {});
+    LbDictionaryLookup shell_lookup {
+        .text = lb_string(lookup.text),
+        .has_style = lookup.style.has_value(),
+        .font_family = lb_string(style.font_family),
+        .weight = style.weight,
+        .italic = style.slope != 0,
+        .point_size = style.ui_point_size,
+        .optical_size = style.optical_size.value_or(0),
+        .x = position.x(),
+        .y = position.y(),
+    };
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.dictionary_lookup(callbacks.context, m_tab_id, &shell_lookup);
 }
 
 void View::install_window_hooks()

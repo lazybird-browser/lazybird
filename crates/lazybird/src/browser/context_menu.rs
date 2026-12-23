@@ -14,6 +14,9 @@ use crate::engine::{
 /// The speeds of media that the context menu offers, in hundredths of the normal speed, as in Firefox.
 const PLAYBACK_RATES: [u32; 5] = [50, 100, 125, 150, 200];
 
+/// Ladybird cuts the text of its search item to as many characters.
+const LONGEST_TEXT_IN_LABEL: usize = 32;
+
 impl Browser {
     pub(super) fn show_context_menu(
         &mut self,
@@ -134,6 +137,15 @@ pub(super) fn context_menu_entries(
             ));
         }
     };
+    let look_up_entry = |entries: &mut Vec<Entry>| {
+        if let Some(text) = &menu.look_up_text {
+            entries.push(Entry::item(
+                format!("Look Up “{}”", shortened(text)),
+                act(ContextMenuAction::LookUp),
+            ));
+            entries.push(Entry::Separator);
+        }
+    };
     let search_entry = |entries: &mut Vec<Entry>| {
         if let Some(label) = &menu.search_label {
             entries.push(Entry::item(
@@ -146,6 +158,7 @@ pub(super) fn context_menu_entries(
 
     match menu.kind {
         ContextMenuKind::Page if menu.selected_url.is_some() => {
+            look_up_entry(&mut entries);
             entries.push(Entry::item(
                 "Open Link in New Tab",
                 act(ContextMenuAction::OpenSelectedUrlInNewTab),
@@ -178,6 +191,7 @@ pub(super) fn context_menu_entries(
                 ));
                 entries.push(Entry::Separator);
             }
+            look_up_entry(&mut entries);
             // When the menu is about editable or selected text, it leaves out the items for the page.
             if !menu.is_editable && !has_selection {
                 entries.push(Entry::item("Back", run(Engine::go_back)).enabled(can_go_back));
@@ -316,6 +330,13 @@ pub(super) fn context_menu_entries(
     }
     extension_entries(&mut entries, &menu.extension_items, engine, tab);
     entries
+}
+
+fn shortened(text: &str) -> String {
+    match text.char_indices().nth(LONGEST_TEXT_IN_LABEL) {
+        Some((end, _)) => format!("{}…", &text[..end]),
+        None => text.to_owned(),
+    }
 }
 
 /// An extension with one top-level item shows it in the menu itself, and one with more shows them in a submenu of its

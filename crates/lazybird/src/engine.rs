@@ -180,6 +180,11 @@ pub enum Command {
         tab: TabId,
         muted: bool,
     },
+    LookUp {
+        tab: TabId,
+        x: i32,
+        y: i32,
+    },
     WatchSiteSettings {
         tab: TabId,
         watch: bool,
@@ -826,6 +831,12 @@ impl Engine {
         self.send(Command::SetMuted { tab, muted });
     }
 
+    /// Looks up the word, or the selected text, at the position in device pixels of the page. The engine answers with
+    /// [`EngineEvent::DictionaryLookup`], only on macOS and only when there is text there.
+    pub fn look_up(&self, tab: TabId, x: i32, y: i32) {
+        self.send(Command::LookUp { tab, x, y });
+    }
+
     pub fn stop_sharing_display(&self, tab: TabId) {
         self.send(Command::StopSharingDisplay(tab));
     }
@@ -1350,6 +1361,7 @@ fn run(shared: &Shared, command: Command) {
         }
         Command::CloseDevTools => sys::lb_engine_close_devtools(),
         Command::SetMuted { tab, muted } => sys::lb_tab_set_muted(tab, muted),
+        Command::LookUp { tab, x, y } => sys::lb_tab_look_up(tab, x, y),
         Command::StopSharingDisplay(tab) => sys::lb_tab_stop_sharing_display(tab),
         Command::WatchSiteSettings { tab, watch } => sys::lb_tab_watch_site_settings(tab, watch),
         Command::SetSiteAutoplay { tab, policy } => sys::lb_tab_set_site_autoplay(
@@ -1503,6 +1515,7 @@ fn run(shared: &Shared, command: Command) {
                 ContextMenuAction::CopyLinkToHighlight => {
                     (sys::LB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT, 0)
                 }
+                ContextMenuAction::LookUp => (sys::LB_CONTEXT_MENU_LOOK_UP, 0),
             };
             sys::lb_tab_context_menu_action(tab, action, argument);
         }

@@ -196,6 +196,8 @@ pub enum EngineEvent {
         tab: TabId,
         request: u64,
     },
+    /// The answer to [`Engine::look_up`] or to [`ContextMenuAction::LookUp`].
+    DictionaryLookup(TabId, DictionaryLookup),
     /// The page wants to read the clipboard. The user allows it with a Paste button at `position`, in device pixels of
     /// the page. The shell must answer with [`Engine::answer_paste`].
     PasteConfirmation {
@@ -898,6 +900,8 @@ pub struct ContextMenu {
     pub can_inspect_element: bool,
     /// The menu can copy a link that scrolls to the selected text and highlights it.
     pub makes_link_to_highlight: bool,
+    /// The text that [`ContextMenuAction::LookUp`] shows the definition of. Always `None` outside macOS.
+    pub look_up_text: Option<String>,
     /// The items of each extension follow each other, and each item follows its parent.
     pub extension_items: Vec<ExtensionMenuItem>,
 }
@@ -968,6 +972,30 @@ pub enum ContextMenuAction {
     SetPlaybackRate(u32),
     InspectElement,
     CopyLinkToHighlight,
+    /// Shows the definition of [`ContextMenu::look_up_text`].
+    LookUp,
+}
+
+/// Text of the page to show the definition of, drawn over the text as the page draws it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DictionaryLookup {
+    pub text: String,
+    /// `None` draws the text in the system's font.
+    pub font: Option<LookUpFont>,
+    /// The start of the text's baseline, in device pixels of the page.
+    pub position: (f32, f32),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct LookUpFont {
+    pub family: String,
+    /// A CSS font weight.
+    pub weight: u16,
+    pub italic: bool,
+    /// In points of the screen, with the zoom of the page.
+    pub point_size: f32,
+    /// `None` for the font's own optical size at `point_size`.
+    pub optical_size: Option<f32>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

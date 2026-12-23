@@ -399,6 +399,9 @@ impl Browser {
                 position,
                 text,
             } => self.tooltip_changed(tab, position, text, window, cx),
+            EngineEvent::DictionaryLookup(tab, lookup) => {
+                self.show_definition(tab, lookup, window, cx)
+            }
             EngineEvent::PermissionPrompt(tab, prompt) => {
                 self.show_permission_prompt(tab, prompt, cx)
             }

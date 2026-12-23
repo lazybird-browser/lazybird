@@ -62,6 +62,7 @@ public:
     void handle_edit_command(LbEditCommand);
     void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);
+    void look_up(Gfx::IntPoint position);
 
     // Does nothing when the frames go through the remote layer.
     void send_frame();
@@ -144,6 +145,7 @@ private:
     u64 begin_passkey_step(LbPasskeyStep);
     void send_passkey_prompt(u64 request_id, LbPasskeyStep, u32 kind, String const& site, Vector<ByteString> const& options = {}, ReadonlyBytes qr_code = {});
     void send_dialog(LbDialogKind, ByteString const& message, ByteString const& default_text);
+    void send_dictionary_lookup(WebView::DictionaryLookup const&, Gfx::IntPoint position);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
     void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
 

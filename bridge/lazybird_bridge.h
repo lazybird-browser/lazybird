@@ -227,6 +227,9 @@ typedef struct {
     double media_playback_rate;
     LbExtensionMenuItem const* extension_items;
     size_t extension_item_count;
+    // The text that LB_CONTEXT_MENU_LOOK_UP shows the definition of. It is none when there is no such text, and outside
+    // macOS, which alone has a dictionary to show.
+    LbString look_up_text;
 } LbContextMenu;
 
 // lb_tab_context_menu_action() ignores a value after the last one here, so the check there names the last one.
@@ -261,6 +264,8 @@ typedef enum {
     LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_WINDOW,
     // Opens a new private window, also from a private window.
     LB_CONTEXT_MENU_OPEN_LINK_IN_PRIVATE_WINDOW,
+    // The engine answers with the `dictionary_lookup` callback.
+    LB_CONTEXT_MENU_LOOK_UP,
 } LbContextMenuAction;
 
 typedef enum {
@@ -773,6 +778,24 @@ typedef struct {
     bool page_claimed_press;
 } LbPictureInPicture;
 
+// Text of the page to show the definition of, drawn as the page draws it.
+typedef struct {
+    LbString text;
+    // Without a style, the shell draws the text in the system's font.
+    bool has_style;
+    LbString font_family;
+    // A CSS font weight, from 1 to 1000.
+    uint16_t weight;
+    bool italic;
+    // In points of the screen, with the zoom of the page.
+    float point_size;
+    // The optical size that the page draws the font with, or 0 for the font's own.
+    float optical_size;
+    // The start of the text's baseline, in device pixels of the page.
+    int32_t x;
+    int32_t y;
+} LbDictionaryLookup;
+
 typedef struct {
     void* context;
 
@@ -948,6 +971,9 @@ typedef struct {
     // site than the page of the tab. `not_private` is true when the connection to it is not secure.
     void (*authentication)(void* context, LbTabId tab, uint64_t request_id, LbString origin, bool other_site, bool not_private);
     void (*authentication_cancelled)(void* context, LbTabId tab, uint64_t request_id);
+    // The answer to lb_tab_look_up() or to LB_CONTEXT_MENU_LOOK_UP: the shell shows the definition of the text over it.
+    // The lookup is valid for the call. The engine does not answer when there is no text to look up.
+    void (*dictionary_lookup)(void* context, LbTabId tab, LbDictionaryLookup const* lookup);
 } LbCallbacks;
 
 typedef struct {
@@ -1143,6 +1169,9 @@ LB_API void lb_tab_key_event(LbTabId tab, LbKeyEvent const* event);
 LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);
 // The user clicked an item of an extension in the tab's last context menu, with the LbModifiers that were held.
 LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint32_t modifiers);
+// Looks up the word, or the selected text, at (x, y) in device pixels of the page, as a force click does. The engine
+// answers with the `dictionary_lookup` callback. It does nothing outside macOS.
+LB_API void lb_tab_look_up(LbTabId tab, int32_t x, int32_t y);
 // The user picked the item with this ID from the options, or none when `has_item` is false.
 LB_API void lb_tab_select_dropdown_closed(LbTabId tab, uint64_t request_id, bool has_item, uint32_t item_id);
 

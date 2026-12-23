@@ -178,6 +178,7 @@ pub struct LbContextMenu {
     pub media_playback_rate: f64,
     pub extension_items: *const LbExtensionMenuItem,
     pub extension_item_count: usize,
+    pub look_up_text: LbString,
 }
 
 pub const LB_EXTENSION_MENU_ITEM_NORMAL: u32 = 0;
@@ -224,6 +225,7 @@ pub const LB_CONTEXT_MENU_COPY_LINK_TO_HIGHLIGHT: u32 = 21;
 pub const LB_CONTEXT_MENU_MEDIA_SET_PLAYBACK_RATE: u32 = 22;
 pub const LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_WINDOW: u32 = 23;
 pub const LB_CONTEXT_MENU_OPEN_LINK_IN_PRIVATE_WINDOW: u32 = 24;
+pub const LB_CONTEXT_MENU_LOOK_UP: u32 = 25;
 
 pub const LB_SELECT_ITEM_OPTION: u32 = 0;
 pub const LB_SELECT_ITEM_GROUP: u32 = 1;
@@ -603,6 +605,21 @@ pub struct LbCallbacks {
     ),
     pub authentication_cancelled:
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, request_id: u64),
+    pub dictionary_lookup:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, lookup: *const LbDictionaryLookup),
+}
+
+#[repr(C)]
+pub struct LbDictionaryLookup {
+    pub text: LbString,
+    pub has_style: bool,
+    pub font_family: LbString,
+    pub weight: u16,
+    pub italic: bool,
+    pub point_size: f32,
+    pub optical_size: f32,
+    pub x: i32,
+    pub y: i32,
 }
 
 pub const LB_PASSKEY_STEP_CHOICE: u32 = 0;
@@ -1046,6 +1063,7 @@ unsafe extern "C" {
     pub fn lb_tab_key_event(tab: LbTabId, event: *const LbKeyEvent);
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);
     pub safe fn lb_tab_click_extension_menu_item(tab: LbTabId, item_id: u64, modifiers: u32);
+    pub safe fn lb_tab_look_up(tab: LbTabId, x: i32, y: i32);
     pub safe fn lb_tab_select_dropdown_closed(
         tab: LbTabId,
         request_id: u64,

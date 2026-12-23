@@ -13,6 +13,10 @@
 //! - `{"op": "eval", "script": "document.title"}` runs a script in the page of the active tab and returns the result.
 //! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the page of the active tab. It
 //!   sends the engine the same mouse events as a click on the page.
+//! - `{"op": "look_up", "selector": "#word"}` looks up the word in the middle of the element in the page of the active
+//!   tab, as a force click does. `state` shows the definition that the window showed last under `definition`: the
+//!   `tab`, the `text`, the start of its baseline as the engine gave it in device pixels of the page (`position`) and in
+//!   the window (`window_position`), and the `font` family. The engine answers on macOS only.
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
 //!   active tab. `{"op": "history_menu", "back": true}` opens the menu of the pages that the active tab can go back
 //!   to, or forward to when `back` is false, as a right click on the back or forward button does.
@@ -307,6 +311,7 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 Ok(Value::Null)
             }
             "click_page" => browser.automation_click_page(request, window, cx),
+            "look_up" => browser.automation_look_up(request, window, cx),
             "tab_menu" => {
                 let tab = browser.active_tab.ok_or("no tab is active")?;
                 browser.show_tab_menu(tab, window, cx);
@@ -683,6 +688,13 @@ impl Browser {
             "paste_prompt": self.paste_prompt.as_ref().map(|prompt| json!({ "enabled": prompt.enabled() })),
             "tooltip": self.tooltip.as_ref().and_then(|bubble| bubble.shown_text()),
             "validation_message": self.validation_message.as_ref().and_then(|bubble| bubble.shown_text()),
+            "definition": self.shown_definition.as_ref().map(|shown| json!({
+                "tab": shown.tab,
+                "text": shown.lookup.text,
+                "position": [shown.lookup.position.0, shown.lookup.position.1],
+                "window_position": [shown.position.x.as_f32(), shown.position.y.as_f32()],
+                "font": shown.lookup.font.as_ref().map(|font| font.family.clone()),
+            })),
             "notice": self.notice_message(),
             "menu": menu,
             "devtools_port": Hub::global(cx).devtools_port(),
@@ -757,28 +769,7 @@ impl Browser {
         let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
             return Err("no tab is active".into());
         };
-        // The page gives the position of the element in CSS pixels of the viewport. A mouse event to the engine takes
-        // device pixels.
-        let selector_json = serde_json::to_string(selector).unwrap_or_default();
-        let script = format!(
-            "(() => {{ const e = document.querySelector({selector_json}); if (!e) return null; e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio]); }})()"
-        );
-        self.next_script_request += 1;
-        let id = self.next_script_request;
-        let (sender, receiver) = futures::channel::oneshot::channel();
-        cx.global::<Automation>().scripts.lock().push((id, sender));
-        engine.evaluate(tab, id, &script);
-        cx.spawn_in(window, async move |_, _| {
-            let Ok(Some(text)) = receiver.await else {
-                return;
-            };
-            let Some(Ok([x, y, ratio])) =
-                script_value(&text).map(serde_json::from_value::<[f32; 3]>)
-            else {
-                log::warn!("Automation: nothing in the page matches the selector: {text}");
-                return;
-            };
-            let (x, y) = (x * ratio, y * ratio);
+        self.automation_at_element(selector, tab, &engine, window, cx, move |engine, x, y| {
             let button = if right {
                 ladybird_sys::LB_BUTTON_SECONDARY
             } else {
@@ -806,9 +797,62 @@ impl Browser {
                     },
                 );
             }
+        });
+        Ok(Value::Null)
+    }
+
+    fn automation_look_up(
+        &mut self,
+        request: &Value,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<Value, String> {
+        let selector = request["selector"]
+            .as_str()
+            .ok_or("the selector is missing")?;
+        let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
+            return Err("no tab is active".into());
+        };
+        self.automation_at_element(selector, tab, &engine, window, cx, move |engine, x, y| {
+            engine.look_up(tab, x as i32, y as i32);
+        });
+        Ok(Value::Null)
+    }
+
+    /// Scrolls the element into view and calls `action` with its middle, in device pixels of the page.
+    fn automation_at_element(
+        &mut self,
+        selector: &str,
+        tab: crate::engine::TabId,
+        engine: &crate::engine::Engine,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        action: impl FnOnce(&crate::engine::Engine, f32, f32) + 'static,
+    ) {
+        // The page gives the position of the element in CSS pixels of the viewport.
+        let selector_json = serde_json::to_string(selector).unwrap_or_default();
+        let script = format!(
+            "(() => {{ const e = document.querySelector({selector_json}); if (!e) return null; e.scrollIntoView({{block: 'center'}}); const r = e.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2, devicePixelRatio]); }})()"
+        );
+        self.next_script_request += 1;
+        let id = self.next_script_request;
+        let (sender, receiver) = futures::channel::oneshot::channel();
+        cx.global::<Automation>().scripts.lock().push((id, sender));
+        engine.evaluate(tab, id, &script);
+        let engine = engine.clone();
+        cx.spawn_in(window, async move |_, _| {
+            let Ok(Some(text)) = receiver.await else {
+                return;
+            };
+            let Some(Ok([x, y, ratio])) =
+                script_value(&text).map(serde_json::from_value::<[f32; 3]>)
+            else {
+                log::warn!("Automation: nothing in the page matches the selector: {text}");
+                return;
+            };
+            action(&engine, x * ratio, y * ratio);
         })
         .detach();
-        Ok(Value::Null)
     }
 
     fn automation_choose_menu_item(

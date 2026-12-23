@@ -12,6 +12,7 @@ mod file_drop;
 mod find_bar;
 mod history_menu;
 mod location_bar;
+mod look_up;
 mod new_tab_page;
 mod page_area;
 mod page_bubbles;
@@ -343,6 +344,9 @@ pub struct Browser {
     notice: Option<page_popups::Notice>,
     tooltip: Option<page_bubbles::PageBubble>,
     validation_message: Option<page_bubbles::PageBubble>,
+    /// The last definition that the window showed. AppKit draws the popover, so tests and the automation channel read
+    /// this.
+    shown_definition: Option<look_up::ShownDefinition>,
     paste_prompt: Option<page_bubbles::PastePrompt>,
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
@@ -554,6 +558,7 @@ impl Browser {
             notice: None,
             tooltip: None,
             validation_message: None,
+            shown_definition: None,
             paste_prompt: None,
             swipe: None,
             find_bar: None,

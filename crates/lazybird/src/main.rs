@@ -14,11 +14,13 @@ mod theme;
 mod ui_state;
 mod zed_themes;
 
-// The native page view, its synchronized resizes, the open panel, the About panel, the menus at the pointer and the
-// picture-in-picture window's settings use AppKit. Elsewhere, pages show copies of their frames, and modules with the same interface stand in.
+// The native page view, its synchronized resizes, the open panel, the About panel, the menus at the pointer, the
+// definition popover and the picture-in-picture window's settings use AppKit. Elsewhere, pages show copies of their
+// frames, and modules with the same interface stand in.
 std::cfg_select! {
     target_os = "macos" => {
         mod about_panel;
+        mod definition_popover;
         mod floating_window;
         mod native_menu;
         mod open_panel;
@@ -28,6 +30,8 @@ std::cfg_select! {
     _ => {
         #[path = "about_panel_unavailable.rs"]
         mod about_panel;
+        #[path = "definition_popover_unavailable.rs"]
+        mod definition_popover;
         #[path = "floating_window_unavailable.rs"]
         mod floating_window;
         #[path = "native_menu_unavailable.rs"]

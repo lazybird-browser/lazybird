@@ -716,11 +716,16 @@ void lb_tab_key_event(LbTabId tab_id, LbKeyEvent const* event)
 
 void lb_tab_context_menu_action(LbTabId tab_id, uint32_t action, uint32_t argument)
 {
-    if (action > LB_CONTEXT_MENU_OPEN_LINK_IN_PRIVATE_WINDOW)
+    if (action > LB_CONTEXT_MENU_LOOK_UP)
         return;
     run_on_tab(tab_id, [action, argument](Lazybird::View& view) {
         view.do_context_menu_action(static_cast<LbContextMenuAction>(action), argument);
     });
+}
+
+void lb_tab_look_up(LbTabId tab_id, int32_t x, int32_t y)
+{
+    run_on_tab(tab_id, [x, y](Lazybird::View& view) { view.look_up({ x, y }); });
 }
 
 void lb_tab_click_extension_menu_item(LbTabId tab_id, uint64_t item_id, uint32_t modifiers)
