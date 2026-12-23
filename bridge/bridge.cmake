@@ -20,6 +20,7 @@ if (APPLE)
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingMacOS.mm"
@@ -30,6 +31,7 @@ else()
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerGIO.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsFreedesktop.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"

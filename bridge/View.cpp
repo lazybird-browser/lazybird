@@ -1033,6 +1033,7 @@ void View::send_tab_indicators()
     if (tab_indicator_visible(WebView::TabIndicator::SharingDisplay))
         indicators |= LB_TAB_INDICATOR_SHARING_DISPLAY;
     send_shared_displays();
+    m_engine.location_use_may_have_changed();
     bool muted = page_mute_state() == Web::HTML::MuteState::Muted;
     if (m_reported_indicators == indicators && m_reported_muted == muted)
         return;

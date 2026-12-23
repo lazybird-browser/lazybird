@@ -178,6 +178,7 @@ public:
     void appearance_settings_changed();
     void send_tab_settings() const;
     void send_new_tab_page();
+    void location_use_may_have_changed();
     void set_tab_settings(LbTabSettings const&);
     void send_downloads() const;
 
@@ -209,7 +210,7 @@ private:
     // The engine owns its profile, as Ladybird does. A second engine that starts with the same profile sends its URLs
     // to this one and stops. Only the owner of the profile can install and remove extensions.
     virtual bool should_coordinate_browser_process() const override { return true; }
-    virtual bool should_use_os_geolocation() const override { return false; }
+    virtual bool should_use_os_geolocation() const override;
     virtual OwnPtr<WebView::MediaSessionPlatformBackend> create_media_session_platform_backend() override;
     virtual Optional<WebView::ViewImplementation&> active_web_view() const override;
     virtual bool ui_places_tabs_in_windows() const override { return true; }
@@ -295,6 +296,7 @@ private:
     // The tabs whose history changed since the last save. The engine saves them together, a moment after a change.
     HashTable<LbTabId> m_unsaved_histories;
     RefPtr<Core::Timer> m_history_save_timer;
+    RefPtr<Core::Timer> m_location_delivery_timer;
     HashMap<LbWindowId, WindowState> m_windows;
     HashMap<LbTabId, LbWindowId> m_tab_windows;
     // The tabs that closed and whose views go away a moment later, with their windows.

@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AnyOf.h>
 #include <AK/LexicalPath.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
@@ -25,6 +26,7 @@
 #include "Extensions.h"
 #include "ExternalURLHandler.h"
 #include "LbString.h"
+#include "Location.h"
 #include "MediaControls.h"
 #include "Notifications.h"
 #include "PictureInPicture.h"
@@ -241,6 +243,30 @@ Optional<LbTabId> Engine::tab_showing(WebView::ViewImplementation const& view) c
 NonnullOwnPtr<WebView::NotificationBackend> Engine::create_notification_backend()
 {
     return Lazybird::create_notification_backend();
+}
+
+bool Engine::should_use_os_geolocation() const
+{
+    return system_provides_location();
+}
+
+void Engine::location_use_may_have_changed()
+{
+    auto in_use = any_of(m_tabs, [](auto const& entry) { return entry.value->tab_indicator_visible(WebView::TabIndicator::UsingLocation); });
+    if (!in_use) {
+        if (m_location_delivery_timer)
+            m_location_delivery_timer->stop();
+        return;
+    }
+    if (!m_location_delivery_timer) {
+        m_location_delivery_timer = Core::Timer::create_repeating(AK::Duration::from_milliseconds(100), [this] {
+            deliver_location_updates();
+            // A closed tab says nothing as it goes. So the timer looks again each time.
+            location_use_may_have_changed();
+        });
+    }
+    if (!m_location_delivery_timer->is_active())
+        m_location_delivery_timer->start();
 }
 
 OwnPtr<WebView::MediaSessionPlatformBackend> Engine::create_media_session_platform_backend()
