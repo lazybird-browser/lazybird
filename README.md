@@ -164,25 +164,21 @@ Most Firefox extensions will work out of the box.
 - Find in page (with regex!)
 - Veritcal tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
-- Drag tabs between windows
 - Built-in content blocking
   - You probably don't need ublock!
 - Built-in search engines
 - Developer tools
 - Automatic tab unloading
-- Mute/unmute tabs
-- Media controls
 - Passkeys
-- HTTP sign-in
-- Spellcheck with the macOS dictionary (macOS only for now)
-- Look Up definitions (macOS only)
-- Pointer lock (macOS only for now)
 - Private browsing
-- Unit and e2e test suites
 - Mute/unmute tabs
 - Trackpad back/forward navigation and zoom
 - Screen sharing
 - File drag and drop
+- macOS-only features, for now:
+  - Look Up definitions
+  - Pointer lock (i.e. when playing games)
+  - Spellcheck
 
 ### Not included
 
