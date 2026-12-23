@@ -276,11 +276,7 @@ void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, LbWindowId 
     auto host_id = page_host_id(window_id, LB_PANE_EXTENSION_POPUP);
     if (!WebView::PageHost::find(host_id)) {
         WebView::PageHost::create(host_id,
-            {
-                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_EXTENSION_POPUP, context_id_of(host_handle)); },
-                .on_synchronized_resize_frame_held = [](u64) {},
-                .on_synchronized_resize_committed = [](u64) {},
-            });
+            [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_EXTENSION_POPUP, context_id_of(host_handle)); });
     }
     if (auto* page_host = WebView::PageHost::find(host_id)) {
         page_host->add_view(view);
@@ -310,10 +306,10 @@ void Engine::close_extension_popup_of(LbTabId owner_tab)
         close_extension_popup(view->view_id());
 }
 
-void Engine::window_requested(WebView::WindowRequest const& request)
+void Engine::window_requested(WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done)
 {
     // Extensions name only the tabs that the engine showed them, which are the tabs with a page.
-    auto tab_gone = [&] { WebView::ExtensionTabs::window_request_done(request.id, "The tab is gone"_string, {}); };
+    auto tab_gone = [&] { on_done("The tab is gone"_string, {}); };
     Vector<LbTabMove> moves;
     moves.ensure_capacity(request.moves.size());
     for (auto const& tab_move : request.moves) {
@@ -333,8 +329,10 @@ void Engine::window_requested(WebView::WindowRequest const& request)
         }
         tab = *found;
     }
+    auto request_id = m_next_window_request_id++;
+    m_window_request_callbacks.set(request_id, move(on_done));
     if (request.kind == WebView::WindowRequest::Kind::RemoveWindow)
-        m_window_removals.set(request.id, request.window_key);
+        m_window_removals.set(request_id, request.window_key);
     Vector<ByteString> urls;
     Vector<LbString> lb_urls;
     for (auto const& url : request.urls)
@@ -343,7 +341,7 @@ void Engine::window_requested(WebView::WindowRequest const& request)
         lb_urls.append({ url.characters(), url.length() });
 
     LbWindowRequest lb_request {
-        .id = request.id,
+        .id = request_id,
         .kind = to_underlying(request.kind),
         .moves = moves.data(),
         .move_count = moves.size(),
@@ -379,7 +377,13 @@ void Engine::window_request_done(u64 request_id, Optional<ByteString> error, Opt
     Optional<String> error_string;
     if (error.has_value())
         error_string = String::from_utf8_with_replacement_character(*error);
-    WebView::ExtensionTabs::window_request_done(request_id, move(error_string), new_window);
+    answer_window_request(request_id, move(error_string), new_window);
+}
+
+void Engine::answer_window_request(u64 request_id, Optional<String> error, Optional<LbWindowId> new_window)
+{
+    if (auto on_done = m_window_request_callbacks.take(request_id); on_done.has_value())
+        (*on_done)(move(error), new_window);
 }
 
 bool Engine::window_has_tabs(LbWindowId window) const
@@ -404,7 +408,7 @@ void Engine::answer_window_removals()
     }
     for (auto request_id : answered) {
         m_closing_windows.remove(request_id);
-        WebView::ExtensionTabs::window_request_done(request_id, {}, {});
+        answer_window_request(request_id, {}, {});
     }
 }
 

@@ -245,7 +245,8 @@ private:
     void update_theme();
     void send_appearance_settings() const;
     void open_urls_from_another_browser(Vector<URL::URL>);
-    void window_requested(WebView::WindowRequest const&);
+    void window_requested(WebView::WindowRequest const&, WebView::ExtensionTabs::WindowRequestCallback);
+    void answer_window_request(u64 request_id, Optional<String> error, Optional<LbWindowId> new_window);
     bool window_has_tabs(LbWindowId) const;
     void answer_window_removals();
 
@@ -294,6 +295,9 @@ private:
     HashMap<LbTabId, LbWindowId> m_tab_windows;
     // The tabs that closed and whose views go away a moment later, with their windows.
     HashMap<LbTabId, LbWindowId> m_closing_tab_windows;
+    // The extensions' requests for windows, by the ID that the shell answers them with.
+    u64 m_next_window_request_id { 1 };
+    HashMap<u64, WebView::ExtensionTabs::WindowRequestCallback> m_window_request_callbacks;
     // The extensions' requests to close a window, which the shell did not answer yet.
     HashMap<u64, LbWindowId> m_window_removals;
     // The requests to close a window that the shell did. Extensions see a window until the views of its tabs are gone,

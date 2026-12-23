@@ -202,13 +202,9 @@ void Engine::picture_in_picture_did_open(PictureInPictureInShell& picture_in_pic
         return;
     auto host_id = picture_in_picture_page_host_id(tab_id);
     WebView::PageHost::create(host_id,
-        {
-            .on_remote_layer_change = [this, tab_id](auto host_handle) {
+        [this, tab_id](auto host_handle) {
                 if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
-                    (*picture_in_picture)->remote_layer_changed(context_id_of(host_handle)); },
-            .on_synchronized_resize_frame_held = [](u64) {},
-            .on_synchronized_resize_committed = [](u64) {},
-        });
+                    (*picture_in_picture)->remote_layer_changed(context_id_of(host_handle)); });
     if (auto* page_host = WebView::PageHost::find(host_id)) {
         page_host->add_view(picture_in_picture.view());
         page_host->show_view(&picture_in_picture.view());
@@ -676,11 +672,7 @@ void Engine::set_split_tab(LbWindowId window_id, Optional<LbTabId> tab_id)
 
     if (!WebView::PageHost::find(split_host_id)) {
         WebView::PageHost::create(split_host_id,
-            {
-                .on_remote_layer_change = [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_SPLIT, context_id_of(host_handle)); },
-                .on_synchronized_resize_frame_held = [](u64 token) { synchronized_resize_frame_held(token); },
-                .on_synchronized_resize_committed = [](u64 token) { synchronized_resize_committed(token); },
-            });
+            [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_SPLIT, context_id_of(host_handle)); });
     }
     if (window.active_tab == tab_id)
         window.active_tab.clear();
@@ -707,7 +699,8 @@ void Engine::await_synchronized_resize_frame(LbWindowId window_id, LbPane pane, 
         synchronized_resize_frame_held(token);
         return;
     }
-    page_host->await_synchronized_resize_frame(token, size);
+    // An error is a missed deadline or a lost layer. The shell still waits for the token.
+    page_host->await_synchronized_resize_frame(token, size, [token](IPC::ReplyOr<void>) { synchronized_resize_frame_held(token); });
 }
 
 void Engine::commit_synchronized_resize(LbWindowId window_id, LbPane pane, u64 token)
@@ -717,7 +710,7 @@ void Engine::commit_synchronized_resize(LbWindowId window_id, LbPane pane, u64 t
         synchronized_resize_committed(token);
         return;
     }
-    page_host->commit_synchronized_resize(token);
+    page_host->commit_synchronized_resize(token, [token](IPC::ReplyOr<void>) { synchronized_resize_committed(token); });
 }
 
 u32 Engine::context_id_of(Compositing::RemoteLayerHostHandle host_handle)
@@ -741,11 +734,7 @@ void Engine::add_to_page_host(View& view, LbWindowId window_id)
             return;
         }
         WebView::PageHost::create(host_id,
-            {
-                .on_remote_layer_change = [this, window_id](auto host_handle) { remote_layer_changed(window_id, host_handle); },
-                .on_synchronized_resize_frame_held = [](u64 token) { synchronized_resize_frame_held(token); },
-                .on_synchronized_resize_committed = [](u64 token) { synchronized_resize_committed(token); },
-            });
+            [this, window_id](auto host_handle) { remote_layer_changed(window_id, host_handle); });
     }
     if (auto* page_host = WebView::PageHost::find(host_id))
         page_host->add_view(view);
@@ -1094,7 +1083,7 @@ void Engine::did_start()
     send_appearance_settings();
     send_tab_settings();
     send_extension_actions();
-    WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request) { window_requested(request); });
+    WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done) { window_requested(request, move(on_done)); });
 }
 
 void Engine::set_system_appearance(bool dark, SystemColors colors)
