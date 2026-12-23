@@ -94,7 +94,54 @@ the one in `mise.toml`, and fails on dependencies that need a newer Rust.
 - Check each Ladybird issue in [docs/ladybird-notes.md](../../../docs/ladybird-notes.md), and tell the user which ones
   the update fixed. Do what the entry of a fixed issue says, and remove the entry.
 
-## 7. Commit
+## 7. Find what Lazybird should add
+
+An update can bring engine features that Lazybird only gets when the shell does something. Find them before you
+commit. Don't add them in the update's commit: list them in the changelog (step 9), and offer to add each one in a
+commit of its own.
+
+**New API the bridge doesn't use.** Look at every header the bridge includes from Ladybird, not only the ones that
+broke the build. Find new `on_*` hooks, new public methods, new virtual functions, new settings and new files:
+
+```sh
+cd third_party/ladybird
+git diff OLD NEW -- Libraries/LibWebView/ViewImplementation.h Libraries/LibWebView/Application.h \
+    Libraries/LibWebView/Settings.h | grep '^+' | grep -oE '\bon_[a-z_]+' | sort -u |
+    while read hook; do grep -rqw "$hook" ../../bridge || echo "unused: $hook"; done
+git diff OLD NEW -- Libraries/LibWebView/*.h
+git diff --stat --diff-filter=A OLD NEW -- Libraries/LibWebView Services
+git diff OLD NEW -- UI/Qt
+```
+
+- A new hook or method that `UI/Qt` sets or calls is a feature that Ladybird's own browser shows. Lazybird very likely
+  needs it too. `UI/Qt`'s diff shows how Ladybird uses it.
+- For each unused hook, read the code in `LibWebView` that calls it, and say what a page gets while the bridge leaves
+  it unset: refused, waiting forever, or nothing.
+- A new setting in `Settings.h` may need a control in Lazybird's settings. A new `about:` page may need a way to open
+  it. A new process in `Services` must go into the bundle (`script/bundle-macos`).
+
+**New features in the commits.** Read the subject of every commit in the update, not only the ones in `LibWebView`:
+
+```sh
+git log --no-merges --format='%h %s' OLD..NEW
+```
+
+Read the diff of each commit that could need the shell, and decide if Lazybird must do something for it. Features that
+need the shell include:
+
+- A new Web API that asks the user for something: a permission prompt, a picker, a dialog.
+- A new item in Ladybird's context menus or menus, or a new keyboard shortcut in `UI/Qt`.
+- New page or tab state that a browser shows: an icon, a badge, a progress, a color.
+- New input or platform integration: a new kind of event to forward, clipboard formats, drag data, accessibility.
+- New extension APIs that need a window, a button or a popup.
+
+A feature inside the engine that needs nothing from the shell (CSS, layout, JavaScript, speed) is not a gap. Put it
+in the changelog's user section only.
+
+For each gap, write: what the feature is, the commit that added it, what users get without it, and what supporting it
+would take in `bridge/` and in the shell.
+
+## 8. Commit
 
 Commit the submodule with the bridge's fixes, so every commit builds. A fix that changes the bridge's C interface
 also changes the shell, in `crates/lazybird/src/engine/`:
@@ -117,7 +164,7 @@ what it lacks:
 
 Others take the update with `git pull`, `git submodule update` and `mise run ladybird`.
 
-## 8. Give the user a changelog
+## 9. Give the user a changelog
 
 End by giving the user a changelog of the update, in the chat. Write it for a person who uses the browser and works on
 it, not as a list of commits:
@@ -133,8 +180,7 @@ git log --no-merges --format='%s' OLD..NEW                                      
 - **What users get from Ladybird**: the changes a user can see or feel, grouped (pages and rendering, speed and memory,
   extensions, privacy and downloads, media), each in a line. Leave out tests, CI, refactors and internal moves, and
   name a large internal change in one line only when users feel it, such as a new memory allocator.
-- **Gaps**: engine features that Ladybird's UI shows but Lazybird does not yet, such as new `on_*` hooks of
-  `ViewImplementation` that the bridge leaves unset. Say what a page gets without them (refused, or waiting), and
-  what supporting them would take. Check that a new helper process goes into the bundle (`script/bundle-macos`).
+- **Gaps**: every gap that step 7 found, most important first: the feature, its commit, what users get without it,
+  and what supporting it would take. Then ask the user which ones to add.
 - **Still waiting on Ladybird**: the issues in docs/ladybird-notes.md that are still open, and the ones the update
   fixed.
