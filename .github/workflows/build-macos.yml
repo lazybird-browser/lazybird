@@ -103,6 +103,7 @@ jobs:
           restore-keys: vcpkg-macos-
 
       - name: Build Ladybird and the bridge
+        id: ladybird
         run: |
           ccache -z
           script/build-ladybird --portable
@@ -169,29 +170,29 @@ jobs:
           if-no-files-found: error
 
       - name: Prune old ccache entries
-        if: ${{ inputs.save_caches }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         run: ccache --evict-older-than=7d
 
       - name: Stop sccache
-        if: ${{ inputs.save_caches }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         run: sccache --stop-server || true
 
       - name: Save ccache
-        if: ${{ inputs.save_caches }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .ccache
           key: ccache-macos-${{ steps.stamp.outputs.value }}
 
       - name: Save sccache
-        if: ${{ inputs.save_caches }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .sccache
           key: sccache-macos-${{ steps.stamp.outputs.value }}
 
       - name: Save vcpkg's binary cache
-        if: ${{ inputs.save_caches && steps.vcpkg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}

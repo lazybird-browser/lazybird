@@ -67,7 +67,8 @@ jobs:
           key: vcpkg-linux-${{ hashFiles('mise.toml', 'script/linux/Containerfile', 'third_party/ladybird/vcpkg.json', 'third_party/ladybird/Meta/CMake/vcpkg/**') }}
           restore-keys: vcpkg-linux-
 
-      - name: Build and package
+      - name: Build Ladybird
+        id: ladybird
         run: |
           mkdir -p .ccache "$RUNNER_TEMP/home"
           docker run --rm --init \
@@ -80,6 +81,8 @@ jobs:
             -e MISE_DISABLE_TOOLS \
             lazybird-linux sh -c '
               set -e
+              # What the container writes belongs to root, which the later steps on the runner cannot move or prune.
+              trap "chown -R \"\$RUNNER_OWNER\" .ccache third_party/ladybird/Build/caches" EXIT
               # The checkout belongs to the runner user, not to the container root that Git runs as.
               git config --global --add safe.directory "*"
               mise trust --quiet
@@ -87,12 +90,24 @@ jobs:
               ccache -z
               mise exec -- script/build-ladybird --portable
               ccache -s
-              mise exec -- script/bundle-linux --tarball
-              ldd --version | head -1 | grep -o "[0-9.]*$" > target/release/glibc-version
-              # What the container wrote belongs to root, which the later steps on the runner cannot move or prune.
-              chown -R "$RUNNER_OWNER" target .ccache third_party/ladybird/Build/caches
             '
           df -h /
+
+      - name: Package
+        run: |
+          docker run --rm --init \
+            -v "$GITHUB_WORKSPACE:/work/lazybird" \
+            -v "$RUNNER_TEMP/home:/work/home" \
+            -e RUNNER_OWNER="$(id -u):$(id -g)" \
+            -e MISE_DISABLE_TOOLS \
+            lazybird-linux sh -c '
+              set -e
+              trap "chown -R \"\$RUNNER_OWNER\" target" EXIT
+              git config --global --add safe.directory "*"
+              mise trust --quiet
+              mise exec -- script/bundle-linux --tarball
+              ldd --version | head -1 | grep -o "[0-9.]*$" > target/release/glibc-version
+            '
 
       - name: Read the glibc version
         id: glibc
@@ -110,20 +125,20 @@ jobs:
           if-no-files-found: error
 
       - name: Prune old ccache entries
-        if: ${{ inputs.save_caches }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE/.ccache:/ccache" -e CCACHE_DIR=/ccache -e RUNNER_OWNER="$(id -u):$(id -g)" \
             lazybird-linux sh -c 'ccache --evict-older-than=7d && chown -R "$RUNNER_OWNER" /ccache'
 
       - name: Save ccache
-        if: ${{ inputs.save_caches }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .ccache
           key: ccache-linux-${{ steps.stamp.outputs.value }}
 
       - name: Save vcpkg's binary cache
-        if: ${{ inputs.save_caches && steps.vcpkg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
