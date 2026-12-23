@@ -245,6 +245,19 @@ NonnullOwnPtr<WebView::NotificationBackend> Engine::create_notification_backend(
     return Lazybird::create_notification_backend();
 }
 
+void Engine::system_preferences_changed(SystemPreferences preferences)
+{
+    auto old = exchange(m_system_preferences, preferences);
+    if (old.prefers_reduced_motion != preferences.prefers_reduced_motion)
+        platform_motion_preference_changed();
+    if (old.prefers_more_contrast != preferences.prefers_more_contrast)
+        platform_contrast_preference_changed();
+    if (old.scrollbars_always_shown != preferences.scrollbars_always_shown)
+        platform_scrollbar_visibility_changed();
+    if (old.scrollbar_track_press_jumps != preferences.scrollbar_track_press_jumps)
+        platform_scrollbar_track_press_behavior_changed();
+}
+
 bool Engine::should_use_os_geolocation() const
 {
     return system_provides_location();
@@ -1121,6 +1134,7 @@ void Engine::did_start()
     send_tab_settings();
     send_extension_actions();
     send_new_tab_page();
+    watch_system_preferences([this](SystemPreferences preferences) { system_preferences_changed(preferences); });
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done) { window_requested(request, move(on_done)); });
 }
 

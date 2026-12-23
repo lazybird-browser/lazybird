@@ -25,6 +25,7 @@ if (APPLE)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesMacOS.mm"
     )
     set_source_files_properties(${lazybird_bridge_platform_sources} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 else()
@@ -36,6 +37,7 @@ else()
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsFreedesktop.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesNone.cpp"
     )
 endif()
 add_library(lazybird_bridge SHARED ${lazybird_bridge_sources} ${lazybird_bridge_platform_sources})

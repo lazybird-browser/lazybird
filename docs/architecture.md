@@ -60,8 +60,8 @@ the same Ladybird classes:
 - **History and location bar suggestions**: `bridge/Places.cpp`, in Ladybird's `History` database.
 - **Tab histories** (back and forward across restarts): `bridge/TabHistories.cpp`.
 - **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, `browser/extension_windows.rs`.
-- **Notifications, media controls, location, clipboard, opening other apps, system colors, spellcheck**: one bridge file per
-  platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
+- **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
+  spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
 - **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
 
 Lazybird adds some features Ladybird doesn't have:

@@ -20,6 +20,7 @@
 #include "DownloadHistory.h"
 #include "Places.h"
 #include "SystemColors.h"
+#include "SystemPreferences.h"
 #include "TabHistories.h"
 #include "lazybird_bridge.h"
 
@@ -205,6 +206,7 @@ public:
 
 private:
     Engine(ByteString ladybird_app_directory, LbCallbacks callbacks);
+    void system_preferences_changed(SystemPreferences);
 
     // ^WebView::Application
     // The engine owns its profile, as Ladybird does. A second engine that starts with the same profile sends its URLs
@@ -212,6 +214,12 @@ private:
     virtual bool should_coordinate_browser_process() const override { return true; }
     virtual bool should_use_os_geolocation() const override;
     virtual OwnPtr<WebView::MediaSessionPlatformBackend> create_media_session_platform_backend() override;
+    virtual bool platform_scrolls_elastically() const override { return system_scrolls_elastically(); }
+    virtual bool platform_scrollbar_track_press_jumps() const override { return m_system_preferences.scrollbar_track_press_jumps; }
+    virtual bool platform_scrollbars_always_shown() const override { return m_system_preferences.scrollbars_always_shown; }
+    virtual bool platform_prefers_reduced_motion() const override { return m_system_preferences.prefers_reduced_motion; }
+    virtual bool platform_prefers_more_contrast() const override { return m_system_preferences.prefers_more_contrast; }
+    virtual Vector<String> platform_preferred_languages() const override { return system_preferred_languages(); }
     virtual Optional<WebView::ViewImplementation&> active_web_view() const override;
     virtual bool ui_places_tabs_in_windows() const override { return true; }
     virtual Optional<WebView::ViewImplementation&> open_blank_new_tab(Web::HTML::ActivateTab, WebView::ViewImplementation const* related_view, MayBePrivate) const override;
@@ -297,6 +305,7 @@ private:
     HashTable<LbTabId> m_unsaved_histories;
     RefPtr<Core::Timer> m_history_save_timer;
     RefPtr<Core::Timer> m_location_delivery_timer;
+    SystemPreferences m_system_preferences;
     HashMap<LbWindowId, WindowState> m_windows;
     HashMap<LbTabId, LbWindowId> m_tab_windows;
     // The tabs that closed and whose views go away a moment later, with their windows.
