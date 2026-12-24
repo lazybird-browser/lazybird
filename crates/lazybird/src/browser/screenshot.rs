@@ -23,6 +23,7 @@ use gpui_component::{
     button::{Button, ButtonVariants as _},
 };
 use gpui_kit_assets::IconName;
+use serde::Deserialize;
 
 use super::{Browser, EngineState, new_tab_page};
 use crate::{
@@ -31,10 +32,12 @@ use crate::{
     theme::Theme,
 };
 
+const ELEMENT_SCRIPT: &str = include_str!("element_at_point.js");
+
 const HANDLE_SIZE: f32 = 12.;
 /// A press this far from an edge of the selection still takes hold of the edge.
 const EDGE_REACH: f32 = 6.;
-/// A smaller selection goes when the drag ends. So a click makes no selection.
+/// A smaller selection goes when the drag ends. A press that moves less than this in both directions is a click.
 const MIN_SELECTION: f32 = 4.;
 const ACTIONS_GAP: f32 = 8.;
 const ACTIONS_HEIGHT: f32 = 40.;
@@ -68,6 +71,7 @@ enum Stage {
         /// From the top left of the page.
         selection: Option<Bounds<Pixels>>,
         drag: Option<Drag>,
+        hover: Hover,
     },
     /// The still shows while the engine takes the screenshot of the whole page.
     CapturingFullPage {
@@ -78,6 +82,38 @@ enum Stage {
         picture: Picture,
         full_page: bool,
     },
+}
+
+/// The element of the page under the pointer, which a click selects.
+#[derive(Default)]
+struct Hover {
+    /// `None` while the pointer is not on the page.
+    pointer: Option<Point<Pixels>>,
+    /// From the top left of the page.
+    element: Option<Bounds<Pixels>>,
+    /// The script that looks for the element, and the position it looks at. Only one runs at a time, so that they
+    /// don't pile up in a slow page.
+    lookup: Option<(u64, Point<Pixels>)>,
+}
+
+/// The sides of an element, as fractions of what the page shows.
+#[derive(Deserialize)]
+struct ElementSides {
+    left: f32,
+    top: f32,
+    right: f32,
+    bottom: f32,
+}
+
+impl ElementSides {
+    /// The page can change what the script returns, so the bounds are kept inside the area.
+    fn bounds_in(&self, area: gpui::Size<Pixels>) -> Option<Bounds<Pixels>> {
+        let corner =
+            |x: f32, y: f32| point(area.width * x.clamp(0., 1.), area.height * y.clamp(0., 1.));
+        let bounds =
+            Bounds::from_corners(corner(self.left, self.top), corner(self.right, self.bottom));
+        (bounds.size.width > px(0.) && bounds.size.height > px(0.)).then_some(bounds)
+    }
 }
 
 impl Stage {
@@ -486,6 +522,7 @@ impl Browser {
                 still: picture,
                 selection: None,
                 drag: None,
+                hover: Hover::default(),
             },
             Stage::CapturingFullPage { still } => {
                 cx.drop_image(still.image, Some(window));
@@ -542,6 +579,119 @@ impl Browser {
         ))
     }
 
+    fn hover_on_screenshot(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        let Some(Screenshot {
+            stage:
+                Stage::Selecting {
+                    selection: None,
+                    drag: None,
+                    hover,
+                    ..
+                },
+            bounds,
+            ..
+        }) = &mut self.screenshot
+        else {
+            return;
+        };
+        let bounds = bounds.get();
+        if !bounds.contains(&position) {
+            self.leave_screenshot(cx);
+            return;
+        }
+        hover.pointer = Some(position - bounds.origin);
+        self.look_up_element();
+    }
+
+    /// The pointer left the page, or is on the buttons above it.
+    fn leave_screenshot(&mut self, cx: &mut Context<Self>) {
+        if let Some(Screenshot {
+            stage: Stage::Selecting { hover, .. },
+            ..
+        }) = &mut self.screenshot
+        {
+            hover.pointer = None;
+            if hover.element.take().is_some() {
+                cx.notify();
+            }
+        }
+    }
+
+    fn look_up_element(&mut self) {
+        let (Some(screenshot), Some(engine)) = (&mut self.screenshot, &self.engine) else {
+            return;
+        };
+        let Stage::Selecting { hover, .. } = &mut screenshot.stage else {
+            return;
+        };
+        let (Some(pointer), None) = (hover.pointer, hover.lookup) else {
+            return;
+        };
+        let area = screenshot.bounds.get().size;
+        if area.width <= px(0.) || area.height <= px(0.) {
+            return;
+        }
+        self.next_script_request += 1;
+        hover.lookup = Some((self.next_script_request, pointer));
+        let point = serde_json::json!({
+            "x": pointer.x / area.width,
+            "y": pointer.y / area.height,
+        });
+        engine.evaluate(
+            screenshot.tab,
+            self.next_script_request,
+            &ELEMENT_SCRIPT.replace("__POINT__", &point.to_string()),
+        );
+    }
+
+    /// Whether the result answers the search for the element under the pointer.
+    pub(super) fn screenshot_element_result(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        text: &Option<String>,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some(Screenshot {
+            tab: screenshot_tab,
+            stage:
+                Stage::Selecting {
+                    selection,
+                    drag,
+                    hover,
+                    ..
+                },
+            bounds,
+            ..
+        }) = &mut self.screenshot
+        else {
+            return false;
+        };
+        let Some((_, looked_at)) = hover
+            .lookup
+            .take_if(|(lookup, _)| *screenshot_tab == tab && *lookup == request)
+        else {
+            return false;
+        };
+        // While the button is down, the highlight stays, so that a click selects what the user saw.
+        if selection.is_some() || drag.is_some() {
+            return true;
+        }
+        let Some(pointer) = hover.pointer else {
+            return true;
+        };
+        hover.element = text
+            .as_deref()
+            .and_then(|text| serde_json::from_str::<Option<ElementSides>>(text).ok())
+            .flatten()
+            .and_then(|sides| sides.bounds_in(bounds.get().size));
+        if pointer != looked_at {
+            self.look_up_element();
+        }
+        cx.notify();
+        true
+    }
+
     fn press_on_screenshot(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(at) = self.point_on_screenshot(position) else {
             return;
@@ -584,7 +734,12 @@ impl Browser {
         };
         let area = bounds.get().size;
         match *drag {
-            Drag::Select { anchor } => *selection = Some(bounds_between(anchor, at)),
+            Drag::Select { anchor } => {
+                let dragged = bounds_between(anchor, at);
+                *selection = (dragged.size.width >= px(MIN_SELECTION)
+                    || dragged.size.height >= px(MIN_SELECTION))
+                .then_some(dragged);
+            }
             Drag::Move { grab } => {
                 if let Some(selection) = selection {
                     let max = point(
@@ -618,18 +773,25 @@ impl Browser {
 
     fn release_on_screenshot(&mut self, cx: &mut Context<Self>) {
         let Some(Screenshot {
-            stage: Stage::Selecting {
-                selection, drag, ..
-            },
+            stage:
+                Stage::Selecting {
+                    selection,
+                    drag,
+                    hover,
+                    ..
+                },
             ..
         }) = &mut self.screenshot
         else {
             return;
         };
-        if drag.take().is_none() {
+        let Some(ended) = drag.take() else {
             return;
-        }
-        if selection.is_some_and(|selection| {
+        };
+        let element = hover.element.take();
+        if let (Drag::Select { anchor }, None) = (ended, *selection) {
+            *selection = element.filter(|element| element.contains(&anchor));
+        } else if selection.is_some_and(|selection| {
             selection.size.width < px(MIN_SELECTION) || selection.size.height < px(MIN_SELECTION)
         }) {
             *selection = None;
@@ -759,6 +921,18 @@ impl Browser {
         let Some(screenshot) = &self.screenshot else {
             return serde_json::Value::Null;
         };
+        let element = match &screenshot.stage {
+            Stage::Selecting { hover, .. } => hover.element,
+            _ => None,
+        };
+        let rect = |bounds: Bounds<Pixels>| {
+            [
+                f32::from(bounds.origin.x),
+                f32::from(bounds.origin.y),
+                f32::from(bounds.size.width),
+                f32::from(bounds.size.height),
+            ]
+        };
         let (stage, picture, selection) = match &screenshot.stage {
             Stage::Capturing => ("capturing", None, None),
             Stage::Selecting {
@@ -778,12 +952,8 @@ impl Browser {
             "tab": screenshot.tab,
             "stage": stage,
             "size": picture.map(|picture| [picture.pixels.width, picture.pixels.height]),
-            "selection": selection.map(|selection| [
-                f32::from(selection.origin.x),
-                f32::from(selection.origin.y),
-                f32::from(selection.size.width),
-                f32::from(selection.size.height),
-            ]),
+            "selection": selection.map(rect),
+            "element": element.map(rect),
         })
     }
 
@@ -859,15 +1029,18 @@ impl Browser {
                         // user releases the button.
                         let moved = browser.clone();
                         window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                            if phase == DispatchPhase::Bubble
-                                && event.pressed_button == Some(MouseButton::Left)
-                            {
-                                moved
-                                    .update(cx, |this, cx| {
-                                        this.drag_on_screenshot(event.position, cx)
-                                    })
-                                    .ok();
+                            if phase != DispatchPhase::Bubble {
+                                return;
                             }
+                            moved
+                                .update(cx, |this, cx| match event.pressed_button {
+                                    Some(MouseButton::Left) => {
+                                        this.drag_on_screenshot(event.position, cx)
+                                    }
+                                    Some(_) => {}
+                                    None => this.hover_on_screenshot(event.position, cx),
+                                })
+                                .ok();
                         });
                         window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
                             if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
@@ -890,6 +1063,7 @@ impl Browser {
                 still,
                 selection,
                 drag,
+                hover,
             } => overlay
                 .cursor(CursorStyle::Crosshair)
                 .on_mouse_down(
@@ -899,7 +1073,13 @@ impl Browser {
                     }),
                 )
                 .child(still_image(still))
-                .children(shade_around(*selection))
+                .children(shade_around(selection.or(hover.element)))
+                .children(
+                    hover
+                        .element
+                        .filter(|_| selection.is_none())
+                        .map(|element| render_element_highlight(element, theme)),
+                )
                 .children(selection.map(|selection| render_selection(selection, theme)))
                 .children(
                     selection
@@ -907,10 +1087,12 @@ impl Browser {
                         .map(render_cursor_regions),
                 )
                 .when(selection.is_none() && drag.is_none(), |this| {
-                    this.child(hint(
-                        "Drag on the page to select an area. Press Esc to cancel.",
-                        theme,
-                    ))
+                    this.when(hover.element.is_none(), |this| {
+                        this.child(hint(
+                            "Drag or click on the page to select an area. Press Esc to cancel.",
+                            theme,
+                        ))
+                    })
                     .child(self.render_screenshot_kinds(theme, cx))
                 })
                 .when_some(selection.filter(|_| drag.is_none()), |this, selection| {
@@ -1016,8 +1198,12 @@ impl Browser {
             .border_color(theme.border)
             .shadow_lg()
             .cursor_default()
-            // Keep a press on the panel from starting a selection.
+            // Keep a press on the panel from starting a selection, and a move on it from highlighting what is below.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_move(cx.listener(|this, _, _, cx| {
+                this.leave_screenshot(cx);
+                cx.stop_propagation();
+            }))
             .child(
                 kind("screenshot-visible", IconName::SquareDashed, "Save visible")
                     .on_click(cx.listener(|this, _, _, cx| this.save_visible_screenshot(cx))),
@@ -1128,6 +1314,19 @@ fn shade_around(selection: Option<Bounds<Pixels>>) -> Vec<AnyElement> {
             .bg(shade())
             .into_any_element(),
     ]
+}
+
+fn render_element_highlight(element: Bounds<Pixels>, theme: Theme) -> AnyElement {
+    div()
+        .debug_selector(|| "screenshot-element".into())
+        .absolute()
+        .left(element.origin.x)
+        .top(element.origin.y)
+        .w(element.size.width)
+        .h(element.size.height)
+        .border_2()
+        .border_color(theme.accent)
+        .into_any_element()
 }
 
 fn render_selection(selection: Bounds<Pixels>, theme: Theme) -> AnyElement {

@@ -491,7 +491,9 @@ impl Browser {
                 request_id,
                 text,
             } => {
-                if !self.reader_view_result(tab, request_id, &text, cx) {
+                if !self.reader_view_result(tab, request_id, &text, cx)
+                    && !self.screenshot_element_result(tab, request_id, &text, cx)
+                {
                     self.script_result(tab, request_id, text, cx);
                 }
             }

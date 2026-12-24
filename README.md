@@ -118,6 +118,7 @@ Drag tabs into groups to stay organized.
 ### Screenshot tool
 
 Dedicated button to take screenshots and copy them to the clipboard or save them to your downloads.
+Drag to select an area, or click a part of the page to select it.
 
 ![An area of a Wikipedia article selected for a screenshot, with Copy and Download buttons below it](./website/src/assets/screenshots/screenshot.png)
 

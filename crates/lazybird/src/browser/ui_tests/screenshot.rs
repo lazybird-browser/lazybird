@@ -1,4 +1,4 @@
-use gpui::{ClipboardEntry, Pixels, Platform as _, Point, TestAppContext, point, px};
+use gpui::{ClipboardEntry, Modifiers, Pixels, Platform as _, Point, TestAppContext, point, px};
 use serde_json::Value;
 
 use super::BrowserTest;
@@ -73,6 +73,46 @@ impl BrowserTest {
             image: Some(frame(width, height)),
         });
         page
+    }
+
+    fn move_to(&mut self, position: Point<Pixels>) {
+        self.cx
+            .simulate_mouse_move(position, None, Modifiers::none());
+        self.cx.run_until_parked_with_frame();
+    }
+
+    fn click_at(&mut self, position: Point<Pixels>) {
+        self.cx.simulate_click(position, Modifiers::none());
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// The scripts that look for the element under the pointer, since the last call.
+    fn element_lookups(&mut self) -> Vec<u64> {
+        self.commands()
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::Evaluate {
+                    request, script, ..
+                } if script.contains("elementFromPoint") => Some(request),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// `sides` are the left, top, right and bottom of the element, as fractions of the page.
+    fn answer_element(&mut self, request: u64, sides: Option<[f32; 4]>) {
+        let tab = self.active_tab();
+        let text = match sides {
+            Some([left, top, right, bottom]) => serde_json::json!({
+                "left": left, "top": top, "right": right, "bottom": bottom,
+            }),
+            None => Value::Null,
+        };
+        self.send(EngineEvent::ScriptResult {
+            tab,
+            request_id: request,
+            text: Some(text.to_string()),
+        });
     }
 
     fn screenshot_state(&mut self) -> Value {
@@ -318,4 +358,108 @@ fn the_new_tab_page_has_no_screenshot(cx: &mut TestAppContext) {
     test.click("screenshot-button");
     assert!(test.screenshot_requests().is_empty());
     assert!(!test.shows("screenshot"));
+}
+
+/// The part of the page that the fractions cover, as `screenshot_state` reports it.
+fn part(page: gpui::Bounds<Pixels>, [left, top, right, bottom]: [f32; 4]) -> [f32; 4] {
+    let (width, height) = (f32::from(page.size.width), f32::from(page.size.height));
+    [
+        left * width,
+        top * height,
+        (right - left) * width,
+        (bottom - top) * height,
+    ]
+}
+
+fn assert_rect(actual: &Value, expected: [f32; 4]) {
+    let actual: [f32; 4] = serde_json::from_value(actual.clone())
+        .unwrap_or_else(|_| panic!("{actual} is not a rectangle"));
+    for (actual_side, side) in actual.iter().zip(expected) {
+        assert!(
+            (actual_side - side).abs() < 0.1,
+            "{actual:?}, not {expected:?}"
+        );
+    }
+}
+
+#[gpui::test]
+fn a_click_selects_the_element_under_the_pointer(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
+    let page = test.start_screenshot();
+    let inside = page.origin + point(page.size.width * 0.3, page.size.height * 0.3);
+    let sides = [0.25, 0.25, 0.5, 0.75];
+
+    test.move_to(inside);
+    let [request] = test.element_lookups()[..] else {
+        panic!("the window looks for the element");
+    };
+    test.answer_element(request, Some(sides));
+    assert!(test.shows("screenshot-element"));
+    assert!(!test.shows("screenshot-hint"));
+    assert_rect(&test.screenshot_state()["element"], part(page, sides));
+    assert_eq!(test.screenshot_state()["selection"], Value::Null);
+
+    test.click_at(inside);
+    assert_rect(&test.screenshot_state()["selection"], part(page, sides));
+    assert!(!test.shows("screenshot-element"));
+    assert!(test.shows("screenshot-copy"));
+
+    // The selection now has the pointer, so the window looks for no more elements.
+    test.move_to(inside + point(px(5.), px(5.)));
+    assert!(test.element_lookups().is_empty());
+
+    // A click outside the selection drops it.
+    test.click_at(at(page, 5., 5.));
+    assert_eq!(test.screenshot_state()["selection"], Value::Null);
+}
+
+#[gpui::test]
+fn a_drag_on_a_highlighted_element_selects_the_dragged_area(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
+    let page = test.start_screenshot();
+    test.move_to(at(page, 100., 100.));
+    let request = test.element_lookups()[0];
+    test.answer_element(request, Some([0., 0., 1., 1.]));
+    assert!(test.shows("screenshot-element"));
+
+    test.drag(at(page, 100., 100.), at(page, 200., 160.));
+    assert_eq!(
+        test.screenshot_state()["selection"],
+        serde_json::json!([100.0, 100.0, 100.0, 60.0])
+    );
+}
+
+#[gpui::test]
+fn one_search_for_an_element_runs_at_a_time(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
+    let page = test.start_screenshot();
+    test.move_to(at(page, 100., 100.));
+    test.move_to(at(page, 110., 100.));
+    test.move_to(at(page, 120., 100.));
+    let [first] = test.element_lookups()[..] else {
+        panic!("the later moves wait for the answer to the first");
+    };
+    test.answer_element(first, Some([0., 0., 0.5, 0.5]));
+    let [second] = test.element_lookups()[..] else {
+        panic!("the window looks again, where the pointer is now");
+    };
+    test.answer_element(second, None);
+    assert!(!test.shows("screenshot-element"));
+    assert!(test.element_lookups().is_empty());
+}
+
+#[gpui::test]
+fn the_highlight_goes_when_the_pointer_leaves_the_page(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
+    let page = test.start_screenshot();
+    for away in ["screenshot-visible", "screenshot-button"] {
+        test.move_to(at(page, 100., 100.));
+        let request = test.element_lookups()[0];
+        test.answer_element(request, Some([0., 0., 1., 1.]));
+        assert!(test.shows("screenshot-element"));
+
+        test.hover(away);
+        assert!(!test.shows("screenshot-element"), "on {away}");
+        assert!(test.element_lookups().is_empty(), "on {away}");
+    }
 }

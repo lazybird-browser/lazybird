@@ -34,7 +34,8 @@
 //! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
 //!   `"visible"` saves the visible part of the page, and `"full_page"` saves the whole page. `"copy"`, `"download"` and
 //!   `"cancel"` do what the buttons of the selection or the picture do. `state` shows the screenshot under
-//!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` in page points.
+//!   `screenshot`: its `stage`, the `size` of its picture in device pixels, and the `selection` and the highlighted
+//!   `element` in page points.
 //! - `{"op": "accessibility"}` asks for the active tab's accessibility tree, as an assistive technology does, and
 //!   returns the tree that the window holds: the `nodes`, the root first and each before its children, with their `id`,
 //!   `role`, `name`, `value` and `children`, and the `focus`, `null` while the root has it. The first request returns no

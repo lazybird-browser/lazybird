@@ -93,3 +93,61 @@ fn what_the_page_shows_and_the_whole_page_are_saved() {
     assert_eq!(color(&pixels, width, at(150., 1500.)), [255, 0, 0]);
     assert_eq!(color(&pixels, width, (width / 2, height - 1)), [0, 255, 0]);
 }
+
+const ELEMENTS: &str = "<!doctype html><title>Elements</title>\
+    <style>html, body { margin: 0 } body > * { position: absolute; box-sizing: border-box }</style>\
+    <div id='card' style='left: 40px; top: 60px; width: 200px; height: 120px; background: #0000ff'>\
+    <i id='dot' style='position: absolute; left: 50px; top: 50px; width: 6px; height: 6px'></i></div>\
+    <div id='host' style='left: 40px; top: 220px; width: 200px; height: 100px'></div>\
+    <iframe id='frame' style='left: 300px; top: 60px; width: 200px; height: 200px; border: 10px solid'\
+    srcdoc=\"<style>body { margin: 0 }</style><p style='margin: 20px; width: 80px; height: 50px'>In</p>\"></iframe>\
+    <script>host.attachShadow({ mode: 'open' }).innerHTML =\
+    `<div style='margin-left: 30px; width: 90px; height: 40px'></div>`</script>";
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_click_selects_an_element_of_the_page() {
+    let pages = Pages::serve(&[("/elements.html", ELEMENTS)]);
+    let mut browser = Browser::start_with(&[pages.url("/elements.html")], Frames::Remote);
+    browser.wait_for_eval(
+        "JSON.stringify(!!frame.contentDocument?.querySelector('p'))",
+        json!(true),
+    );
+    let card = browser.page_rect("#card");
+    let origin = (card.x - 40., card.y - 60.);
+    let at = |x: f64, y: f64| (origin.0 + x, origin.1 + y);
+
+    browser.request(json!({ "op": "page_screenshot", "action": "start" }));
+    browser.wait_for("the still of the page", |state| {
+        state["screenshot"]["stage"] == "selecting"
+    });
+    let is = |value: &serde_json::Value, expected: [f64; 4]| {
+        value.as_array().is_some_and(|sides| {
+            sides
+                .iter()
+                .zip(expected)
+                .all(|(side, expected)| (side.as_f64().unwrap() - expected).abs() < 1.)
+        })
+    };
+    let card = [40., 60., 200., 120.];
+    for (what, position, expected) in [
+        (
+            "an element in a shadow root",
+            at(90., 240.),
+            [70., 220., 90., 40.],
+        ),
+        (
+            "an element in a frame",
+            at(340., 100.),
+            [330., 90., 80., 50.],
+        ),
+        ("the parent of a tiny element", at(93., 113.), card),
+    ] {
+        browser.mouse("move", position, json!({}));
+        browser.wait_for(what, |state| is(&state["screenshot"]["element"], expected));
+    }
+    browser.mouse("click", at(93., 113.), json!({}));
+    browser.wait_for("the element to be selected", |state| {
+        is(&state["screenshot"]["selection"], card)
+    });
+}
