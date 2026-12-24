@@ -1205,14 +1205,18 @@ impl Browser {
                 cx.stop_propagation();
             }))
             .child(
-                kind("screenshot-visible", IconName::SquareDashed, "Save visible")
-                    .on_click(cx.listener(|this, _, _, cx| this.save_visible_screenshot(cx))),
+                kind(
+                    "screenshot-visible",
+                    IconName::SquareDashed,
+                    "Select visible",
+                )
+                .on_click(cx.listener(|this, _, _, cx| this.save_visible_screenshot(cx))),
             )
             .child(
                 kind(
                     "screenshot-full-page",
                     IconName::ScrollText,
-                    "Save full page",
+                    "Select full page",
                 )
                 .on_click(cx.listener(|this, _, _, cx| this.save_full_page_screenshot(cx))),
             )
