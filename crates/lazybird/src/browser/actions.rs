@@ -2,8 +2,8 @@ use gpui::{ClipboardItem, Window, prelude::*};
 
 use super::{
     Browser, CloseDevTools, CloseTab, CopySystemInfo, FocusLocation, GoBack, GoForward, NewTab,
-    NextTab, OpenDevTools, OpenLadybirdWebsite, OpenSettings, PreviousTab, Reload, ResetZoom,
-    ShowDownloads, ShowExtensions, ShowHistory, Stop, ToggleBookmarksBar, ToggleSidebar,
+    NextTab, OpenDevTools, OpenLadybirdWebsite, OpenSettings, PreviousTab, Reload, ReportIssue,
+    ResetZoom, ShowDownloads, ShowExtensions, ShowHistory, Stop, ToggleBookmarksBar, ToggleSidebar,
     ViewSource, ZoomIn, ZoomOut,
 };
 use crate::engine::{ShowBookmarksBar, Zoom};
@@ -149,6 +149,19 @@ impl Browser {
         let info = crate::system_info::system_info(window, cx);
         cx.write_to_clipboard(ClipboardItem::new_string(info));
         self.show_notice("Copied the system info", None, window, cx);
+    }
+
+    pub(super) fn report_issue(
+        &mut self,
+        _: &ReportIssue,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_tab(
+            "https://github.com/lazybird-browser/lazybird/issues/new/choose",
+            window,
+            cx,
+        );
     }
 
     pub(super) fn open_settings(

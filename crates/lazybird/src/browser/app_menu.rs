@@ -9,7 +9,7 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, CloseDevTools, CopySystemInfo, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools,
-    OpenSettings, Privacy, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource,
+    OpenSettings, Privacy, ReportIssue, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource,
     page_popups::Entry, tabs::on_browser, toolbar_button,
 };
 use crate::{
@@ -20,8 +20,6 @@ use crate::{
 
 /// The width leaves room for the controls of the zoom row and for the shortcuts.
 const MENU_WIDTH: f32 = 260.;
-
-const NEW_ISSUE_URL: &str = "https://github.com/lazybird-browser/lazybird/issues/new/choose";
 
 #[derive(Default)]
 pub(super) struct AppMenu {
@@ -273,7 +271,7 @@ impl Browser {
         entries.push(Entry::item(
             "Report an Issue",
             on_browser(&browser, |this, window, cx| {
-                this.open_tab(NEW_ISSUE_URL, window, cx)
+                this.report_issue(&ReportIssue, window, cx)
             }),
         ));
         entries.push(

@@ -1,4 +1,4 @@
-use gpui::{Platform as _, TestAppContext};
+use gpui::{MenuItem, Platform as _, TestAppContext};
 
 use super::BrowserTest;
 use crate::{
@@ -299,4 +299,34 @@ fn the_browser_menu_opens_the_issue_templates_in_a_new_tab(cx: &mut TestAppConte
             if text == "https://github.com/lazybird-browser/lazybird/issues/new/choose"
     )));
     assert_eq!(test.tabs().len(), 2);
+}
+
+#[gpui::test]
+fn the_menu_bar_opens_the_issue_templates_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let menus = test
+        .read(|_, cx| cx.get_menus())
+        .expect("the menus are set");
+    let items: Vec<_> = menus[0]
+        .items
+        .iter()
+        .filter_map(|item| match item {
+            MenuItem::Action { name, action, .. } => Some((name.as_ref(), action)),
+            _ => None,
+        })
+        .collect();
+    let copy = items
+        .iter()
+        .position(|(name, _)| *name == "Copy System Info")
+        .expect("the Lazybird menu copies the system info");
+    let (name, action) = items[copy + 1];
+    assert_eq!(name, "Report an Issue");
+    test.cx
+        .update(|window, cx| window.dispatch_action(action.boxed_clone(), cx));
+    test.cx.run_until_parked();
+    assert!(test.commands().iter().any(|command| matches!(
+        command,
+        Command::CreateTab { text, .. }
+            if text == "https://github.com/lazybird-browser/lazybird/issues/new/choose"
+    )));
 }

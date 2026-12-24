@@ -59,7 +59,7 @@ use crate::{
         CopySystemInfo, Cut, FindInPage, FindNext, FindPrevious, FocusLocation, GoBack, GoForward,
         Minimize, NeverShowBookmarksBar, NewPrivateWindow, NewTab, NewWindow, NextTab,
         OpenDevTools, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload,
-        ReopenClosedTab, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
+        ReopenClosedTab, ReportIssue, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
         ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
         TakeScreenshot, ToggleBookmark, ToggleBookmarksBar, ToggleReaderView, ToggleSidebar,
         ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
@@ -280,6 +280,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         app_items.push(MenuItem::action("Check for Updates…", CheckForUpdates));
     }
     app_items.push(MenuItem::action("Copy System Info", CopySystemInfo));
+    app_items.push(MenuItem::action("Report an Issue", ReportIssue));
     cx.set_menus([
         Menu::new("Lazybird").items(app_items.into_iter().chain([
             MenuItem::separator(),

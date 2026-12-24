@@ -106,6 +106,7 @@ actions!(
         Redo,
         OpenLadybirdWebsite,
         CopySystemInfo,
+        ReportIssue,
         Minimize,
         AlwaysShowBookmarksBar,
         ShowBookmarksBarOnNewTabPage,
@@ -1176,6 +1177,7 @@ impl Browser {
             .on_action(cx.listener(Self::toggle_reader_view))
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(cx.listener(Self::copy_system_info))
+            .on_action(cx.listener(Self::report_issue))
             .on_action(cx.listener(Self::open_settings))
             .on_action(cx.listener(Self::view_source))
             .on_action(cx.listener(Self::open_devtools))
