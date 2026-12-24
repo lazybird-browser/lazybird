@@ -900,7 +900,7 @@ impl Browser {
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
-                this.focus_page(window, cx);
+                this.focus_active_tab(window, cx);
             }))
             .on_mouse_down(
                 MouseButton::Middle,
@@ -970,7 +970,7 @@ impl Browser {
             }))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
-                this.focus_page(window, cx);
+                this.focus_active_tab(window, cx);
             }))
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                 this.tab_hovered(id, *hovered, window, cx)
@@ -1092,7 +1092,7 @@ impl Browser {
             .child(self.render_badged_tab_icon(tab, theme, cx))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.activate_tab(id, window, cx);
-                this.focus_page(window, cx);
+                this.focus_active_tab(window, cx);
             }))
             .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                 this.tab_hovered(id, *hovered, window, cx)

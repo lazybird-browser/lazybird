@@ -1026,6 +1026,15 @@ impl Browser {
         }
     }
 
+    /// The new tab page is for typing a location, so it gives the location bar the keyboard each time it shows.
+    pub(super) fn focus_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.active_tab_is_new_tab_page() {
+            self.focus_location_bar(window, cx);
+        } else {
+            self.focus_page(window, cx);
+        }
+    }
+
     fn focus_location_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let focus_handle = self.location_bar.focus_handle(cx);
         window.focus(&focus_handle, cx);
@@ -1070,6 +1079,7 @@ impl Browser {
         let next = (index as isize + offset).rem_euclid(count) as usize;
         let next = self.tabs[next].id;
         self.activate_tab(next, window, cx);
+        self.focus_active_tab(window, cx);
     }
 
     /// Saves only after the state stops changing for a moment. For example, the state changes all the time while the

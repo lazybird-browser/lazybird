@@ -85,7 +85,7 @@ impl Browser {
         };
         if let Some(tab) = tab.map(|tab| tab.id) {
             self.activate_tab(tab, window, cx);
-            self.focus_page(window, cx);
+            self.focus_active_tab(window, cx);
         }
     }
 
@@ -208,7 +208,7 @@ impl Browser {
         match existing {
             Some(tab) => {
                 self.activate_tab(tab, window, cx);
-                self.focus_page(window, cx);
+                self.focus_active_tab(window, cx);
             }
             None => self.open_tab(url, window, cx),
         }

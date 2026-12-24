@@ -362,3 +362,29 @@ fn an_extension_makes_a_tab_current(cx: &mut TestAppContext) {
         "the engine hears that the tab shows"
     );
 }
+
+impl BrowserTest {
+    fn location_bar_has_keyboard(&mut self) -> bool {
+        self.update(|browser, window, cx| browser.location_bar.read(cx).is_focused(window, cx))
+    }
+}
+
+#[gpui::test]
+fn going_back_to_a_new_tab_page_gives_the_location_bar_the_keyboard(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let page = test.active_tab();
+    test.keys("secondary-t");
+    let new_tab = test.active_tab();
+    assert!(test.location_bar_has_keyboard());
+
+    test.click(&format!("tab-{page}"));
+    assert!(!test.location_bar_has_keyboard());
+
+    test.click(&format!("tab-{new_tab}"));
+    assert!(test.location_bar_has_keyboard());
+
+    test.keys("ctrl-tab");
+    assert!(!test.location_bar_has_keyboard());
+    test.keys("ctrl-tab");
+    assert!(test.location_bar_has_keyboard());
+}

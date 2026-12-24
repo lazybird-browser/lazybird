@@ -253,7 +253,7 @@ impl Browser {
                 return;
             };
             self.activate_tab(next, window, cx);
-            self.focus_page(window, cx);
+            self.focus_active_tab(window, cx);
         }
         if let Some(engine) = &self.engine {
             engine.unload_tab(tab);

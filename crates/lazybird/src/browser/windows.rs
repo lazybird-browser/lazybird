@@ -194,7 +194,7 @@ impl Browser {
                 self.tabs.push(new_tab);
                 if activate || self.active_tab.is_none() {
                     self.activate_tab(tab, window, cx);
-                    self.focus_page(window, cx);
+                    self.focus_active_tab(window, cx);
                 }
                 cx.notify();
             }
@@ -260,11 +260,7 @@ impl Browser {
         match active_tab {
             Some(tab) => {
                 self.activate_tab(tab, window, cx);
-                if self.active_tab_is_new_tab_page() {
-                    self.focus_location_bar(window, cx);
-                } else {
-                    self.focus_page(window, cx);
-                }
+                self.focus_active_tab(window, cx);
             }
             None => self.open_tab("", window, cx),
         }
@@ -378,7 +374,7 @@ impl Browser {
         let id = moved.0.id;
         self.insert_moved_tab(moved, None);
         self.activate_tab(id, window, cx);
-        self.focus_page(window, cx);
+        self.focus_active_tab(window, cx);
         cx.notify();
     }
 
