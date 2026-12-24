@@ -1,10 +1,10 @@
-use gpui::{Window, prelude::*};
+use gpui::{ClipboardItem, Window, prelude::*};
 
 use super::{
-    Browser, CloseDevTools, CloseTab, FocusLocation, GoBack, GoForward, NewTab, NextTab,
-    OpenDevTools, OpenLadybirdWebsite, OpenSettings, PreviousTab, Reload, ResetZoom, ShowDownloads,
-    ShowExtensions, ShowHistory, Stop, ToggleBookmarksBar, ToggleSidebar, ViewSource, ZoomIn,
-    ZoomOut,
+    Browser, CloseDevTools, CloseTab, CopySystemInfo, FocusLocation, GoBack, GoForward, NewTab,
+    NextTab, OpenDevTools, OpenLadybirdWebsite, OpenSettings, PreviousTab, Reload, ResetZoom,
+    ShowDownloads, ShowExtensions, ShowHistory, Stop, ToggleBookmarksBar, ToggleSidebar,
+    ViewSource, ZoomIn, ZoomOut,
 };
 use crate::engine::{ShowBookmarksBar, Zoom};
 
@@ -138,6 +138,17 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         self.open_tab("https://ladybird.org", window, cx);
+    }
+
+    pub(super) fn copy_system_info(
+        &mut self,
+        _: &CopySystemInfo,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let info = crate::system_info::system_info(window, cx);
+        cx.write_to_clipboard(ClipboardItem::new_string(info));
+        self.show_notice("Copied the system info", None, window, cx);
     }
 
     pub(super) fn open_settings(

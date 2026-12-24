@@ -118,6 +118,16 @@ DEBIAN_PACKAGES = {
 }
 
 
+def build_environment():
+    """Names the commit for the app's system info. A copy of the source without Git has none."""
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=LAZYBIRD_ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+    )
+    if commit.returncode != 0:
+        return dict(os.environ)
+    return {**os.environ, "LAZYBIRD_COMMIT": commit.stdout.strip()}
+
+
 def run(*command, **kwargs):
     subprocess.check_call([str(part) for part in command], **kwargs)
 
@@ -306,7 +316,7 @@ def main():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
     print("Building Lazybird...")
-    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT)
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment())
 
     bundle = args.output / "Lazybird"
     print(f"Putting {bundle} together...")

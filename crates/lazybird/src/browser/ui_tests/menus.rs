@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{Platform as _, TestAppContext};
 
 use super::BrowserTest;
 use crate::{
@@ -259,4 +259,31 @@ fn the_items_of_extensions_show_in_the_menu(cx: &mut TestAppContext) {
             modifiers: 0
         }
     ));
+}
+
+#[gpui::test]
+fn the_browser_menu_copies_the_system_info(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.click("app-menu-button");
+    assert_eq!(
+        test.menu_labels().last().map(String::as_str),
+        Some("Settings")
+    );
+    test.choose_menu_item("Copy System Info");
+    let info = test
+        .cx
+        .platform()
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .expect("text was copied");
+    let parts: Vec<&str> = info.split(" | ").collect();
+    let version = concat!("Lazybird ", env!("CARGO_PKG_VERSION"), " (");
+    assert!(parts[0].starts_with(version), "{info}");
+    assert!(parts[1].starts_with("Ladybird "), "{info}");
+    if cfg!(target_os = "macos") {
+        assert!(parts[2].starts_with("macOS "), "{info}");
+    }
+    assert_eq!(parts[3], std::env::consts::ARCH);
+    let notice = test.read(|browser, _| browser.notice_message().map(str::to_owned));
+    assert_eq!(notice.as_deref(), Some("Copied the system info"));
 }

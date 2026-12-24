@@ -8,9 +8,9 @@ use gpui_component::{Icon, menu::PopupMenu};
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, CloseDevTools, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools, OpenSettings,
-    Privacy, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource, page_popups::Entry,
-    tabs::on_browser, toolbar_button,
+    Browser, CloseDevTools, CopySystemInfo, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools,
+    OpenSettings, Privacy, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource,
+    page_popups::Entry, tabs::on_browser, toolbar_button,
 };
 use crate::{
     engine::Zoom,
@@ -255,13 +255,6 @@ impl Browser {
                     .enabled(crate::hub::Hub::global(cx).devtools_port().is_some()),
                 ],
             ),
-            Entry::item(
-                "Settings",
-                on_browser(&browser, |this, window, cx| {
-                    this.open_settings(&OpenSettings, window, cx)
-                }),
-            )
-            .shortcut(OpenSettings),
         ]);
         if Updates::can_check(cx) {
             entries.push(Entry::item(
@@ -269,6 +262,21 @@ impl Browser {
                 Rc::new(|_, cx| Updates::check(cx)),
             ));
         }
+        entries.push(Entry::item(
+            "Copy System Info",
+            on_browser(&browser, |this, window, cx| {
+                this.copy_system_info(&CopySystemInfo, window, cx)
+            }),
+        ));
+        entries.push(
+            Entry::item(
+                "Settings",
+                on_browser(&browser, |this, window, cx| {
+                    this.open_settings(&OpenSettings, window, cx)
+                }),
+            )
+            .shortcut(OpenSettings),
+        );
 
         let button = self.app_menu.button_bounds.get();
         let position = point(button.right(), button.bottom() + px(4.));

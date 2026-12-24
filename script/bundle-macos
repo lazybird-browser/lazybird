@@ -55,6 +55,16 @@ SPARKLE_KEYCHAIN_ACCOUNT = "lazybird"
 SPARKLE_SHA256 = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
 
 
+def build_environment():
+    """Names the commit for the app's system info. A copy of the source without Git has none."""
+    commit = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=LAZYBIRD_ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+    )
+    if commit.returncode != 0:
+        return dict(os.environ)
+    return {**os.environ, "LAZYBIRD_COMMIT": commit.stdout.strip()}
+
+
 def run(*command, **kwargs):
     subprocess.check_call([str(part) for part in command], **kwargs)
 
@@ -295,7 +305,7 @@ def main():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
     print("Building Lazybird...")
-    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT)
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment())
     version = re.search(r'^version = "(.+)"', (LAZYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
 
     app = args.output / "Lazybird.app"

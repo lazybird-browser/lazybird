@@ -103,6 +103,7 @@ The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of La
 | `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing)   |
 | `LAZYBIRD_RESTORE_SESSION=1`  | Reopens the last session, as after an update, whatever the settings say |
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
+| `LAZYBIRD_COMMIT`             | The commit in Copy System Info, which the bundle scripts set     |
 | `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
 | `LAZYBIRD_NOTARY_*`           | Notarization credentials for it; `script/bundle-macos --help`    |
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Sparkle's key, for `script/bundle-macos --updates` (release.md)  |

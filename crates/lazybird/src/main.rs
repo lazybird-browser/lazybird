@@ -10,6 +10,7 @@ mod picture_in_picture;
 mod platform_text;
 mod profile;
 mod session;
+mod system_info;
 mod tab_groups;
 mod theme;
 mod ui_state;
@@ -54,14 +55,14 @@ use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
 
 use crate::{
     browser::{
-        AlwaysShowBookmarksBar, BrowseThemes, Browser, CloseDevTools, CloseTab, Copy, Cut,
-        FindInPage, FindNext, FindPrevious, FocusLocation, GoBack, GoForward, Minimize,
-        NeverShowBookmarksBar, NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools,
-        OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab,
-        ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage,
-        ShowDownloads, ShowExtensions, ShowHistory, Stop, TakeScreenshot, ToggleBookmark,
-        ToggleBookmarksBar, ToggleReaderView, ToggleSidebar, ToggleSplitView, Undo, ViewSource,
-        ZoomIn, ZoomOut,
+        AlwaysShowBookmarksBar, BrowseThemes, Browser, CloseDevTools, CloseTab, Copy,
+        CopySystemInfo, Cut, FindInPage, FindNext, FindPrevious, FocusLocation, GoBack, GoForward,
+        Minimize, NeverShowBookmarksBar, NewPrivateWindow, NewTab, NewWindow, NextTab,
+        OpenDevTools, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload,
+        ReopenClosedTab, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
+        ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
+        TakeScreenshot, ToggleBookmark, ToggleBookmarksBar, ToggleReaderView, ToggleSidebar,
+        ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
     },
     engine::ShowBookmarksBar,
 };
@@ -278,6 +279,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
     if updates::Updates::can_check(cx) {
         app_items.push(MenuItem::action("Check for Updates…", CheckForUpdates));
     }
+    app_items.push(MenuItem::action("Copy System Info", CopySystemInfo));
     cx.set_menus([
         Menu::new("Lazybird").items(app_items.into_iter().chain([
             MenuItem::separator(),
