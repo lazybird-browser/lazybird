@@ -1,0 +1,52 @@
+name: Report a bug
+description: Something in Lazybird doesn't work as it should.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Describe the problem in 1 or 2 short sentences.
+      placeholder: When I … in Lazybird, …
+    validations:
+      required: true
+  - type: input
+    id: system-info
+    attributes:
+      label: System info
+      description: |
+        Choose **Copy System Info** in Lazybird's menu (☰, or **Lazybird** in the menu bar on macOS), and paste it here.
+        If your version doesn't have it or Lazybird doesn't start, write your Lazybird version and operating system.
+      placeholder: Lazybird 2026.12.0 (1a2b3c4d5e) | macOS 27.0 | …
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: Steps to reproduce
+      description: List the exact steps that show the problem. If it happens on a certain page, include its URL.
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected-behavior
+    attributes:
+      label: Expected behavior
+      description: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: actual-behavior
+    attributes:
+      label: Actual behavior
+      description: What happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recordings
+      description: Drag and drop any that show the problem.

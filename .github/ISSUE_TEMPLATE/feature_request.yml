@@ -1,0 +1,16 @@
+name: Request a feature
+description: Suggest something new, or a change to how Lazybird works.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: What would you like Lazybird to do, and when would you use it?
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Examples
+      description: If another browser or app does this well, name it. Links, screenshots and sketches help too.
