@@ -198,7 +198,6 @@ impl Browser {
                     .px_2()
                     .py_1()
                     .rounded_md()
-                    .cursor_pointer()
                     .hover(|this| this.bg(theme.hover))
                     .when(selected, |this| this.bg(theme.selection))
                     .child(div().w(px(14.)).flex_none().when(selected, |this| {
@@ -350,7 +349,6 @@ impl Browser {
                             .items_center()
                             .justify_center()
                             .rounded_md()
-                            .cursor_pointer()
                             .text_color(theme.muted_text)
                             .hover(|this| this.bg(theme.hover))
                             .child(Icon::new(IconName::X).size(px(14.)))

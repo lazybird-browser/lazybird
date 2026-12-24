@@ -320,7 +320,6 @@ impl Browser {
                 .items_center()
                 .justify_center()
                 .rounded_md()
-                .cursor_pointer()
                 .when(on, |this| {
                     this.bg(theme.accent.opacity(0.25)).text_color(theme.accent)
                 })
@@ -341,8 +340,7 @@ impl Browser {
                 .justify_center()
                 .rounded_md()
                 .when(enabled, |this| {
-                    this.cursor_pointer()
-                        .text_color(theme.text)
+                    this.text_color(theme.text)
                         .hover(|this| this.bg(theme.hover))
                 })
                 .when(!enabled, |this| {

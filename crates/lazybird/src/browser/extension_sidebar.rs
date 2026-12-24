@@ -455,7 +455,6 @@ impl Browser {
                     .items_center()
                     .justify_center()
                     .rounded_md()
-                    .cursor_pointer()
                     .hover(|this| this.bg(theme.hover))
                     .child(
                         Icon::new(IconName::X)

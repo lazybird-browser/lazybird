@@ -830,7 +830,6 @@ impl Browser {
                                     } else {
                                         theme.border
                                     })
-                                    .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.pick_swatch(tab_id, color, window, cx)
                                     }))

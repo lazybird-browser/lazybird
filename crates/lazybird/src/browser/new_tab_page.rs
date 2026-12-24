@@ -199,7 +199,6 @@ impl Browser {
                 .items_center()
                 .gap_2()
                 .rounded_xl()
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.text.opacity(0.06)))
                 .child(
                     div()
@@ -372,7 +371,6 @@ impl Browser {
                     .items_center()
                     .justify_center()
                     .rounded_full()
-                    .cursor_pointer()
                     .text_color(theme.muted_text)
                     .hover(|this| this.bg(theme.text.opacity(0.08)).text_color(theme.text))
                     .child(

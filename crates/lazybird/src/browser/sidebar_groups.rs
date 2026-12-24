@@ -312,7 +312,6 @@ impl Browser {
                 .flex()
                 .items_center()
                 .rounded_md()
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.hover))
                 .child(label)
         };
@@ -355,7 +354,6 @@ impl Browser {
                                     .flex_none()
                                     .rounded_full()
                                     .bg(color.hsla())
-                                    .cursor_pointer()
                                     .border_2()
                                     .border_color(if is_selected {
                                         theme.text

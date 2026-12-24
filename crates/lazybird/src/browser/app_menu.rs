@@ -151,7 +151,6 @@ impl Browser {
                 .when(actionable, |this| {
                     this.bg(theme.accent)
                         .text_color(gpui::white())
-                        .cursor_pointer()
                         .hover(|this| this.opacity(0.85))
                 })
                 .when(!actionable, |this| {
@@ -302,9 +301,7 @@ fn zoom_row(browser: &WeakEntity<Browser>, theme: Theme, cx: &mut App) -> AnyEle
             .items_center()
             .justify_center()
             .rounded_md()
-            .when(enabled, |this| {
-                this.cursor_pointer().hover(|this| this.bg(theme.hover))
-            })
+            .when(enabled, |this| this.hover(|this| this.bg(theme.hover)))
             .when(!enabled, |this| this.opacity(0.5))
             .child(child)
             .on_click(move |_, _, cx| {

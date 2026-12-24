@@ -458,7 +458,6 @@ impl LocationBar {
                 .justify_center()
                 .rounded_md()
                 .text_color(theme.muted_text)
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
                 .child(Icon::new(IconName::SlidersHorizontal).size(px(14.)))
                 .child(
@@ -513,7 +512,6 @@ impl LocationBar {
                 } else {
                     theme.muted_text
                 })
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
                 .child(Icon::new(IconName::BookOpen).size(px(14.)))
                 .tooltip(move |window, cx| {
@@ -553,7 +551,6 @@ impl LocationBar {
                 .bg(theme.hover)
                 .text_xs()
                 .text_color(theme.muted_text)
-                .cursor_pointer()
                 .hover(|this| this.text_color(theme.text))
                 .child(percent)
                 .tooltip(move |window, cx| {
@@ -598,7 +595,6 @@ impl LocationBar {
             } else {
                 theme.muted_text
             })
-            .cursor_pointer()
             .hover(|this| this.bg(theme.hover).text_color(theme.text))
             .child(Icon::new(IconName::Star).size(px(14.)))
             .tooltip(move |window, cx| {
@@ -733,7 +729,6 @@ impl LocationBar {
                     .items_center()
                     .gap_2()
                     .rounded_md()
-                    .cursor_pointer()
                     .when(is_selected, |this| this.bg(theme.accent.opacity(0.2)))
                     .when(!is_selected, |this| this.hover(|this| this.bg(theme.hover)))
                     .child(

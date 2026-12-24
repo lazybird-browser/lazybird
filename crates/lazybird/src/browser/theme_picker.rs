@@ -368,7 +368,6 @@ impl Browser {
                 .items_center()
                 .gap_2()
                 .rounded_md()
-                .cursor_pointer()
                 .when(is_selected, |this| this.bg(theme.accent.opacity(0.2)))
                 .when(!is_selected, |this| this.hover(|this| this.bg(theme.hover)))
                 .child(
@@ -453,7 +452,6 @@ impl Browser {
                 .border_color(theme.border)
                 .text_size(px(12.))
                 .text_color(theme.accent)
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.hover))
                 .child(Icon::new(IconName::Search).size(px(12.)))
                 .child("Browse Zed themes\u{2026}")

@@ -620,7 +620,6 @@ impl PictureInPicture {
                     .items_center()
                     .justify_center()
                     .rounded(row_height / 2.)
-                    .cursor_pointer()
                     .when(selected, |this| {
                         this.bg(rgba(0xffffff40))
                             .font_weight(gpui::FontWeight::SEMIBOLD)

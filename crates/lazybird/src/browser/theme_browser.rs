@@ -400,7 +400,6 @@ impl ThemeBrowser {
             .flex()
             .items_start()
             .gap_2()
-            .cursor_pointer()
             .when(opened.is_some(), |this| this.bg(theme.selected))
             .hover(|this| this.bg(theme.hover))
             .child(
@@ -531,7 +530,6 @@ impl ThemeBrowser {
                     .flex()
                     .items_center()
                     .gap_2()
-                    .cursor_pointer()
                     .when(previewed, |this| this.bg(theme.accent.opacity(0.2)))
                     .when(!previewed, |this| this.hover(|this| this.bg(theme.hover)))
                     .child(

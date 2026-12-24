@@ -358,7 +358,6 @@ impl Browser {
                     .items_center()
                     .gap_2p5()
                     .rounded_md()
-                    .cursor_pointer()
                     .hover(|this| this.bg(theme.hover))
                     // The empty space stands in for the icons of the rows above.
                     .child(div().w(px(16.)).flex_none())
@@ -433,7 +432,6 @@ impl Browser {
                         .items_center()
                         .justify_center()
                         .rounded_md()
-                        .cursor_pointer()
                         .hover(|this| this.bg(theme.hover))
                         .child(Icon::new(IconName::ChevronLeft).size(px(14.)))
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -646,7 +644,6 @@ pub(super) fn value_button(
         .gap_1()
         .rounded_md()
         .bg(theme.hover)
-        .cursor_pointer()
         .hover(|this| this.bg(theme.selection))
         .child(label.into())
         .child(
@@ -673,9 +670,7 @@ fn link(
         } else {
             theme.muted_text
         })
-        .when(enabled, |this| {
-            this.cursor_pointer().hover(|this| this.bg(theme.hover))
-        })
+        .when(enabled, |this| this.hover(|this| this.bg(theme.hover)))
         .when(!enabled, |this| this.opacity(0.6).occlude())
         .child(label)
 }

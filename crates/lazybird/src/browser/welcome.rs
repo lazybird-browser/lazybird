@@ -376,7 +376,6 @@ impl Browser {
                 .border_2()
                 .border_color(if selected { theme.accent } else { theme.border })
                 .when(selected, |this| this.bg(theme.accent.opacity(0.12)))
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.hover))
                 .on_click(cx.listener(move |this, _, _, cx| this.choose_layout(choice, cx)))
                 .child(layout_preview(choice, theme))
@@ -724,6 +723,5 @@ fn swatch(name: &'static str, chosen: bool, theme: Theme) -> Stateful<Div> {
         } else {
             gpui::transparent_black()
         })
-        .cursor_pointer()
         .child(color)
 }

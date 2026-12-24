@@ -686,7 +686,6 @@ impl Browser {
             .items_center()
             .gap_1p5()
             .rounded_md()
-            .cursor_pointer()
             .text_color(theme.text)
             .hover(|this| this.bg(theme.hover))
             .child(icon)

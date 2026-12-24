@@ -226,7 +226,6 @@ pub(super) fn toolbar_button(
         .occlude()
         .when(enabled, |this| {
             this.text_color(theme.text)
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.hover))
         })
         .when(!enabled, |this| {

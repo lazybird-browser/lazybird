@@ -309,7 +309,6 @@ impl Browser {
                                     .items_center()
                                     .gap_2()
                                     .rounded_md()
-                                    .cursor_pointer()
                                     .hover(|this| this.bg(theme.hover))
                                     .child(
                                         div()

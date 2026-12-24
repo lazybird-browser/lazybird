@@ -97,8 +97,7 @@ impl Browser {
                     .text_size(px(12.))
                     .text_color(theme.muted_text)
                     .when(has_finished, |this| {
-                        this.cursor_pointer()
-                            .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                        this.hover(|this| this.bg(theme.hover).text_color(theme.text))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.downloads.read(cx).clear_finished()
                             }))
@@ -137,7 +136,6 @@ impl Browser {
             .flex()
             .items_center()
             .rounded_md()
-            .cursor_pointer()
             .hover(|this| this.bg(theme.hover))
             .child("Show All Downloads")
             .on_click(cx.listener(|this, _, window, cx| this.show_all_downloads(window, cx)));
@@ -237,7 +235,6 @@ impl Browser {
                 .items_center()
                 .justify_center()
                 .rounded_md()
-                .cursor_pointer()
                 .text_color(theme.muted_text)
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
                 .child(Icon::new(icon).size(px(15.)))
@@ -268,8 +265,7 @@ impl Browser {
             .hover(|this| this.bg(theme.hover.opacity(0.6)))
             .when(is_done, |this| {
                 let path = path.clone();
-                this.cursor_pointer()
-                    .on_click(move |_, _, cx| cx.open_with_system(&path))
+                this.on_click(move |_, _, cx| cx.open_with_system(&path))
             })
             .child(
                 div()

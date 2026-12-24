@@ -670,7 +670,6 @@ impl Browser {
                             .id("notice-show-in-finder")
                             .flex_none()
                             .text_color(theme.accent)
-                            .cursor_pointer()
                             .child(crate::platform_text::SHOW_IN_FILE_MANAGER)
                             .on_click(move |_, _, cx| cx.reveal_path(&path)),
                     )
@@ -680,7 +679,6 @@ impl Browser {
                         .id("notice-close")
                         .flex_none()
                         .text_color(theme.muted_text)
-                        .cursor_pointer()
                         .child("✕")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.notice = None;

@@ -514,7 +514,6 @@ impl Browser {
                     .px_2()
                     .py_1p5()
                     .rounded_md()
-                    .cursor_pointer()
                     .hover(|this| this.bg(theme.hover))
                     .child("Manage Extensions")
                     .on_click(cx.listener(|this, _, window, cx| {
@@ -562,7 +561,6 @@ impl Browser {
                 .items_center()
                 .justify_center()
                 .rounded_md()
-                .cursor_pointer()
                 .hover(|this| this.bg(theme.selection))
                 .child(icon.size(px(14.)))
         };
@@ -581,9 +579,7 @@ impl Browser {
             .items_center()
             .gap_2p5()
             .rounded_md()
-            .when(enabled, |this| {
-                this.cursor_pointer().hover(|this| this.bg(theme.hover))
-            })
+            .when(enabled, |this| this.hover(|this| this.bg(theme.hover)))
             .child(
                 div()
                     .size(px(24.))
@@ -717,7 +713,7 @@ impl Browser {
                         .rounded_md()
                         .occlude()
                         .when(extension.enabled, |this| {
-                            this.cursor_pointer().hover(|this| this.bg(theme.hover))
+                            this.hover(|this| this.bg(theme.hover))
                         })
                         .when(!extension.enabled, |this| this.opacity(0.4))
                         .child(icon)

@@ -1180,7 +1180,6 @@ impl Browser {
                 .text_color(theme.text)
                 .text_size(px(13.))
                 .font_weight(gpui::FontWeight::MEDIUM)
-                .cursor_pointer()
                 .hover(|this| this.border_color(theme.accent).bg(theme.hover))
                 .child(Icon::new(icon).size(px(28.)))
                 .child(label)

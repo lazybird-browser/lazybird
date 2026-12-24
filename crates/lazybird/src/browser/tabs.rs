@@ -427,7 +427,6 @@ impl Browser {
             badge
                 .id(("tab-icon-audio", id))
                 .debug_selector(move || format!("tab-icon-audio-{id}"))
-                .cursor_pointer()
                 .text_color(theme.text)
                 .child(
                     Icon::new(if tab.muted {
