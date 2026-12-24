@@ -57,6 +57,7 @@
 		#controls?: OrbitControls;
 		#resizeObserver?: ResizeObserver;
 		#themeObserver?: MutationObserver;
+		#visibilityObserver?: IntersectionObserver;
 
 		connectedCallback() {
 			const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -130,9 +131,14 @@
 			);
 
 			const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+			// The scene's own clock, which stands still while the scene is off screen: a jump in time would
+			// knock the liquid about.
+			let seconds = 0;
 			let lastMilliseconds: number | undefined;
-			renderer.setAnimationLoop((milliseconds) => {
-				const seconds = milliseconds / 1000;
+			const draw = (milliseconds: number) => {
+				const deltaSeconds = (milliseconds - (lastMilliseconds ?? milliseconds)) / 1000;
+				lastMilliseconds = milliseconds;
+				seconds += deltaSeconds;
 				const { clientWidth: width, clientHeight: height } = this;
 
 				if (stage) {
@@ -145,7 +151,7 @@
 					stage.liquid?.update(
 						angle,
 						seconds,
-						seconds - (lastMilliseconds ?? milliseconds) / 1000,
+						deltaSeconds,
 						reduceMotion.matches
 							? { climb: 0, inBottle: 1 }
 							: {
@@ -155,18 +161,25 @@
 					);
 					stage.water?.update(seconds, reduceMotion.matches ? [] : ripples(cycleSeconds));
 				}
-				lastMilliseconds = milliseconds;
 
 				controls.update();
 				marquee.layout(width, height, rowShare * height, LETTER_HEIGHT * height);
 				marquee.update(reduceMotion.matches ? 0 : seconds);
 				renderer.render(scene, camera);
+			};
+
+			this.#visibilityObserver = new IntersectionObserver((entries) => {
+				const isVisible = entries.at(-1)?.isIntersecting ?? false;
+				lastMilliseconds = undefined;
+				renderer.setAnimationLoop(isVisible ? draw : null);
 			});
+			this.#visibilityObserver.observe(this);
 		}
 
 		disconnectedCallback() {
 			this.#resizeObserver?.disconnect();
 			this.#themeObserver?.disconnect();
+			this.#visibilityObserver?.disconnect();
 			this.#controls?.dispose();
 			this.#renderer?.setAnimationLoop(null);
 			this.#marquee?.dispose();

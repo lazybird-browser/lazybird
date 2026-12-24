@@ -1,0 +1,57 @@
+---
+// The big download button for the system the visitor is on, or macOS's when it isn't known. Phones get a link to the
+// download page.
+import { latestRelease } from '../../releases';
+import BigDownload from './BigDownload.astro';
+import VisitorSystem from './VisitorSystem.astro';
+
+const release = await latestRelease();
+const diskImage = release?.downloads.find(({ system }) => system === 'macos');
+const appImage = release?.downloads.find(({ format }) => format === 'AppImage');
+---
+
+<VisitorSystem />
+<div data-system="macOS">
+	<BigDownload
+		title="Download for macOS"
+		icon="apple"
+		note="macOS 14.4 or newer"
+		release={release}
+		download={diskImage}
+	/>
+</div>
+<div data-system="Linux">
+	<BigDownload
+		title="Download for Linux"
+		icon="linux"
+		note="AppImage"
+		release={release}
+		download={appImage}
+	/>
+</div>
+<div data-system="Windows">
+	<BigDownload title="Download for Windows" icon="seti:windows" />
+</div>
+<div data-system="Phone">
+	<BigDownload
+		title="Download Lazybird"
+		icon="right-arrow"
+		note="For macOS and Linux"
+		href="/downloads/"
+	/>
+</div>
+
+<style>
+	[data-system='Linux'],
+	[data-system='Windows'],
+	[data-system='Phone'],
+	:global([data-visitor-system]) [data-system='macOS'] {
+		display: none;
+	}
+
+	:global([data-visitor-system='Linux']) [data-system='Linux'],
+	:global([data-visitor-system='Windows']) [data-system='Windows'],
+	:global([data-visitor-system='Phone']) [data-system='Phone'] {
+		display: block;
+	}
+</style>

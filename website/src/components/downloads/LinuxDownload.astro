@@ -1,0 +1,127 @@
+---
+import { Code, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+import type { Release } from '../../releases';
+import BigDownload from './BigDownload.astro';
+import Checksum from './Checksum.astro';
+import CloneAndRun from './CloneAndRun.astro';
+import ReleaseInfo from './ReleaseInfo.astro';
+
+interface Props {
+	release: Release | null;
+}
+
+const { release } = Astro.props;
+
+/** The release's file that ends in `suffix`, and its name for the commands, with a `*` for the version until there is one. */
+function linuxPackage(suffix: string) {
+	const download = release?.downloads.find(
+		({ system, fileName }) => system === 'linux' && fileName.endsWith(suffix),
+	);
+	return { download, fileName: download?.fileName ?? `Lazybird-*-linux-x86_64${suffix}` };
+}
+
+const appImage = linuxPackage('.AppImage');
+const deb = linuxPackage('.deb');
+const rpm = linuxPackage('.rpm');
+const tarball = linuxPackage('.tar.gz');
+
+const LADYBIRD_BUILD_INSTRUCTIONS =
+	'https://github.com/LadybirdBrowser/ladybird/blob/master/Documentation/BuildInstructionsLadybird.md';
+---
+
+<Tabs>
+	<TabItem label="AppImage (any)">
+		<BigDownload
+			title="Download AppImage"
+			icon="linux"
+			release={release}
+			download={appImage.download}
+		/>
+		<ReleaseInfo release={release} download={appImage.download} />
+		<p>Self updating.</p>
+		<Steps>
+			<ol>
+				<li>
+					Make it executable:
+					<Code code={`chmod +x ${appImage.fileName}`} lang="sh" />
+				</li>
+				<li>
+					Open Lazybird:
+					<Code code={`./${appImage.fileName}`} lang="sh" />
+				</li>
+			</ol>
+		</Steps>
+		<Checksum download={appImage.download} command="sha256sum" />
+		<p>Requires glibc 2.44 or newer, and Wayland or X11 with Vulkan.</p>
+	</TabItem>
+	<TabItem label=".deb (Ubuntu and Debian)">
+		<BigDownload title="Download .deb" icon="linux" release={release} download={deb.download} />
+		<ReleaseInfo release={release} download={deb.download} />
+		<Steps>
+			<ol>
+				<li>
+					Install it:
+					<Code code={`sudo apt install ./${deb.fileName}`} lang="sh" />
+				</li>
+				<li>Open Lazybird from your applications menu.</li>
+			</ol>
+		</Steps>
+		<Checksum download={deb.download} command="sha256sum" />
+		<p>Requires Ubuntu 26.10 or newer, or Debian testing, and Wayland or X11 with Vulkan.</p>
+	</TabItem>
+	<TabItem label=".rpm (Fedora)">
+		<BigDownload title="Download .rpm" icon="linux" release={release} download={rpm.download} />
+		<ReleaseInfo release={release} download={rpm.download} />
+		<Steps>
+			<ol>
+				<li>
+					Install it:
+					<Code code={`sudo dnf install ./${rpm.fileName}`} lang="sh" />
+				</li>
+				<li>Open Lazybird from your applications menu.</li>
+			</ol>
+		</Steps>
+		<Checksum download={rpm.download} command="sha256sum" />
+		<p>Requires Fedora 45 or newer, and Wayland or X11 with Vulkan.</p>
+	</TabItem>
+	<TabItem label=".tar.gz (any)">
+		<BigDownload
+			title="Download .tar.gz"
+			icon="linux"
+			release={release}
+			download={tarball.download}
+		/>
+		<ReleaseInfo release={release} download={tarball.download} />
+		<Steps>
+			<ol>
+				<li>
+					Unpack it:
+					<Code code={`tar -xzf ${tarball.fileName}`} lang="sh" />
+				</li>
+				<li>
+					Open Lazybird:
+					<Code code={`./Lazybird/bin/lazybird`} lang="sh" />
+				</li>
+			</ol>
+		</Steps>
+		<Checksum download={tarball.download} command="sha256sum" />
+		<p>Requires glibc 2.44 or newer, and Wayland or X11 with Vulkan.</p>
+	</TabItem>
+</Tabs>
+
+<h2 id="build-from-source-linux">Build from source</h2>
+<Steps>
+	<ol>
+		<li>
+			Install <a href="https://mise.jdx.dev">mise</a> and the packages in{' '}
+			<a href={LADYBIRD_BUILD_INSTRUCTIONS}>Ladybird’s build instructions</a>.
+		</li>
+		<li>
+			<CloneAndRun />
+		</li>
+		<li>
+			To make a <code>Lazybird</code> folder with everything in it, run{' '}
+			<code>mise run bundle:linux</code>.
+		</li>
+	</ol>
+</Steps>

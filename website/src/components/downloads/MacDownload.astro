@@ -1,0 +1,53 @@
+---
+import { Steps } from '@astrojs/starlight/components';
+import type { Release } from '../../releases';
+import BigDownload from './BigDownload.astro';
+import Checksum from './Checksum.astro';
+import CloneAndRun from './CloneAndRun.astro';
+import ReleaseInfo from './ReleaseInfo.astro';
+
+interface Props {
+	release: Release | null;
+}
+
+const { release } = Astro.props;
+const diskImage = release?.downloads.find((download) => download.system === 'macos');
+---
+
+<BigDownload
+	title="Download for macOS"
+	icon="apple"
+	note="macOS 14.4 or newer"
+	release={release}
+	download={diskImage}
+/>
+<ReleaseInfo release={release} download={diskImage} />
+
+<Steps>
+	<ol>
+		<li>
+			Open the <code>.dmg</code> file.
+		</li>
+		<li>Drag Lazybird into Applications.</li>
+		<li>Open Lazybird.</li>
+	</ol>
+</Steps>
+
+<Checksum download={diskImage} command="shasum -a 256" />
+
+<p>Requires macOS 14.4 or newer. Intel Macs are not supported.</p>
+
+<h2 id="build-from-source-macos">Build from source</h2>
+<Steps>
+	<ol>
+		<li>
+			Install <a href="https://mise.jdx.dev">mise</a> and Xcode 26 or later.
+		</li>
+		<li>
+			<CloneAndRun />
+		</li>
+		<li>
+			To make a <code>Lazybird.app</code>, run <code>mise run bundle</code>.
+		</li>
+	</ol>
+</Steps>

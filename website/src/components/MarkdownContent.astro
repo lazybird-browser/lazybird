@@ -3,9 +3,9 @@
 import Default from '@astrojs/starlight/components/MarkdownContent.astro';
 import { getCollection } from 'astro:content';
 
-const releaseNotes = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/release-notes`;
 const noReleaseNotes =
-	Astro.url.pathname.startsWith(releaseNotes) && (await getCollection('changelogs')).length === 0;
+	Astro.url.pathname.startsWith('/release-notes') &&
+	(await getCollection('changelogs')).length === 0;
 ---
 
 <Default>

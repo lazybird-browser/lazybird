@@ -6,9 +6,10 @@ hero:
   title: Lazybird
   tagline: Open source web browser powered by Ladybird and GPUI.
   actions:
-    - text: Download Lazybird
+    - text: All downloads
       link: /downloads/
       icon: right-arrow
+      variant: minimal
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
@@ -180,22 +181,33 @@ import tabs_full_sidebar from '../../assets/screenshots/tabs-full-sidebar.png';
 	</Card>
 </CardGrid>
 
-Everything else:
-- **History, downloads, bookmarks**
-- **Find in page (with regex!)**
-- **Pinned tabs**
-- **Built-in content blocking**
-  - You probably don't need ublock!
-- **Built-in search engines**
-- **Developer tools**
-- **Automatic tab unloading**
-- **Passkeys**
-- **Private browsing**
-- **Mute/unmute tabs**
-- **Trackpad back/forward navigation and zoom**
-- **Screen sharing**
-- **Automatic updates**
-- **macOS-only features, for now:**
-  - Look Up definitions
-  - Pointer lock (i.e. when playing games)
-  - Spellcheck
+## Everything else
+
+<CardGrid>
+	<Card title="Browsing" icon="magnifier">
+		- History, downloads, bookmarks
+		- Find in page (with regex!)
+		- Built-in search engines
+		- Trackpad back/forward navigation and zoom
+		- Screen sharing
+		- Developer tools
+	</Card>
+	<Card title="Privacy and security" icon="padlock">
+		- Built-in content blocking
+			- You probably don't need ublock!
+		- Private browsing
+		- Passkeys
+		- Automatic updates
+	</Card>
+	<Card title="Tabs" icon="window">
+		- Pinned tabs
+		- Mute/unmute tabs
+		- Automatic tab unloading
+	</Card>
+	<Card title="macOS-only" icon="apple">
+	    (For now...)
+		- Look Up definitions
+		- Pointer lock (i.e. when playing games)
+		- Spellcheck
+	</Card>
+</CardGrid>

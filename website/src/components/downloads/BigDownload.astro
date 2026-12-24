@@ -1,0 +1,69 @@
+---
+import type { ComponentProps } from 'astro/types';
+import { Icon } from '@astrojs/starlight/components';
+import type { Download, Release } from '../../releases';
+
+interface Props {
+	title: string;
+	icon: ComponentProps<typeof Icon>['name'];
+	/** What to know before downloading, such as the oldest version of the system it runs on. */
+	note?: string;
+	release?: Release | null;
+	download?: Download | undefined;
+	/** Where the button goes when it isn't for one download. */
+	href?: string;
+}
+
+const { title, icon, note, release, download, href = download?.url } = Astro.props;
+const Tag = href ? 'a' : 'span';
+const details = [download?.architecture, note, download && release?.version].filter(Boolean);
+---
+
+<div class="not-content">
+	<Tag class="big-download" href={href}>
+		<Icon name={icon} size="2.25rem" />
+		<span>
+			<strong>{title}</strong>
+			<small>{href ? details.join(' · ') : 'Coming soon'}</small>
+		</span>
+	</Tag>
+</div>
+
+<style>
+	.big-download {
+		display: inline-flex;
+		align-items: center;
+		gap: 1.25rem;
+		padding: 1.25rem 2rem;
+		border-radius: 1rem;
+		background: var(--sl-color-gray-5);
+		color: var(--sl-color-gray-2);
+		line-height: var(--sl-line-height-headings);
+		text-align: start;
+		text-decoration: none;
+	}
+
+	a.big-download {
+		background: var(--sl-color-text-accent);
+		color: var(--sl-color-black);
+	}
+
+	a.big-download:hover {
+		filter: brightness(1.1);
+	}
+
+	.big-download > span {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+	}
+
+	strong {
+		font-size: var(--sl-text-2xl);
+		font-weight: 600;
+	}
+
+	small {
+		font-size: var(--sl-text-base);
+	}
+</style>

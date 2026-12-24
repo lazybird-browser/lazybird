@@ -1,24 +1,22 @@
 ---
 // Replaces Starlight's site title to show the logo from public/, which the favicon also uses.
-// Starlight's own `logo` option only takes an image from src/. The Downloads and Release notes links are here too, since
+// Starlight's own `logo` option only takes an image from src/. The Download and Release notes links are here too, since
 // Starlight's top bar has no place for links to pages, and this is the part of it that shows on narrow screens as well.
 const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
-const base = import.meta.env.BASE_URL.replace(/\/$/, '');
-const logo = `${base}/lazybird-circle.svg`;
 const path = Astro.url.pathname.replace(/\/$/, '');
 const links = [
-	{ href: `${base}/downloads/`, label: 'Downloads', current: path === `${base}/downloads` },
+	{ href: '/downloads/', label: 'Download', current: path === '/downloads' },
 	{
-		href: `${base}/release-notes/`,
+		href: '/release-notes/',
 		label: 'Release notes',
-		current: path.startsWith(`${base}/release-notes`),
+		current: path.startsWith('/release-notes'),
 	},
 ];
 ---
 
 <div class="title">
 	<a href={siteTitleHref} class="site-title">
-		<img src={logo} alt="" width="64" height="64" />
+		<img src="/lazybird-circle.svg" alt="" width="64" height="64" />
 		<span translate="no">{siteTitle}</span>
 	</a>
 	{links.map(({ href, label, current }) => (

@@ -3,15 +3,12 @@
 
 const REPOSITORY = 'lazybird-browser/lazybird';
 
-export const RELEASES_URL = `https://github.com/${REPOSITORY}/releases`;
-
 export type System = 'macos' | 'linux';
 
 export interface Download {
 	system: System;
 	architecture: string;
 	format: string;
-	description: string;
 	fileName: string;
 	url: string;
 	size: number;
@@ -40,12 +37,12 @@ interface GitHubRelease {
 	assets: GitHubAsset[];
 }
 
-const FORMATS: { suffix: string; format: string; description: string }[] = [
-	{ suffix: '.dmg', format: 'DMG', description: 'Disk image' },
-	{ suffix: '.AppImage', format: 'AppImage', description: 'Any distribution' },
-	{ suffix: '.deb', format: '.deb', description: 'Ubuntu and Debian' },
-	{ suffix: '.rpm', format: '.rpm', description: 'Fedora' },
-	{ suffix: '.tar.gz', format: '.tar.gz', description: 'Unpack and run' },
+const FORMATS: { suffix: string; format: string }[] = [
+	{ suffix: '.dmg', format: 'DMG' },
+	{ suffix: '.AppImage', format: 'AppImage' },
+	{ suffix: '.deb', format: '.deb' },
+	{ suffix: '.rpm', format: '.rpm' },
+	{ suffix: '.tar.gz', format: '.tar.gz' },
 ];
 
 const ARCHITECTURES: { pattern: RegExp; name: string }[] = [
@@ -65,7 +62,6 @@ function download(asset: GitHubAsset): Download | null {
 		architecture:
 			system === 'macos' && architecture.name === 'ARM64' ? 'Apple silicon' : architecture.name,
 		format: format.format,
-		description: format.description,
 		fileName: asset.name,
 		url: asset.browser_download_url,
 		size: asset.size,

@@ -1,0 +1,29 @@
+---
+import { Code } from '@astrojs/starlight/components';
+import type { Download } from '../../releases';
+
+interface Props {
+	download: Download | undefined;
+	/** The system's command that prints a file's SHA-256. */
+	command: string;
+}
+
+const { download, command } = Astro.props;
+---
+
+{download?.sha256 && (
+	<details>
+		<summary>Verify your download</summary>
+		<p>Run this where you downloaded the file:</p>
+		<Code code={`${command} ${download.fileName}`} lang="sh" />
+		<p>
+			It should print <code>{download.sha256}</code>
+		</p>
+	</details>
+)}
+
+<style>
+	code {
+		overflow-wrap: anywhere;
+	}
+</style>

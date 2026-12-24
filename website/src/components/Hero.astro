@@ -2,6 +2,7 @@
 // Replaces Starlight's hero: the drinking bird fills the width of the page, and the scrolling
 // letters behind it are the title, so the page's <h1> is for screen readers only.
 import { LinkButton } from '@astrojs/starlight/components';
+import VisitorDownload from './downloads/VisitorDownload.astro';
 import DrinkingBird from './DrinkingBird.astro';
 
 const { data } = Astro.locals.starlightRoute.entry;
@@ -15,18 +16,21 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
 	</div>
 	<div class="copy">
 		{tagline && <p class="tagline" set:html={tagline} />}
-		{actions.length > 0 && (
-			<div class="actions">
-				{actions.map(
-					({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
-						<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
-							{text}
-							{icon?.html && <Fragment set:html={icon.html} />}
-						</LinkButton>
-					),
-				)}
-			</div>
-		)}
+		<div class="downloads">
+			<VisitorDownload />
+			{actions.length > 0 && (
+				<div class="actions">
+					{actions.map(
+						({ attrs: { class: className, ...attrs } = {}, icon, link: href, text, variant }) => (
+							<LinkButton {href} {variant} icon={icon?.name} class:list={[className]} {...attrs}>
+								{text}
+								{icon?.html && <Fragment set:html={icon.html} />}
+							</LinkButton>
+						),
+					)}
+				</div>
+			)}
+		</div>
 	</div>
 </div>
 
@@ -61,6 +65,19 @@ const { title = data.title, tagline, actions = [] } = data.hero || {};
 
 	.tagline :global(a) {
 		color: var(--sl-color-text-accent);
+	}
+
+	.downloads {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.5rem 2rem;
+	}
+
+	/* The big button already goes to the download page there. */
+	:global([data-visitor-system='Phone']) .actions {
+		display: none;
 	}
 
 	.actions {

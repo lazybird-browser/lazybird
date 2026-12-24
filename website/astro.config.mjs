@@ -1,14 +1,28 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import catppuccin from '@catppuccin/starlight';
 import starlightChangelogs from 'starlight-changelogs';
 
 // https://astro.build/config
 export default defineConfig({
+	site: 'https://lazybirdbrowser.com',
 	integrations: [
 		starlight({
 			title: 'Lazybird',
-			plugins: [starlightChangelogs()],
+			plugins: [
+				catppuccin({
+					dark: {
+						flavor: 'frappe',
+						accent: 'red',
+					},
+					light: {
+						flavor: 'latte',
+						accent: 'red',
+					},
+				}),
+				starlightChangelogs(),
+			],
 			favicon: '/lazybird-circle.svg',
 			components: {
 				Hero: './src/components/Hero.astro',

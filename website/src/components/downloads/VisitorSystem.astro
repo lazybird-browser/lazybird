@@ -1,0 +1,21 @@
+---
+// Puts the visitor's system on the page's root, as `data-visitor-system`, before what comes after it shows. It's `Phone`
+// on phones and tablets, which Lazybird isn't for, and absent on macOS and systems it doesn't know.
+---
+
+<script is:inline>
+	(() => {
+		const agent = navigator.userAgent;
+		// An iPad says it's a Mac, but no Mac has a touch screen.
+		const isTouchMac = /Macintosh/.test(agent) && navigator.maxTouchPoints > 1;
+		const system =
+			/Android|iPhone|iPad/.test(agent) || isTouchMac
+				? 'Phone'
+				: /Windows/.test(agent)
+					? 'Windows'
+					: /Linux|X11|CrOS/.test(agent)
+						? 'Linux'
+						: null;
+		if (system) document.documentElement.dataset.visitorSystem = system;
+	})();
+</script>

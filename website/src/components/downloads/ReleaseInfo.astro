@@ -1,0 +1,18 @@
+---
+// Shows nothing while there is no release: the download button says so.
+import { formatDate, formatSize, type Download, type Release } from '../../releases';
+
+interface Props {
+	release: Release | null;
+	download: Download | undefined;
+}
+
+const { release, download } = Astro.props;
+---
+
+{release && download && (
+	<p>
+		{formatSize(download.size)} · {formatDate(release.publishedAt)} ·{' '}
+		<a href={release.url}>Release notes</a>
+	</p>
+)}
