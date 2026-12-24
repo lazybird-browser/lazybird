@@ -20,7 +20,7 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, FocusHandle, IntoElement, ParentElement as _, Styled as _,
+    Div, FocusHandle, IntoElement, ParentElement as _, Styled as _,
     accesskit::{self, Action, ActionData, Affine, Live, NodeId, Rect, Role, Toggled},
     div,
     prelude::*,
@@ -129,8 +129,11 @@ fn announcement_id(tab: TabId, serial: u64) -> NodeId {
 
 /// The page with its accessibility tree. `css_scale` is the physical pixels of the window to a CSS pixel of the page:
 /// the window's scale factor times the page's zoom.
+///
+/// `page` itself becomes the document. If an element inside the document tracked the same focus without a node of its
+/// own, as a native view's element does, GPUI would log on every frame that the focus has no node.
 pub fn accessible_page(
-    page: AnyElement,
+    page: Div,
     tab: TabId,
     tree: Option<Rc<RefCell<PageAccessibility>>>,
     focus_handle: &FocusHandle,
@@ -138,7 +141,7 @@ pub fn accessible_page(
     css_scale: f64,
 ) -> impl IntoElement {
     let Some(tree) = tree else {
-        return div().id("page-document").size_full().child(page);
+        return page.id("page-document").size_full();
     };
     let focused = {
         let tree = tree.borrow();
@@ -155,14 +158,12 @@ pub fn accessible_page(
     };
     // The element of the focused node tells the root its AccessKit ID, which GPUI chooses.
     let focused_element_id = Rc::new(Cell::new(None));
-    div()
-        .id("page-document")
+    page.id("page-document")
         .debug_selector(|| "page-document".into())
         .size_full()
         .relative()
         .role(Role::Document)
         .track_focus(focus_handle)
-        .child(page)
         .when_some(focused, |this, (focus, node)| {
             this.child(
                 div()

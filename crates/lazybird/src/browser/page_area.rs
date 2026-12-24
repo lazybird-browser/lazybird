@@ -141,14 +141,16 @@ impl Browser {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        // Where the page view shows, it tracks the page's focus itself. Elsewhere, the page area tracks the focus.
-        let mut shows_page_view = false;
+        // The page view and the accessible document track the page's focus themselves. Elsewhere, the page area tracks
+        // the focus. It has no accessibility node, so if it tracked the document's focus too, GPUI would log that on
+        // every frame.
+        let mut content_tracks_focus = false;
         let content: AnyElement = match (&self.engine_state, &self.engine, self.active_tab()) {
             (EngineState::Running, Some(_), _) if self.shows_welcome() => {
                 self.render_welcome(theme, window, cx)
             }
             (EngineState::Running, Some(_), Some(_)) if self.split.is_some() => {
-                shows_page_view = true;
+                content_tracks_focus = true;
                 div()
                     .size_full()
                     .relative()
@@ -169,24 +171,22 @@ impl Browser {
                     .into_any_element()
             }
             (EngineState::Running, Some(engine), Some(tab)) => {
-                let page: AnyElement = match (&self.page_view, self.shows_remote_layer()) {
+                content_tracks_focus = tab.accessibility.is_some();
+                let page = match (&self.page_view, self.shows_remote_layer()) {
                     (Some(page_view), true) => {
-                        shows_page_view = true;
+                        content_tracks_focus = true;
                         page_view.set_background(self.page_background(tab.id), cx);
-                        div()
-                            .size_full()
-                            .relative()
-                            .child(page_view.native_view())
-                            .child(synchronized_page_size_tracker(
+                        page_view.native_view().into_element().relative().child(
+                            synchronized_page_size_tracker(
                                 engine.clone(),
                                 tab.id,
                                 self.page_state.clone(),
                                 self.resize_sync.clone(),
                                 Pane::Main,
-                            ))
-                            .into_any_element()
+                            ),
+                        )
                     }
-                    _ => page(
+                    _ => div().size_full().child(page(
                         engine.clone(),
                         tab.id,
                         PageContents {
@@ -197,8 +197,7 @@ impl Browser {
                         self.page_state.clone(),
                         self.page_focus.clone(),
                         PageSizing::FillsElement,
-                    )
-                    .into_any_element(),
+                    )),
                 };
                 let page = accessible_page(
                     page,
@@ -264,7 +263,9 @@ impl Browser {
             .relative()
             .flex_1()
             .min_w_0()
-            .when(!shows_page_view, |this| this.track_focus(&self.page_focus))
+            .when(!content_tracks_focus, |this| {
+                this.track_focus(&self.page_focus)
+            })
             .key_context("Page")
             .on_key_down(cx.listener(Self::handle_page_key_down))
             .on_key_up(cx.listener(Self::handle_page_key_up))
