@@ -36,7 +36,7 @@ jobs:
     needs: check
     uses: ./.github/workflows/build-linux.yml
     with:
-      tarball_name: Lazybird-${{ needs.check.outputs.version }}-linux-x86_64.tar.gz
+      name: Lazybird-${{ needs.check.outputs.version }}-linux-x86_64
 
   publish:
     needs: [macos, linux]
@@ -57,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GLIBC: ${{ needs.linux.outputs.glibc }}
         run: |
-          notes="The Linux build needs glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Unpack it
-          and run \`Lazybird/bin/lazybird\`."
+          notes="The Linux builds need glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Run the
+          AppImage, install the .deb or the .rpm, or unpack the tarball and run \`Lazybird/bin/lazybird\`."
           gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Lazybird $GITHUB_REF_NAME" \
             --notes "$notes" --generate-notes

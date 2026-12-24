@@ -64,6 +64,9 @@ use crate::{
 
 actions!(lazybird, [Quit, About]);
 
+/// The bundle identifier on macOS. On Linux, desktops find the desktop file of the same name by the windows' app ID.
+pub const APP_ID: &str = "com.lazybirdbrowser.Lazybird";
+
 fn main() {
     // SAFETY: No other thread has started yet.
     #[cfg(target_os = "macos")]

@@ -861,6 +861,7 @@ fn open(
         app_owns_titlebar_drag: true,
         window_min_size: Some(gpui::size(px(size.minimum.width), px(size.minimum.height))),
         display_id: display.map(|display| display.id()),
+        app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     };
     let opened = cx.open_window(options, {

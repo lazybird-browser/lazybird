@@ -1006,6 +1006,7 @@ fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
         // The toolbar replaces the title bar, and the toolbar moves the window itself.
         app_owns_titlebar_drag: true,
         window_min_size: Some(size(px(640.), px(400.))),
+        app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     }
 }

@@ -42,7 +42,7 @@ jobs:
     if: ${{ needs.check.outputs.changed == 'true' }}
     uses: ./.github/workflows/build-linux.yml
     with:
-      tarball_name: Lazybird-nightly-linux-x86_64.tar.gz
+      name: Lazybird-nightly-linux-x86_64
       save_caches: true
 
   # A failed Linux build leaves the macOS one to publish, and the other way round.
@@ -71,8 +71,8 @@ jobs:
           if [ -n "$GLIBC" ]; then
             notes="$notes
 
-          The Linux build needs glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Unpack it and run
-          \`Lazybird/bin/lazybird\`."
+          The Linux builds need glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Run the AppImage,
+          install the .deb or the .rpm, or unpack the tarball and run \`Lazybird/bin/lazybird\`."
           fi
           if [ -n "$SIGNED" ] && [ "$SIGNED" != true ]; then
             notes="$notes

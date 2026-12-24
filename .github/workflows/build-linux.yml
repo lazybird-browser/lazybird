@@ -1,13 +1,14 @@
 name: Build for Linux
 
 # Builds Lazybird for x86_64 Linux in the Fedora container of script/linux/Containerfile, as `mise run test:linux` does,
-# and uploads Lazybird.tar.gz as the artifact `lazybird-linux`. The nightly and release workflows call this one.
+# and uploads it as a tarball, an AppImage, a .deb and an .rpm, in the artifact `lazybird-linux`. The nightly and
+# release workflows call this one.
 
 on:
   workflow_call:
     inputs:
-      tarball_name:
-        description: The name of the tarball in the artifact
+      name:
+        description: The name of the packages in the artifact, without their extensions
         required: true
         type: string
       save_caches:
@@ -105,7 +106,7 @@ jobs:
               trap "chown -R \"\$RUNNER_OWNER\" target" EXIT
               git config --global --add safe.directory "*"
               mise trust --quiet
-              mise exec -- script/bundle-linux --tarball
+              mise exec -- script/bundle-linux --tarball --appimage --deb --rpm
               ldd --version | head -1 | grep -o "[0-9.]*$" > target/release/glibc-version
             '
 
@@ -113,15 +114,20 @@ jobs:
         id: glibc
         run: echo "version=$(cat target/release/glibc-version)" >> "$GITHUB_OUTPUT"
 
-      - name: Name the tarball
+      - name: Name the packages
+        env:
+          NAME: ${{ inputs.name }}
         run: |
           mkdir dist
-          mv target/release/Lazybird.tar.gz "dist/${{ inputs.tarball_name }}"
+          mv target/release/Lazybird.tar.gz "dist/$NAME.tar.gz"
+          mv target/release/Lazybird.AppImage "dist/$NAME.AppImage"
+          mv target/release/lazybird.deb "dist/$NAME.deb"
+          mv target/release/lazybird.rpm "dist/$NAME.rpm"
 
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: lazybird-linux
-          path: dist/${{ inputs.tarball_name }}
+          path: dist/
           if-no-files-found: error
 
       - name: Prune old ccache entries

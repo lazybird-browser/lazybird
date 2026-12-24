@@ -33,7 +33,7 @@ update, with `mise run ladybird`.
 | `build`          | Builds Lazybird                                                     |
 | `ladybird`       | Builds Ladybird and the bridge                                      |
 | `bundle`         | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)   |
-| `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux)       |
+| `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux); `--appimage`, `--deb`, `--rpm` and `--tarball` also package it |
 | `fmt`            | Formats the Rust and the bridge's C++                               |
 | `lint`           | Checks formatting and runs Clippy                                   |
 | `test`           | Runs the unit tests and the UI tests                                |
@@ -69,8 +69,9 @@ repository secrets, the app is signed with a Developer ID and notarized; without
 | `NOTARY_PASSWORD`            | An app-specific password of that Apple ID                             |
 
 For Linux, `build-linux.yml` builds in the Fedora container of `script/linux/Containerfile`, as `mise run test:linux`
-does, and `script/bundle-linux --tarball` packages it for x86_64. The tarball needs a glibc at least as new as Fedora
-45's; the release notes give its version.
+does, and `script/bundle-linux` packages it for x86_64 as an AppImage, a .deb, an .rpm and a tarball, with appimagetool
+and nfpm, which it downloads. They need a glibc at least as new as Fedora 45's; the release notes give its version, and
+the .deb and .rpm depend on it.
 
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   it by hand from the Actions tab to build now.
