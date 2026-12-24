@@ -7,11 +7,11 @@ hero:
   tagline: Open source web browser powered by Ladybird and GPUI.
   actions:
     - text: Download Lazybird
-      link: '#get-lazybird'
+      link: /downloads/
       icon: right-arrow
 ---
 
-import { Aside, Card, CardGrid, Steps } from '@astrojs/starlight/components';
+import { Card, CardGrid } from '@astrojs/starlight/components';
 import { Image } from 'astro:assets';
 import overview from '../../assets/screenshots/overview.png';
 import tab_preview from '../../assets/screenshots/tab-preview.png';
@@ -24,6 +24,10 @@ import reader from '../../assets/screenshots/reader.png';
 import pip_button from '../../assets/screenshots/picture-in-picture-button.png';
 import pip_controls from '../../assets/screenshots/picture-in-picture-controls.png';
 import extensions from '../../assets/screenshots/extensions.png';
+import tabs_top from '../../assets/screenshots/tabs-top.png';
+import tabs_side from '../../assets/screenshots/tabs-side.png';
+import tabs_right from '../../assets/screenshots/tabs-right.png';
+import tabs_full_sidebar from '../../assets/screenshots/tabs-full-sidebar.png';
 
 <Image
 	src={overview}
@@ -56,8 +60,42 @@ import extensions from '../../assets/screenshots/extensions.png';
 			sizes="(max-width: 50rem) 100vw, 36rem"
 		/>
 	</Card>
+	<Card title="Tabs where you want 'em" icon="window">
+		Like your tabs in a sidebar? On the right? On the top? _Everything_ on the side? Sure!
+
+		<div class="not-content" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.75rem', marginTop: '1rem' }}>
+			<Image
+				src={tabs_side}
+				style={{ width: '100%', height: 'auto' }}
+				alt="Tabs in a sidebar on the left, under the toolbar"
+				widths={[400, 800]}
+				sizes="(max-width: 50rem) 50vw, 18rem"
+			/>
+			<Image
+				src={tabs_right}
+				style={{ width: '100%', height: 'auto' }}
+				alt="Tabs in a sidebar on the right, under the toolbar"
+				widths={[400, 800]}
+				sizes="(max-width: 50rem) 50vw, 18rem"
+			/>
+			<Image
+				src={tabs_top}
+				style={{ width: '100%', height: 'auto' }}
+				alt="Tabs along the top of the window, above the toolbar"
+				widths={[400, 800]}
+				sizes="(max-width: 50rem) 50vw, 18rem"
+			/>
+			<Image
+				src={tabs_full_sidebar}
+				style={{ width: '100%', height: 'auto' }}
+				alt="Tabs and the address bar in a sidebar on the left, with nothing above the page"
+				widths={[400, 800]}
+				sizes="(max-width: 50rem) 50vw, 18rem"
+			/>
+		</div>
+	</Card>
 	<Card title="Tab groups" icon="list-format">
-		Drag tabs into groups to stay organized.
+		Drag tabs into groups to stay oranizized.
 
 		<Image
 			src={tab_groups}
@@ -80,6 +118,8 @@ import extensions from '../../assets/screenshots/extensions.png';
 		Lazybird uses [GPUI](https://gpui.rs/), which means that every [Zed](https://zed.dev/) theme works in Lazybird.
 
 		See the full theme list of [themes in the Zed marketplace](https://zed.dev/extensions?filter=themes) or quickly make your own with [Zed's theme builder](https://zed.dev/theme-builder)
+
+		_Featured theme: [Catpuccin Frappé](https://catppuccin.com/)_
 
 		<Image
 			src={theme_1}
@@ -140,29 +180,22 @@ import extensions from '../../assets/screenshots/extensions.png';
 	</Card>
 </CardGrid>
 
-## Get Lazybird
-
-<Aside type="caution" title="Experimental">
-	Lazybird is experimental. Use it at your own risk.
-</Aside>
-
-For now, builds are DIY.
-
-<Steps>
-
-1. Install [mise](https://mise.jdx.dev). On macOS, install Xcode 26 or later. On Linux, follow
-   [Ladybird's build instructions](https://github.com/LadybirdBrowser/ladybird/blob/master/Documentation/BuildInstructionsLadybird.md).
-
-2. Clone to repo and run:
-
-   ```sh
-   mise install
-   mise run dev
-   ```
-
-   This builds Ladybird, then Lazybird, then starts the browser. Building Ladybird the first time takes a
-   while, get some coffee.
-
-3. On macOS, `mise run bundle` makes a `Lazybird.app`.
-
-</Steps>
+Everything else:
+- **History, downloads, bookmarks**
+- **Find in page (with regex!)**
+- **Pinned tabs**
+- **Built-in content blocking**
+  - You probably don't need ublock!
+- **Built-in search engines**
+- **Developer tools**
+- **Automatic tab unloading**
+- **Passkeys**
+- **Private browsing**
+- **Mute/unmute tabs**
+- **Trackpad back/forward navigation and zoom**
+- **Screen sharing**
+- **Automatic updates**
+- **macOS-only features, for now:**
+  - Look Up definitions
+  - Pointer lock (i.e. when playing games)
+  - Spellcheck

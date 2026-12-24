@@ -1,0 +1,415 @@
+---
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Badge, Code, Icon, LinkButton, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+import WindowsIcon from '../components/WindowsIcon.astro';
+import {
+	RELEASES_URL,
+	formatDate,
+	formatSize,
+	latestRelease,
+	type Download,
+	type System,
+} from '../releases';
+
+const release = await latestRelease();
+const downloads = release?.downloads ?? [];
+
+const SYSTEMS: { system: System; name: string; icon: 'apple' | 'linux'; architecture: string }[] = [
+	{ system: 'macos', name: 'macOS', icon: 'apple', architecture: 'Apple silicon' },
+	{ system: 'linux', name: 'Linux', icon: 'linux', architecture: 'x86-64' },
+];
+
+const REQUIREMENTS: Record<System, string> = {
+	macos: 'macOS 14.4 or newer required, Intel Macs not supported',
+	linux: 'Distribution as recent as Fedora 45 required, as well as Wayland or X11 with Vulkan',
+};
+
+/** The download the big button gives: the first file of a system, in the order its formats are listed. */
+function primary(system: System): Download | undefined {
+	return downloads.find((download) => download.system === system);
+}
+
+/** The cards of the list of all downloads: one for each system and architecture. */
+const groups = SYSTEMS.flatMap(({ system, name, icon, architecture }) => {
+	const ofSystem = downloads.filter((download) => download.system === system);
+	const architectures = [...new Set(ofSystem.map((download) => download.architecture))];
+	if (architectures.length === 0)
+		return [{ name, icon, architecture, downloads: [] as Download[] }];
+	return architectures.map((architecture) => ({
+		name,
+		icon,
+		architecture,
+		downloads: ofSystem.filter((download) => download.architecture === architecture),
+	}));
+});
+
+const linuxTarball = downloads.find(
+	(download) => download.system === 'linux' && download.format === '.tar.gz',
+);
+const macDiskImage = downloads.find(
+	(download) => download.system === 'macos' && download.format === 'DMG',
+);
+const LADYBIRD_BUILD_INSTRUCTIONS =
+	'https://github.com/LadybirdBrowser/ladybird/blob/master/Documentation/BuildInstructionsLadybird.md';
+
+const checksums = downloads.filter((download) => download.sha256);
+---
+
+<StarlightPage
+	frontmatter={{
+		title: 'Download Lazybird',
+		description: 'Download Lazybird for macOS and Linux.',
+		head: [{ tag: 'title', content: 'Downloads | Lazybird' }],
+		template: 'splash',
+	}}
+>
+	{/* Shows the part for the visitor's system; macOS's shows until this runs, and without scripts. */}
+	<script is:inline>
+		(() => {
+			const agent = navigator.userAgent;
+			const system = /Windows/.test(agent)
+				? 'windows'
+				: /Linux|X11|CrOS/.test(agent) && !/Android/.test(agent)
+					? 'linux'
+					: null;
+			if (!system) return;
+			document.documentElement.dataset.downloadSystem = system;
+			const key = 'starlight-synced-tabs__system';
+			if (system === 'linux' && !localStorage.getItem(key)) localStorage.setItem(key, 'Linux');
+		})();
+	</script>
+
+	<div class="not-content hero">
+		{SYSTEMS.map(({ system, name, icon }) => {
+			const download = primary(system);
+			return (
+				<div class="pick" data-system={system}>
+					{download && release ? (
+						<>
+							<LinkButton href={download.url} icon={icon} iconPlacement="start" class="big-button">
+								Download for {name}
+							</LinkButton>
+							<p class="detail">
+								<Badge text={release.version} variant="success" /> {download.architecture},{' '}
+								{formatSize(download.size)}
+							</p>
+						</>
+					) : (
+						<>
+							<span class="big-button disabled">
+								<Icon name={icon} size="1.5rem" />
+								Download for {name}
+							</span>
+							<p class="detail">No releases yet, check back soon!</p>
+						</>
+					)}
+					<p class="requirement">{REQUIREMENTS[system]}</p>
+				</div>
+			);
+		})}
+
+		<div class="pick" data-system="windows">
+			<span class="big-button disabled">
+				<WindowsIcon />
+				Windows: coming soon
+			</span>
+			<p class="detail">Lazybird runs on macOS and Linux for now</p>
+		</div>
+	</div>
+
+	<h2 id="all-downloads">{release ? `All ${release.version} downloads` : 'All downloads'}</h2>
+	{release && (
+		<p>
+			Released {formatDate(release.publishedAt)}. <a href={release.url}>See what’s new</a>
+		</p>
+	)}
+
+	<div class="not-content systems">
+		{groups.map((group) => (
+			<div class="system">
+				<div class="system-name">
+					<Icon name={group.icon} size="1.75rem" />
+					<strong>{group.name}</strong>
+					<Badge text={group.architecture} />
+				</div>
+				{group.downloads.length === 0 ? (
+					<p class="none">No release yet</p>
+				) : (
+					<ul class="files">
+						{group.downloads.map((download) => (
+							<li>
+								<a class="file" href={download.url} title={`Download ${download.fileName}`}>
+									<span class="format">
+										<strong>{download.format}</strong>
+										<span class="description">{download.description}</span>
+									</span>
+									<span class="size">{formatSize(download.size)}</span>
+									<Icon name="download" />
+								</a>
+							</li>
+						))}
+					</ul>
+				)}
+			</div>
+		))}
+		<div class="system upcoming">
+			<div class="system-name">
+				<WindowsIcon />
+				<strong>Windows</strong>
+			</div>
+			<p class="none">Coming soon</p>
+		</div>
+	</div>
+
+	<p>
+		<a href={release?.url ?? RELEASES_URL}>
+			{release ? 'See this release on GitHub' : 'Releases on GitHub'}
+		</a>
+	</p>
+
+	<h2 id="get-set-up">Installing</h2>
+
+	<Tabs syncKey="system">
+		<TabItem label="macOS" icon="apple">
+			<Steps>
+				<ol>
+					<li>
+						<strong>
+							Open the <code>.dmg</code> file
+						</strong>
+					</li>
+					<li>
+						<strong>Drag Lazybird into Applications</strong>
+					</li>
+					<li>
+						<strong>Open Lazybird</strong>
+					</li>
+				</ol>
+			</Steps>
+			<p>
+				<strong>{REQUIREMENTS.macos}</strong>
+			</p>
+		</TabItem>
+		<TabItem label="Linux" icon="linux">
+			<Steps>
+				<ol>
+					<li>
+						<strong>Unpack the archive</strong> with your file manager or run
+						<Code
+							code={`tar -xzf ${linuxTarball?.fileName ?? 'Lazybird-*-linux-x86_64.tar.gz'}`}
+							lang="sh"
+						/>
+					</li>
+					<li>
+						<strong>Run Lazybird</strong> from <code>Lazybird/bin/lazybird</code>
+					</li>
+				</ol>
+			</Steps>
+			<p>
+				<strong>{REQUIREMENTS.linux}</strong>
+			</p>
+		</TabItem>
+	</Tabs>
+
+	<h3 id="verify">Verify your download</h3>
+	<p>Run this where you downloaded the file, checksum should be the same as the one below.</p>
+	<Tabs syncKey="system">
+		<TabItem label="macOS" icon="apple">
+			<Code
+				code={`shasum -a 256 ${macDiskImage?.fileName ?? 'Lazybird-*-macos-arm64.dmg'}`}
+				lang="sh"
+			/>
+		</TabItem>
+		<TabItem label="Linux" icon="linux">
+			<Code
+				code={`sha256sum ${linuxTarball?.fileName ?? 'Lazybird-*-linux-x86_64.tar.gz'}`}
+				lang="sh"
+			/>
+		</TabItem>
+	</Tabs>
+	{checksums.length > 0 ? (
+		<table>
+			<thead>
+				<tr>
+					<th>File</th>
+					<th>SHA-256</th>
+				</tr>
+			</thead>
+			<tbody>
+				{checksums.map((download) => (
+					<tr>
+						<td>{download.fileName}</td>
+						<td>
+							<code class="checksum">{download.sha256}</code>
+						</td>
+					</tr>
+				))}
+			</tbody>
+		</table>
+	) : (
+		<p>The checksums show here once there’s a release</p>
+	)}
+
+	<h2 id="build-from-source">Build from source</h2>
+	<Steps>
+		<ol>
+			<li>
+				Install <a href="https://mise.jdx.dev">mise</a>. On macOS, install Xcode 26 or later. On
+				Linux, follow <a href={LADYBIRD_BUILD_INSTRUCTIONS}>Ladybird’s build instructions</a>.
+			</li>
+			<li>
+				Clone <a href="https://github.com/lazybird-browser/lazybird">the repo</a> and run:
+				<Code code={`mise install\nmise run dev`} lang="sh" />
+				<p>
+					This builds Ladybird, then Lazybird, then starts the browser. Building Ladybird the first
+					time takes a while, get some coffee.
+				</p>
+			</li>
+			<li>
+				On macOS, <code>mise run bundle</code> makes a <code>Lazybird.app</code>.
+			</li>
+		</ol>
+	</Steps>
+</StarlightPage>
+
+<style>
+	:global(#_top) {
+		text-align: center;
+		font-size: clamp(var(--sl-text-4xl), calc(1rem + 5vw), var(--sl-text-6xl));
+	}
+
+	.hero {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		text-align: center;
+		gap: 0.5rem;
+		padding-block-end: 2rem;
+	}
+
+	.pick {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 0.25rem;
+	}
+
+	.pick[data-system='linux'],
+	.pick[data-system='windows'],
+	:global(html[data-download-system]) .pick[data-system='macos'] {
+		display: none;
+	}
+
+	:global(html[data-download-system='linux']) .pick[data-system='linux'],
+	:global(html[data-download-system='windows']) .pick[data-system='windows'] {
+		display: flex;
+	}
+
+	.pick :global(.big-button),
+	.big-button {
+		padding: 1rem 2.25rem;
+		margin-block-end: 1rem;
+		font-size: var(--sl-text-xl);
+	}
+
+	.big-button.disabled {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.75rem;
+		border-radius: 999rem;
+		background: var(--sl-color-gray-5);
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+		cursor: not-allowed;
+	}
+
+	.detail {
+		color: var(--sl-color-white);
+		font-weight: 600;
+	}
+
+	.requirement,
+	.none {
+		color: var(--sl-color-gray-3);
+	}
+
+	.systems {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+		gap: 1rem;
+		margin-block: 1rem;
+	}
+
+	.system {
+		display: flex;
+		flex-direction: column;
+		gap: 1rem;
+		padding: 1.25rem;
+		border: 1px solid var(--sl-color-gray-5);
+		border-radius: 0.5rem;
+	}
+
+	.system.upcoming {
+		border-style: dashed;
+	}
+
+	.system-name {
+		display: flex;
+		gap: 0.6rem;
+		align-items: center;
+	}
+
+	.system-name strong {
+		margin-inline-end: auto;
+		font-size: var(--sl-text-xl);
+		color: var(--sl-color-white);
+		font-weight: 600;
+	}
+
+	.files {
+		display: flex;
+		flex-direction: column;
+		gap: 0.5rem;
+		padding: 0;
+		margin: 0;
+		list-style: none;
+	}
+
+	.file {
+		display: flex;
+		align-items: center;
+		gap: 0.75rem;
+		padding: 0.6rem 0.75rem;
+		border-radius: 0.375rem;
+		background: var(--sl-color-gray-6);
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+	}
+
+	.file:hover {
+		background: var(--sl-color-gray-5);
+	}
+
+	.format {
+		display: flex;
+		flex-direction: column;
+		margin-inline-end: auto;
+	}
+
+	.format strong {
+		color: var(--sl-color-white);
+	}
+
+	.description,
+	.size {
+		font-size: var(--sl-text-sm);
+	}
+
+	.file :global(svg) {
+		color: var(--sl-color-text-accent);
+	}
+
+	.checksum {
+		overflow-wrap: anywhere;
+	}
+</style>

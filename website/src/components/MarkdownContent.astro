@@ -1,0 +1,21 @@
+---
+// Adds a note to the release notes while there are none: the starlight-changelogs plugin shows an empty page then.
+import Default from '@astrojs/starlight/components/MarkdownContent.astro';
+import { getCollection } from 'astro:content';
+
+const releaseNotes = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/release-notes`;
+const noReleaseNotes =
+	Astro.url.pathname.startsWith(releaseNotes) && (await getCollection('changelogs')).length === 0;
+---
+
+<Default>
+	<slot />
+	{noReleaseNotes && <p class="coming-soon">Coming soon</p>}
+</Default>
+
+<style>
+	.coming-soon {
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-lg);
+	}
+</style>

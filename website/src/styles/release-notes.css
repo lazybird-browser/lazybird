@@ -1,0 +1,4 @@
+/* The starlight-changelogs plugin has no option to leave out its box for finding a version, which a short list doesn't need. */
+starlight-changelogs-versions-list {
+	display: none;
+}

@@ -1,16 +1,41 @@
 ---
 // Replaces Starlight's site title to show the logo from public/, which the favicon also uses.
-// Starlight's own `logo` option only takes an image from src/.
+// Starlight's own `logo` option only takes an image from src/. The Downloads and Release notes links are here too, since
+// Starlight's top bar has no place for links to pages, and this is the part of it that shows on narrow screens as well.
 const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
-const logo = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/lazybird-circle.svg`;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const logo = `${base}/lazybird-circle.svg`;
+const path = Astro.url.pathname.replace(/\/$/, '');
+const links = [
+	{ href: `${base}/downloads/`, label: 'Downloads', current: path === `${base}/downloads` },
+	{
+		href: `${base}/release-notes/`,
+		label: 'Release notes',
+		current: path.startsWith(`${base}/release-notes`),
+	},
+];
 ---
 
-<a href={siteTitleHref} class="site-title">
-	<img src={logo} alt="" width="64" height="64" />
-	<span translate="no">{siteTitle}</span>
-</a>
+<div class="title">
+	<a href={siteTitleHref} class="site-title">
+		<img src={logo} alt="" width="64" height="64" />
+		<span translate="no">{siteTitle}</span>
+	</a>
+	{links.map(({ href, label, current }) => (
+		<a {href} class="nav-link" aria-current={current ? 'page' : undefined}>
+			{label}
+		</a>
+	))}
+</div>
 
 <style>
+	.title {
+		display: flex;
+		align-items: center;
+		gap: 1.5rem;
+		min-width: 0;
+	}
+
 	.site-title {
 		display: flex;
 		align-items: center;
@@ -30,5 +55,17 @@ const logo = `${import.meta.env.BASE_URL.replace(/\/$/, '')}/lazybird-circle.svg
 	img {
 		height: calc(var(--sl-nav-height) - 2 * var(--sl-nav-pad-y));
 		width: auto;
+	}
+
+	.nav-link {
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.nav-link:hover,
+	.nav-link[aria-current='page'] {
+		color: var(--sl-color-white);
 	}
 </style>
