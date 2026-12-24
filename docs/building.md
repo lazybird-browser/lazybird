@@ -68,6 +68,7 @@ repository secrets, the app is signed with a Developer ID and notarized; without
 | `NOTARY_APPLE_ID`            | The Apple ID to notarize with                                         |
 | `NOTARY_PASSWORD`            | An app-specific password of that Apple ID                             |
 
+
 For Linux, `build-linux.yml` builds in the Fedora container of `script/linux/Containerfile`, as `mise run test:linux`
 does, and `script/bundle-linux` packages it for x86_64 as an AppImage, a .deb, an .rpm and a tarball, with appimagetool
 and nfpm, which it downloads. They need a glibc at least as new as Fedora 45's; the release notes give its version, and
@@ -75,8 +76,33 @@ the .deb and .rpm depend on it.
 
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   it by hand from the Actions tab to build now.
-- `release.yml` runs when a tag such as `v0.2.0` is pushed. The tag must match the version in `Cargo.toml`. It makes a
-  draft release, which you publish by hand.
+- `release.yml` runs when a tag such as `v2026.12.0` is pushed: the year, the month and the number of the release in
+  it. The tag must match the version in `Cargo.toml`. It makes a draft release, which you publish by hand. Mark it as a
+  pre-release to keep it from the updates.
+
+### Updates
+
+Release builds update from the latest release on GitHub, which a pre-release never is (`crates/lazybird/src/updates.rs`):
+
+- **macOS:** `script/bundle-macos --updates` puts [Sparkle](https://sparkle-project.org) in the app, and `--appcast`
+  makes the release's `appcast.xml`, which the app reads at `releases/latest/download/appcast.xml`. Sparkle checks the
+  feed's and the disk image's EdDSA signatures.
+- **Linux:** `script/bundle-linux --updates` writes `share/lazybird/update.json`, and the app asks GitHub's API for the
+  latest release. An AppImage downloads the newer AppImage, checks its minisign signature, replaces itself and offers
+  to restart. The other packages only show that a newer release is out.
+
+They need these keys, made once and kept:
+
+| Name                          | Kind     | What it holds                                                      |
+| ----------------------------- | -------- | ------------------------------------------------------------------ |
+| `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Variable | Sparkle's public key, from `generate_keys -p`                      |
+| `SPARKLE_PRIVATE_KEY`         | Secret   | Sparkle's secret key, from `generate_keys -x`                      |
+| `LAZYBIRD_UPDATE_PUBLIC_KEY`  | Variable | The minisign public key, the second line of `minisign.pub`         |
+| `LAZYBIRD_UPDATE_SECRET_KEY`  | Secret   | The minisign secret key, made without a password (`minisign -G -W`) |
+
+`generate_keys` is in the `bin` folder of [Sparkle's release](https://github.com/sparkle-project/Sparkle/releases).
+Without the keys, the release builds have no updates, and the workflows warn. A lost secret key means the releases
+already given out can't update anymore.
 
 The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it.
 
@@ -92,6 +118,7 @@ The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of La
 | `LAZYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of rebuilding it             |
 | `LAZYBIRD_CONTAINER_ENGINE`   | `podman` or `docker`, for `mise run test:linux`                  |
 | `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing)   |
+| `LAZYBIRD_RESTORE_SESSION=1`  | Reopens the last session, as after an update, whatever the settings say |
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
 | `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
 | `LAZYBIRD_NOTARY_*`           | Notarization credentials for it; `script/bundle-macos --help`    |

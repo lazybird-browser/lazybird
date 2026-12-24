@@ -76,6 +76,8 @@ Lazybird adds some features Ladybird doesn't have:
   (`browser/find_in_page.js`).
 - **Themes** come from Ladybird's color themes and Zed's theme extensions (`theme.rs`,
   `zed_themes.rs`, `browser/theme_browser.rs`).
+- **Updates** to the latest GitHub release (`updates.rs`): Sparkle on macOS (`sparkle.rs`), and on Linux a check of
+  GitHub's API, after which an AppImage replaces itself. `docs/building.md` has how releases feed them.
 - **Downloads of earlier runs**: Ladybird keeps only the downloads it can still resume.
   `bridge/DownloadHistory.cpp` keeps those that ended, for the downloads panel and about:downloads.
 

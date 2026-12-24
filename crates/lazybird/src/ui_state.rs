@@ -28,6 +28,8 @@ pub struct UiState {
     /// The settings do not restore the previous session by default. The flag is true after the browser told the
     /// settings to restore it.
     pub session_restore_migrated: bool,
+    /// The newer version that the user saw in the toolbar. The toolbar doesn't show it again.
+    pub dismissed_update: Option<String>,
     /// A state without a file, for example the state of a test, saves nothing.
     #[serde(skip)]
     path: Option<PathBuf>,

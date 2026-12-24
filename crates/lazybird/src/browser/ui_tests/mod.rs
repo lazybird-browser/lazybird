@@ -28,6 +28,7 @@ mod tab_groups;
 mod tabs;
 mod theme_browser;
 mod unloading;
+mod updates;
 
 use std::{sync::Arc, time::Duration};
 

@@ -4,7 +4,7 @@
 Puts Lazybird.app together: the release build of Lazybird, with Ladybird's helper processes, libraries and resources
 from the Ladybird build, so that the app runs on its own, wherever it is copied.
 
-Usage: script/bundle-macos [--sign IDENTITY] [--output DIR] [--dmg]
+Usage: script/bundle-macos [--sign IDENTITY] [--output DIR] [--dmg] [--updates REPOSITORY] [--appcast URL]
 
 Without --sign or LAZYBIRD_SIGN_IDENTITY, the app is signed ad hoc, which runs on this Mac. To give the app to others,
 sign it with a Developer ID ("Developer ID Application: …"). With a Developer ID, the app is also notarized and the
@@ -13,9 +13,20 @@ Apple ID) are set.
 
 --dmg also makes Lazybird.dmg next to the app, for people to drag the app from into Applications. With a Developer ID,
 it is signed and notarized too.
+
+--updates puts Sparkle in the app, which then updates it from the GitHub repository's latest release, such as
+`lazybird-browser/lazybird`. It needs --sparkle-public-key or LAZYBIRD_SPARKLE_PUBLIC_KEY, the EdDSA public key that
+Sparkle checks the updates with. Sparkle is downloaded, at a pinned version, into target/packaging-tools.
+
+--appcast also makes appcast.xml next to the disk image, the feed that tells Sparkle about this version, with URL as
+the address of the disk image in the release. The feed and the disk image are signed with the EdDSA secret key in
+LAZYBIRD_SPARKLE_PRIVATE_KEY, as in CI, or else with the one that `generate_keys --account lazybird` keeps in the
+Keychain.
 """
 
 import argparse
+import email.utils
+import hashlib
 import os
 import plistlib
 import re
@@ -23,8 +34,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.request
 
 from pathlib import Path
+from xml.sax.saxutils import escape, quoteattr
 
 LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
 LADYBIRD_BUILD = Path(os.environ.get("LAZYBIRD_LADYBIRD_BUILD_DIR", LAZYBIRD_ROOT / "third_party/ladybird/Build/release"))
@@ -37,13 +50,17 @@ LEFT_OUT_EXECUTABLES = {"ladybird", "ladybird-hub"}
 # Ladybird's icons and the parts of its bundle that only its own UI uses.
 LEFT_OUT_RESOURCES = {"Assets.car", "app_icon.icns"}
 
+SPARKLE_VERSION = "2.10.1"
+SPARKLE_KEYCHAIN_ACCOUNT = "lazybird"
+SPARKLE_SHA256 = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
+
 
 def run(*command, **kwargs):
     subprocess.check_call([str(part) for part in command], **kwargs)
 
 
-def output(*command):
-    return subprocess.check_output([str(part) for part in command], text=True)
+def output(*command, input=None):
+    return subprocess.check_output([str(part) for part in command], text=True, input=input)
 
 
 def linked_libraries(binary):
@@ -122,6 +139,71 @@ def notarize(path, credentials):
     run("xcrun", "stapler", "staple", path)
 
 
+def sparkle():
+    """The directory of the pinned Sparkle release, with Sparkle.framework and its tools in bin."""
+    directory = LAZYBIRD_ROOT / f"target/packaging-tools/Sparkle-{SPARKLE_VERSION}"
+    if (directory / "Sparkle.framework").exists():
+        return directory
+    url = f"https://github.com/sparkle-project/Sparkle/releases/download/{SPARKLE_VERSION}/Sparkle-{SPARKLE_VERSION}.tar.xz"
+    print(f"Downloading {url}...")
+    with urllib.request.urlopen(url) as response:
+        archive = response.read()
+    if hashlib.sha256(archive).hexdigest() != SPARKLE_SHA256:
+        sys.exit(f"{url} is not the file that was pinned: its SHA-256 differs.")
+    with tempfile.TemporaryDirectory() as temporary:
+        (Path(temporary) / "Sparkle.tar.xz").write_bytes(archive)
+        unpacked = Path(temporary) / "Sparkle"
+        unpacked.mkdir()
+        run("tar", "-xf", Path(temporary) / "Sparkle.tar.xz", "-C", unpacked, "Sparkle.framework", "bin", "LICENSE")
+        directory.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(unpacked, directory)
+    return directory
+
+
+def add_sparkle(contents):
+    """Copies Sparkle.framework into the app, which loads it when it starts."""
+    framework = contents / "Frameworks/Sparkle.framework"
+    framework.parent.mkdir()
+    run("ditto", sparkle() / "Sparkle.framework", framework)
+    # Only a sandboxed app needs Sparkle's XPC services; the app runs Autoupdate itself.
+    shutil.rmtree(framework / "Versions/B/XPCServices")
+    shutil.copy2(sparkle() / "LICENSE", contents / "Resources/Sparkle-LICENSE")
+    return framework
+
+
+def sign_with_sparkle_key(path, private_key):
+    """Signs the file with Sparkle's EdDSA key: a disk image, whose signature it returns, or a feed, which takes it in.
+    Without the key, sign_update takes the one that `generate_keys --account lazybird` keeps in the Keychain."""
+    key = ["--ed-key-file", "-"] if private_key else ["--account", SPARKLE_KEYCHAIN_ACCOUNT]
+    return output(sparkle() / "bin/sign_update", *key, "-p", path, input=private_key).strip()
+
+
+def make_appcast(dmg, url, version, repository, private_key):
+    """Writes appcast.xml next to the disk image: the feed with this version, which the latest release serves."""
+    signature = sign_with_sparkle_key(dmg, private_key)
+    appcast = dmg.parent / "appcast.xml"
+    release = f"https://github.com/{repository}/releases/tag/v{version}"
+    appcast.write_text(f"""<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Lazybird</title>
+    <item>
+      <title>Lazybird {escape(version)}</title>
+      <pubDate>{email.utils.formatdate(usegmt=True)}</pubDate>
+      <sparkle:version>{escape(version)}</sparkle:version>
+      <sparkle:shortVersionString>{escape(version)}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>{MINIMUM_SYSTEM_VERSION}</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>{escape(release)}</sparkle:fullReleaseNotesLink>
+      <enclosure url={quoteattr(url)} length="{dmg.stat().st_size}" type="application/octet-stream"
+        sparkle:edSignature={quoteattr(signature)}/>
+    </item>
+  </channel>
+</rss>
+""")
+    sign_with_sparkle_key(appcast, private_key)
+    return appcast
+
+
 def make_disk_image(app, dmg):
     with tempfile.TemporaryDirectory() as directory:
         staging = Path(directory)
@@ -133,8 +215,22 @@ def make_disk_image(app, dmg):
         run("hdiutil", "create", "-volname", "Lazybird", "-srcfolder", staging, "-format", "ULMO", "-quiet", dmg)
 
 
-def info_plist(version):
+def update_keys(repository, public_key):
+    """Sparkle's settings: it reads the feed of the latest release, which must be signed, as the update must."""
+    if not repository:
+        return {}
     return {
+        "SUFeedURL": f"https://github.com/{repository}/releases/latest/download/appcast.xml",
+        "SUPublicEDKey": public_key,
+        "SURequireSignedFeed": True,
+        "SUVerifyUpdateBeforeExtraction": True,
+        "SUEnableSystemProfiling": False,
+    }
+
+
+def info_plist(version, repository, public_key):
+    return {
+        **update_keys(repository, public_key),
         "CFBundleDevelopmentRegion": "en",
         "CFBundleDisplayName": "Lazybird",
         "CFBundleExecutable": "lazybird",
@@ -180,8 +276,20 @@ def main():
     )
     parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
     parser.add_argument("--dmg", action="store_true", help="also make Lazybird.dmg, to give out")
+    parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
+    parser.add_argument(
+        "--sparkle-public-key",
+        default=os.environ.get("LAZYBIRD_SPARKLE_PUBLIC_KEY"),
+        help="the EdDSA public key that Sparkle checks updates with",
+    )
+    parser.add_argument("--appcast", metavar="URL", help="also make appcast.xml, for the disk image at URL")
     args = parser.parse_args()
     release_signing = args.sign != "-"
+    if args.updates and not args.sparkle_public_key:
+        sys.exit("--updates needs Sparkle's public key, in --sparkle-public-key or LAZYBIRD_SPARKLE_PUBLIC_KEY.")
+    private_key = os.environ.get("LAZYBIRD_SPARKLE_PRIVATE_KEY")
+    if args.appcast and not (args.updates and args.dmg):
+        sys.exit("--appcast needs --updates and --dmg.")
 
     if not (LADYBIRD_CONTENTS / "MacOS/ladybird-render").exists():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
@@ -248,8 +356,10 @@ def main():
         shutil.copy2(Path(catalog) / "lazybird.icns", resources / "lazybird.icns")
     shutil.copy2(LAZYBIRD_ROOT / "LICENSE.md", resources / "LICENSE.md")
 
+    framework = add_sparkle(contents) if args.updates else None
+
     with open(contents / "Info.plist", "wb") as file:
-        plistlib.dump(info_plist(version), file)
+        plistlib.dump(info_plist(version, args.updates, args.sparkle_public_key), file)
     (contents / "PkgInfo").write_text("APPL????")
 
     print("Signing...")
@@ -258,6 +368,10 @@ def main():
         sign += ["--timestamp"]
     for library in libraries.values():
         run(*sign, library)
+    if framework:
+        # Inside out, as Sparkle's documentation says: its helpers first, then the framework.
+        for part in [framework / "Versions/B/Autoupdate", framework / "Versions/B/Updater.app", framework]:
+            run(*sign, "-o", "runtime", part)
     with tempfile.TemporaryDirectory() as directory:
         for executable in executables[1:]:
             entitlements = find_entitlements(executable.name, release_signing)
@@ -296,6 +410,9 @@ def main():
             notarize(dmg, credentials)
         size = output("du", "-sh", dmg).split()[0]
         print(f"Made {dmg} ({size}).")
+        if args.appcast:
+            appcast = make_appcast(dmg, args.appcast, version, args.updates, private_key)
+            print(f"Made {appcast}.")
 
 
 if __name__ == "__main__":

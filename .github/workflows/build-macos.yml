@@ -4,6 +4,11 @@ name: Build for macOS
 # this one. With the secrets MACOS_CERTIFICATE_P12 (the Developer ID certificate and key, as base64) and
 # MACOS_CERTIFICATE_PASSWORD, the app is signed with that certificate, and notarized with NOTARY_APPLE_ID and
 # NOTARY_PASSWORD (an app-specific password). Without a certificate, it is signed ad hoc.
+#
+# With `updates`, the app has Sparkle, which updates it from this repository's latest release, and the artifact also
+# holds appcast.xml, the feed for the release of the tag being built. That needs the repository variable
+# LAZYBIRD_SPARKLE_PUBLIC_KEY and the secret SPARKLE_PRIVATE_KEY, Sparkle's EdDSA key pair; without the variable, the
+# app has no updates.
 
 on:
   workflow_call:
@@ -12,6 +17,11 @@ on:
         description: The name of the disk image in the artifact
         required: true
         type: string
+      updates:
+        description: Whether the app updates itself from this repository's releases
+        required: false
+        type: boolean
+        default: false
       save_caches:
         description: Whether to save the compiler caches for later builds
         required: false
@@ -29,6 +39,8 @@ on:
       NOTARY_APPLE_ID:
         required: false
       NOTARY_PASSWORD:
+        required: false
+      SPARKLE_PRIVATE_KEY:
         required: false
 
 jobs:
@@ -152,7 +164,19 @@ jobs:
           fi
 
       - name: Put Lazybird.app and its disk image together
-        run: script/bundle-macos --dmg
+        env:
+          UPDATES: ${{ inputs.updates }}
+          LAZYBIRD_SPARKLE_PUBLIC_KEY: ${{ vars.LAZYBIRD_SPARKLE_PUBLIC_KEY }}
+          LAZYBIRD_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          APPCAST_URL: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ inputs.dmg_name }}
+        run: |
+          options=()
+          if [ "$UPDATES" = true ] && [ -z "$LAZYBIRD_SPARKLE_PUBLIC_KEY" ]; then
+            echo "::warning::The variable LAZYBIRD_SPARKLE_PUBLIC_KEY is not set, so the app doesn't update itself."
+          elif [ "$UPDATES" = true ]; then
+            options=(--updates "$GITHUB_REPOSITORY" --appcast "$APPCAST_URL")
+          fi
+          script/bundle-macos --dmg "${options[@]}"
 
       - name: Remove the signing keychain
         if: ${{ always() && steps.signing.outputs.signed == 'true' }}
@@ -162,11 +186,14 @@ jobs:
         run: |
           mkdir dist
           mv target/release/Lazybird.dmg "dist/${{ inputs.dmg_name }}"
+          if [ -f target/release/appcast.xml ]; then
+            mv target/release/appcast.xml dist/
+          fi
 
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: lazybird-macos
-          path: dist/${{ inputs.dmg_name }}
+          path: dist/
           if-no-files-found: error
 
       - name: Prune old ccache entries

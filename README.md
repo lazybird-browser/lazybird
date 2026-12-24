@@ -176,6 +176,7 @@ Most Firefox extensions will work out of the box.
 - Screen sharing
 - File drag and drop
 - Extension sidebars
+- Automatic updates
 - macOS-only features, for now:
   - Look Up definitions
   - Pointer lock (i.e. when playing games)

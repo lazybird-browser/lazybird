@@ -24,6 +24,9 @@ use crate::{
 };
 
 const MAX_CLOSED: usize = 25;
+/// Set when the browser restarts after an update, which reopens the windows even when the settings don't restore the
+/// previous session.
+pub const RESTORE_SESSION_VARIABLE: &str = "LAZYBIRD_RESTORE_SESSION";
 const SESSION_SAVE_INTERVAL: Duration = Duration::from_secs(2);
 
 pub enum Closed {
@@ -67,6 +70,8 @@ pub struct Hub {
     /// The JSON of the last saved session. The hub does not save the same session again.
     saved_session: Option<String>,
     startup_urls: Vec<String>,
+    /// Whether the startup restores the previous session whatever the settings say.
+    restore_session: bool,
     /// Whether the hub reads the session from the profile and saves it there. A test hub does neither.
     persist: bool,
     /// The downloads folder, as Ladybird finds it. A test has no folder unless it sets one.
@@ -173,6 +178,7 @@ impl Hub {
             closed: Vec::new(),
             saved_session: None,
             startup_urls,
+            restore_session: persist && std::env::var_os(RESTORE_SESSION_VARIABLE).is_some(),
             persist,
             screenshots_directory: persist.then(downloads_directory).flatten(),
             themes: Rc::new(ThemeRegistry::builtin()),
@@ -516,9 +522,10 @@ impl Hub {
     pub fn take_startup(cx: &mut App) -> (SessionWindow, Vec<SessionWindow>) {
         cx.update_global(|hub: &mut Self, _| {
             let urls = std::mem::take(&mut hub.startup_urls);
-            let restore = hub
-                .tab_settings
-                .is_some_and(|settings| settings.restore_previous_session);
+            let restore = hub.restore_session
+                || hub
+                    .tab_settings
+                    .is_some_and(|settings| settings.restore_previous_session);
             let session = if hub.persist { Session::load() } else { None };
             let (mut first, rest) = match session {
                 // The window that the user worked in last is last in the session. The first window takes it.

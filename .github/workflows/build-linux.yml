@@ -11,6 +11,13 @@ on:
         description: The name of the packages in the artifact, without their extensions
         required: true
         type: string
+      updates:
+        description: >-
+          Whether the build checks this repository's releases for a newer version. The AppImage replaces itself with a
+          newer one when the repository variable LAZYBIRD_UPDATE_PUBLIC_KEY holds the minisign key that signs them.
+        required: false
+        type: boolean
+        default: false
       save_caches:
         description: Whether to save the compiler caches for later builds
         required: false
@@ -95,18 +102,23 @@ jobs:
           df -h /
 
       - name: Package
+        env:
+          UPDATES: ${{ inputs.updates && github.repository || '' }}
+          LAZYBIRD_UPDATE_PUBLIC_KEY: ${{ inputs.updates && vars.LAZYBIRD_UPDATE_PUBLIC_KEY || '' }}
         run: |
           docker run --rm --init \
             -v "$GITHUB_WORKSPACE:/work/lazybird" \
             -v "$RUNNER_TEMP/home:/work/home" \
             -e RUNNER_OWNER="$(id -u):$(id -g)" \
             -e MISE_DISABLE_TOOLS \
+            -e UPDATES \
+            -e LAZYBIRD_UPDATE_PUBLIC_KEY \
             lazybird-linux sh -c '
               set -e
               trap "chown -R \"\$RUNNER_OWNER\" target" EXIT
               git config --global --add safe.directory "*"
               mise trust --quiet
-              mise exec -- script/bundle-linux --tarball --appimage --deb --rpm
+              mise exec -- script/bundle-linux --tarball --appimage --deb --rpm ${UPDATES:+--updates "$UPDATES"}
               ldd --version | head -1 | grep -o "[0-9.]*$" > target/release/glibc-version
             '
 

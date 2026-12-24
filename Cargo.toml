@@ -36,6 +36,8 @@ gpui-kit-assets = "1.1.0"
 jiff = "1.1.1"
 ladybird_sys = { path = "crates/ladybird_sys" }
 log = "0.4"
+# Checks the signature of a newer AppImage before the AppImage replaces itself with it.
+minisign-verify = "0.3.2"
 # Use the same versions as GPUI. Then Cargo builds each crate only once.
 objc2 = "0.6"
 objc2-core-foundation = { version = "=0.3.2", default-features = false, features = [

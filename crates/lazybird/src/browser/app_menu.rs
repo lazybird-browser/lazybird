@@ -12,7 +12,11 @@ use super::{
     Privacy, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource, page_popups::Entry,
     tabs::on_browser, toolbar_button,
 };
-use crate::{engine::Zoom, theme::Theme};
+use crate::{
+    engine::Zoom,
+    theme::Theme,
+    updates::{UpdateState, Updates},
+};
 
 /// The width leaves room for the controls of the zoom row and for the shortcuts.
 const MENU_WIDTH: f32 = 260.;
@@ -41,7 +45,8 @@ impl Browser {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let bounds = self.app_menu.button_bounds.clone();
-        let mut elements = Vec::new();
+        let mut elements: Vec<AnyElement> =
+            self.render_update_button(theme, cx).into_iter().collect();
         if self.privacy == Privacy::Private {
             elements.push(
                 div()
@@ -95,6 +100,80 @@ impl Browser {
                 .into_any_element(),
         );
         elements
+    }
+
+    /// What the update checks found, or the check that the user asked for.
+    fn render_update_button(&self, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let state = Updates::state(cx);
+        let (label, tooltip, icon) = match &state {
+            UpdateState::Idle => return None,
+            UpdateState::Checking => ("Checking for Updates…", None, None),
+            UpdateState::UpToDate => ("Lazybird Is Up to Date", None, None),
+            UpdateState::Failed(error) => {
+                ("Unable to Check for Updates", Some(error.to_string()), None)
+            }
+            UpdateState::Downloading(release) => (
+                "Downloading Update…",
+                Some(format!("Downloading Lazybird {}", release.version)),
+                None,
+            ),
+            UpdateState::Available(release) => (
+                "Update Available",
+                Some(format!(
+                    "Lazybird {} is available. Show its downloads.",
+                    release.version
+                )),
+                Some(IconName::Download),
+            ),
+            UpdateState::Ready(release) => (
+                "Restart to Update",
+                Some(format!(
+                    "Lazybird {} is ready. Restart now to use it.",
+                    release.version
+                )),
+                Some(IconName::RotateCw),
+            ),
+        };
+        let actionable = matches!(state, UpdateState::Available(_) | UpdateState::Ready(_));
+        Some(
+            div()
+                .id("update")
+                .debug_selector(|| "update-button".into())
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap_1()
+                .px_2()
+                .h(px(24.))
+                .rounded_full()
+                .text_size(px(12.))
+                .occlude()
+                .when(actionable, |this| {
+                    this.bg(theme.accent)
+                        .text_color(gpui::white())
+                        .cursor_pointer()
+                        .hover(|this| this.opacity(0.85))
+                })
+                .when(!actionable, |this| {
+                    this.bg(theme.hover).text_color(theme.muted_text)
+                })
+                .children(icon.map(|icon| Icon::new(icon).size(px(14.))))
+                .child(label)
+                .when_some(tooltip, |this, tooltip| {
+                    this.tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
+                    })
+                })
+                .on_click(cx.listener(move |this, _, window, cx| match &state {
+                    UpdateState::Available(release) => {
+                        this.open_tab(&release.page, window, cx);
+                        cx.defer(Updates::dismiss);
+                    }
+                    UpdateState::Ready(_) => cx.defer(Updates::restart),
+                    _ => {}
+                }))
+                .into_any_element(),
+        )
     }
 
     fn show_app_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -185,6 +264,12 @@ impl Browser {
             )
             .shortcut(OpenSettings),
         ]);
+        if Updates::can_check(cx) {
+            entries.push(Entry::item(
+                "Check for Updates…",
+                Rc::new(|_, cx| Updates::check(cx)),
+            ));
+        }
 
         let button = self.app_menu.button_bounds.get();
         let position = point(button.right(), button.bottom() + px(4.));

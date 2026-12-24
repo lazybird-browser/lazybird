@@ -4,7 +4,7 @@
 Puts Lazybird together for Linux: the release build of Lazybird, with Ladybird's helper processes, libraries and
 resources from the Ladybird build, in one folder that runs wherever it is copied. It can then package that folder.
 
-Usage: script/bundle-linux [--output DIR] [--tarball] [--appimage] [--deb] [--rpm]
+Usage: script/bundle-linux [--output DIR] [--tarball] [--appimage] [--deb] [--rpm] [--updates REPOSITORY]
 
 The folder is DIR/Lazybird (target/release/Lazybird by default), laid out as the Ladybird build is: the executables in
 bin, the libraries in lib and the resources in share/Lagom, with the desktop file and the icon in share. Each package
@@ -16,6 +16,10 @@ holds the same folder:
   --rpm       DIR/lazybird.rpm, the same for Fedora
 
 The packaging tools are downloaded, at pinned versions, into target/packaging-tools the first time.
+
+--updates names the GitHub repository whose releases the app checks for a newer version, as
+`lazybird-browser/lazybird`. Without it, the app checks for none. The AppImage replaces itself with a newer one only
+with --update-public-key, or LAZYBIRD_UPDATE_PUBLIC_KEY: the minisign public key whose secret key signs the AppImages.
 
 Libraries from the system, such as glibc, Wayland, Vulkan, fontconfig and GIO, are left out: the machine that runs
 Lazybird provides them. The .deb and .rpm depend on the packages that have them.
@@ -214,6 +218,19 @@ def debian_dependencies(libraries, glibc):
     return [f"libc6 (>= {glibc})", *sorted(packages)]
 
 
+def write_update_settings(bundle, package, repository, public_key):
+    """The file that tells the app where its updates are and how it was installed, or none, when it checks for none."""
+    path = bundle / "share/lazybird/update.json"
+    if not repository:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    settings = {"repository": repository, "package": package}
+    if public_key:
+        settings["public_key"] = public_key
+    path.write_text(json.dumps(settings, indent=2) + "\n")
+
+
 def make_appimage(bundle, destination):
     with tempfile.TemporaryDirectory() as directory:
         app_dir = Path(directory) / "Lazybird.AppDir"
@@ -267,6 +284,12 @@ def main():
     parser.add_argument("--appimage", action="store_true", help="also make Lazybird.AppImage")
     parser.add_argument("--deb", action="store_true", help="also make lazybird.deb")
     parser.add_argument("--rpm", action="store_true", help="also make lazybird.rpm")
+    parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
+    parser.add_argument(
+        "--update-public-key",
+        default=os.environ.get("LAZYBIRD_UPDATE_PUBLIC_KEY"),
+        help="the minisign public key that the AppImage checks a newer AppImage's signature with",
+    )
     args = parser.parse_args()
 
     if not sys.platform.startswith("linux"):
@@ -347,11 +370,13 @@ def main():
     version = cargo_version()
     made = []
     if args.tarball:
+        write_update_settings(bundle, "tarball", args.updates, args.update_public_key)
         tarball = args.output / "Lazybird.tar.gz"
         with tarfile.open(tarball, "w:gz") as archive:
             archive.add(bundle, arcname="Lazybird")
         made.append(tarball)
     if args.appimage:
+        write_update_settings(bundle, "appimage", args.updates, args.update_public_key)
         appimage = args.output / "Lazybird.AppImage"
         make_appimage(bundle, appimage)
         made.append(appimage)
@@ -359,13 +384,16 @@ def main():
         libraries = system_libraries(bundle)
         glibc = glibc_version()
     if args.deb:
+        write_update_settings(bundle, "deb", args.updates, args.update_public_key)
         deb = args.output / "lazybird.deb"
         make_package(bundle, "deb", version, debian_dependencies(libraries, glibc), deb)
         made.append(deb)
     if args.rpm:
+        write_update_settings(bundle, "rpm", args.updates, args.update_public_key)
         rpm = args.output / "lazybird.rpm"
         make_package(bundle, "rpm", version, rpm_dependencies(libraries, glibc), rpm)
         made.append(rpm)
+    write_update_settings(bundle, "tarball", args.updates, args.update_public_key)
     for package in made:
         size = output("du", "-sh", package).split()[0]
         print(f"Made {package} ({size}).")
