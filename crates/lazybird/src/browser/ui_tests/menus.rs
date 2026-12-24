@@ -287,3 +287,16 @@ fn the_browser_menu_copies_the_system_info(cx: &mut TestAppContext) {
     let notice = test.read(|browser, _| browser.notice_message().map(str::to_owned));
     assert_eq!(notice.as_deref(), Some("Copied the system info"));
 }
+
+#[gpui::test]
+fn the_browser_menu_opens_the_issue_templates_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.click("app-menu-button");
+    test.choose_menu_item("Report an Issue");
+    assert!(test.commands().iter().any(|command| matches!(
+        command,
+        Command::CreateTab { text, .. }
+            if text == "https://github.com/lazybird-browser/lazybird/issues/new/choose"
+    )));
+    assert_eq!(test.tabs().len(), 2);
+}

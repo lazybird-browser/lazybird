@@ -21,6 +21,8 @@ use crate::{
 /// The width leaves room for the controls of the zoom row and for the shortcuts.
 const MENU_WIDTH: f32 = 260.;
 
+const NEW_ISSUE_URL: &str = "https://github.com/lazybird-browser/lazybird/issues/new/choose";
+
 #[derive(Default)]
 pub(super) struct AppMenu {
     /// The button's bounds at the last paint. The menu hangs from them.
@@ -266,6 +268,12 @@ impl Browser {
             "Copy System Info",
             on_browser(&browser, |this, window, cx| {
                 this.copy_system_info(&CopySystemInfo, window, cx)
+            }),
+        ));
+        entries.push(Entry::item(
+            "Report an Issue",
+            on_browser(&browser, |this, window, cx| {
+                this.open_tab(NEW_ISSUE_URL, window, cx)
             }),
         ));
         entries.push(
