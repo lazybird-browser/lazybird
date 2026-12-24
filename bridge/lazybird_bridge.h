@@ -701,6 +701,36 @@ typedef struct {
     bool restore_previous_session;
 } LbTabSettings;
 
+// A search engine that the user can choose for the location bar.
+typedef struct {
+    LbString name;
+    // The engine suggests searches while the user types in the location bar.
+    bool has_suggestions;
+} LbSearchEngine;
+
+// A filter list of the content blocker that comes with Ladybird.
+typedef struct {
+    LbString identifier;
+    LbString name;
+    LbString description;
+    bool enabled;
+} LbFilterList;
+
+// The settings that the shell's welcome screen shows, besides the appearance and tab settings.
+typedef struct {
+    // The user finished the welcome screen, which then shows no more.
+    bool first_run_complete;
+    LbSearchEngine const* search_engines;
+    size_t search_engine_count;
+    // Empty when the location bar does not search.
+    LbString search_engine;
+    bool search_suggestions;
+    bool content_blocking;
+    // The lists that come with Ladybird, without those for one language.
+    LbFilterList const* filter_lists;
+    size_t filter_list_count;
+} LbWelcomeSettings;
+
 typedef enum {
     LB_WINDOW_REQUEST_MOVE_TABS = 0,
     LB_WINDOW_REQUEST_ACTIVATE_TAB = 1,
@@ -1094,6 +1124,9 @@ typedef struct {
     // A live region of the page changed. The shell has the assistive technology announce `text`, at once when
     // `assertive`, and after what it says now otherwise.
     void (*accessibility_announcement)(void* context, LbTabId tab, LbString text, bool assertive);
+    // The engine sends the welcome settings when it starts, and again each time they change. The settings are valid for
+    // the call.
+    void (*welcome_settings_changed)(void* context, LbWelcomeSettings const* settings);
 } LbCallbacks;
 
 typedef struct {
@@ -1378,6 +1411,15 @@ LB_API void lb_engine_download_action(uint64_t id, uint32_t action);
 // Sends each download that the engine knows through `download_changed`.
 LB_API void lb_engine_send_downloads(void);
 LB_API void lb_engine_set_tab_settings(LbTabSettings const* settings);
+// Chooses the location bar's search engine by its name, or no search engine with an empty name.
+LB_API void lb_engine_set_search_engine(char const* name, size_t name_length, bool suggestions);
+// Turned on, the content blocker downloads the enabled filter lists, and keeps them up to date.
+LB_API void lb_engine_set_content_blocking(bool enabled);
+LB_API void lb_engine_set_filter_list_enabled(char const* identifier, size_t identifier_length, bool enabled);
+// Chooses the Ladybird color theme that tints the interface, by its name in the settings: "neutral", "harbor", ...
+LB_API void lb_engine_set_color_theme(char const* name, size_t name_length);
+// Records that the user finished the welcome screen.
+LB_API void lb_engine_complete_first_run(void);
 // Returns the accent color of the user as 0xRRGGBBAA. Call this on the main thread.
 LB_API uint32_t lb_system_accent_color(void);
 // Returns the commit of Ladybird that the engine was built from, as a NUL-terminated string that lives as long as the

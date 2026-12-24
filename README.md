@@ -160,6 +160,7 @@ Most Firefox extensions will work out of the box.
 
 ### Everything else
 
+- Welcome screen
 - History, downloads, bookmarks
 - Find in page (with regex!)
 - Veritcal tabs, horizontal tabs, URL bar in the vertical tabs

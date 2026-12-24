@@ -81,6 +81,7 @@ pub enum EngineEvent {
     /// The engine sends this when it starts, and again each time the Appearance settings change.
     AppearanceSettings(AppearanceSettings),
     TabSettings(TabSettings),
+    WelcomeSettings(WelcomeSettings),
     /// The page that a new tab of a normal window opens: about:newtab, or a page of an extension or of the user's
     /// choice. The engine sends this when it starts, and again each time it changes.
     NewTabPage(String),
@@ -914,6 +915,34 @@ impl TabSettings {
             restore_previous_session,
         }
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SearchEngine {
+    pub name: String,
+    pub has_suggestions: bool,
+}
+
+/// A filter list of the content blocker that comes with Ladybird.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilterList {
+    pub identifier: String,
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+}
+
+/// The settings that the welcome screen shows, besides the appearance and tab settings.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WelcomeSettings {
+    pub first_run_complete: bool,
+    pub search_engines: Vec<SearchEngine>,
+    /// `None` when the location bar does not search.
+    pub search_engine: Option<String>,
+    pub search_suggestions: bool,
+    pub content_blocking: bool,
+    /// The lists that come with Ladybird, without those for one language.
+    pub filter_lists: Vec<FilterList>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

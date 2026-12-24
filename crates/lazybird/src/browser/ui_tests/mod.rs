@@ -29,6 +29,7 @@ mod tabs;
 mod theme_browser;
 mod unloading;
 mod updates;
+mod welcome;
 
 use std::{sync::Arc, time::Duration};
 
@@ -225,6 +226,10 @@ impl BrowserTest {
     /// The file the browser last asked the system to open in its default app.
     pub fn opened_file(&self) -> Option<std::path::PathBuf> {
         self.cx.platform().opened_path()
+    }
+
+    pub fn window_title(&self) -> Option<String> {
+        self.cx.window_title()
     }
 
     pub fn shows(&mut self, selector: &str) -> bool {

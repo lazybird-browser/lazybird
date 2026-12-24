@@ -17,7 +17,8 @@ runs each with 20 orderings of its tasks, and `SEED=n` repeats one.
 `mise run test:e2e` runs the tests in `crates/lazybird/tests/e2e/`. They start the real browser
 with the Ladybird engine, and check that the bridge and the browser agree with what Ladybird does.
 They need the Ladybird build and a session that can show windows: on Linux, an X11 server such as
-Xvfb will do. The clipboard test needs text on the system clipboard.
+Xvfb will do. The clipboard test needs text on the system clipboard. Each test's browser starts in a
+new profile that skips the welcome screen, unless it starts with `Browser::start_as_new_user`.
 
 ## The automation channel
 

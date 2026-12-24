@@ -38,6 +38,7 @@ mod theme_browser;
 mod theme_picker;
 mod theming;
 mod toolbar;
+mod welcome;
 mod windows;
 
 pub use automation::Automation;
@@ -335,6 +336,11 @@ pub struct Browser {
     /// The settings also keep the sidebar's width and whether the sidebar is open.
     tab_settings: TabSettings,
     system_accent: gpui::Hsla,
+    /// The settings that the welcome screen shows, while it shows.
+    welcome: Option<crate::engine::WelcomeSettings>,
+    /// The welcome screen has the keyboard while it shows, so keys reach neither the location bar nor the page.
+    welcome_focus: FocusHandle,
+    welcome_scroll: gpui::ScrollHandle,
     page_view: Option<PageView>,
     /// The CoreAnimation context that the page view shows. With `None`, the page area paints copies of the frames.
     remote_layer: Option<NonZeroU32>,
@@ -557,6 +563,9 @@ impl Browser {
                 ..Default::default()
             },
             system_accent: system_accent_color(),
+            welcome: None,
+            welcome_focus: cx.focus_handle(),
+            welcome_scroll: gpui::ScrollHandle::new(),
             page_view,
             remote_layer: None,
             page_focus,
@@ -1020,7 +1029,9 @@ impl Browser {
 
     /// When the page shows a dialog, the dialog gets the keyboard.
     pub(super) fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.focus_page_dialog(window, cx) {
+        if self.shows_welcome() {
+            window.focus(&self.welcome_focus, cx);
+        } else if !self.focus_page_dialog(window, cx) {
             let focus = self.active_pane_focus();
             window.focus(&focus, cx);
         }
@@ -1036,6 +1047,10 @@ impl Browser {
     }
 
     fn focus_location_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shows_welcome() {
+            window.focus(&self.welcome_focus, cx);
+            return;
+        }
         let focus_handle = self.location_bar.focus_handle(cx);
         window.focus(&focus_handle, cx);
         self.location_bar
@@ -1132,48 +1147,13 @@ impl Browser {
     }
 }
 
-impl Render for Browser {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = self.theme;
-        self.end_lost_pointer_lock(window, cx);
-        self.request_accessibility_tree(window);
-
-        let title = self
-            .active_tab()
-            .map(|tab| tab.title.to_string())
-            .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| "Lazybird".into());
-        match self.privacy {
-            Privacy::Normal => window.set_window_title(&title),
-            Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),
-        }
-
-        // The window draws the system's blur behind it only while the new tab page shows through. A window that is not
-        // opaque costs more to draw.
-        let frosted = self.shows_frosted_new_tab_page();
-        let background_appearance = if frosted {
-            WindowBackgroundAppearance::Blurred
-        } else {
-            WindowBackgroundAppearance::Opaque
-        };
-        if background_appearance != self.background_appearance {
-            self.background_appearance = background_appearance;
-            window.set_background_appearance(background_appearance);
-        }
-
-        div()
-            .id("browser")
-            .key_context("Browser")
-            .size_full()
-            .flex()
-            .flex_col()
-            .when(!frosted, |this| this.bg(theme.chrome))
-            .text_color(theme.text)
-            .font_family(".SystemUIFont")
-            .text_size(px(13.))
-            .capture_key_down(cx.listener(Self::escape_pointer_lock))
-            .on_key_down(cx.listener(Self::handle_popup_typeahead))
-            .map(|this| self.follow_tab_drags(this, cx))
+impl Browser {
+    fn on_browser_actions(
+        &self,
+        element: gpui::Stateful<gpui::Div>,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<gpui::Div> {
+        element
             .on_action(cx.listener(Self::new_tab))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::new_private_window))
@@ -1200,8 +1180,6 @@ impl Render for Browser {
             .on_action(cx.listener(Self::close_devtools))
             .on_action(cx.listener(Self::show_history))
             .on_action(cx.listener(Self::show_extensions))
-            .on_action(cx.listener(Self::toggle_theme_picker))
-            .on_action(cx.listener(Self::browse_zed_themes))
             .on_action(
                 cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
             )
@@ -1271,6 +1249,57 @@ impl Render for Browser {
             .on_action(
                 cx.listener(|this, _: &Redo, window, cx| this.edit(EditCommand::Redo, window, cx)),
             )
+    }
+}
+
+impl Render for Browser {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let theme = self.theme;
+        self.end_lost_pointer_lock(window, cx);
+        self.request_accessibility_tree(window);
+
+        let title = self
+            .active_tab()
+            .map(|tab| self.shown_tab_title(tab).to_string())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| "Lazybird".into());
+        match self.privacy {
+            Privacy::Normal => window.set_window_title(&title),
+            Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),
+        }
+
+        // The window draws the system's blur behind it only while the new tab page shows through. A window that is not
+        // opaque costs more to draw.
+        let frosted = self.shows_frosted_new_tab_page();
+        let background_appearance = if frosted {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Opaque
+        };
+        if background_appearance != self.background_appearance {
+            self.background_appearance = background_appearance;
+            window.set_background_appearance(background_appearance);
+        }
+
+        div()
+            .id("browser")
+            .key_context("Browser")
+            .size_full()
+            .flex()
+            .flex_col()
+            .when(!frosted, |this| this.bg(theme.chrome))
+            .text_color(theme.text)
+            .font_family(".SystemUIFont")
+            .text_size(px(13.))
+            .capture_key_down(cx.listener(Self::escape_pointer_lock))
+            .on_key_down(cx.listener(Self::handle_popup_typeahead))
+            .map(|this| self.follow_tab_drags(this, cx))
+            // The welcome screen keeps the user until they start browsing.
+            .when(!self.shows_welcome(), |this| {
+                self.on_browser_actions(this, cx)
+            })
+            .on_action(cx.listener(Self::toggle_theme_picker))
+            .on_action(cx.listener(Self::browse_zed_themes))
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .when(self.tab_layout() == TabLayout::Horizontal, |this| {
                 this.child(self.render_tab_strip(theme, cx))

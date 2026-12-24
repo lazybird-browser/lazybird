@@ -60,6 +60,17 @@ fn color_theme_base(name: &str) -> Option<(Hsla, f32)> {
     Some((rgb(color).into(), dark_saturation))
 }
 
+/// Ladybird's color themes, in the order of about:settings.
+pub const COLOR_THEMES: [&str; 10] = [
+    "neutral", "harbor", "glacier", "lagoon", "moss", "saffron", "copper", "cherry", "blossom",
+    "lavender",
+];
+
+/// `None` for "neutral", whose accent is the system's.
+pub fn color_theme_accent(name: &str) -> Option<Hsla> {
+    color_theme_base(name).map(|(color, _)| color)
+}
+
 const SURFACE_TINT_SATURATION: f32 = 0.22;
 const INK_TINT_SATURATION: f32 = 0.12;
 

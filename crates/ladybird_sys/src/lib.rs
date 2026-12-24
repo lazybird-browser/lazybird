@@ -649,6 +649,8 @@ pub struct LbCallbacks {
     pub accessibility_focus: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, node_id: i64),
     pub accessibility_announcement:
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, text: LbString, assertive: bool),
+    pub welcome_settings_changed:
+        unsafe extern "C" fn(context: *mut c_void, settings: *const LbWelcomeSettings),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1010,6 +1012,35 @@ pub struct LbTabSettings {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
+pub struct LbSearchEngine {
+    pub name: LbString,
+    pub has_suggestions: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbFilterList {
+    pub identifier: LbString,
+    pub name: LbString,
+    pub description: LbString,
+    pub enabled: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbWelcomeSettings {
+    pub first_run_complete: bool,
+    pub search_engines: *const LbSearchEngine,
+    pub search_engine_count: usize,
+    pub search_engine: LbString,
+    pub search_suggestions: bool,
+    pub content_blocking: bool,
+    pub filter_lists: *const LbFilterList,
+    pub filter_list_count: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
 pub struct LbConfig {
     pub ladybird_app_directory: *const c_char,
     pub profile_directory: *const c_char,
@@ -1256,6 +1287,19 @@ unsafe extern "C" {
     );
     pub unsafe fn lb_tab_run_script(tab: LbTabId, script: *const c_char, script_length: usize);
     pub unsafe fn lb_engine_set_tab_settings(settings: *const LbTabSettings);
+    pub unsafe fn lb_engine_set_search_engine(
+        name: *const c_char,
+        name_length: usize,
+        suggestions: bool,
+    );
+    pub safe fn lb_engine_set_content_blocking(enabled: bool);
+    pub unsafe fn lb_engine_set_filter_list_enabled(
+        identifier: *const c_char,
+        identifier_length: usize,
+        enabled: bool,
+    );
+    pub unsafe fn lb_engine_set_color_theme(name: *const c_char, name_length: usize);
+    pub safe fn lb_engine_complete_first_run();
     pub safe fn lb_system_accent_color() -> u32;
     pub safe fn lb_ladybird_commit() -> *const c_char;
 }

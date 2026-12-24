@@ -362,7 +362,9 @@ impl Browser {
             .when(on_right, |this| this.border_l_1())
             .when(!on_right, |this| this.border_r_1())
             .border_color(theme.border)
-            .child(content);
+            .relative()
+            .child(content)
+            .children(self.render_welcome_lock("sidebar"));
         // Before the first toggle, the sidebar shows at its width, without a slide.
         if self.sidebar_toggles == 0 {
             return container.w(px(to)).into_any_element();
@@ -395,13 +397,20 @@ impl Browser {
                     .flex()
                     .items_center()
                     .overflow_hidden()
+                    .opacity(self.locked_opacity())
                     // The footer has the button that collapses the sidebar, the buttons of the extensions, and the
                     // downloads button. So the header does not show them.
                     .child(self.render_nav_buttons(theme, false, cx))
                     .child(div().flex_1())
                     .children(self.render_app_menu_button(theme, cx)),
             )
-            .child(div().px_2().flex().child(self.location_bar.clone()))
+            .child(
+                div()
+                    .px_2()
+                    .flex()
+                    .opacity(self.locked_opacity())
+                    .child(self.location_bar.clone()),
+            )
     }
 
     /// When the sidebar holds the toolbar, there is no bookmarks bar. So the footer has a button that lists the
@@ -414,6 +423,7 @@ impl Browser {
         };
         div()
             .id("sidebar-footer")
+            .opacity(self.locked_opacity())
             .flex_none()
             .h(px(FOOTER_HEIGHT))
             .px_2()
@@ -639,6 +649,8 @@ impl Browser {
         list.child(
             div()
                 .id("sidebar-new-tab")
+                .debug_selector(|| "sidebar-new-tab".into())
+                .opacity(self.locked_opacity())
                 .flex_none()
                 .px_2()
                 .h(px(TAB_HEIGHT))
@@ -720,11 +732,7 @@ impl Browser {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
         let in_split = row == TabRow::InSplit;
-        let title = if tab.title.is_empty() {
-            tab.url.clone()
-        } else {
-            tab.title.clone()
-        };
+        let title = self.shown_tab_title(tab);
         let dragged = DraggedTab::new(
             id,
             title.clone(),
@@ -936,11 +944,7 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
-        let title = if tab.title.is_empty() {
-            tab.url.clone()
-        } else {
-            tab.title.clone()
-        };
+        let title = self.shown_tab_title(tab);
         let dragged = DraggedTab::new(id, title, tab.favicon.clone(), theme, self.sidebar_width);
         div()
             .id(("pinned-tab", id))

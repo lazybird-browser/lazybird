@@ -30,12 +30,20 @@ pub struct UiState {
     pub session_restore_migrated: bool,
     /// The newer version that the user saw in the toolbar. The toolbar doesn't show it again.
     pub dismissed_update: Option<String>,
+    /// Lazybird ran with this profile before it had the welcome screen, so its user chose the settings already. A file
+    /// without the field is from that time.
+    #[serde(default = "predates_welcome_in_older_files")]
+    pub predates_welcome: bool,
     /// A state without a file, for example the state of a test, saves nothing.
     #[serde(skip)]
     path: Option<PathBuf>,
 }
 
 pub const DEFAULT_NEW_TAB_PAGE_OPACITY: f32 = 0.6;
+
+fn predates_welcome_in_older_files() -> bool {
+    true
+}
 
 fn path() -> Option<PathBuf> {
     profile_directory()
@@ -78,5 +86,20 @@ impl UiState {
         if let Err(error) = result {
             log::error!("Unable to save {}: {error}", path.display());
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::UiState;
+
+    #[test]
+    fn only_a_file_from_before_the_welcome_screen_predates_it() {
+        let older: UiState = serde_json::from_str("{}").unwrap();
+        assert!(older.predates_welcome);
+        assert!(!UiState::default().predates_welcome);
+        let saved = serde_json::to_string(&UiState::default()).unwrap();
+        let newer: UiState = serde_json::from_str(&saved).unwrap();
+        assert!(!newer.predates_welcome);
     }
 }

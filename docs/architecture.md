@@ -78,6 +78,9 @@ Lazybird adds some features Ladybird doesn't have:
   `zed_themes.rs`, `browser/theme_browser.rs`).
 - **Updates** to the latest GitHub release (`updates.rs`): Sparkle on macOS (`sparkle.rs`), and on Linux a check of
   GitHub's API, after which an AppImage replaces itself. `docs/building.md` has how releases feed them.
+- **Welcome screen** (`browser/welcome.rs`): the first window of a new profile shows it until Ladybird's first run is
+  complete. Its choices go to Ladybird's settings. A profile that Lazybird used before the screen existed skips it
+  (`predates_welcome` in `lazybird-ui.json`).
 - **Downloads of earlier runs**: Ladybird keeps only the downloads it can still resume.
   `bridge/DownloadHistory.cpp` keeps those that ended, for the downloads panel and about:downloads.
 

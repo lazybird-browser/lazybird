@@ -80,7 +80,52 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         accessibility_tree: on_accessibility_tree,
         accessibility_focus: on_accessibility_focus,
         accessibility_announcement: on_accessibility_announcement,
+        welcome_settings_changed: on_welcome_settings_changed,
     }
+}
+
+unsafe extern "C" fn on_welcome_settings_changed(
+    context: *mut c_void,
+    settings: *const sys::LbWelcomeSettings,
+) {
+    // SAFETY: The engine calls back with its context and settings. Their strings and lists are valid for the call.
+    let (shared, settings) = unsafe { (shared(context), &*settings) };
+    // SAFETY: As above.
+    let (engines, lists, search_engine) = unsafe {
+        (
+            raw_slice(settings.search_engines, settings.search_engine_count),
+            raw_slice(settings.filter_lists, settings.filter_list_count),
+            lb_string(settings.search_engine),
+        )
+    };
+    let search_engines = engines
+        .iter()
+        .map(|engine| SearchEngine {
+            // SAFETY: As above.
+            name: unsafe { lb_string(engine.name) }.unwrap_or_default(),
+            has_suggestions: engine.has_suggestions,
+        })
+        .collect();
+    let filter_lists = lists
+        .iter()
+        // SAFETY: As above.
+        .map(|list| unsafe {
+            FilterList {
+                identifier: lb_string(list.identifier).unwrap_or_default(),
+                name: lb_string(list.name).unwrap_or_default(),
+                description: lb_string(list.description).unwrap_or_default(),
+                enabled: list.enabled,
+            }
+        })
+        .collect();
+    shared.send(EngineEvent::WelcomeSettings(WelcomeSettings {
+        first_run_complete: settings.first_run_complete,
+        search_engines,
+        search_engine: search_engine.filter(|name| !name.is_empty()),
+        search_suggestions: settings.search_suggestions,
+        content_blocking: settings.content_blocking,
+        filter_lists,
+    }));
 }
 
 unsafe extern "C" fn on_accessibility_tree(

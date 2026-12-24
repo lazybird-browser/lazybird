@@ -7,6 +7,7 @@
 
 #include <AK/AnyOf.h>
 #include <AK/LexicalPath.h>
+#include <AK/QuickSort.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Timer.h>
 #include <LibGfx/Palette.h>
@@ -18,6 +19,7 @@
 #include <LibWebView/PageHost.h>
 #include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/RecordingNotificationBackend.h>
+#include <LibWebView/SearchEngine.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/WebContentPage.h>
 
@@ -1007,6 +1009,16 @@ void AppearanceObserver::new_tab_page_url_changed()
     m_engine.send_new_tab_page();
 }
 
+void AppearanceObserver::search_engine_settings_changed()
+{
+    m_engine.send_welcome_settings();
+}
+
+void AppearanceObserver::content_blocker_settings_changed()
+{
+    m_engine.send_welcome_settings();
+}
+
 void Engine::did_clear_history_since(UnixDateTime since) const
 {
     if (m_places)
@@ -1144,6 +1156,7 @@ void Engine::did_start()
     send_tab_settings();
     send_extension_actions();
     send_new_tab_page();
+    send_welcome_settings();
     watch_system_preferences([this](SystemPreferences preferences) { system_preferences_changed(preferences); });
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done) { window_requested(request, move(on_done)); });
 }
@@ -1314,6 +1327,70 @@ void Engine::set_tab_settings(LbTabSettings const& shell_settings)
     settings().set_tab_settings(move(tabs));
     if (settings().restore_previous_session() != shell_settings.restore_previous_session)
         settings().set_restore_previous_session(shell_settings.restore_previous_session);
+}
+
+void Engine::send_welcome_settings() const
+{
+    auto const& search = settings().search_engine_settings();
+
+    Vector<LbSearchEngine> shell_engines;
+    for (auto const& engine : WebView::builtin_search_engines())
+        shell_engines.append({ .name = lb_string(engine.name), .has_suggestions = engine.suggestions_url.has_value() });
+    quick_sort(shell_engines, [](auto const& a, auto const& b) {
+        return StringView { a.name.characters, a.name.length } < StringView { b.name.characters, b.name.length };
+    });
+
+    Vector<LbFilterList> shell_lists;
+    for (auto const& list : settings().content_blocker_lists()) {
+        if (!list.built_in || list.language_specific)
+            continue;
+        shell_lists.append({
+            .identifier = lb_string(list.identifier),
+            .name = lb_string(list.name),
+            .description = lb_string(list.description),
+            .enabled = list.enabled,
+        });
+    }
+
+    LbWelcomeSettings shell_settings {
+        .first_run_complete = settings().first_run_complete(),
+        .search_engines = shell_engines.data(),
+        .search_engine_count = shell_engines.size(),
+        .search_engine = search.engine.has_value() ? lb_string(search.engine->name) : LbString {},
+        .search_suggestions = search.suggestions,
+        .content_blocking = settings().content_blocker_enabled(),
+        .filter_lists = shell_lists.data(),
+        .filter_list_count = shell_lists.size(),
+    };
+    m_callbacks.welcome_settings_changed(m_callbacks.context, &shell_settings);
+}
+
+// As about:welcome does: the content blocker downloads the enabled lists, and keeps them up to date.
+void Engine::set_content_blocking(bool enabled)
+{
+    settings().set_content_blocker_enabled(enabled);
+    settings().set_filter_list_updates_enabled(enabled);
+    if (!enabled)
+        return;
+    for (auto const& list : settings().content_blocker_lists()) {
+        if (list.enabled)
+            download_content_blocker_list_if_needed(Badge<Engine> {}, list.identifier);
+    }
+}
+
+void Engine::set_filter_list_enabled(StringView identifier, bool enabled)
+{
+    settings().set_content_blocker_list_enabled(identifier, enabled);
+    if (enabled && settings().content_blocker_enabled())
+        download_content_blocker_list_if_needed(Badge<Engine> {}, identifier);
+}
+
+void Engine::complete_first_run()
+{
+    if (auto result = settings().complete_first_run(); result.is_error())
+        warnln("Lazybird: Unable to save the settings: {}", result.error());
+    // No observer hears of the change.
+    send_welcome_settings();
 }
 
 }

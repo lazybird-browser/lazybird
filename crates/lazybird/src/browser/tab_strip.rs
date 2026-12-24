@@ -106,6 +106,8 @@ impl Browser {
         tabs = tabs.child(
             div()
                 .id("strip-new-tab")
+                .debug_selector(|| "strip-new-tab".into())
+                .opacity(self.locked_opacity())
                 .flex_none()
                 .mb(px(3.))
                 .ml_1()
@@ -136,7 +138,9 @@ impl Browser {
             .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                 this.drop_tab_at_end(dragged.tab, cx)
             }))
+            .relative()
             .child(tabs)
+            .children(self.render_welcome_lock("tab-strip"))
             .into_any_element()
     }
 
@@ -208,11 +212,7 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
-        let title = if tab.title.is_empty() {
-            tab.url.clone()
-        } else {
-            tab.title.clone()
-        };
+        let title = self.shown_tab_title(tab);
         let dragged = DraggedTab::new(id, title.clone(), tab.favicon.clone(), theme, MAX_TAB_WIDTH);
         let group_color = group.map(|group| group.color.hsla());
 

@@ -78,6 +78,7 @@ impl Browser {
         matches!(self.engine_state, EngineState::Running)
             && self.engine.is_some()
             && self.split.is_none()
+            && !self.shows_welcome()
             && self.active_tab_shows_new_tab_page()
             && self.ui_state.borrow().new_tab_page_opacity() < 1.
     }

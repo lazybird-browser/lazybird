@@ -71,6 +71,8 @@ private:
     virtual void tab_settings_changed() override;
     virtual void restore_previous_session_changed() override;
     virtual void new_tab_page_url_changed() override;
+    virtual void search_engine_settings_changed() override;
+    virtual void content_blocker_settings_changed() override;
 
     Engine& m_engine;
 };
@@ -182,6 +184,10 @@ public:
     void send_new_tab_page();
     void location_use_may_have_changed();
     void set_tab_settings(LbTabSettings const&);
+    void send_welcome_settings() const;
+    void set_content_blocking(bool enabled);
+    void set_filter_list_enabled(StringView identifier, bool enabled);
+    void complete_first_run();
     void send_downloads() const;
 
     void open_devtools();

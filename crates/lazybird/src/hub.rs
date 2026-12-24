@@ -13,7 +13,7 @@ use crate::{
     downloads::Downloads,
     engine::{
         AppearanceSettings, ClipboardContent, Engine, EngineEvent, ExtensionAction, TabId,
-        TabSettings, WindowChange, WindowId,
+        TabSettings, WelcomeSettings, WindowChange, WindowId,
     },
     picture_in_picture::PictureInPicture,
     profile::profile_directory,
@@ -60,6 +60,9 @@ pub struct Hub {
     /// The latest settings and toolbar buttons. A window that opens later starts with them.
     appearance_settings: Option<AppearanceSettings>,
     tab_settings: Option<TabSettings>,
+    welcome_settings: Option<WelcomeSettings>,
+    /// The window that shows the welcome screen. Only one window shows it.
+    welcome_window: Option<WindowId>,
     /// The page that a new tab of a normal window opens in place of the new tab page that the browser draws: an
     /// extension's, or the one the user chose in Ladybird's settings.
     custom_new_tab_page: Option<SharedString>,
@@ -172,6 +175,8 @@ impl Hub {
             ui_state: Rc::new(RefCell::new(ui_state)),
             appearance_settings: None,
             tab_settings: None,
+            welcome_settings: None,
+            welcome_window: None,
             custom_new_tab_page: None,
             extension_actions: None,
             devtools_port: None,
@@ -227,6 +232,15 @@ impl Hub {
 
     pub fn appearance_settings(&self) -> Option<AppearanceSettings> {
         self.appearance_settings.clone()
+    }
+
+    pub fn welcome_settings(&self) -> Option<WelcomeSettings> {
+        self.welcome_settings.clone()
+    }
+
+    /// Returns whether the window shows the welcome screen: the first window that asks does.
+    pub fn claim_welcome(window: WindowId, cx: &mut App) -> bool {
+        cx.update_global(|hub: &mut Self, _| *hub.welcome_window.get_or_insert(window) == window)
     }
 
     pub fn tab_settings(&self) -> Option<TabSettings> {
@@ -819,6 +833,17 @@ impl Hub {
             EngineEvent::DevToolsChanged(port) => {
                 cx.update_global(|hub: &mut Self, _| hub.devtools_port = port);
                 Self::send_to_focused(event, cx);
+            }
+            EngineEvent::WelcomeSettings(settings) => {
+                let hub = Self::global(cx);
+                if !settings.first_run_complete && hub.ui_state.borrow().predates_welcome {
+                    if let Some(engine) = &hub.engine {
+                        engine.complete_first_run();
+                    }
+                    return;
+                }
+                cx.update_global(|hub: &mut Self, _| hub.welcome_settings = Some(settings.clone()));
+                Self::broadcast(|| EngineEvent::WelcomeSettings(settings.clone()), cx);
             }
             EngineEvent::TabSettings(settings) => {
                 let settings = Self::migrate_tab_settings(settings, cx);

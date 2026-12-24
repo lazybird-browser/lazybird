@@ -475,6 +475,9 @@ impl Browser {
                 self.update_menus(cx);
             }
             EngineEvent::TabSettings(settings) => self.tab_settings_changed(settings, cx),
+            EngineEvent::WelcomeSettings(settings) => {
+                self.welcome_settings_changed(settings, window, cx)
+            }
             EngineEvent::SwipeAvailable { tab, gesture, back } => {
                 self.swipe_available(tab, gesture, back, window, cx)
             }

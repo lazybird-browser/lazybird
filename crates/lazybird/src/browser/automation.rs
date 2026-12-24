@@ -49,7 +49,7 @@
 //! `size`, and lists the extensions whose sidebar the user can show under `extension_sidebars`.
 //! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path` and
 //! `status`. It shows what the system's media controls show under `now_playing`, on macOS only: the `title`, and
-//! whether it is `playing`.
+//! whether it is `playing`. `welcome` is true while the window shows the welcome screen.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
@@ -724,6 +724,7 @@ impl Browser {
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(),
+            "welcome": self.shows_welcome(),
             "reader_view": format!("{:?}", self.active_reader_view()),
             "location_bar": self.automation_location_bar(cx),
             "site_settings": self.automation_site_settings(),

@@ -83,7 +83,7 @@ impl Browser {
     ) -> impl IntoElement {
         let mut extension_sidebar = self.render_extension_sidebar(theme, window, cx);
         let on_left = self.extension_sidebar_on_left();
-        let shows_bookmarks_bar = !self.toolbar_in_sidebar();
+        let shows_bookmarks_bar = !self.toolbar_in_sidebar() && !self.shows_welcome();
         let floats = self.appearance_settings.show_bookmarks_bar == ShowBookmarksBar::OnHover;
         div()
             .id("page-column")
@@ -144,6 +144,9 @@ impl Browser {
         // Where the page view shows, it tracks the page's focus itself. Elsewhere, the page area tracks the focus.
         let mut shows_page_view = false;
         let content: AnyElement = match (&self.engine_state, &self.engine, self.active_tab()) {
+            (EngineState::Running, Some(_), _) if self.shows_welcome() => {
+                self.render_welcome(theme, window, cx)
+            }
             (EngineState::Running, Some(_), Some(_)) if self.split.is_some() => {
                 shows_page_view = true;
                 div()

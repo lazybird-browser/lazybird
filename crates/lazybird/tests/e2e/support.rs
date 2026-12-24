@@ -166,6 +166,12 @@ pub fn extension_directory(files: &[(&str, &str)]) -> tempfile::TempDir {
     directory
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Welcome {
+    Show,
+    Skip,
+}
+
 /// Each browser has its own profile. Dropping it stops the browser.
 pub struct Browser {
     child: Child,
@@ -183,13 +189,18 @@ impl Browser {
 
     /// Returns when every tab has loaded its page.
     pub fn start_with(urls: &[String], frames: Frames) -> Self {
-        Self::start_with_ladybird_arguments(urls, frames, &[], None)
+        Self::start_with_ladybird_arguments(urls, frames, &[], None, Welcome::Skip)
     }
 
     /// The browser uses the profile in the directory, which outlives it. So another browser can start with what this
     /// one left in the profile.
     pub fn start_in_profile(urls: &[String], profile: &Path) -> Self {
-        Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile))
+        Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile), Welcome::Skip)
+    }
+
+    /// The browser starts as for someone who has never used it, with the welcome screen.
+    pub fn start_as_new_user(urls: &[String], profile: &Path) -> Self {
+        Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile), Welcome::Show)
     }
 
     /// The engine loads the unpacked extension in the directory, whose path has no spaces.
@@ -204,7 +215,13 @@ impl Browser {
     ) -> Self {
         let extension = extension.to_str().expect("the extension's path as UTF-8");
         assert!(!extension.contains(' '), "the path {extension} has a space");
-        Self::start_with_ladybird_arguments(urls, frames, &["--load-extension", extension], None)
+        Self::start_with_ladybird_arguments(
+            urls,
+            frames,
+            &["--load-extension", extension],
+            None,
+            Welcome::Skip,
+        )
     }
 
     fn start_with_ladybird_arguments(
@@ -212,8 +229,18 @@ impl Browser {
         frames: Frames,
         ladybird_arguments: &[&str],
         profile: Option<&Path>,
+        welcome: Welcome,
     ) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the test");
+        let profile = profile.map_or_else(|| directory.path().join("profile"), Path::to_path_buf);
+        let settings = profile.join("config/Settings.json");
+        // The welcome screen would cover the page of a new profile.
+        if welcome == Welcome::Skip && !settings.exists() {
+            std::fs::create_dir_all(profile.join("config"))
+                .expect("the profile's config directory");
+            std::fs::write(&settings, r#"{ "firstRunComplete": true }"#)
+                .expect("the profile's settings");
+        }
         // On macOS, the path of a Unix socket has at most 104 bytes. The path of the temporary directory can be too
         // long. So the socket goes in `/tmp`.
         let socket_directory = tempfile::Builder::new()
@@ -231,10 +258,7 @@ impl Browser {
         let child = Command::new(env!("CARGO_BIN_EXE_lazybird"))
             .args(urls)
             .env("LAZYBIRD_AUTOMATION_SOCKET", &socket)
-            .env(
-                "LAZYBIRD_PROFILE_DIR",
-                profile.map_or_else(|| directory.path().join("profile"), Path::to_path_buf),
-            )
+            .env("LAZYBIRD_PROFILE_DIR", &profile)
             .env("HOME", &home)
             .env("LAZYBIRD_COPY_FRAMES", copy_frames)
             .env("LAZYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
@@ -359,7 +383,6 @@ impl Browser {
         }
     }
 
-    #[cfg(target_os = "macos")]
     /// Waits for something outside the browser, such as what the system reports of it.
     pub fn wait_until(&mut self, what: &str, done: impl Fn() -> bool) {
         let started = Instant::now();
@@ -560,7 +583,7 @@ pub fn profile_that_restores_sessions() -> tempfile::TempDir {
     std::fs::create_dir_all(&config).expect("the profile's config directory");
     std::fs::write(
         config.join("Settings.json"),
-        r#"{ "restorePreviousSession": true }"#,
+        r#"{ "firstRunComplete": true, "restorePreviousSession": true }"#,
     )
     .expect("the profile's settings");
     profile

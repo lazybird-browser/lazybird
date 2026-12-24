@@ -364,6 +364,19 @@ pub enum Command {
     },
     SendDownloads,
     SetTabSettings(TabSettings),
+    /// `None` chooses no search engine.
+    SetSearchEngine {
+        name: Option<String>,
+        suggestions: bool,
+    },
+    SetContentBlocking(bool),
+    SetFilterListEnabled {
+        identifier: String,
+        enabled: bool,
+    },
+    /// The name in the settings of one of Ladybird's color themes, such as "neutral" or "harbor".
+    SetColorTheme(String),
+    CompleteFirstRun,
 }
 
 /// The shell waits this long for the engine's answer while it opens a menu.
@@ -1213,6 +1226,32 @@ impl Engine {
         self.send(Command::SetTabSettings(settings));
     }
 
+    pub fn set_search_engine(&self, name: Option<&str>, suggestions: bool) {
+        self.send(Command::SetSearchEngine {
+            name: name.map(str::to_owned),
+            suggestions,
+        });
+    }
+
+    pub fn set_content_blocking(&self, enabled: bool) {
+        self.send(Command::SetContentBlocking(enabled));
+    }
+
+    pub fn set_filter_list_enabled(&self, identifier: &str, enabled: bool) {
+        self.send(Command::SetFilterListEnabled {
+            identifier: identifier.to_owned(),
+            enabled,
+        });
+    }
+
+    pub fn set_color_theme(&self, name: &str) {
+        self.send(Command::SetColorTheme(name.to_owned()));
+    }
+
+    pub fn complete_first_run(&self) {
+        self.send(Command::CompleteFirstRun);
+    }
+
     /// `None` when the tab sent no frame since the last call.
     pub fn take_frame(&self, tab: TabId) -> Option<Frame> {
         match &self.backend {
@@ -1834,6 +1873,32 @@ fn run(shared: &Shared, command: Command) {
             // SAFETY: The settings live through the call. The call copies them.
             unsafe { sys::lb_engine_set_tab_settings(&settings) };
         }
+        Command::SetSearchEngine { name, suggestions } => {
+            let name = name.unwrap_or_default();
+            // SAFETY: The name is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_engine_set_search_engine(name.as_ptr().cast(), name.len(), suggestions)
+            };
+        }
+        Command::SetContentBlocking(enabled) => sys::lb_engine_set_content_blocking(enabled),
+        Command::SetFilterListEnabled {
+            identifier,
+            enabled,
+        } => {
+            // SAFETY: The identifier is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_engine_set_filter_list_enabled(
+                    identifier.as_ptr().cast(),
+                    identifier.len(),
+                    enabled,
+                )
+            };
+        }
+        Command::SetColorTheme(name) => {
+            // SAFETY: The name is valid for the call. The call copies it.
+            unsafe { sys::lb_engine_set_color_theme(name.as_ptr().cast(), name.len()) };
+        }
+        Command::CompleteFirstRun => sys::lb_engine_complete_first_run(),
     }
 }
 

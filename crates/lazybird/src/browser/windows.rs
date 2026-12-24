@@ -127,12 +127,16 @@ impl Browser {
         let appearance_settings = hub.appearance_settings();
         let tab_settings = hub.tab_settings();
         let extension_actions = hub.extension_actions();
+        let welcome_settings = hub.welcome_settings();
         if let Some(settings) = appearance_settings {
             self.appearance_settings = settings;
             self.update_theme(window, cx);
         }
         if let Some(settings) = tab_settings {
             self.tab_settings_changed(settings, cx);
+        }
+        if let Some(settings) = welcome_settings {
+            self.welcome_settings_changed(settings, window, cx);
         }
         if let Some((actions, has_extensions)) = extension_actions {
             self.extension_actions_changed(actions, has_extensions, window, cx);

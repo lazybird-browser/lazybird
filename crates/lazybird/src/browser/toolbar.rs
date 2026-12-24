@@ -102,9 +102,11 @@ impl Browser {
             // The toolbar takes the place of the title bar. So a drag on the toolbar moves the window.
             .on_mouse_down(MouseButton::Left, move_window)
             // The location bar stays in the same place when the sidebar shows the list and when it shows the rail.
+            .relative()
             .child(
                 self.render_nav_buttons(theme, !under_tab_strip, cx)
-                    .when(!under_tab_strip, |this| this.pl(px(TRAFFIC_LIGHTS_WIDTH))),
+                    .when(!under_tab_strip, |this| this.pl(px(TRAFFIC_LIGHTS_WIDTH)))
+                    .opacity(self.locked_opacity()),
             )
             // Keep the gaps on each side of the location bar empty. The user drags them to move the window.
             .child(div().flex_none().w(px(TOOLBAR_DRAG_GAP)))
@@ -114,6 +116,7 @@ impl Browser {
                     .min_w_0()
                     .max_w(px(MAX_LOCATION_BAR_WIDTH))
                     .flex()
+                    .opacity(self.locked_opacity())
                     .child(self.location_bar.clone()),
             )
             .child(div().flex_none().w(px(TOOLBAR_DRAG_GAP)))
@@ -124,8 +127,10 @@ impl Browser {
                     .flex()
                     .items_center()
                     .gap_1()
+                    .opacity(self.locked_opacity())
                     .children(self.render_extension_buttons(theme, cx)),
             )
+            .children(self.render_welcome_lock("toolbar"))
     }
 
     pub(super) fn render_extension_buttons(

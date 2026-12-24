@@ -1006,6 +1006,53 @@ void lb_engine_set_tab_settings(LbTabSettings const* settings)
     });
 }
 
+void lb_engine_set_search_engine(char const* name, size_t name_length, bool suggestions)
+{
+    run_on_engine([name = copy_string(name, name_length), suggestions](Lazybird::Engine&) {
+        auto& settings = WebView::Application::settings();
+        WebView::SearchEngineSettings search;
+        if (!name.is_empty())
+            search.engine = settings.find_search_engine_by_name(name);
+        search.suggestions = suggestions;
+        settings.set_search_engine_settings(move(search));
+    });
+}
+
+void lb_engine_set_content_blocking(bool enabled)
+{
+    run_on_engine([enabled](Lazybird::Engine& engine) { engine.set_content_blocking(enabled); });
+}
+
+void lb_engine_set_filter_list_enabled(char const* identifier, size_t identifier_length, bool enabled)
+{
+    run_on_engine([identifier = copy_string(identifier, identifier_length), enabled](Lazybird::Engine& engine) {
+        engine.set_filter_list_enabled(identifier, enabled);
+    });
+}
+
+void lb_engine_set_color_theme(char const* name, size_t name_length)
+{
+    run_on_engine([name = copy_string(name, name_length)](Lazybird::Engine&) {
+        Optional<WebView::ColorTheme> color_theme;
+#define __ENUMERATE_COLOR_THEME(theme, string) \
+    if (name == string##sv)                    \
+        color_theme = WebView::ColorTheme::theme;
+        ENUMERATE_COLOR_THEMES(__ENUMERATE_COLOR_THEME)
+#undef __ENUMERATE_COLOR_THEME
+        if (!color_theme.has_value())
+            return;
+        auto& settings = WebView::Application::settings();
+        auto appearance = settings.appearance();
+        appearance.color_theme = *color_theme;
+        settings.set_appearance(appearance);
+    });
+}
+
+void lb_engine_complete_first_run(void)
+{
+    run_on_engine([](Lazybird::Engine& engine) { engine.complete_first_run(); });
+}
+
 uint32_t lb_system_accent_color(void)
 {
     auto accent = Lazybird::read_system_colors().accent;

@@ -632,9 +632,9 @@ fn setting_row(
         .into_any_element()
 }
 
-fn value_button(
+pub(super) fn value_button(
     id: impl Into<gpui::ElementId>,
-    label: &'static str,
+    label: impl Into<SharedString>,
     theme: Theme,
 ) -> gpui::Stateful<gpui::Div> {
     div()
@@ -648,7 +648,7 @@ fn value_button(
         .bg(theme.hover)
         .cursor_pointer()
         .hover(|this| this.bg(theme.selection))
-        .child(label)
+        .child(label.into())
         .child(
             Icon::new(IconName::ChevronDown)
                 .size(px(12.))
