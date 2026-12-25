@@ -810,11 +810,11 @@ impl Browser {
     }
 
     fn update_menus(&self, cx: &mut Context<Self>) {
-        let state = crate::MenuState {
+        let state = crate::menu_bar::MenuState {
             show_bookmarks_bar: self.appearance_settings.show_bookmarks_bar,
             devtools_running: Hub::global(cx).devtools_port().is_some(),
         };
-        crate::set_menus(cx, &state);
+        crate::menu_bar::set_menus(cx, &state);
     }
 }
 

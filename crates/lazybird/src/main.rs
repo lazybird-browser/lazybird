@@ -4,6 +4,8 @@ mod downloads;
 mod engine;
 mod favicon;
 mod hub;
+mod key_bindings;
+mod menu_bar;
 mod page;
 mod page_accessibility;
 mod picture_in_picture;
@@ -51,21 +53,9 @@ std::cfg_select! {
     }
 }
 
-use gpui::{App, KeyBinding, Menu, MenuItem, SystemMenuType, actions};
+use gpui::{App, actions};
 
-use crate::{
-    browser::{
-        AlwaysShowBookmarksBar, BrowseThemes, Browser, CloseDevTools, CloseTab, Copy,
-        CopySystemInfo, Cut, FindInPage, FindNext, FindPrevious, FocusLocation, GoBack, GoForward,
-        Minimize, NeverShowBookmarksBar, NewPrivateWindow, NewTab, NewWindow, NextTab,
-        OpenDevTools, OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload,
-        ReopenClosedTab, ReportIssue, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
-        ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
-        TakeScreenshot, ToggleBookmark, ToggleBookmarksBar, ToggleReaderView, ToggleSidebar,
-        ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
-    },
-    engine::ShowBookmarksBar,
-};
+use crate::browser::Browser;
 
 actions!(lazybird, [Quit, About, CheckForUpdates]);
 
@@ -185,204 +175,6 @@ fn init_app(cx: &mut App) {
         .detach();
     });
     cx.on_action(|_: &CheckForUpdates, cx| updates::Updates::check(cx));
-    bind_keys(cx);
-    set_menus(cx, &MenuState::default());
-}
-
-fn bind_keys(cx: &mut App) {
-    // `secondary` is Command on macOS and Control elsewhere.
-    let mut bindings: Vec<(&str, Box<dyn gpui::Action>)> = vec![
-        ("secondary-q", Box::new(Quit)),
-        ("secondary-t", Box::new(NewTab)),
-        ("secondary-n", Box::new(NewWindow)),
-        ("secondary-shift-p", Box::new(NewPrivateWindow)),
-        ("secondary-w", Box::new(CloseTab)),
-        ("secondary-l", Box::new(FocusLocation)),
-        ("secondary-r", Box::new(Reload)),
-        ("secondary-.", Box::new(Stop)),
-        ("secondary-[", Box::new(GoBack)),
-        ("secondary-]", Box::new(GoForward)),
-        ("secondary-=", Box::new(ZoomIn)),
-        ("secondary-+", Box::new(ZoomIn)),
-        ("secondary--", Box::new(ZoomOut)),
-        ("secondary-0", Box::new(ResetZoom)),
-        ("ctrl-tab", Box::new(NextTab)),
-        ("secondary-shift-]", Box::new(NextTab)),
-        ("ctrl-shift-tab", Box::new(PreviousTab)),
-        ("secondary-shift-[", Box::new(PreviousTab)),
-        ("secondary-alt-s", Box::new(ToggleSidebar)),
-        ("secondary-d", Box::new(ToggleBookmark)),
-        ("secondary-shift-b", Box::new(ToggleBookmarksBar)),
-        ("secondary-alt-r", Box::new(ToggleReaderView)),
-        ("secondary-x", Box::new(Cut)),
-        ("secondary-c", Box::new(Copy)),
-        ("secondary-v", Box::new(Paste)),
-        ("secondary-a", Box::new(SelectAll)),
-        ("secondary-z", Box::new(Undo)),
-        ("secondary-shift-z", Box::new(Redo)),
-        ("secondary-m", Box::new(Minimize)),
-        ("secondary-,", Box::new(OpenSettings)),
-        ("secondary-y", Box::new(ShowHistory)),
-        ("secondary-k secondary-t", Box::new(SelectTheme)),
-        ("secondary-f", Box::new(FindInPage)),
-        ("secondary-g", Box::new(FindNext)),
-        ("secondary-shift-g", Box::new(FindPrevious)),
-        ("secondary-shift-j", Box::new(ShowDownloads)),
-        ("secondary-shift-s", Box::new(TakeScreenshot)),
-        ("secondary-shift-t", Box::new(ReopenClosedTab)),
-        ("secondary-1", Box::new(browser::SelectTab1)),
-        ("secondary-2", Box::new(browser::SelectTab2)),
-        ("secondary-3", Box::new(browser::SelectTab3)),
-        ("secondary-4", Box::new(browser::SelectTab4)),
-        ("secondary-5", Box::new(browser::SelectTab5)),
-        ("secondary-6", Box::new(browser::SelectTab6)),
-        ("secondary-7", Box::new(browser::SelectTab7)),
-        ("secondary-8", Box::new(browser::SelectTab8)),
-        ("secondary-9", Box::new(browser::SelectLastTab)),
-        ("secondary-\\", Box::new(ToggleSplitView)),
-        ("secondary-alt-u", Box::new(ViewSource)),
-        ("secondary-alt-i", Box::new(OpenDevTools)),
-    ];
-    if cx.platform_info().os != gpui::OperatingSystem::Mac {
-        bindings.extend([
-            ("alt-left", Box::new(GoBack) as Box<dyn gpui::Action>),
-            ("alt-right", Box::new(GoForward)),
-            ("ctrl-shift-i", Box::new(OpenDevTools)),
-        ]);
-    }
-    let bindings: Vec<KeyBinding> = bindings
-        .into_iter()
-        .map(|(keys, action)| {
-            KeyBinding::load(keys, action, None, false, None, cx)
-                .unwrap_or_else(|error| panic!("{keys} is no keystroke: {error:?}"))
-        })
-        .collect();
-    cx.bind_keys(bindings);
-}
-
-#[derive(Default)]
-pub struct MenuState {
-    pub show_bookmarks_bar: ShowBookmarksBar,
-    pub devtools_running: bool,
-}
-
-pub fn set_menus(cx: &mut App, state: &MenuState) {
-    let bookmarks_bar_item =
-        |name: &'static str, action: Box<dyn gpui::Action>, show| MenuItem::Action {
-            name: name.into(),
-            action,
-            os_action: None,
-            checked: state.show_bookmarks_bar == show,
-            disabled: false,
-        };
-    let mut app_items = vec![MenuItem::action("About Lazybird", About)];
-    if updates::Updates::can_check(cx) {
-        app_items.push(MenuItem::action("Check for Updates…", CheckForUpdates));
-    }
-    app_items.push(MenuItem::action("Copy System Info", CopySystemInfo));
-    app_items.push(MenuItem::action("Report an Issue", ReportIssue));
-    cx.set_menus([
-        Menu::new("Lazybird").items(app_items.into_iter().chain([
-            MenuItem::separator(),
-            MenuItem::action("Settings…", OpenSettings),
-            MenuItem::action("Theme…", SelectTheme),
-            MenuItem::action("Browse Zed Themes…", BrowseThemes),
-            MenuItem::action("Extensions", ShowExtensions),
-            MenuItem::separator(),
-            MenuItem::os_submenu("Services", SystemMenuType::Services),
-            MenuItem::separator(),
-            MenuItem::action("Quit Lazybird", Quit),
-        ])),
-        Menu::new("File").items([
-            MenuItem::action("New Tab", NewTab),
-            MenuItem::action("New Window", NewWindow),
-            MenuItem::action("New Private Window", NewPrivateWindow),
-            MenuItem::action("Open Location…", FocusLocation),
-            MenuItem::separator(),
-            MenuItem::action("Take Screenshot", TakeScreenshot),
-            MenuItem::separator(),
-            MenuItem::action("Close Tab", CloseTab),
-            MenuItem::action("Reopen Closed Tab", ReopenClosedTab),
-        ]),
-        Menu::new("Edit").items([
-            MenuItem::action("Undo", Undo),
-            MenuItem::action("Redo", Redo),
-            MenuItem::separator(),
-            MenuItem::action("Cut", Cut),
-            MenuItem::action("Copy", Copy),
-            MenuItem::action("Paste", Paste),
-            MenuItem::action("Select All", SelectAll),
-            MenuItem::separator(),
-            MenuItem::submenu(Menu::new("Find").items([
-                MenuItem::action("Find in Page", FindInPage),
-                MenuItem::action("Find Next", FindNext),
-                MenuItem::action("Find Previous", FindPrevious),
-            ])),
-        ]),
-        Menu::new("View").items([
-            MenuItem::action("Toggle Sidebar", ToggleSidebar),
-            MenuItem::action("Split View", ToggleSplitView),
-            MenuItem::action("Reader View", ToggleReaderView),
-            MenuItem::separator(),
-            MenuItem::action("Reload Page", Reload),
-            MenuItem::action("Stop Loading", Stop),
-            MenuItem::separator(),
-            MenuItem::action("Zoom In", ZoomIn),
-            MenuItem::action("Zoom Out", ZoomOut),
-            MenuItem::action("Actual Size", ResetZoom),
-        ]),
-        Menu::new("Bookmarks").items([
-            MenuItem::action("Bookmark This Page", ToggleBookmark),
-            MenuItem::separator(),
-            MenuItem::action("Toggle Bookmarks Bar", ToggleBookmarksBar),
-            MenuItem::submenu(Menu::new("Show Bookmarks Bar").items([
-                bookmarks_bar_item(
-                    "Always",
-                    Box::new(AlwaysShowBookmarksBar),
-                    ShowBookmarksBar::Always,
-                ),
-                bookmarks_bar_item(
-                    "On the New Tab Page",
-                    Box::new(ShowBookmarksBarOnNewTabPage),
-                    ShowBookmarksBar::OnNewTabPage,
-                ),
-                bookmarks_bar_item(
-                    "When Hovering the Toolbar",
-                    Box::new(ShowBookmarksBarOnHover),
-                    ShowBookmarksBar::OnHover,
-                ),
-                bookmarks_bar_item(
-                    "Never",
-                    Box::new(NeverShowBookmarksBar),
-                    ShowBookmarksBar::Never,
-                ),
-            ])),
-        ]),
-        Menu::new("History").items([
-            MenuItem::action("Back", GoBack),
-            MenuItem::action("Forward", GoForward),
-            MenuItem::separator(),
-            MenuItem::action("Show All History", ShowHistory),
-        ]),
-        Menu::new("Develop").items([
-            MenuItem::action("View Page Source", ViewSource),
-            MenuItem::action("Developer Tools", OpenDevTools),
-            MenuItem::Action {
-                name: "Stop Developer Tools".into(),
-                action: Box::new(CloseDevTools),
-                os_action: None,
-                checked: false,
-                disabled: !state.devtools_running,
-            },
-        ]),
-        Menu::new("Window").items([
-            MenuItem::action("Minimize", Minimize),
-            MenuItem::separator(),
-            MenuItem::action("Downloads", ShowDownloads),
-            MenuItem::separator(),
-            MenuItem::action("Show Next Tab", NextTab),
-            MenuItem::action("Show Previous Tab", PreviousTab),
-        ]),
-        Menu::new("Help").items([MenuItem::action("Ladybird Website", OpenLadybirdWebsite)]),
-    ]);
+    key_bindings::bind_keys(cx);
+    menu_bar::set_menus(cx, &menu_bar::MenuState::default());
 }
