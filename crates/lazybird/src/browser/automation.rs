@@ -10,6 +10,7 @@
 //! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
 //!   an event.
 //! - `{"op": "action", "name": "lazybird::ViewSource"}` dispatches an action, as its key binding does.
+//! - `{"op": "click_notification", "title": "..."}` clicks the notification with the title, as the user does.
 //! - `{"op": "eval", "script": "document.title"}` runs a script in the page of the active tab and returns the result.
 //!   With `"tab": 7`, it runs the script in the page of that tab, which can be an extension's sidebar.
 //! - `{"op": "click_page", "selector": "#go"}` clicks the middle of the element in the page of the active tab. It
@@ -99,7 +100,7 @@ use futures::{StreamExt as _, channel::mpsc};
 use gpui::{
     App, AppContext as _, AsyncApp, Context, ExternalPaths, FileDropEvent, Keystroke, PinchEvent,
     Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window,
-    point, px,
+    WindowHandle, point, px,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -263,7 +264,7 @@ async fn handle(line: &str, cx: &mut AsyncApp) -> String {
             // The change from an input shows only after the window draws it. The window takes the next input correctly
             // only after that. For example, a field that gets the keyboard focus takes typing only after it paints.
             if result.is_ok() {
-                next_frame(cx).await;
+                next_frame(&request, cx).await;
             }
             result
         }
@@ -278,6 +279,19 @@ async fn handle(line: &str, cx: &mut AsyncApp) -> String {
     reply["id"] = id;
     reply["ok"] = Value::Bool(reply.get("error").is_none());
     reply.to_string()
+}
+
+/// The window that the request names, or else the one that the user works in.
+fn window_of(request: &Value, cx: &App) -> Result<WindowHandle<Browser>, String> {
+    let hub = Hub::global(cx);
+    match request["window"].as_u64() {
+        Some(id) => hub
+            .window(id)
+            .ok_or_else(|| format!("no window has the ID {id}")),
+        None => hub
+            .focused_window()
+            .ok_or_else(|| "no browser window is open".into()),
+    }
 }
 
 fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
@@ -297,14 +311,7 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
         engine.click_notification(title);
         return Ok(Value::Null);
     }
-    let handle = match request["window"].as_u64() {
-        Some(id) => Hub::global(cx)
-            .window(id)
-            .ok_or(format!("no window has the ID {id}"))?,
-        None => Hub::global(cx)
-            .focused_window()
-            .ok_or("no browser window is open")?,
-    };
+    let handle = window_of(request, cx)?;
     // The window updates the browser when it dispatches input. So dispatch input from `update_window`, not from an
     // update of the browser.
     if let Some(result) = cx
@@ -566,10 +573,10 @@ fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Valu
 }
 
 /// A window that is hidden does not draw. So this waits for one second at most.
-async fn next_frame(cx: &mut AsyncApp) {
+async fn next_frame(request: &Value, cx: &mut AsyncApp) {
     let (sender, receiver) = futures::channel::oneshot::channel();
     let scheduled = cx.update(|cx| {
-        let handle = Hub::global(cx).focused_window()?;
+        let handle = window_of(request, cx).ok()?;
         cx.update_window(handle.into(), |_, window, _| {
             window.on_next_frame(|_, _| {
                 sender.send(()).ok();
