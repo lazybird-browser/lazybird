@@ -151,3 +151,55 @@ fn a_click_selects_an_element_of_the_page() {
         is(&state["screenshot"]["selection"], card)
     });
 }
+
+const FRAMES: &str = "<!doctype html><title>Frames</title>\
+    <style>body { margin: 0; height: 3000px; background: #ff0000 }\
+    iframe { position: absolute; left: 0; width: 200px; height: 200px; border: 0 }</style>\
+    <iframe style='top: 1000px' srcdoc='<style>html { background: #00ff00 }</style>'></iframe>\
+    <iframe style='top: 1200px' sandbox srcdoc='<style>html { background: #0000ff }</style>'></iframe>";
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn what_the_page_shows_includes_its_frames() {
+    let pages = Pages::serve(&[("/frames.html", FRAMES)]);
+    for frames in [Frames::Remote, Frames::Copied] {
+        let mut browser = Browser::start_with(&[pages.url("/frames.html")], frames);
+        browser.wait_for_eval("JSON.stringify(document.readyState)", json!("complete"));
+        browser.eval("scrollTo(0, 1000)");
+        browser.wait_for_eval("JSON.stringify(scrollY)", json!(1000));
+        let viewport = browser.eval("JSON.stringify([innerWidth, innerHeight, devicePixelRatio])");
+        let [width, height, ratio]: [f64; 3] = serde_json::from_value(viewport).unwrap();
+
+        browser.request(json!({ "op": "page_screenshot", "action": "start" }));
+        browser.wait_for("the still of the page", |state| {
+            state["screenshot"]["stage"] == "selecting"
+        });
+        browser.request(json!({ "op": "page_screenshot", "action": "visible" }));
+        let path = download(&mut browser);
+        let (saved_width, saved_height, pixels) = decode(&path);
+        assert_eq!(
+            [saved_width as f64, saved_height as f64],
+            [(width * ratio).round(), (height * ratio).round()],
+            "only what the page shows is saved, with {frames:?} frames"
+        );
+        let at = |x: f64, y: f64| {
+            let position = ((x * ratio) as usize, (y * ratio) as usize);
+            color(&pixels, saved_width, position)
+        };
+        assert_eq!(
+            at(100., 100.),
+            [0, 255, 0],
+            "a frame, with {frames:?} frames"
+        );
+        assert_eq!(
+            at(100., 300.),
+            [0, 0, 255],
+            "a sandboxed frame, with {frames:?} frames"
+        );
+        assert_eq!(
+            at(300., 100.),
+            [255, 0, 0],
+            "the page, with {frames:?} frames"
+        );
+    }
+}

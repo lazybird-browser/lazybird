@@ -133,12 +133,12 @@ private:
     virtual void did_visit_page(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition) override;
     virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
     virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
-    virtual void did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const&) override;
     virtual bool supports_discarding() const override;
     virtual void did_request_discard() override;
 
     void send_navigation_state();
-    void send_screenshot(u64 request_id, Gfx::Bitmap const*);
+    // Sends the part of the bitmap of this size, from its top left.
+    void send_screenshot(u64 request_id, Gfx::Bitmap const*, Gfx::IntSize);
     void send_tab_indicators();
     void send_shared_displays();
     void send_site_settings();
@@ -222,9 +222,6 @@ private:
     };
     Optional<PendingPasskeyStep> m_passkey_step;
     u64 m_next_question_id { 1 };
-    // The engine can drop a screenshot, for example when the page changes. A dropped screenshot never comes, so a later
-    // request replaces this ID.
-    Optional<u64> m_pending_full_page_screenshot;
     // In device pixels.
     Gfx::IntPoint m_last_mouse_position;
     // The tree that the shell holds, once it asked for one.

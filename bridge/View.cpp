@@ -1465,41 +1465,34 @@ void View::request_preview()
 
 void View::capture_screenshot(u64 request_id, bool full_page)
 {
-    if (!full_page) {
-        // Use the frame that the Compositor showed last. So the screenshot shows what the user sees, also when the page
-        // changes.
-        take_frame_snapshot([this, weak_this = make_weak_ptr<View>(), request_id](Optional<Gfx::ShareableBitmap> snapshot) {
-            if (!weak_this)
-                return;
-            send_screenshot(request_id, snapshot.has_value() && snapshot->is_valid() ? snapshot->bitmap() : nullptr);
-        });
-        return;
-    }
+    auto send_part_shown = [this, weak_this = make_weak_ptr<View>(), request_id, full_page](Optional<Gfx::ShareableBitmap> screenshot) {
+        if (!weak_this)
+            return;
+        auto const* bitmap = screenshot.has_value() && screenshot->is_valid() ? screenshot->bitmap() : nullptr;
+        auto size = bitmap ? bitmap->size() : Gfx::IntSize {};
+        if (!full_page) {
+            auto viewport = viewport_size().to_type<int>();
+            size = { min(size.width(), viewport.width()), min(size.height(), viewport.height()) };
+        }
+        send_screenshot(request_id, bitmap, size);
+    };
 
-    m_pending_full_page_screenshot = request_id;
-    page().async_take_document_screenshot(request_screenshot_of_page(), false);
+    // take_frame_snapshot() would be cheaper for what the page shows, but the Compositor leaves the iframes out of it
+    // when a remote layer shows the page. Without `full_page`, the page paints all of the document, from the top left
+    // of the viewport.
+    auto screenshot_id = WebView::Application::the().request_screenshot(page(), move(send_part_shown));
+    page().async_take_document_screenshot(screenshot_id, !full_page);
 }
 
-void View::did_receive_screenshot(Badge<WebView::ViewImplementation>, Gfx::ShareableBitmap const& screenshot)
-{
-    // Ladybird's own screenshots also come here. Ladybird saves those itself.
-    auto request_id = exchange(m_pending_full_page_screenshot, {});
-    if (!request_id.has_value()) {
-        ViewImplementation::did_receive_screenshot(Badge<View> {}, screenshot);
-        return;
-    }
-    send_screenshot(*request_id, screenshot.is_valid() ? screenshot.bitmap() : nullptr);
-}
-
-void View::send_screenshot(u64 request_id, Gfx::Bitmap const* bitmap)
+void View::send_screenshot(u64 request_id, Gfx::Bitmap const* bitmap, Gfx::IntSize size)
 {
     auto const& callbacks = m_engine.callbacks();
-    if (!bitmap || bitmap->width() <= 0 || bitmap->height() <= 0
+    if (!bitmap || size.is_empty()
         || (bitmap->format() != Gfx::BitmapFormat::BGRx8888 && bitmap->format() != Gfx::BitmapFormat::BGRA8888)) {
         callbacks.screenshot(callbacks.context, m_tab_id, request_id, 0, 0, 0, nullptr);
         return;
     }
-    callbacks.screenshot(callbacks.context, m_tab_id, request_id, bitmap->width(), bitmap->height(), bitmap->pitch(), bitmap->scanline_u8(0));
+    callbacks.screenshot(callbacks.context, m_tab_id, request_id, size.width(), size.height(), bitmap->pitch(), bitmap->scanline_u8(0));
 }
 
 void View::evaluate(u64 request_id, ByteString const& script)
