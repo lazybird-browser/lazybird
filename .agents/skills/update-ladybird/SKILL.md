@@ -49,7 +49,7 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
 ```
 
 - `bridge/View.cpp` subclasses `WebView::HeadlessWebView` and sets the `on_*` hooks of `ViewImplementation` (with
-  `ViewContextMenu.cpp` and `ViewInput.cpp`), and
+  `ViewAccessibility.cpp`, `ViewContextMenu.cpp`, `ViewInput.cpp`, `ViewPasskeys.cpp` and `ViewPermissions.cpp`), and
   `bridge/Engine.cpp` subclasses `WebView::Application`. Renamed hooks, changed signatures and new pure virtual
   functions there break the bridge first.
 - `bridge/SessionHistorySnapshotStorage.cpp` and `.h` are Ladybird's `UI/Qt/SessionHistorySnapshotStorage.cpp`

@@ -31,9 +31,14 @@ Ladybird build, or from the app bundle.
   and each tab is a `View`, a `HeadlessWebView`. `lazybird_bridge.h` is its C interface. The bridge
   builds as part of Ladybird's CMake build, with Ladybird's flags.
 - **`crates/ladybird_sys`**: the Rust declaration of that C interface, written by hand.
-- **`crates/lazybird`**: the GPUI app. `engine.rs` sends commands to the engine, and
-  `engine/callbacks.rs` turns its callbacks into `EngineEvent`s. `hub.rs` owns the engine and what
-  the windows share, and sends each event to its window. `browser.rs` and `browser/` are a browser window and its parts.
+- **`crates/lazybird`**: the GPUI app.
+  - `engine.rs` sends commands to the engine (`engine/command.rs`), and `engine/callbacks.rs` turns its callbacks
+    into `EngineEvent`s (`engine/events.rs`). `engine/callbacks/` and `engine/events/` have the same files, one for
+    each area.
+  - `hub.rs` owns the engine and what the windows share, and sends each event to its window.
+  - `browser.rs` and `browser/` are a browser window and its parts. `tabs/`, `sidebar/`, `extensions/`, `prompts/` and
+    `screenshot/` hold the larger ones, and `scripts/` the scripts that Lazybird runs in pages.
+  - `key_bindings.rs` and `menu_bar.rs` have the app's shortcuts and menus.
 - **`third_party/gpui-component`**: a copy of Longbridge's component library, with the few changes
   Lazybird needs marked `LAZYBIRD:`.
 - **`website/`**: the public website, an Astro site with Starlight, deployed to Cloudflare. It is
@@ -59,8 +64,9 @@ the same Ladybird classes:
 
 - **History and location bar suggestions**: `bridge/Places.cpp`, in Ladybird's `History` database.
 - **Tab histories** (back and forward across restarts): `bridge/TabHistories.cpp`.
-- **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, `browser/extension_windows.rs`.
-  An extension's sidebar shows beside the pages (`browser/extension_sidebar.rs`), in a page host of its own.
+- **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, with the toolbar buttons and
+  the windows that extensions open in `browser/extensions/`. An extension's sidebar shows beside the pages
+  (`browser/extensions/sidebar.rs`), in a page host of its own.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
 - **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
@@ -73,7 +79,7 @@ Lazybird adds some features Ladybird doesn't have:
 
 - **Reader view** uses Mozilla's Readability (`browser/readability`).
 - **Find with whole words and regular expressions** runs a script in the page
-  (`browser/find_in_page.js`).
+  (`browser/scripts/find_in_page.js`).
 - **Themes** come from Ladybird's color themes and Zed's theme extensions (`theme.rs`,
   `zed_themes.rs`, `browser/theme_browser.rs`).
 - **Updates** to the latest GitHub release (`updates.rs`): Sparkle on macOS (`sparkle.rs`), and on Linux a check of

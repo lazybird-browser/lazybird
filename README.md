@@ -29,7 +29,9 @@ I am mostly making this as a learning experiment and because I want it for my ow
 
 ## Getting Lazybird
 
-Currently, builds are DIY.
+There are no releases yet, but the [nightly build](https://github.com/lazybird-browser/lazybird/releases/tag/nightly) has the latest changes for macOS (Apple Silicon) and Linux (x86_64). Nightly builds don't update themselves.
+
+### Building it yourself
 
 Requirements:
 
@@ -55,7 +57,7 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 
 **Note about Linux:** On Linux, GPUI can't directly display Ladybird's rendered pages, so for now Lazybird needs to copy each frame from GPU -> CPU -> GPUI. Expect scrolling and resizing to be a bit subpar on Linux for now.
 
-## Keyboard shorcuts
+## Keyboard shortcuts
 
 | macOS        | Linux                             | Action                               |
 | ------------ | --------------------------------- | ------------------------------------ |
@@ -66,6 +68,7 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 | ⌘1 … ⌘8 / ⌘9 | Ctrl+1 … Ctrl+8 / Ctrl+9          | Quick tab switch                     |
 | ⌘L           | Ctrl+L                            | Focus the URL bar                    |
 | ⌘R           | Ctrl+R                            | Reload                               |
+| ⌘.           | Ctrl+.                            | Stop loading                         |
 | ⌘[ / ⌘]      | Ctrl+[ / Ctrl+], or Alt+← / Alt+→ | Back / forward                       |
 | ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0          | Zoom in / out / reset                |
 | ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab         | Next / previous tab                  |
@@ -80,6 +83,7 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 | ⌘\\          | Ctrl+\\                           | Open or close a split view           |
 | ⇧⌘J          | Ctrl+Shift+J                      | Show downloads                       |
 | ⇧⌘S          | Ctrl+Shift+S                      | Take a screenshot                    |
+| ⌥⌘R          | Ctrl+Alt+R                        | Open or close reader mode            |
 | ⌥⌘U          | Ctrl+Alt+U                        | View page source                     |
 | ⌥⌘I          | Ctrl+Alt+I or Ctrl+Shift+I        | Open developer tools                 |
 
@@ -164,7 +168,7 @@ Most Firefox extensions will work out of the box.
 - Welcome screen
 - History, downloads, bookmarks
 - Find in page (with regex!)
-- Veritcal tabs, horizontal tabs, URL bar in the vertical tabs
+- Vertical tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
 - Built-in content blocking
   - You probably don't need ublock!

@@ -41,8 +41,9 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   hand, and the two must match exactly: the order and types of every struct field and function
   parameter.
 - A new callback goes at the end of `LbCallbacks`, in the header and in `lib.rs`, and is filled in by
-  `callbacks()` in `crates/lazybird/src/engine/callbacks.rs`, which turns it into an `EngineEvent`
-  (declared in `engine/events.rs`).
+  `callbacks()` in `crates/lazybird/src/engine/callbacks.rs`. Its function goes in the file of its
+  area in `engine/callbacks/`, and turns it into an `EngineEvent` (declared in `engine/events.rs`,
+  with the types it carries in `engine/events/`).
 - The bridge compiles with Ladybird's flags, including `-Werror` and
   `-Wmissing-designated-field-initializers`: a designated initializer lists every field.
 - Commands to the engine go through `run_on_engine` or `run_on_tab`, which run them on the engine's
@@ -58,7 +59,7 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Don't call into the engine or update `App` synchronously from an AppKit callback; defer to the
   foreground executor.
 - gpui-component's `Root` is not used, so its dialogs, notifications and anything else that needs
-  `Root` panic. Draw those in the browser itself, as `page_dialogs.rs` does.
+  `Root` panic. Draw those in the browser itself, as `prompts/dialogs.rs` does.
 - gpui-component's theme is global. Each window applies its own theme when it becomes active, since a
   private window's differs.
 - The browser's own controls keep the arrow cursor, as a native app's do: don't give them
@@ -68,9 +69,11 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   move only to other private windows. Only extensions that the user allowed to run in private
   windows show there; the bridge leaves the others out of the window's buttons.
 - Lazybird's files in the profile are named `lazybird-*`: the shell's JSON files, found with
-  `profile::profile_directory()`, and the bridge's databases in Ladybird's `data` directory.
-- A new command of `Engine` is a `Command` variant, carried out in `run()`, so a test's engine records
-  it. Nothing outside `engine.rs` and `engine/` calls the bridge, except the page view and
+  `profile::profile_directory()`, and the bridge's databases in Ladybird's `data` directory. Read and
+  write the JSON files with the functions of `profile.rs`, which survive a crash and keep a damaged
+  file.
+- A new command of `Engine` is a `Command` variant, carried out in `run()` (`engine/command.rs`), so
+  a test's engine records it. Nothing outside `engine.rs` and `engine/` calls the bridge, except the page view and
   `resize_sync.rs`, which only run with a native page view.
 
 ## The website

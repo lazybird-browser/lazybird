@@ -110,6 +110,7 @@ The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of La
 | `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
 | `LAZYBIRD_NOTARY_*`           | Notarization credentials for it; `script/bundle-macos --help`    |
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Sparkle's key, for `script/bundle-macos --updates` (release.md)  |
+| `LAZYBIRD_SPARKLE_PRIVATE_KEY` | The key that signs the feed, in place of the one in the Keychain |
 | `LAZYBIRD_UPDATE_PUBLIC_KEY`  | The AppImage's update key, for `script/bundle-linux --updates`   |
 
 Set these in `.env`, which mise loads and Git ignores; `.env.example` lists the ones for signing.

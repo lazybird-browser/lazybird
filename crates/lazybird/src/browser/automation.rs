@@ -28,7 +28,10 @@
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
 //!   `{"op": "answer", "prompt": "authentication", "accept": true, "username": "...", "password": "..."}` types the
-//!   user name and password into the sign-in dialog first.
+//!   user name and password into the sign-in dialog first. The other prompts are `dialog`, which also answers with
+//!   `accept`; `paste`, whose button can be pressed only a moment after it shows; `permission`, which allows once or
+//!   blocks; and `passkey`, which takes the index of a `choice` or a `pin` instead of `accept`, and closes the step
+//!   without an answer when it gets neither.
 //! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
 //! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
