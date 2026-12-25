@@ -313,3 +313,49 @@ fn the_zoom_shows_while_it_is_not_100_percent_and_a_click_resets_it(cx: &mut Tes
     test.send(EngineEvent::ZoomChanged(tab, 1.));
     assert!(!test.shows("zoom-button"));
 }
+
+#[gpui::test]
+fn a_typed_address_stays_while_the_window_is_inactive(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com/"]);
+    test.update(|_, window, _| window.activate_window());
+    test.keys("secondary-l");
+    test.type_text("ladybird.o");
+
+    test.deactivate_window();
+    assert_eq!(test.location_text().0, "ladybird.o");
+
+    test.update(|_, window, _| window.activate_window());
+    assert_eq!(test.location_text().0, "ladybird.o");
+    test.type_text("rg");
+    assert_eq!(test.location_text().0, "ladybird.org");
+}
+
+#[gpui::test]
+fn leaving_the_field_while_the_window_is_inactive_shows_the_url_again(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com/"]);
+    test.update(|_, window, _| window.activate_window());
+    let url = test.location_text().0;
+    test.keys("secondary-l");
+    test.type_text("ladybird.o");
+    test.deactivate_window();
+
+    test.update(|browser, window, cx| window.focus(&browser.page_focus, cx));
+    test.update(|_, window, _| window.activate_window());
+    assert_eq!(test.location_text().0, url);
+
+    test.keys("secondary-l");
+    assert_eq!(test.location_text().1, "https://example.com/");
+}
+
+#[gpui::test]
+fn keys_that_come_before_the_field_draws_its_focus_stay(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com/"]);
+    test.update(|_, window, _| window.activate_window());
+    test.update(|browser, window, cx| {
+        browser.focus_location_bar(window, cx);
+        window.defer(cx, |window, cx| {
+            window.dispatch_keystroke(gpui::Keystroke::parse("a").unwrap(), cx);
+        });
+    });
+    assert_eq!(test.location_text().0, "a");
+}

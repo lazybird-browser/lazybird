@@ -45,9 +45,9 @@ use std::{
 };
 
 use gpui::{
-    AnyElement, Bounds, Context, Entity, FocusHandle, Focusable as _, ImageFrame, Pixels,
-    RenderImage, SharedString, Subscription, Task, Window, WindowBackgroundAppearance, actions,
-    div, prelude::*, px,
+    AnyElement, Bounds, Context, Entity, FocusHandle, ImageFrame, Pixels, RenderImage,
+    SharedString, Subscription, Task, Window, WindowBackgroundAppearance, actions, div, prelude::*,
+    px,
 };
 use gpui_component::input::InputState;
 
@@ -738,10 +738,8 @@ impl Browser {
             window.focus(&self.welcome_focus, cx);
             return;
         }
-        let focus_handle = self.location_bar.focus_handle(cx);
-        window.focus(&focus_handle, cx);
         self.location_bar
-            .update(cx, |location_bar, cx| location_bar.select_all(window, cx));
+            .update(cx, |location_bar, cx| location_bar.focus(window, cx));
     }
 
     fn with_active_tab(&self, action: impl FnOnce(&Engine, TabId)) {

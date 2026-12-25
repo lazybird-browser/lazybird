@@ -65,6 +65,8 @@ pub struct LocationBar {
     suggestions: Vec<Suggestion>,
     /// Enter loads this suggestion instead of the typed text. `None` means that Enter loads the typed text.
     selected: Option<usize>,
+    /// The field has the keyboard, or had it when its window became inactive. So it shows the user's text, not the URL.
+    is_editing: bool,
     /// The field shows a selected suggestion in place of the typed text. So the field shows this text again when the
     /// selection moves off the suggestions.
     typed: String,
@@ -98,6 +100,7 @@ impl LocationBar {
             query: 0,
             suggestions: Vec::new(),
             selected: None,
+            is_editing: false,
             typed: String::new(),
             is_completed: false,
             completion_suppressed: false,
@@ -248,22 +251,14 @@ impl LocationBar {
         cx: &mut Context<Self>,
     ) {
         match event {
-            // While the user edits, the field shows the whole URL, all selected. So typing replaces it.
-            InputEvent::Focus => {
-                // Do not show the URL of the new tab page. So the field is empty and ready for what the user types.
-                let text = if display_url(&self.url).is_empty() {
-                    String::new()
-                } else {
-                    self.address_text.clone()
-                };
-                self.set_value(text, window, cx);
-                self.typed.clear();
-                input.update(cx, |input, cx| input.select_all(window, cx));
-                cx.notify();
-            }
+            // GPUI also sends this when the window becomes active again. The user goes on with the text they left.
+            InputEvent::Focus => self.start_editing(window, cx),
             InputEvent::Blur => {
                 self.close_suggestions(cx);
-                self.show_url(window, cx);
+                // GPUI also sends this when the window becomes inactive, and the field still has the keyboard then.
+                if !self.is_focused(window, cx) {
+                    self.show_url(window, cx);
+                }
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => {
@@ -290,6 +285,7 @@ impl LocationBar {
             // that the user typed.
             InputEvent::Change => {
                 let text = input.read(cx).value().to_string();
+                self.is_editing = true;
                 self.typed = text.clone();
                 self.selected = None;
                 self.is_completed = false;
@@ -386,6 +382,7 @@ impl LocationBar {
     }
 
     fn show_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_editing = false;
         let text = if display_url(&self.url).is_empty() {
             String::new()
         } else {
@@ -402,7 +399,33 @@ impl LocationBar {
         self.site_settings_button.get()
     }
 
-    pub fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// Gives the field the keyboard, with its text selected.
+    pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.input.focus_handle(cx), cx);
+        // The focus event comes only after the next draw, which can be after the first keys. It would replace their text.
+        self.start_editing(window, cx);
+        self.select_all(window, cx);
+    }
+
+    /// While the user edits, the field shows the whole URL, all selected. So typing replaces it.
+    fn start_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_editing {
+            return;
+        }
+        self.is_editing = true;
+        // Do not show the URL of the new tab page. So the field is empty and ready for what the user types.
+        let text = if display_url(&self.url).is_empty() {
+            String::new()
+        } else {
+            self.address_text.clone()
+        };
+        self.set_value(text, window, cx);
+        self.typed.clear();
+        self.select_all(window, cx);
+        cx.notify();
+    }
+
+    fn select_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, cx| input.select_all(window, cx));
     }
@@ -615,6 +638,14 @@ impl LocationBar {
 impl Render for LocationBar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let is_focused = self.is_focused(window, cx);
+        // GPUI sends no blur when the focus moves while the window is inactive, as when a click on the page activates it.
+        if self.is_editing && !is_focused {
+            cx.defer_in(window, |this, window, cx| {
+                if this.is_editing && !this.is_focused(window, cx) {
+                    this.show_url(window, cx);
+                }
+            });
+        }
         div()
             .id("location-bar")
             .key_context("LocationBar")
