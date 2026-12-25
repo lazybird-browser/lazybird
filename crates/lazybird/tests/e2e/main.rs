@@ -11,6 +11,7 @@ mod accessibility;
 mod bookmarks;
 mod downloads;
 mod extensions;
+mod find;
 mod input;
 // Only macOS has a dictionary to look words up in.
 #[cfg(target_os = "macos")]

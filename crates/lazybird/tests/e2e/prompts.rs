@@ -18,6 +18,12 @@ const PASSKEY: &str = r#"<!doctype html><title>passkey</title>
 const ALERT: &str = r#"<!doctype html><title>alert</title>
 <button id=ask onclick="document.title = confirm('Sure?') ? 'yes' : 'no'">Ask</button>"#;
 
+const CONTROLS: &str = r##"<!doctype html><title>controls</title>
+<select id=bird><option value=robin>Robin</option><option value=heron>Heron</option></select>
+<input id=time type=time value="08:00">
+<button id=pick-time onclick="document.querySelector('#time').showPicker()">Pick</button>
+<input id=color type=color value="#112233">"##;
+
 const PRIVATE: &str = "<!doctype html><title>signed in</title>";
 const TO_PRIVATE: &str =
     r#"<!doctype html><title>start</title><a id=private href="/private/page.html">Private</a>"#;
@@ -145,4 +151,34 @@ fn a_confirm_dialog_answers_the_page() {
     assert_eq!(state["dialog"]["message"], json!("Sure?"));
     browser.answer("dialog", json!({ "accept": true }));
     browser.wait_for_eval("document.title", json!("yes"));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_controls_of_a_page_take_what_the_user_picks() {
+    let pages = Pages::serve(&[("/controls.html", CONTROLS)]);
+    let mut browser = Browser::start(&[pages.url("/controls.html")]);
+
+    browser.click_page("#bird");
+    let state = browser.wait_for("the options", |state| !state["menu"].is_null());
+    assert_eq!(state["menu"], json!(["Robin", "Heron"]));
+    browser.request(json!({ "op": "key", "keys": "down enter" }));
+    browser.wait_for_eval("document.querySelector('#bird').value", json!("heron"));
+
+    browser.click_page("#pick-time");
+    browser.wait_for("the time picker", |state| state["dialog"]["type"] == "time");
+    browser.request(json!({ "op": "key", "keys": "secondary-a" }));
+    browser.request(json!({ "op": "type", "text": "2:05 pm" }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for_eval("document.querySelector('#time').value", json!("14:05"));
+
+    browser.click_page("#color");
+    browser.wait_for("the color picker", |state| {
+        state["dialog"]["kind"] == "Color"
+    });
+    browser.answer("dialog", json!({ "accept": false }));
+    browser.wait_for("the color picker to close", |state| {
+        state["dialog"].is_null()
+    });
+    browser.wait_for_eval("document.querySelector('#color').value", json!("#112233"));
 }

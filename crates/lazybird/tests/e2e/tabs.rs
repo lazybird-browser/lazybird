@@ -236,6 +236,44 @@ fn a_restored_tab_comes_back_with_its_history() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn every_window_comes_back_with_its_tabs() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let (first, second) = (pages.url("/first.html"), pages.url("/second.html"));
+    let profile = profile_that_restores_sessions();
+    let mut browser = Browser::start_in_profile(&[first.clone(), second.clone()], profile.path());
+    browser.action("lazybird::NewWindow");
+    browser.wait_for("the new window", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    browser.quit();
+
+    let mut browser = Browser::start_in_profile(&[], profile.path());
+    let state = browser.wait_for("both windows", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let mut windows: Vec<Vec<String>> = Vec::new();
+    for window in state["windows"].as_array().expect("the windows") {
+        let state = browser.wait_for_in(window, "the tabs of the window", |state| {
+            state["tabs"]
+                .as_array()
+                .is_some_and(|tabs| !tabs.is_empty())
+        });
+        let tabs = state["tabs"].as_array().expect("the tabs");
+        windows.push(
+            tabs.iter()
+                .map(|tab| tab["url"].as_str().expect("the URL").to_owned())
+                .collect(),
+        );
+    }
+    windows.sort_by_key(Vec::len);
+    assert_eq!(
+        windows,
+        [vec!["about:newtab".to_owned()], vec![first, second]]
+    );
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn the_engine_reports_the_color_of_each_tabs_page() {
     const COLORED: &str = "<!doctype html><title>colored</title>\
         <style>html { background: rgb(10, 20, 30) }</style>\
