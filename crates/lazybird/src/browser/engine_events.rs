@@ -243,6 +243,9 @@ impl Browser {
                     tab.page_background = Some(color);
                 }
             }
+            EngineEvent::PageCrashChanged(tab, crash) => {
+                self.page_crash_changed(tab, crash, window, cx)
+            }
             EngineEvent::RemoteLayerChanged(_, context_id) => {
                 match &self.page_view {
                     Some(page_view) => {

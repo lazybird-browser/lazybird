@@ -1127,6 +1127,10 @@ typedef struct {
     // The engine sends the welcome settings when it starts, and again each time they change. The settings are valid for
     // the call.
     void (*welcome_settings_changed)(void* context, LbWelcomeSettings const* settings);
+    // The process of the tab's page crashed, with `crashed`, or was stopped for its memory use, with `out_of_memory` too.
+    // The tab has an empty page then, and the shell shows what happened over it. When the tab shows a page again, as
+    // after lb_tab_reload(), `crashed` is false.
+    void (*page_crash_changed)(void* context, LbTabId tab, bool crashed, bool out_of_memory);
 } LbCallbacks;
 
 typedef struct {

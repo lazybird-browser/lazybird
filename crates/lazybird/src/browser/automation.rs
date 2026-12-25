@@ -4,8 +4,8 @@
 //! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in, or to
 //! the window whose ID is in `window`.
 //!
-//! - `{"op": "state"}` returns the state of the window: the tabs with the cursor each page asked for, what shows over the
-//!   page, the position of the page in the window, the refresh rate of the window's display, and the IDs of every
+//! - `{"op": "state"}` returns the state of the window: the tabs with the cursor each page asked for and the `crash` of
+//!   a page that crashed, `Crashed` or `OutOfMemory`, what shows over the page, the position of the page in the window, the refresh rate of the window's display, and the IDs of every
 //!   window in `windows`.
 //! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
 //!   an event.
@@ -675,6 +675,7 @@ impl Browser {
                     "unloaded": tab.unloaded,
                     "can_go_back": tab.can_go_back,
                     "cursor": automation_cursor(&tab.cursor),
+                    "crash": tab.crash.map(|crash| format!("{crash:?}")),
                     "page_background": tab.page_background.map(hex_color),
                 })
             })

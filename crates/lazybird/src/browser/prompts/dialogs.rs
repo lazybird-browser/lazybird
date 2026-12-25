@@ -584,6 +584,25 @@ impl Browser {
         cx.notify();
     }
 
+    /// The page that asked is gone, so only the engine's own question gets an answer. A request to sign in stays: it comes
+    /// from the network, not from the page.
+    pub(in crate::browser) fn drop_dialog_of_crashed_page(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(dialog) = self.dialog_slot(tab).and_then(|slot| {
+            slot.take_if(|dialog| !matches!(dialog, PageDialog::Authentication { .. }))
+        }) else {
+            return;
+        };
+        if let (PageDialog::ExternalUrl { request, .. }, Some(engine)) = (&dialog, &self.engine) {
+            engine.answer_external_url(tab, *request, false);
+        }
+        self.page_dialog_closed(tab, window, cx);
+    }
+
     /// Shows the request to sign in that waited for the dialog, if there is one.
     fn page_dialog_closed(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(request) = self

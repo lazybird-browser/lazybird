@@ -122,6 +122,13 @@ impl PageCursor {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageCrash {
+    Crashed,
+    /// The engine stopped the page for its memory use.
+    OutOfMemory,
+}
+
 /// An image that a page shows as its cursor, one pixel to a point.
 #[derive(Debug, PartialEq)]
 pub struct CursorImage {

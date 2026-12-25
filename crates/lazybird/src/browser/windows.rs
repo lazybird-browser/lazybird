@@ -355,6 +355,7 @@ impl Browser {
         moved.cursor = source.cursor.clone();
         moved.pinned = source.pinned;
         moved.unloaded = source.unloaded;
+        moved.crash = source.crash;
         moved.zoom = source.zoom;
         moved.history_key = source.history_key;
         moved.favicon = favicon.clone();

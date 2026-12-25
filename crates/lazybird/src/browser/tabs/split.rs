@@ -585,6 +585,7 @@ impl Browser {
                 };
                 self.file_drop_target(tab.id, cx)
                     .child(page)
+                    .children(self.render_crash_screen(tab, theme, cx))
                     .into_any_element()
             };
             div()

@@ -651,6 +651,12 @@ pub struct LbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, text: LbString, assertive: bool),
     pub welcome_settings_changed:
         unsafe extern "C" fn(context: *mut c_void, settings: *const LbWelcomeSettings),
+    pub page_crash_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        crashed: bool,
+        out_of_memory: bool,
+    ),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;

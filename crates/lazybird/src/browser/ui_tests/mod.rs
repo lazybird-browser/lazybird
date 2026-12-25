@@ -4,6 +4,7 @@ mod accessibility;
 mod bookmarks_bar;
 mod bubbles;
 mod clipboard;
+mod crash_screen;
 mod display_sharing;
 mod downloads;
 mod engine_state;

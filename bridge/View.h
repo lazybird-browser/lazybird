@@ -110,6 +110,7 @@ public:
     void reset_site_settings();
 
     void permission_prompt_shown(u64 request_id);
+    void ignore_permission_prompts();
     void answer_permission_prompt(u64 request_id, u32 outcome, ByteString const& device_id, bool open_system_settings);
 
 private:

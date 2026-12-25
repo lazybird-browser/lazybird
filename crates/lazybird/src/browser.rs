@@ -3,6 +3,7 @@ mod app_menu;
 mod automation;
 mod bookmarks_bar;
 mod context_menu;
+mod crash_screen;
 mod downloads_panel;
 mod engine_events;
 mod extensions;
@@ -54,8 +55,9 @@ use gpui_component::input::InputState;
 use crate::{
     bookmarks::Bookmarks,
     engine::{
-        AppearanceSettings, DeviceSize, EditCommand, Engine, Frame, KeyEventKind, PageCursor,
-        ShowBookmarksBar, TabId, TabSettings, WindowDisplay, WindowId, system_accent_color,
+        AppearanceSettings, DeviceSize, EditCommand, Engine, Frame, KeyEventKind, PageCrash,
+        PageCursor, ShowBookmarksBar, TabId, TabSettings, WindowDisplay, WindowId,
+        system_accent_color,
     },
     hub::Hub,
     page::{PageFrame, PageState, modifier_bits},
@@ -163,6 +165,8 @@ struct Tab {
     /// The page's canvas color, once the engine reports it.
     page_background: Option<gpui::Hsla>,
     hovered_link: Option<SharedString>,
+    /// Why the tab has no page to show.
+    crash: Option<PageCrash>,
     group: Option<GroupId>,
     /// Pinned tabs come first in the list and are in no group. A pinned tab closes only after the user unpins it.
     pinned: bool,
@@ -243,6 +247,7 @@ impl Tab {
             cursor: PageCursor::default(),
             page_background: None,
             hovered_link: None,
+            crash: None,
             group: None,
             pinned: false,
             dialog: None,

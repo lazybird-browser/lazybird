@@ -114,6 +114,17 @@ void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString cons
     pending.callback(prompt_outcome);
 }
 
+void View::ignore_permission_prompts()
+{
+    auto prompts = move(m_permission_prompts);
+    auto const& callbacks = m_engine.callbacks();
+    // The shell shows the first prompt, so that one goes last and none of the others shows in its place.
+    for (auto const& prompt : prompts.in_reverse())
+        callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, prompt.id);
+    for (auto& prompt : prompts)
+        prompt.callback(Web::Permissions::PromptOutcome::Ignored);
+}
+
 static LbPermissionDecision lb_decision_of(Optional<WebView::PermissionDecision> decision)
 {
     if (!decision.has_value())

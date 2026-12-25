@@ -105,6 +105,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         accessibility_focus: on_accessibility_focus,
         accessibility_announcement: on_accessibility_announcement,
         welcome_settings_changed: on_welcome_settings_changed,
+        page_crash_changed: on_page_crash_changed,
     }
 }
 

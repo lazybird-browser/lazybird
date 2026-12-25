@@ -69,6 +69,7 @@ the same Ladybird classes:
   (`browser/extensions/sidebar.rs`), in a page host of its own.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
+- **The screen of a crashed page**: `browser/crash_screen.rs`.
 - **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
 - **Screen readers**: `bridge/ViewAccessibility.cpp` keeps each tab's accessibility tree with Ladybird's
   `AccessibilityTreeManager`, and sends it and its changes to the shell. `page_accessibility.rs` puts the active tab's

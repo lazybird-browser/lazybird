@@ -176,6 +176,19 @@ impl Browser {
         self.validation_message = None;
     }
 
+    pub(super) fn dismiss_page_bubbles_of(&mut self, tab: TabId) {
+        self.tooltip.take_if(|tooltip| tooltip.tab == tab);
+        self.validation_message
+            .take_if(|message| message.tab == tab);
+        if self
+            .paste_prompt
+            .as_ref()
+            .is_some_and(|prompt| prompt.tab == tab)
+        {
+            self.answer_paste_prompt(false);
+        }
+    }
+
     fn shows_page_of(&self, tab: TabId) -> bool {
         self.active_tab == Some(tab) || self.split.as_ref().is_some_and(|split| split.right == tab)
     }

@@ -396,7 +396,6 @@ impl Browser {
         }
     }
 
-    #[cfg(target_os = "macos")]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }

@@ -87,6 +87,22 @@ pub(super) unsafe extern "C" fn on_page_background_changed(
     ));
 }
 
+pub(super) unsafe extern "C" fn on_page_crash_changed(
+    context: *mut c_void,
+    tab: TabId,
+    crashed: bool,
+    out_of_memory: bool,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    let crash = crashed.then_some(if out_of_memory {
+        PageCrash::OutOfMemory
+    } else {
+        PageCrash::Crashed
+    });
+    shared.send(EngineEvent::PageCrashChanged(tab, crash));
+}
+
 pub(super) unsafe extern "C" fn on_tab_preview(
     context: *mut c_void,
     tab: TabId,

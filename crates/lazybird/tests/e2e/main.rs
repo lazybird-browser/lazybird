@@ -9,6 +9,7 @@
 
 mod accessibility;
 mod bookmarks;
+mod crash;
 mod downloads;
 mod extensions;
 mod find;

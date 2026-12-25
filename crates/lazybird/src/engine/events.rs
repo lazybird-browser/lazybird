@@ -82,6 +82,8 @@ pub enum EngineEvent {
     CursorChanged(TabId, PageCursor),
     /// The color of the page's canvas. The page area shows it where the page has no frame yet.
     PageBackgroundChanged(TabId, gpui::Hsla),
+    /// The tab's page crashed, or the tab shows a page again.
+    PageCrashChanged(TabId, Option<PageCrash>),
     LinkHovered(TabId, Option<String>),
     /// The CoreAnimation context that the engine commits the active tab's frames into. `None` when the frames come
     /// through [`EngineEvent::FrameReady`] instead.

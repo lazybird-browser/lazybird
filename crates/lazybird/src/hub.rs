@@ -945,6 +945,7 @@ impl Hub {
             | EngineEvent::FaviconChanged(tab, _)
             | EngineEvent::CursorChanged(tab, _)
             | EngineEvent::PageBackgroundChanged(tab, _)
+            | EngineEvent::PageCrashChanged(tab, _)
             | EngineEvent::LinkHovered(tab, _)
             | EngineEvent::ContextMenu(tab, _)
             | EngineEvent::SelectDropdown(tab, _)

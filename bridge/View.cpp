@@ -154,6 +154,15 @@ View::View(Engine& engine, LbTabId tab_id, WebView::IsPrivate private_session, W
         if (m_reported_page_background != color_of(background))
             report_page_background();
     };
+
+    on_crash_overlay_state_change = [this, &callbacks](bool active) {
+        // The page that asked is gone, and an answer must not reach the page that replaced it.
+        if (active) {
+            m_pending_dialog.clear();
+            ignore_permission_prompts();
+        }
+        callbacks.page_crash_changed(callbacks.context, m_tab_id, active, crash_overlay_is_for_memory_limit());
+    };
 }
 
 void View::install_navigation_hooks()

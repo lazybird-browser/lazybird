@@ -21,6 +21,13 @@ impl Browser {
             return;
         }
         let keystroke = &event.keystroke;
+        if self.active_tab().is_some_and(|tab| tab.crash.is_some()) {
+            if keystroke.key == "enter" {
+                self.with_active_tab(|engine, tab| engine.reload(tab));
+                cx.stop_propagation();
+            }
+            return;
+        }
         // The page types the text of a key itself, so the key must not reach the input method. The input method gets
         // the other keys, for example dead keys. A dead key types nothing until the next key.
         let dead_key = keystroke
@@ -209,6 +216,7 @@ impl Browser {
                 );
                 self.file_drop_target(tab.id, cx)
                     .child(page)
+                    .children(self.render_crash_screen(tab, theme, cx))
                     .children(self.render_find_markers(theme))
                     .children(self.render_split_drop_zone(theme, cx))
                     .children(self.render_find_bar(theme, cx))
