@@ -61,6 +61,7 @@ impl Browser {
                 .into_any_element(),
             div()
                 .id("sidebar-peek")
+                .debug_selector(|| "sidebar-peek".into())
                 .absolute()
                 .top_0()
                 .when(on_right, |this| this.right_0().border_l_1())

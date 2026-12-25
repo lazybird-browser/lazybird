@@ -28,6 +28,8 @@ std::cfg_select! {
         mod definition_popover;
         mod floating_window;
         mod native_menu;
+        // A test answers GPUI's open dialog.
+        #[cfg_attr(test, path = "open_panel_gpui.rs")]
         mod open_panel;
         mod page_view;
         mod resize_sync;

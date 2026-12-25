@@ -169,6 +169,7 @@ impl Browser {
         };
         div()
             .id(("strip-group", id.0))
+            .debug_selector(move || format!("strip-group-{}", id.0))
             .flex_none()
             .mb(px(4.))
             .ml_1()
@@ -263,6 +264,7 @@ impl Browser {
             .child(
                 div()
                     .id(("strip-close-tab", id))
+                    .debug_selector(move || format!("strip-close-tab-{id}"))
                     .flex_none()
                     .size(px(18.))
                     .flex()

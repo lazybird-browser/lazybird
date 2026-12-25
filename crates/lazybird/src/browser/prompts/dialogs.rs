@@ -755,7 +755,11 @@ impl Browser {
                         .items_center()
                         .gap_2()
                         .when_some(calendar.clone(), |this, calendar| {
-                            this.child(Calendar::new(&calendar))
+                            this.child(
+                                div()
+                                    .debug_selector(|| "date-calendar".into())
+                                    .child(Calendar::new(&calendar)),
+                            )
                         })
                         .when_some(time.clone(), |this, time| {
                             this.child(div().w_full().child(Input::new(&time).h(px(30.))))
@@ -763,6 +767,7 @@ impl Browser {
                         .when_some(error.clone(), |this, error| {
                             this.child(
                                 div()
+                                    .debug_selector(|| "date-error".into())
                                     .text_size(px(12.))
                                     .text_color(theme.warning)
                                     .child(error),
@@ -821,6 +826,7 @@ impl Browser {
                                 let is_current = hex_of(color) == hex_of(current);
                                 div()
                                     .id(("swatch", index))
+                                    .debug_selector(move || format!("swatch-{index}"))
                                     .size(px(28.))
                                     .rounded_md()
                                     .bg(color)
@@ -849,7 +855,12 @@ impl Browser {
                                         .border_1()
                                         .border_color(theme.border),
                                 )
-                                .child(div().flex_1().child(Input::new(hex).h(px(30.)))),
+                                .child(
+                                    div()
+                                        .debug_selector(|| "color-hex".into())
+                                        .flex_1()
+                                        .child(Input::new(hex).h(px(30.))),
+                                ),
                         )
                         .into_any_element();
                     let buttons = vec![

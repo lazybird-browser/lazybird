@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use futures::StreamExt as _;
+use futures::{StreamExt as _, channel::mpsc::UnboundedReceiver};
 use gpui::{
     Animation, AnimationExt as _, AnyElement, Context, Task, Window, div, ease_out_quint,
     prelude::*, px,
@@ -56,15 +56,26 @@ impl Browser {
         let Some(page_view) = &self.page_view else {
             return;
         };
-        let (updates, mut received) = futures::channel::mpsc::unbounded::<SwipeUpdate>();
+        let (updates, received) = futures::channel::mpsc::unbounded::<SwipeUpdate>();
         // AppKit calls the handler while it dispatches the gesture's events. So the handler only queues each update,
         // and the browser reads it after AppKit is done.
         let tracks = page_view.track_swipe(gesture, back, move |update| {
             updates.unbounded_send(update).ok();
         });
-        if !tracks {
-            return;
+        if tracks {
+            self.follow_swipe(tab, back, received, window, cx);
         }
+    }
+
+    /// Shows the swipe as its updates come, and goes back or forward when it ends far enough.
+    pub(super) fn follow_swipe(
+        &mut self,
+        tab: TabId,
+        back: bool,
+        mut received: UnboundedReceiver<SwipeUpdate>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let task = cx.spawn_in(window, async move |this, cx| {
             while let Some(update) = received.next().await {
                 let done = this
@@ -126,6 +137,7 @@ impl Browser {
         let offset = INDICATOR_INSET - INDICATOR_TRAVEL * (1. - ease(swipe.progress));
         let opacity = ease(swipe.progress / INDICATOR_FADE_IN);
         let indicator = div()
+            .debug_selector(|| "swipe-indicator".into())
             .absolute()
             .top(gpui::relative(0.5))
             .mt(px(-INDICATOR_SIZE / 2.))

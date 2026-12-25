@@ -5,7 +5,7 @@ use crate::{engine::TabId, tab_groups::GroupId};
 
 impl BrowserTest {
     /// The user drops the first tab on the middle of the second, which puts both in one group.
-    fn group_tabs(&mut self, dragged: TabId, target: TabId) -> GroupId {
+    pub(super) fn group_tabs(&mut self, dragged: TabId, target: TabId) -> GroupId {
         let from = self
             .find(&format!("tab-{dragged}"))
             .expect("the dragged tab shows")
@@ -66,4 +66,33 @@ fn a_right_click_on_a_group_opens_its_settings(cx: &mut TestAppContext) {
 
     test.right_click(&format!("group-{}", group.0));
     assert!(test.shows("group-editor"));
+}
+
+#[gpui::test]
+fn a_collapsed_group_shows_only_its_active_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let [a, b, c] = test.tabs()[..] else {
+        panic!("three tabs are open");
+    };
+    let group = test.group_tabs(b, a);
+    let header = format!("group-{}", group.0);
+    test.click(&format!("tab-{a}"));
+
+    test.click(&header);
+    assert!(test.shows(&format!("tab-{a}")));
+    assert!(!test.shows(&format!("tab-{b}")));
+
+    test.click(&format!("tab-{c}"));
+    assert!(!test.shows(&format!("tab-{a}")));
+
+    test.click(&header);
+    assert!(test.shows(&format!("tab-{a}")));
+    assert!(test.shows(&format!("tab-{b}")));
 }

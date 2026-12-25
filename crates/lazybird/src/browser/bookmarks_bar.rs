@@ -691,6 +691,7 @@ impl Browser {
 
         div()
             .id(("bookmark", index))
+            .debug_selector(move || format!("bookmark-{index}"))
             .flex_none()
             .max_w(px(180.))
             .h(px(24.))
@@ -880,6 +881,7 @@ impl Browser {
                     .child(
                         div()
                             .id("bookmark-editor")
+                            .debug_selector(|| "bookmark-editor".into())
                             .w(px(420.))
                             .p_4()
                             .flex()
@@ -903,13 +905,22 @@ impl Browser {
                                     .child(heading),
                             )
                             .child(label("Name"))
-                            .child(Input::new(&editor.name).h(px(30.)))
+                            .child(
+                                div()
+                                    .debug_selector(|| "bookmark-name".into())
+                                    .child(Input::new(&editor.name).h(px(30.))),
+                            )
                             .when_some(editor.url.as_ref(), |this, url| {
-                                this.child(label("URL")).child(Input::new(url).h(px(30.)))
+                                this.child(label("URL")).child(
+                                    div()
+                                        .debug_selector(|| "bookmark-url".into())
+                                        .child(Input::new(url).h(px(30.))),
+                                )
                             })
                             .when_some(editor.error.clone(), |this, error| {
                                 this.child(
                                     div()
+                                        .debug_selector(|| "bookmark-error".into())
                                         .text_size(px(12.))
                                         .text_color(theme.warning)
                                         .child(error),
@@ -923,6 +934,7 @@ impl Browser {
                                     .gap_2()
                                     .child(
                                         Button::new("bookmark-cancel")
+                                            .debug_selector(|| "bookmark-cancel".into())
                                             .label("Cancel")
                                             .ghost()
                                             .on_click(cx.listener(|this, _, window, cx| {
@@ -931,6 +943,7 @@ impl Browser {
                                     )
                                     .child(
                                         Button::new("bookmark-save")
+                                            .debug_selector(|| "bookmark-save".into())
                                             .label("Save")
                                             .primary()
                                             .on_click(cx.listener(|this, _, window, cx| {

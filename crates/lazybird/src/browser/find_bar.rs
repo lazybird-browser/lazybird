@@ -3,8 +3,8 @@
 //! cases, the script reports where the matches are, for the marks beside the scrollbar.
 
 use gpui::{
-    AnyElement, Context, Entity, Focusable as _, MouseButton, SharedString, Subscription, Window,
-    div, prelude::*, px, relative,
+    AnyElement, App, Context, Entity, Focusable as _, MouseButton, SharedString, Subscription,
+    Window, div, prelude::*, px, relative,
 };
 use gpui_component::{
     Icon,
@@ -58,6 +58,25 @@ enum Action {
 impl FindBar {
     pub(super) fn tab_id(&self) -> TabId {
         self.tab
+    }
+
+    pub(super) fn text(&self, cx: &App) -> SharedString {
+        self.field.read(cx).value()
+    }
+
+    /// What the bar says about the matches, such as "2 of 5".
+    pub(super) fn result_text(&self, cx: &App) -> SharedString {
+        match (&self.error, self.count) {
+            (Some(_), _) => "Invalid".into(),
+            _ if self.text(cx).is_empty() => "".into(),
+            (None, Some(0)) => "No matches".into(),
+            (None, Some(count)) => format!("{} of {count}", self.current + 1).into(),
+            (None, None) => "\u{2026}".into(),
+        }
+    }
+
+    pub(super) fn marker_count(&self) -> usize {
+        self.markers.len()
     }
 
     fn script_finds(&self) -> bool {
@@ -261,6 +280,25 @@ impl Browser {
         true
     }
 
+    /// Presses the button of `case`, `word` or `regex`.
+    pub(super) fn automation_toggle_find_option(
+        &mut self,
+        option: &str,
+        cx: &mut Context<Self>,
+    ) -> Result<(), String> {
+        if self.find_bar.is_none() {
+            return Err("the find bar is closed".into());
+        }
+        let option: fn(&mut FindBar) -> &mut bool = match option {
+            "case" => |bar| &mut bar.case_sensitive,
+            "word" => |bar| &mut bar.whole_word,
+            "regex" => |bar| &mut bar.regex,
+            _ => return Err(format!("no find option {option:?}")),
+        };
+        self.toggle_find_option(option, cx);
+        Ok(())
+    }
+
     fn toggle_find_option(
         &mut self,
         option: fn(&mut FindBar) -> &mut bool,
@@ -303,17 +341,11 @@ impl Browser {
         if self.active_tab != Some(bar.tab) {
             return None;
         }
-        let has_query = !bar.field.read(cx).value().is_empty();
-        let result: SharedString = match (&bar.error, bar.count) {
-            (Some(_), _) => "Invalid".into(),
-            _ if !has_query => "".into(),
-            (None, Some(0)) => "No matches".into(),
-            (None, Some(count)) => format!("{} of {count}", bar.current + 1).into(),
-            (None, None) => "\u{2026}".into(),
-        };
+        let result = bar.result_text(cx);
         let toggle = |id: &'static str, icon: IconName, on: bool, tooltip: &'static str| {
             div()
                 .id(id)
+                .debug_selector(move || id.into())
                 .flex_none()
                 .size(px(24.))
                 .flex()
@@ -333,6 +365,7 @@ impl Browser {
         let button = |id: &'static str, icon: IconName, enabled: bool| {
             div()
                 .id(id)
+                .debug_selector(move || id.into())
                 .flex_none()
                 .size(px(24.))
                 .flex()
@@ -353,6 +386,7 @@ impl Browser {
         Some(
             div()
                 .id("find-bar")
+                .debug_selector(|| "find-bar".into())
                 .absolute()
                 .top_2()
                 .right_6()

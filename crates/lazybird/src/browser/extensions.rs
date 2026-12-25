@@ -106,6 +106,7 @@ impl Browser {
                     .child(
                         div()
                             .id("extension-prompt")
+                            .debug_selector(|| "extension-prompt".into())
                             .track_focus(&state.focus)
                             .w(px(460.))
                             .max_h(px(560.))

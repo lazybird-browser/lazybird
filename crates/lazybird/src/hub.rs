@@ -75,6 +75,8 @@ pub struct Hub {
     startup_urls: Vec<String>,
     /// Whether the startup restores the previous session whatever the settings say.
     restore_session: bool,
+    /// A test starts with this session, in place of the one in the profile.
+    test_session: Option<Session>,
     /// Whether the hub reads the session from the profile and saves it there. A test hub does neither.
     persist: bool,
     /// The downloads folder, as Ladybird finds it. A test has no folder unless it sets one.
@@ -183,6 +185,7 @@ impl Hub {
             closed: Vec::new(),
             saved_session: None,
             startup_urls,
+            test_session: None,
             restore_session: persist && std::env::var_os(RESTORE_SESSION_VARIABLE).is_some(),
             persist,
             screenshots_directory: persist.then(downloads_directory).flatten(),
@@ -512,6 +515,15 @@ impl Hub {
         Self::reload_themes(cx);
     }
 
+    /// The first window starts with the session, as if the profile kept it, and with the URLs of the command line.
+    #[cfg(test)]
+    pub fn set_startup_for_test(session: Option<Session>, urls: Vec<String>, cx: &mut App) {
+        cx.update_global(|hub: &mut Self, _| {
+            hub.test_session = session;
+            hub.startup_urls = urls;
+        });
+    }
+
     /// Reads the themes directory again, after the theme picker changed it.
     pub fn reload_themes(cx: &mut App) {
         let themes = Rc::new(ThemeRegistry::load(Self::global(cx).theme_store.as_ref()));
@@ -540,7 +552,11 @@ impl Hub {
                 || hub
                     .tab_settings
                     .is_some_and(|settings| settings.restore_previous_session);
-            let session = if hub.persist { Session::load() } else { None };
+            let session = if hub.persist {
+                Session::load()
+            } else {
+                hub.test_session.take()
+            };
             let (mut first, rest) = match session {
                 // The window that the user worked in last is last in the session. The first window takes it.
                 Some(mut session) if restore && !session.windows.is_empty() => {

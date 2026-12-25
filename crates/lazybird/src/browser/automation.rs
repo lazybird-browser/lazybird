@@ -25,6 +25,9 @@
 //! - `{"op": "menu", "item": "Mute Tab"}` picks the item of the open menu. `{"op": "tab_menu"}` opens the menu of the
 //!   active tab. `{"op": "history_menu", "back": true}` opens the menu of the pages that the active tab can go back
 //!   to, or forward to when `back` is false, as a right click on the back or forward button does.
+//! - `{"op": "find_option", "option": "regex"}` presses a button of the open find bar: `case`, `word` or `regex`.
+//!   `state` shows the bar under `find`: its `text`, its `result` as the bar says it, such as "2 of 5", and the number
+//!   of `markers` beside the scrollbar.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
@@ -366,6 +369,11 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 .ok_or_else(|| "the action is missing".to_owned())
                 .and_then(|action| browser.automation_screenshot_action(action, window, cx))
                 .map(|()| Value::Null),
+            "find_option" => {
+                let option = request["option"].as_str().ok_or("the option is missing")?;
+                browser.automation_toggle_find_option(option, cx)?;
+                Ok(Value::Null)
+            }
             "menu" => browser.automation_choose_menu_item(request, window, cx),
             "extension_button" => {
                 let id = request["extension"]
@@ -738,6 +746,11 @@ impl Browser {
             "welcome": self.shows_welcome(),
             "reader_view": format!("{:?}", self.active_reader_view()),
             "location_bar": self.automation_location_bar(cx),
+            "find": self.find_bar.as_ref().map(|bar| json!({
+                "text": bar.text(cx).as_ref(),
+                "result": bar.result_text(cx).as_ref(),
+                "markers": bar.marker_count(),
+            })),
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "extensions": self.automation_extensions(),

@@ -6,25 +6,35 @@ mod bubbles;
 mod clipboard;
 mod display_sharing;
 mod downloads;
+mod engine_state;
+mod extension_prompts;
 mod extension_sidebar;
 mod extension_windows;
 mod extensions;
+mod fields;
 mod file_drop;
+mod find_bar;
 mod history_menu;
+mod input_method;
 mod location_bar;
 mod look_up;
 mod menus;
 mod new_tab_page;
 mod page_background;
+mod page_controls;
 mod picture_in_picture;
 mod pointer_lock;
 mod prompts;
 mod reader_view;
 mod screenshot;
+mod session_restore;
+mod sidebar;
 mod site_settings;
 mod split;
+mod swipe;
 mod tab_drag;
 mod tab_groups;
+mod tab_strip;
 mod tabs;
 mod theme_browser;
 mod unloading;
@@ -40,7 +50,7 @@ use gpui::{
 
 use super::{Browser, Privacy, WindowContents, page_popups::Entry};
 use crate::{
-    engine::{Command, Engine, EngineEvent, Frame, Recorder, TabId},
+    engine::{Command, Engine, EngineEvent, Frame, Recorder, TabId, TabSettings},
     hub::Hub,
 };
 
@@ -64,27 +74,47 @@ impl BrowserTest {
     }
 
     pub fn new_with_privacy(cx: &mut TestAppContext, urls: &[&str], privacy: Privacy) -> Self {
-        let (engine, recorder) = Engine::recording();
         let urls: Vec<String> = urls.iter().map(|url| url.to_string()).collect();
+        let mut test = Self::starting(cx, WindowContents::Urls(urls), privacy, |_| {});
+        test.send(EngineEvent::Ready(Ok(())));
+        test.load_new_tabs();
+        // The window makes the first tab active, but the tests expect the last tab to be active.
+        if let Some(last) = test.tabs().last().copied() {
+            test.update(|browser, window, cx| browser.activate_tab(last, window, cx));
+        }
+        test.commands();
+        test
+    }
+
+    /// The window waits for the engine, which is not ready yet. `prepare` runs before the window opens.
+    pub fn starting(
+        cx: &mut TestAppContext,
+        contents: WindowContents,
+        privacy: Privacy,
+        prepare: impl FnOnce(&mut App),
+    ) -> Self {
+        let (engine, recorder) = Engine::recording();
         cx.update(|cx| {
             crate::init_app(cx);
             Hub::init_for_test(engine, cx);
-            Hub::open_window_with_privacy(WindowContents::Urls(urls.clone()), privacy, cx);
+            prepare(cx);
+            Hub::open_window_with_privacy(contents, privacy, cx);
         });
         cx.run_until_parked_with_frame();
         let window = cx
             .update(|cx| Hub::global(cx).handles().first().copied())
             .expect("the browser window opened");
-        let mut test = Self {
+        Self {
             cx: VisualTestContext::from_window(window.into(), cx),
             window,
             recorder,
-        };
-        test.send(EngineEvent::Ready(Ok(())));
+        }
+    }
 
-        // The real engine sends these events when it loads a page. The recording engine does not. So the test sends
-        // them.
-        let tabs: Vec<(TabId, String)> = test
+    /// The real engine sends these events when it loads a page. The recording engine does not. So the test sends them
+    /// for each tab that the window opened since the last call of `commands`.
+    fn load_new_tabs(&mut self) {
+        let tabs: Vec<(TabId, String)> = self
             .commands()
             .into_iter()
             .filter_map(|command| match command {
@@ -94,14 +124,8 @@ impl BrowserTest {
             .collect();
         for (tab, url) in tabs {
             let url = if url.is_empty() { "about:newtab" } else { &url };
-            test.load(tab, url, "Page");
+            self.load(tab, url, "Page");
         }
-        // The window makes the first tab active, but the tests expect the last tab to be active.
-        if let Some(last) = test.tabs().last().copied() {
-            test.update(|browser, window, cx| browser.activate_tab(last, window, cx));
-        }
-        test.commands();
-        test
     }
 
     /// The engine presents a white frame of the page at this size, in device pixels.
@@ -371,6 +395,31 @@ impl BrowserTest {
     /// The user switches to another application or window.
     pub fn deactivate_window(&mut self) {
         self.cx.deactivate_window();
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// The user changes the settings of the tabs, in a profile that already moved its own state into the settings.
+    pub fn change_tab_settings(&mut self, change: impl FnOnce(&mut TabSettings)) {
+        let mut settings = self.read(|browser, _| {
+            let mut ui_state = browser.ui_state.borrow_mut();
+            ui_state.tab_settings_migrated = true;
+            ui_state.session_restore_migrated = true;
+            browser.tab_settings
+        });
+        change(&mut settings);
+        self.send(EngineEvent::TabSettings(settings));
+    }
+
+    /// The user switches back to the window.
+    pub fn activate_window(&mut self) {
+        self.update(|_, window, _| window.activate_window());
+    }
+
+    /// The user answers the open dialog of the system. `None` cancels it.
+    pub fn choose_files(&mut self, paths: Option<&[&str]>) {
+        self.cx.platform().simulate_path_prompt_response(|_| {
+            paths.map(|paths| paths.iter().map(std::path::PathBuf::from).collect())
+        });
         self.cx.run_until_parked_with_frame();
     }
 

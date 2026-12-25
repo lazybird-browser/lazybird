@@ -1082,14 +1082,19 @@ fn can_bookmark(url: &str) -> bool {
 }
 
 fn message(text: impl Into<SharedString>, theme: Theme) -> AnyElement {
+    let text: SharedString = text.into();
     div()
+        .debug_selector({
+            let text = text.clone();
+            move || format!("message: {text}")
+        })
         .size_full()
         .flex()
         .items_center()
         .justify_center()
         .bg(theme.sidebar)
         .text_color(theme.muted_text)
-        .child(text.into())
+        .child(text)
         .into_any_element()
 }
 
