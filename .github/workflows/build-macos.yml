@@ -121,6 +121,16 @@ jobs:
           script/build-ladybird --portable
           ccache -s
 
+      # The Linux build checks the formatting. Clippy runs on both, since each compiles only its own platform's code.
+      - name: Run Clippy and the tests
+        env:
+          # Full debug information and incremental files would only fill the disk and the cache.
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+        run: |
+          cargo clippy --workspace --all-targets -- -D warnings
+          mise run test
+
       - name: Set up signing
         id: signing
         env:

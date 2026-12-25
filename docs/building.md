@@ -67,6 +67,9 @@ does, and `script/bundle-linux` packages it for x86_64 as an AppImage, a .deb, a
 and nfpm, which it downloads. They need a glibc at least as new as Fedora 45's; the release notes give its version, and
 the .deb and .rpm depend on it.
 
+Both builds run Clippy and the tests of `mise run test` before they package the app, and the Linux one checks the
+formatting. A failure stops that platform's package. The end-to-end tests don't run there.
+
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   it by hand from the Actions tab to build now.
 - `release.yml` runs when a tag such as `v2026.12.0` is pushed: the year, the month and the number of the release in

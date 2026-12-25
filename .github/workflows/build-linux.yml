@@ -35,7 +35,7 @@ jobs:
     outputs:
       glibc: ${{ steps.glibc.outputs.version }}
     env:
-      # Formatting and the website need these; the build does not.
+      # The checks and the website need these; the build does not.
       MISE_DISABLE_TOOLS: pipx:clang-format,node,pnpm
       VCPKG_CACHE_DIR: ${{ github.workspace }}/third_party/ladybird/Build/caches/vcpkg-binary-cache
 
@@ -100,6 +100,24 @@ jobs:
               ccache -s
             '
           df -h /
+
+      - name: Lint and test
+        run: |
+          docker run --rm --init \
+            -v "$GITHUB_WORKSPACE:/work/lazybird" \
+            -v "$RUNNER_TEMP/home:/work/home" \
+            -e RUNNER_OWNER="$(id -u):$(id -g)" \
+            -e MISE_DISABLE_TOOLS=node,pnpm \
+            -e CARGO_PROFILE_DEV_DEBUG=0 \
+            -e CARGO_INCREMENTAL=0 \
+            lazybird-linux sh -c '
+              set -e
+              trap "chown -R \"\$RUNNER_OWNER\" target" EXIT
+              git config --global --add safe.directory "*"
+              mise trust --quiet
+              mise install --quiet
+              mise run check
+            '
 
       - name: Package
         env:
