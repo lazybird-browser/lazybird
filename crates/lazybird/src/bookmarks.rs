@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use gpui::SharedString;
 use serde::{Deserialize, Serialize};
 
+use crate::profile::{load_json, save_json};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BookmarkId(pub u64);
 
@@ -83,14 +85,7 @@ impl Bookmarks {
     /// Without a directory, [`Bookmarks::save`] writes nothing.
     pub fn load(directory: Option<&Path>) -> Self {
         let path = directory.map(|directory| directory.join("lazybird-bookmarks.json"));
-        let file = path
-            .as_ref()
-            .and_then(|path| std::fs::read_to_string(path).ok())
-            .and_then(|contents| {
-                serde_json::from_str::<File>(&contents)
-                    .inspect_err(|error| log::error!("Ignoring the bookmarks file: {error}"))
-                    .ok()
-            });
+        let file = path.as_deref().and_then(load_json::<File>);
         let mut bookmarks = Self {
             path,
             items: Vec::new(),
@@ -397,10 +392,7 @@ impl Bookmarks {
             next_id: self.next_id,
             items: self.items.clone(),
         };
-        let result = serde_json::to_string_pretty(&file)
-            .map_err(std::io::Error::other)
-            .and_then(|contents| std::fs::write(path, contents));
-        if let Err(error) = result {
+        if let Err(error) = save_json(path, &file) {
             log::error!(
                 "Unable to save the bookmarks to {}: {error}",
                 path.display()
@@ -412,6 +404,26 @@ impl Bookmarks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_file_is_kept_when_new_bookmarks_are_saved() {
+        let profile = tempfile::tempdir().unwrap();
+        let mut bookmarks = Bookmarks::load(Some(profile.path()));
+        bookmarks.add_bookmark(None, "https://old.example", "Old");
+        bookmarks.save();
+        let path = profile.path().join("lazybird-bookmarks.json");
+        let saved = std::fs::read_to_string(&path).unwrap();
+        let damaged = &saved[..saved.len() / 2];
+        std::fs::write(&path, damaged).unwrap();
+
+        let mut bookmarks = Bookmarks::load(Some(profile.path()));
+        assert!(bookmarks.items().is_empty());
+        bookmarks.add_bookmark(None, "https://new.example", "New");
+        bookmarks.save();
+        let kept = profile.path().join("lazybird-bookmarks.json.damaged");
+        assert_eq!(std::fs::read_to_string(kept).unwrap(), damaged);
+        assert!(Bookmarks::load(Some(profile.path())).contains("https://new.example"));
+    }
 
     #[test]
     fn folders_hold_bookmarks_and_cannot_hold_themselves() {

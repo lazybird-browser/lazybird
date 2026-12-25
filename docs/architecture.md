@@ -99,6 +99,8 @@ extensions there. Lazybird's own files are named `lazybird-*`:
 | `data/lazybird-tab-histories.db` | The back and forward history of each tab        |
 | `data/lazybird-downloads.db`     | The downloads that ended                        |
 
+A JSON file that can't be read is renamed to end in `.damaged`, and Lazybird starts without it.
+
 Private windows leave nothing in the profile.
 
 ## Known gaps

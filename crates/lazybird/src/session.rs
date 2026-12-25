@@ -2,7 +2,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{engine::TabId, profile::profile_directory};
+use crate::{
+    engine::TabId,
+    profile::{load_json, profile_directory, replace_file},
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -73,11 +76,7 @@ impl SessionWindow {
 
 impl Session {
     pub fn load() -> Option<Self> {
-        let path = path()?;
-        let contents = std::fs::read_to_string(&path).ok()?;
-        serde_json::from_str(&contents)
-            .inspect_err(|error| log::warn!("Ignoring {}: {error}", path.display()))
-            .ok()
+        load_json(&path()?)
     }
 
     pub fn to_json(&self) -> String {
@@ -89,7 +88,7 @@ impl Session {
         let Some(path) = path() else {
             return;
         };
-        if let Err(error) = std::fs::write(&path, json) {
+        if let Err(error) = replace_file(&path, json.as_bytes()) {
             log::error!("Unable to save {}: {error}", path.display());
         }
     }

@@ -1,6 +1,13 @@
-use std::path::PathBuf;
+use std::{
+    ffi::OsString,
+    fs::{self, File},
+    io::{self, ErrorKind, Write as _},
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context as _, Result};
+use parking_lot::Mutex;
+use serde::{Serialize, de::DeserializeOwned};
 
 pub fn profile_directory() -> Result<PathBuf> {
     if let Some(directory) = std::env::var_os("LAZYBIRD_PROFILE_DIR") {
@@ -19,4 +26,128 @@ fn application_data_directory() -> Result<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/share")),
     })
+}
+
+/// Returns `None` when the file does not exist or cannot be read. A file that cannot be read moves aside, so that the
+/// next save does not destroy what it holds.
+pub fn load_json<T: DeserializeOwned>(path: &Path) -> Option<T> {
+    let error = match fs::read(path) {
+        Ok(contents) => match serde_json::from_slice(&contents) {
+            Ok(value) => return Some(value),
+            Err(error) => io::Error::from(error),
+        },
+        Err(error) if error.kind() == ErrorKind::NotFound => return None,
+        Err(error) => error,
+    };
+    let aside = free_damaged_path(path);
+    match fs::rename(path, &aside) {
+        Ok(()) => log::error!(
+            "Unable to read {}: {error}. It is now {}",
+            path.display(),
+            aside.display()
+        ),
+        Err(rename_error) => log::error!(
+            "Unable to read {}: {error}. Unable to move it aside: {rename_error}",
+            path.display()
+        ),
+    }
+    None
+}
+
+pub fn save_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
+    replace_file(path, &serde_json::to_vec_pretty(value)?)
+}
+
+/// A crash leaves either the old file or the new one, never a part of one.
+pub fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
+    // The session saves from a background thread and, at quit, from the main one. Both use the same partial file.
+    static SAVING: Mutex<()> = Mutex::new(());
+    let _saving = SAVING.lock();
+
+    // Renaming onto a symbolic link would replace the link, not the file that the user keeps elsewhere.
+    let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let partial = with_suffix(&path, ".partial");
+    let mut file = File::create(&partial)?;
+    file.write_all(contents)?;
+    // Without this, a power failure after the rename can leave an empty file.
+    file.sync_all()?;
+    fs::rename(&partial, &path)
+}
+
+fn free_damaged_path(path: &Path) -> PathBuf {
+    let first = with_suffix(path, ".damaged");
+    if !first.exists() {
+        return first;
+    }
+    (2..)
+        .map(|number| with_suffix(path, &format!(".damaged-{number}")))
+        .find(|path| !path.exists())
+        .expect("a free number exists")
+}
+
+fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut name = OsString::from(path);
+    name.push(suffix);
+    name.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_saved_file_replaces_the_old_one_and_leaves_nothing_else() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.json");
+        save_json(&path, &["a longer first value"]).unwrap();
+        save_json(&path, &["b"]).unwrap();
+        assert_eq!(load_json::<Vec<String>>(&path), Some(vec!["b".into()]));
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_save_that_fails_keeps_the_old_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.json");
+        save_json(&path, &["old"]).unwrap();
+        // A directory in the place of the partial file makes the save fail before the rename.
+        fs::create_dir(with_suffix(&path, ".partial")).unwrap();
+        assert!(save_json(&path, &["new"]).is_err());
+        assert_eq!(load_json::<Vec<String>>(&path), Some(vec!["old".into()]));
+    }
+
+    #[test]
+    fn a_save_through_a_symbolic_link_keeps_the_link() {
+        let directory = tempfile::tempdir().unwrap();
+        let file = directory.path().join("elsewhere.json");
+        let link = directory.path().join("state.json");
+        fs::write(&file, "[]").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        save_json(&link, &["new"]).unwrap();
+        assert!(link.is_symlink());
+        assert_eq!(load_json::<Vec<String>>(&file), Some(vec!["new".into()]));
+    }
+
+    #[test]
+    fn each_damaged_file_is_kept() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("state.json");
+        assert_eq!(load_json::<Vec<String>>(&path), None);
+        assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 0);
+
+        // The second is not UTF-8.
+        for damaged in [&b"[\"cut o"[..], &b"[\"\xff\"]"[..]] {
+            fs::write(&path, damaged).unwrap();
+            assert_eq!(load_json::<Vec<String>>(&path), None);
+            assert!(!path.exists());
+        }
+        assert_eq!(
+            fs::read(with_suffix(&path, ".damaged")).unwrap(),
+            b"[\"cut o"
+        );
+        assert_eq!(
+            fs::read(with_suffix(&path, ".damaged-2")).unwrap(),
+            b"[\"\xff\"]"
+        );
+    }
 }

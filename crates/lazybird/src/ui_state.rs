@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::profile::profile_directory;
+use crate::profile::{load_json, profile_directory, save_json};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -63,13 +63,7 @@ impl UiState {
         let Some(path) = path() else {
             return Self::default();
         };
-        let state = match std::fs::read_to_string(&path) {
-            Ok(contents) => serde_json::from_str(&contents).unwrap_or_else(|error| {
-                log::warn!("Ignoring {}: {error}", path.display());
-                Self::default()
-            }),
-            Err(_) => Self::default(),
-        };
+        let state = load_json(&path).unwrap_or_default();
         Self {
             path: Some(path),
             ..state
@@ -80,10 +74,7 @@ impl UiState {
         let Some(path) = &self.path else {
             return;
         };
-        let result = serde_json::to_string_pretty(self)
-            .map_err(std::io::Error::other)
-            .and_then(|contents| std::fs::write(path, contents));
-        if let Err(error) = result {
+        if let Err(error) = save_json(path, self) {
             log::error!("Unable to save {}: {error}", path.display());
         }
     }
