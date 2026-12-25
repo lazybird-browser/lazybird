@@ -1,6 +1,12 @@
 //! Pinned tabs come first in the tab list and are in no group. They show only their icons. The user must unpin a tab
 //! before closing it. The browser keeps pinned tabs from one run to the next.
 
+pub(super) mod drag;
+pub(super) mod lifecycle;
+pub(super) mod previews;
+pub(super) mod split;
+pub(super) mod strip;
+
 use std::rc::Rc;
 
 use gpui::{

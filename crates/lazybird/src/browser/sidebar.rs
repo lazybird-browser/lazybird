@@ -1,3 +1,5 @@
+pub(super) mod groups;
+
 use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{

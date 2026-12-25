@@ -10,7 +10,9 @@ use gpui::{
     WindowKind, WindowOptions, canvas, div, point, px,
 };
 
-use super::{Browser, Privacy, TabLayout, WindowContents, sidebar::DraggedTab, windows::MovedTab};
+use crate::browser::{
+    Browser, Privacy, TabLayout, WindowContents, sidebar::DraggedTab, windows::MovedTab,
+};
 use crate::{
     engine::{TabId, WindowId},
     hub::Hub,
@@ -20,7 +22,7 @@ use crate::{
 type TabBounds = Rc<RefCell<Vec<(TabId, Bounds<Pixels>)>>>;
 
 #[derive(Default)]
-pub(super) struct TabDrag {
+pub(in crate::browser) struct TabDrag {
     /// The dragged tab, and where the pointer last was in the window.
     dragged: Option<(DraggedTab, Point<Pixels>)>,
     /// A tab dropped from another window goes beside the tab under the pointer.
@@ -41,7 +43,7 @@ struct Ghost {
 /// The ghost's shadow shows in this margin.
 const GHOST_MARGIN: f32 = 12.;
 
-pub(super) struct TabGhost(DraggedTab);
+pub(in crate::browser) struct TabGhost(DraggedTab);
 
 impl Render for TabGhost {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -59,7 +61,7 @@ fn ghost_bounds(dragged: &DraggedTab, origin: Point<Pixels>) -> Bounds<Pixels> {
 }
 
 impl Browser {
-    pub(super) fn follow_tab_drags(
+    pub(in crate::browser) fn follow_tab_drags(
         &self,
         root: Stateful<Div>,
         cx: &mut Context<Self>,
@@ -89,7 +91,7 @@ impl Browser {
     }
 
     /// Fills the tab's element, to record where the tab shows.
-    pub(super) fn tab_bounds_recorder(&self, tab: TabId) -> impl IntoElement {
+    pub(in crate::browser) fn tab_bounds_recorder(&self, tab: TabId) -> impl IntoElement {
         let tab_bounds = self.tab_drag.tab_bounds.clone();
         canvas(
             move |bounds, window, _| {
@@ -249,7 +251,7 @@ impl Browser {
 }
 
 /// Wayland doesn't let a window say where it goes.
-pub(super) fn has_ghosts(cx: &App) -> bool {
+pub(in crate::browser) fn has_ghosts(cx: &App) -> bool {
     cx.compositor_name() != "Wayland"
 }
 

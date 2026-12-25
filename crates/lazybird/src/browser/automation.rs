@@ -101,7 +101,7 @@ use gpui::{
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 
-use super::{Browser, page_dialogs::PageDialog, page_popups::Entry};
+use super::{Browser, page_popups::Entry, prompts::dialogs::PageDialog};
 use crate::{
     engine::{EngineEvent, PageCursor, PasskeyAnswer, PermissionOutcome},
     hub::Hub,
@@ -663,7 +663,7 @@ impl Browser {
             .collect();
         let tab = self.active_tab();
         let dialog = tab.and_then(|tab| {
-            let speaker = super::page_dialogs::host_of(&tab.url);
+            let speaker = super::prompts::dialogs::host_of(&tab.url);
             tab.dialog
                 .as_ref()
                 .map(|dialog| automation_dialog(dialog, &speaker))
@@ -1075,7 +1075,7 @@ fn automation_dialog(dialog: &PageDialog, speaker: &str) -> Value {
     match dialog {
         PageDialog::Message { kind, message, .. } => json!({
             "kind": format!("{kind:?}"),
-            "title": super::page_dialogs::message_title(*kind, speaker).as_ref(),
+            "title": super::prompts::dialogs::message_title(*kind, speaker).as_ref(),
             "message": message.as_ref(),
         }),
         PageDialog::Date { input_type, .. } => {

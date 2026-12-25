@@ -5,9 +5,6 @@ mod bookmarks_bar;
 mod context_menu;
 mod downloads_panel;
 mod engine_events;
-mod extension_buttons;
-mod extension_sidebar;
-mod extension_windows;
 mod extensions;
 mod file_drop;
 mod find_bar;
@@ -17,22 +14,14 @@ mod look_up;
 mod new_tab_page;
 mod page_area;
 mod page_bubbles;
-mod page_dialogs;
 mod page_popups;
-mod passkey_prompt;
-mod permission_prompts;
 mod pointer_lock;
+mod prompts;
 mod reader_view;
 mod screenshot;
 mod sidebar;
-mod sidebar_groups;
 mod site_settings;
-mod split;
 mod swipe;
-mod tab_drag;
-mod tab_lifecycle;
-mod tab_previews;
-mod tab_strip;
 mod tabs;
 mod text_input;
 mod theme_browser;
@@ -43,7 +32,7 @@ mod welcome;
 mod windows;
 
 pub use automation::Automation;
-pub use extension_windows::{apply_requested_bounds, do_window_request, set_window_state};
+pub use extensions::windows::{apply_requested_bounds, do_window_request, set_window_state};
 pub(crate) use new_tab_page::NEW_TAB_PAGE_URL;
 pub use windows::{Privacy, WindowContents};
 
@@ -141,7 +130,8 @@ actions!(
     ]
 );
 
-const PICTURE_IN_PICTURE_BUTTON: &str = include_str!("browser/picture_in_picture_button.js");
+const PICTURE_IN_PICTURE_BUTTON: &str =
+    include_str!("browser/scripts/picture_in_picture_button.js");
 const DEFAULT_SIDEBAR_WIDTH: f32 = 240.;
 const MIN_SIDEBAR_WIDTH: f32 = 160.;
 const MAX_SIDEBAR_WIDTH: f32 = 480.;
@@ -177,14 +167,14 @@ struct Tab {
     /// Pinned tabs come first in the list and are in no group. A pinned tab closes only after the user unpins it.
     pinned: bool,
     /// The dialog shows only while the tab shows.
-    dialog: Option<page_dialogs::PageDialog>,
+    dialog: Option<prompts::dialogs::PageDialog>,
     /// A request to sign in, which waits for `dialog` to close.
     waiting_authentication: Option<crate::engine::AuthenticationRequest>,
     /// The engine has no page for the tab: the tab comes from a restored session, or the engine discarded its page to
     /// free memory. The engine opens the page when the tab shows.
     unloaded: bool,
     /// Oldest first. Only the first prompt shows, and only while the tab shows.
-    permission_prompts: Vec<permission_prompts::PendingPermission>,
+    permission_prompts: Vec<prompts::permissions::PendingPermission>,
     input_method: crate::engine::InputMethodState,
     /// A factor of the page's normal size.
     zoom: f64,
@@ -197,7 +187,7 @@ struct Tab {
     engine_muted: bool,
     /// The current step of the page's WebAuthn ceremony, for example a sign-in with a passkey. It shows only while the
     /// tab shows.
-    passkey: Option<passkey_prompt::PasskeyState>,
+    passkey: Option<prompts::passkeys::PasskeyState>,
     /// The engine keeps the tab's history in the profile under this key. A tab of a private window has none.
     history_key: Option<u64>,
     reader_view: ReaderView,
@@ -348,16 +338,16 @@ pub struct Browser {
     paste_prompt: Option<page_bubbles::PastePrompt>,
     swipe: Option<swipe::Swipe>,
     find_bar: Option<find_bar::FindBar>,
-    split: Option<split::Split>,
+    split: Option<tabs::split::Split>,
     /// The splits whose tabs don't show. Showing either tab of one shows the split again.
-    hidden_splits: Vec<split::Split>,
-    split_pane: Option<split::SplitPane>,
-    hovered_tab: Option<tab_previews::HoveredTab>,
+    hidden_splits: Vec<tabs::split::Split>,
+    split_pane: Option<tabs::split::SplitPane>,
+    hovered_tab: Option<tabs::previews::HoveredTab>,
     /// The tab under the pointer, and the place next to it where the dragged tab would go.
     tab_drop_hint: Option<(TabId, sidebar::DropPlace)>,
-    tab_drag: tab_drag::TabDrag,
-    extension_buttons: extension_buttons::ExtensionButtons,
-    extension_sidebars: extension_sidebar::ExtensionSidebars,
+    tab_drag: tabs::drag::TabDrag,
+    extension_buttons: extensions::buttons::ExtensionButtons,
+    extension_sidebars: extensions::sidebar::ExtensionSidebars,
     app_menu: app_menu::AppMenu,
     /// The latest is last. A split shows the latest beside the active tab.
     previous_active_tabs: Vec<TabId>,
@@ -572,7 +562,7 @@ impl Browser {
             next_script_request: 0,
             page_state: Rc::default(),
             file_drag_tab: None,
-            tab_drag: tab_drag::TabDrag::default(),
+            tab_drag: tabs::drag::TabDrag::default(),
             resize_sync: crate::resize_sync::ResizeSync::new(window_id),
             display: None,
             ui_state,

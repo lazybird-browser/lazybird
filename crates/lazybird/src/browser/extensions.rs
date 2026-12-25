@@ -1,6 +1,10 @@
 //! Ladybird's own about:extensions page lists and manages the installed extensions. This module only gets the file of
 //! an extension and asks the user before Ladybird installs it or gives it more permissions.
 
+pub(super) mod buttons;
+pub(super) mod sidebar;
+pub(super) mod windows;
+
 use gpui::{
     AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, Window, deferred, div, prelude::*,
     px,

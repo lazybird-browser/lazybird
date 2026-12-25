@@ -11,7 +11,7 @@ use gpui_component::{
 };
 use jiff::civil;
 
-use super::Browser;
+use crate::browser::Browser;
 use crate::{
     engine::{
         AuthenticationRequest, DatePickerRequest, Dialog, DialogKind, ExternalUrlRequest, TabId,
@@ -25,7 +25,7 @@ const SWATCHES: [u32; 24] = [
     0xaaffc3, 0xdcbeff, 0x800000, 0x9a6324, 0x469990, 0x000075,
 ];
 
-pub(super) enum PageDialog {
+pub(in crate::browser) enum PageDialog {
     Message {
         kind: DialogKind,
         message: SharedString,
@@ -90,7 +90,7 @@ impl PageDialog {
 }
 
 impl Browser {
-    pub(super) fn show_dialog(
+    pub(in crate::browser) fn show_dialog(
         &mut self,
         tab: TabId,
         dialog: Dialog,
@@ -152,7 +152,7 @@ impl Browser {
         );
     }
 
-    pub(super) fn show_external_url_confirmation(
+    pub(in crate::browser) fn show_external_url_confirmation(
         &mut self,
         tab: TabId,
         request: ExternalUrlRequest,
@@ -192,7 +192,7 @@ impl Browser {
         );
     }
 
-    pub(super) fn show_authentication(
+    pub(in crate::browser) fn show_authentication(
         &mut self,
         tab: TabId,
         request: AuthenticationRequest,
@@ -257,7 +257,7 @@ impl Browser {
         );
     }
 
-    pub(super) fn cancel_authentication(
+    pub(in crate::browser) fn cancel_authentication(
         &mut self,
         tab: TabId,
         request: u64,
@@ -283,7 +283,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn show_file_picker(
+    pub(in crate::browser) fn show_file_picker(
         &mut self,
         tab: TabId,
         allow_multiple: bool,
@@ -303,7 +303,7 @@ impl Browser {
         .detach();
     }
 
-    pub(super) fn show_date_picker(
+    pub(in crate::browser) fn show_date_picker(
         &mut self,
         tab: TabId,
         request: DatePickerRequest,
@@ -385,7 +385,7 @@ impl Browser {
         );
     }
 
-    pub(super) fn show_color_picker(
+    pub(in crate::browser) fn show_color_picker(
         &mut self,
         tab: TabId,
         color: Rgba,
@@ -460,7 +460,7 @@ impl Browser {
     }
 
     /// Returns false when the active tab has no dialog.
-    pub(super) fn focus_page_dialog(
+    pub(in crate::browser) fn focus_page_dialog(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -505,7 +505,7 @@ impl Browser {
     }
 
     /// This also gives the answer to the page.
-    pub(super) fn close_page_dialog(
+    pub(in crate::browser) fn close_page_dialog(
         &mut self,
         tab: TabId,
         accepted: bool,
@@ -604,7 +604,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn render_page_dialog(
+    pub(in crate::browser) fn render_page_dialog(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -627,7 +627,7 @@ impl Browser {
         )
     }
 
-    pub(super) fn render_extension_sidebar_dialog(
+    pub(in crate::browser) fn render_extension_sidebar_dialog(
         &self,
         tab: TabId,
         theme: Theme,
@@ -657,7 +657,7 @@ impl Browser {
         )
     }
 
-    pub(super) fn render_extension_popup_dialog(
+    pub(in crate::browser) fn render_extension_popup_dialog(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -1028,7 +1028,7 @@ impl Browser {
 }
 
 /// `speaker` says the message: the page's host or the extension's name.
-pub(super) fn message_title(kind: DialogKind, speaker: &str) -> SharedString {
+pub(in crate::browser) fn message_title(kind: DialogKind, speaker: &str) -> SharedString {
     match kind {
         DialogKind::BeforeUnload => "Leave this page?".into(),
         _ if speaker.is_empty() => "This page says".into(),
@@ -1036,7 +1036,7 @@ pub(super) fn message_title(kind: DialogKind, speaker: &str) -> SharedString {
     }
 }
 
-pub(super) fn host_of(url: &str) -> String {
+pub(in crate::browser) fn host_of(url: &str) -> String {
     url.split_once("://")
         .map(|(_, rest)| {
             rest.split(['/', '?', '#'])

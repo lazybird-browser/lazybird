@@ -19,7 +19,9 @@ use gpui::{
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
-use super::{Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button};
+use crate::browser::{
+    Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button,
+};
 use crate::{
     engine::{ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, PageCursor, TabId},
     page::{PageContents, PageFrame, PageSizing, PageState, page},
@@ -27,9 +29,9 @@ use crate::{
     theme::Theme,
 };
 
-pub(super) struct ToolbarExtension {
+pub(in crate::browser) struct ToolbarExtension {
     id: SharedString,
-    pub(super) name: SharedString,
+    pub(in crate::browser) name: SharedString,
     title: SharedString,
     badge_text: SharedString,
     badge_background_color: Option<gpui::Hsla>,
@@ -40,7 +42,7 @@ pub(super) struct ToolbarExtension {
     icon: Option<Arc<RenderImage>>,
 }
 
-pub(super) struct OpenPopup {
+pub(in crate::browser) struct OpenPopup {
     popup_tab: TabId,
     owner_tab: TabId,
     extension_id: SharedString,
@@ -53,8 +55,8 @@ pub(super) struct OpenPopup {
 }
 
 #[derive(Default)]
-pub(super) struct ExtensionButtons {
-    pub(super) extensions: Vec<ToolbarExtension>,
+pub(in crate::browser) struct ExtensionButtons {
+    pub(in crate::browser) extensions: Vec<ToolbarExtension>,
     has_extensions: bool,
     popup: Option<OpenPopup>,
     /// The popup has a native view where the main pane has one.
@@ -62,7 +64,7 @@ pub(super) struct ExtensionButtons {
     popup_layer: Option<NonZeroU32>,
     /// Where the popup has no native view, its focus, frame, cursor and input state.
     popup_focus: Option<FocusHandle>,
-    pub(super) popup_frame: Option<(Arc<RenderImage>, f32)>,
+    pub(in crate::browser) popup_frame: Option<(Arc<RenderImage>, f32)>,
     popup_cursor: PageCursor,
     popup_state: Rc<RefCell<PageState>>,
     /// The engine opens the popup later. So this keeps the position of the last button that the user clicked, for the
@@ -72,9 +74,9 @@ pub(super) struct ExtensionButtons {
     /// from it.
     popup_origin: std::rc::Rc<std::cell::Cell<Option<Point<Pixels>>>>,
     /// The color of the popup's page, as the engine reported it.
-    pub(super) popup_background: Option<gpui::Hsla>,
+    pub(in crate::browser) popup_background: Option<gpui::Hsla>,
 
-    pub(super) popup_dialog: Option<super::page_dialogs::PageDialog>,
+    pub(in crate::browser) popup_dialog: Option<crate::browser::prompts::dialogs::PageDialog>,
     /// The bounds where the extensions button was last painted. The panel, and the popups that open from the panel,
     /// hang from them.
     button_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -95,7 +97,7 @@ fn display_name(name: &str, title: &str) -> SharedString {
 
 impl Browser {
     /// The name of the extension whose popup is open, as its button shows it.
-    pub(super) fn extension_popup_name(&self) -> Option<SharedString> {
+    pub(in crate::browser) fn extension_popup_name(&self) -> Option<SharedString> {
         let popup = self.extension_buttons.popup.as_ref()?;
         self.extension_buttons
             .extensions
@@ -105,7 +107,10 @@ impl Browser {
     }
 
     /// The icon of the extension's toolbar button, if it has one.
-    pub(super) fn extension_icon(&self, extension_id: &str) -> Option<Arc<RenderImage>> {
+    pub(in crate::browser) fn extension_icon(
+        &self,
+        extension_id: &str,
+    ) -> Option<Arc<RenderImage>> {
         self.extension_buttons
             .extensions
             .iter()
@@ -113,7 +118,7 @@ impl Browser {
             .and_then(|extension| extension.icon.clone())
     }
 
-    pub(super) fn automation_extensions(&self) -> serde_json::Value {
+    pub(in crate::browser) fn automation_extensions(&self) -> serde_json::Value {
         self.extension_buttons
             .extensions
             .iter()
@@ -126,7 +131,7 @@ impl Browser {
             .collect()
     }
 
-    pub(super) fn extension_actions_changed(
+    pub(in crate::browser) fn extension_actions_changed(
         &mut self,
         actions: Vec<ExtensionAction>,
         has_extensions: bool,
@@ -152,13 +157,13 @@ impl Browser {
                 enabled: action.enabled,
                 pinned: action.pinned,
                 has_options_page: action.has_options_page,
-                icon: action.icon.and_then(super::render_image),
+                icon: action.icon.and_then(crate::browser::render_image),
             })
             .collect();
         cx.notify();
     }
 
-    pub(super) fn extension_popup_changed(
+    pub(in crate::browser) fn extension_popup_changed(
         &mut self,
         change: ExtensionPopupChange,
         window: &mut Window,
@@ -198,7 +203,7 @@ impl Browser {
                     (
                         point(
                             window.viewport_size().width - px(12.),
-                            px(super::TOOLBAR_HEIGHT),
+                            px(crate::browser::TOOLBAR_HEIGHT),
                         ),
                         Anchor::TopRight,
                     )
@@ -264,7 +269,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn extension_popup_layer_changed(&mut self, layer: Option<NonZeroU32>) {
+    pub(in crate::browser) fn extension_popup_layer_changed(&mut self, layer: Option<NonZeroU32>) {
         self.extension_buttons.popup_layer = layer;
         if let Some(view) = &self.extension_buttons.popup_view {
             view.set_remote_layer(layer);
@@ -272,7 +277,7 @@ impl Browser {
     }
 
     /// The native view's focus, where the popup has a native view.
-    pub(super) fn extension_popup_focus(&self, cx: &gpui::App) -> Option<FocusHandle> {
+    pub(in crate::browser) fn extension_popup_focus(&self, cx: &gpui::App) -> Option<FocusHandle> {
         match &self.extension_buttons.popup_view {
             Some(view) => Some(view.focus_handle(cx)),
             None => self.extension_buttons.popup_focus.clone(),
@@ -280,19 +285,23 @@ impl Browser {
     }
 
     /// In window coordinates. `None` when no popup is open, or when the popup was not painted yet.
-    pub(super) fn extension_popup_origin(&self) -> Option<Point<Pixels>> {
+    pub(in crate::browser) fn extension_popup_origin(&self) -> Option<Point<Pixels>> {
         self.extension_buttons.popup.as_ref()?;
         self.extension_buttons.popup_origin.get()
     }
 
-    pub(super) fn extension_popup_tab(&self) -> Option<TabId> {
+    pub(in crate::browser) fn extension_popup_tab(&self) -> Option<TabId> {
         self.extension_buttons
             .popup
             .as_ref()
             .map(|popup| popup.popup_tab)
     }
 
-    pub(super) fn extension_popup_cursor_changed(&mut self, tab: TabId, cursor: &PageCursor) {
+    pub(in crate::browser) fn extension_popup_cursor_changed(
+        &mut self,
+        tab: TabId,
+        cursor: &PageCursor,
+    ) {
         if self.extension_popup_tab() != Some(tab) {
             return;
         }
@@ -311,7 +320,7 @@ impl Browser {
         self.hide_extension_popup(window, cx);
     }
 
-    pub(super) fn click_extension(
+    pub(in crate::browser) fn click_extension(
         &mut self,
         id: &str,
         window: &mut Window,
@@ -361,14 +370,15 @@ impl Browser {
     fn extension_button_anchor(&self, window: &Window) -> (Point<Pixels>, Anchor) {
         let pointer = window.mouse_position();
         if self.toolbar_in_sidebar() {
-            let top_of_footer = window.viewport_size().height - px(super::sidebar::FOOTER_HEIGHT);
+            let top_of_footer =
+                window.viewport_size().height - px(crate::browser::sidebar::FOOTER_HEIGHT);
             (
                 point(pointer.x - px(14.), top_of_footer + px(4.)),
                 Anchor::BottomLeft,
             )
         } else {
             (
-                point(pointer.x + px(14.), px(super::TOOLBAR_HEIGHT - 4.)),
+                point(pointer.x + px(14.), px(crate::browser::TOOLBAR_HEIGHT - 4.)),
                 Anchor::TopRight,
             )
         }
@@ -436,7 +446,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn render_extensions_panel(
+    pub(in crate::browser) fn render_extensions_panel(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -547,7 +557,7 @@ impl Browser {
         let icon: AnyElement = match extension.icon.clone() {
             Some(icon) => img(icon).size(px(24.)).into_any_element(),
             None => Icon::default()
-                .data(super::EXTENSIONS_ICON)
+                .data(crate::browser::EXTENSIONS_ICON)
                 .size(px(20.))
                 .text_color(theme.muted_text)
                 .into_any_element(),
@@ -657,7 +667,7 @@ impl Browser {
             })
             .into_any_element()
     }
-    pub(super) fn render_extension_toolbar_buttons(
+    pub(in crate::browser) fn render_extension_toolbar_buttons(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -679,7 +689,7 @@ impl Browser {
                     let icon: AnyElement = match extension.icon.clone() {
                         Some(icon) => img(icon).size(px(16.)).into_any_element(),
                         None => Icon::default()
-                            .data(super::EXTENSIONS_ICON)
+                            .data(crate::browser::EXTENSIONS_ICON)
                             .size(px(16.))
                             .into_any_element(),
                     };
@@ -739,7 +749,7 @@ impl Browser {
             elements.push(
                 toolbar_button(
                     "extensions",
-                    Icon::default().data(super::EXTENSIONS_ICON),
+                    Icon::default().data(crate::browser::EXTENSIONS_ICON),
                     true,
                     theme,
                 )
@@ -761,7 +771,7 @@ impl Browser {
         elements
     }
 
-    pub(super) fn render_extension_popup(
+    pub(in crate::browser) fn render_extension_popup(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,

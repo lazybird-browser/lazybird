@@ -53,7 +53,7 @@ impl DraggedTab {
         cx: &mut App,
     ) -> Entity<DragPreview> {
         self.grab.set(grab);
-        let shows = !crate::browser::tab_drag::has_ghosts(cx);
+        let shows = !crate::browser::tabs::drag::has_ghosts(cx);
         let dragged = self.clone();
         cx.new(|_| DragPreview { dragged, shows })
     }

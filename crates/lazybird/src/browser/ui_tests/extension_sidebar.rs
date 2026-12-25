@@ -47,7 +47,7 @@ fn an_opened_sidebar_shows_beside_the_page(cx: &mut TestAppContext) {
         commands.iter().any(|command| matches!(
             command,
             Command::ResizeTab { tab: SIDEBAR, size, scale_factor }
-                if size.width as f32 / scale_factor == super::super::extension_sidebar::DEFAULT_WIDTH
+                if size.width as f32 / scale_factor == super::super::extensions::sidebar::DEFAULT_WIDTH
         )),
         "{commands:?}"
     );

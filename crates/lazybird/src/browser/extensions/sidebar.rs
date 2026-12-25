@@ -12,7 +12,7 @@ use gpui::{
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
-use super::{Browser, page_dialogs::PageDialog, page_popups::Entry, tabs::on_browser};
+use crate::browser::{Browser, page_popups::Entry, prompts::dialogs::PageDialog, tabs::on_browser};
 use crate::{
     engine::{ExtensionSidebarChoice, KeyEventKind, PageCursor, TabId},
     page::{
@@ -22,36 +22,36 @@ use crate::{
     theme::Theme,
 };
 
-pub(super) const DEFAULT_WIDTH: f32 = 320.;
-pub(super) const MIN_WIDTH: f32 = 200.;
+pub(in crate::browser) const DEFAULT_WIDTH: f32 = 320.;
+pub(in crate::browser) const MIN_WIDTH: f32 = 200.;
 const HEADER_HEIGHT: f32 = 32.;
 const HANDLE_WIDTH: f32 = 4.;
 
-pub(super) struct ExtensionSidebar {
-    pub(super) tab: TabId,
-    pub(super) extension_id: SharedString,
-    pub(super) name: SharedString,
-    pub(super) visible: bool,
-    pub(super) frame: Option<(Arc<RenderImage>, f32)>,
+pub(in crate::browser) struct ExtensionSidebar {
+    pub(in crate::browser) tab: TabId,
+    pub(in crate::browser) extension_id: SharedString,
+    pub(in crate::browser) name: SharedString,
+    pub(in crate::browser) visible: bool,
+    pub(in crate::browser) frame: Option<(Arc<RenderImage>, f32)>,
     cursor: PageCursor,
-    pub(super) background: Option<Hsla>,
-    pub(super) dialog: Option<PageDialog>,
+    pub(in crate::browser) background: Option<Hsla>,
+    pub(in crate::browser) dialog: Option<PageDialog>,
 }
 
 #[derive(Default)]
-pub(super) struct ExtensionSidebars {
+pub(in crate::browser) struct ExtensionSidebars {
     /// The latest is last. Each window shows one sidebar at a time. The others belong to tabs that don't show.
-    pub(super) sidebars: Vec<ExtensionSidebar>,
+    pub(in crate::browser) sidebars: Vec<ExtensionSidebar>,
     /// The extensions whose sidebar the user can show, for the active tab.
-    pub(super) choices: Vec<ExtensionSidebarChoice>,
+    pub(in crate::browser) choices: Vec<ExtensionSidebarChoice>,
     /// The sidebar has a native view where the main pane has one.
     view: Option<PageView>,
     layer: Option<NonZeroU32>,
     /// Made with the first sidebar. Where there is a native view, this is the view's focus.
     focus: Option<FocusHandle>,
-    pub(super) state: Rc<RefCell<PageState>>,
+    pub(in crate::browser) state: Rc<RefCell<PageState>>,
     /// In points. Every window shares the width the user gave a sidebar last.
-    pub(super) width: Option<f32>,
+    pub(in crate::browser) width: Option<f32>,
 }
 
 pub struct DraggedSidebarHandle;
@@ -64,7 +64,7 @@ impl Render for DraggedSidebarHandle {
 
 impl Browser {
     /// The sidebar that the window shows.
-    pub(super) fn shown_extension_sidebar(&self) -> Option<&ExtensionSidebar> {
+    pub(in crate::browser) fn shown_extension_sidebar(&self) -> Option<&ExtensionSidebar> {
         self.extension_sidebars
             .sidebars
             .iter()
@@ -72,26 +72,29 @@ impl Browser {
             .find(|sidebar| sidebar.visible)
     }
 
-    pub(super) fn shown_extension_sidebar_tab(&self) -> Option<TabId> {
+    pub(in crate::browser) fn shown_extension_sidebar_tab(&self) -> Option<TabId> {
         self.shown_extension_sidebar().map(|sidebar| sidebar.tab)
     }
 
     /// Every sidebar of the window, also those that don't show, because their events come as the events of a tab.
-    pub(super) fn has_extension_sidebar(&self, tab: TabId) -> bool {
+    pub(in crate::browser) fn has_extension_sidebar(&self, tab: TabId) -> bool {
         self.extension_sidebars
             .sidebars
             .iter()
             .any(|sidebar| sidebar.tab == tab)
     }
 
-    pub(super) fn extension_sidebar_mut(&mut self, tab: TabId) -> Option<&mut ExtensionSidebar> {
+    pub(in crate::browser) fn extension_sidebar_mut(
+        &mut self,
+        tab: TabId,
+    ) -> Option<&mut ExtensionSidebar> {
         self.extension_sidebars
             .sidebars
             .iter_mut()
             .find(|sidebar| sidebar.tab == tab)
     }
 
-    pub(super) fn automation_extension_sidebar(&self) -> serde_json::Value {
+    pub(in crate::browser) fn automation_extension_sidebar(&self) -> serde_json::Value {
         let Some(sidebar) = self.shown_extension_sidebar() else {
             return serde_json::Value::Null;
         };
@@ -106,13 +109,13 @@ impl Browser {
         })
     }
 
-    pub(super) fn extension_sidebar_focus(&self) -> Option<FocusHandle> {
+    pub(in crate::browser) fn extension_sidebar_focus(&self) -> Option<FocusHandle> {
         self.extension_sidebars.focus.clone()
     }
 
     /// The sidebar's native view, the state of its page, and the sidebar that shows, once a sidebar opened.
     #[allow(clippy::type_complexity)]
-    pub(super) fn extension_sidebar_pane(
+    pub(in crate::browser) fn extension_sidebar_pane(
         &self,
     ) -> Option<(Option<&PageView>, &Rc<RefCell<PageState>>, Option<TabId>)> {
         self.extension_sidebars.focus.as_ref()?;
@@ -123,7 +126,7 @@ impl Browser {
         ))
     }
 
-    pub(super) fn extension_sidebar_opened(
+    pub(in crate::browser) fn extension_sidebar_opened(
         &mut self,
         tab: TabId,
         extension_id: String,
@@ -175,7 +178,7 @@ impl Browser {
         engine.extension_sidebar_placed(tab);
     }
 
-    pub(super) fn extension_sidebar_visibility_changed(
+    pub(in crate::browser) fn extension_sidebar_visibility_changed(
         &mut self,
         tab: TabId,
         visible: bool,
@@ -194,7 +197,7 @@ impl Browser {
         self.shown_extension_sidebar_changed(window, cx);
     }
 
-    pub(super) fn extension_sidebar_closed(
+    pub(in crate::browser) fn extension_sidebar_closed(
         &mut self,
         tab: TabId,
         window: &mut Window,
@@ -218,14 +221,21 @@ impl Browser {
         self.shown_extension_sidebar_changed(window, cx);
     }
 
-    pub(super) fn extension_sidebar_layer_changed(&mut self, layer: Option<NonZeroU32>) {
+    pub(in crate::browser) fn extension_sidebar_layer_changed(
+        &mut self,
+        layer: Option<NonZeroU32>,
+    ) {
         self.extension_sidebars.layer = layer;
         if let Some(view) = &self.extension_sidebars.view {
             view.set_remote_layer(layer);
         }
     }
 
-    pub(super) fn extension_sidebar_cursor_changed(&mut self, tab: TabId, cursor: &PageCursor) {
+    pub(in crate::browser) fn extension_sidebar_cursor_changed(
+        &mut self,
+        tab: TabId,
+        cursor: &PageCursor,
+    ) {
         if self.shown_extension_sidebar_tab() == Some(tab)
             && let Some(view) = &self.extension_sidebars.view
         {
@@ -236,7 +246,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn extension_sidebars_changed(
+    pub(in crate::browser) fn extension_sidebars_changed(
         &mut self,
         choices: Vec<ExtensionSidebarChoice>,
         cx: &mut Context<Self>,
@@ -266,7 +276,10 @@ impl Browser {
     }
 
     /// The items that show or close each extension's sidebar.
-    pub(super) fn extension_sidebar_menu_entries(&self, cx: &Context<Self>) -> Vec<Entry> {
+    pub(in crate::browser) fn extension_sidebar_menu_entries(
+        &self,
+        cx: &Context<Self>,
+    ) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let shown = self
             .shown_extension_sidebar()
@@ -292,7 +305,7 @@ impl Browser {
             .collect()
     }
 
-    pub(super) fn toggle_extension_sidebar(&self, extension_id: &str) {
+    pub(in crate::browser) fn toggle_extension_sidebar(&self, extension_id: &str) {
         if let (Some(engine), Some(tab)) = (&self.engine, self.active_tab) {
             engine.toggle_extension_sidebar(tab, extension_id);
         }
@@ -354,7 +367,7 @@ impl Browser {
         let text = keystroke
             .key_char
             .as_deref()
-            .filter(|text| !super::text_input::is_dead_key_text(text));
+            .filter(|text| !crate::browser::text_input::is_dead_key_text(text));
         if text.is_some_and(|text| !text.is_empty()) {
             cx.stop_propagation();
         }
@@ -396,11 +409,11 @@ impl Browser {
     }
 
     /// The sidebar sits on the side away from the vertical tabs.
-    pub(super) fn extension_sidebar_on_left(&self) -> bool {
+    pub(in crate::browser) fn extension_sidebar_on_left(&self) -> bool {
         self.sidebar_on_right()
     }
 
-    pub(super) fn render_extension_sidebar(
+    pub(in crate::browser) fn render_extension_sidebar(
         &self,
         theme: Theme,
         window: &Window,
@@ -417,7 +430,7 @@ impl Browser {
         let icon: AnyElement = match self.extension_icon(&sidebar.extension_id) {
             Some(icon) => img(icon).size(px(16.)).flex_none().into_any_element(),
             None => Icon::default()
-                .data(super::EXTENSIONS_ICON)
+                .data(crate::browser::EXTENSIONS_ICON)
                 .size(px(14.))
                 .text_color(theme.muted_text)
                 .into_any_element(),

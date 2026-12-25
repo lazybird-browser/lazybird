@@ -104,7 +104,7 @@ impl BrowserTest {
         self.cx.cx.update(|cx| {
             cx.windows()
                 .into_iter()
-                .filter_map(|handle| handle.downcast::<crate::browser::tab_drag::TabGhost>())
+                .filter_map(|handle| handle.downcast::<crate::browser::tabs::drag::TabGhost>())
                 .filter_map(|handle| handle.update(cx, |_, window, _| window.bounds()).ok())
                 .collect()
         })

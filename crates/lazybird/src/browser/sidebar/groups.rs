@@ -4,7 +4,7 @@ use gpui::{
 };
 use gpui_component::input::{self, Input, InputEvent, InputState};
 
-use super::{Browser, GroupEditor, Tab, sidebar::DraggedTab};
+use crate::browser::{Browser, GroupEditor, Tab, sidebar::DraggedTab};
 use crate::{
     engine::TabId,
     tab_groups::{GroupColor, GroupId, TabGroup},
@@ -12,15 +12,15 @@ use crate::{
 };
 
 impl Browser {
-    pub(super) fn group(&self, id: GroupId) -> Option<&TabGroup> {
+    pub(in crate::browser) fn group(&self, id: GroupId) -> Option<&TabGroup> {
         self.groups.iter().find(|group| group.id == id)
     }
 
-    pub(super) fn group_mut(&mut self, id: GroupId) -> Option<&mut TabGroup> {
+    pub(in crate::browser) fn group_mut(&mut self, id: GroupId) -> Option<&mut TabGroup> {
         self.groups.iter_mut().find(|group| group.id == id)
     }
 
-    pub(super) fn prune_groups(&mut self) {
+    pub(in crate::browser) fn prune_groups(&mut self) {
         let tabs = &self.tabs;
         self.groups
             .retain(|group| tabs.iter().any(|tab| tab.group == Some(group.id)));
@@ -31,7 +31,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn create_group(&mut self) -> GroupId {
+    pub(in crate::browser) fn create_group(&mut self) -> GroupId {
         let id = GroupId(self.next_group_id);
         self.next_group_id += 1;
         // Each new group takes the next color, so that groups next to each other look different. The slice leaves out
@@ -47,14 +47,23 @@ impl Browser {
         id
     }
 
-    pub(super) fn toggle_group_collapsed(&mut self, id: GroupId, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn toggle_group_collapsed(
+        &mut self,
+        id: GroupId,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(group) = self.group_mut(id) {
             group.collapsed = !group.collapsed;
             cx.notify();
         }
     }
 
-    pub(super) fn edit_group(&mut self, id: GroupId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn edit_group(
+        &mut self,
+        id: GroupId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(group) = self.group(id) else {
             return;
         };
@@ -93,7 +102,11 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn close_group_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn close_group_editor(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(editor) = self.group_editor.take() else {
             return;
         };
@@ -103,7 +116,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn set_group_color(
+    pub(in crate::browser) fn set_group_color(
         &mut self,
         id: GroupId,
         color: GroupColor,
@@ -115,7 +128,12 @@ impl Browser {
         }
     }
 
-    pub(super) fn ungroup(&mut self, id: GroupId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn ungroup(
+        &mut self,
+        id: GroupId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         for tab in &mut self.tabs {
             if tab.group == Some(id) {
                 tab.group = None;
@@ -126,7 +144,12 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn close_group(&mut self, id: GroupId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn close_group(
+        &mut self,
+        id: GroupId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.close_group_editor(window, cx);
         let tabs: Vec<TabId> = self
             .tabs
@@ -140,7 +163,7 @@ impl Browser {
         self.prune_groups();
     }
 
-    pub(super) fn new_tab_in_group(
+    pub(in crate::browser) fn new_tab_in_group(
         &mut self,
         id: GroupId,
         window: &mut Window,
@@ -152,7 +175,7 @@ impl Browser {
         }
         self.open_tab_with(
             "",
-            super::OpenTab {
+            crate::browser::OpenTab {
                 group: Some(id),
                 ..Default::default()
             },
@@ -161,7 +184,7 @@ impl Browser {
         );
     }
 
-    pub(super) fn render_group(
+    pub(in crate::browser) fn render_group(
         &self,
         group: &TabGroup,
         tabs: &[&Tab],
@@ -293,7 +316,7 @@ impl Browser {
             .into_any_element()
     }
 
-    pub(super) fn render_group_editor(
+    pub(in crate::browser) fn render_group_editor(
         &self,
         group: &TabGroup,
         theme: Theme,

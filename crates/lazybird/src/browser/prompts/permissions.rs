@@ -10,7 +10,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
-use super::Browser;
+use crate::browser::Browser;
 use crate::{
     engine::{Permission, PermissionOutcome, PermissionPrompt, TabId},
     theme::Theme,
@@ -18,13 +18,13 @@ use crate::{
 
 const CARD_WIDTH: f32 = 340.;
 
-pub(super) struct PendingPermission {
+pub(in crate::browser) struct PendingPermission {
     prompt: PermissionPrompt,
     device: Option<String>,
 }
 
 impl PendingPermission {
-    pub(super) fn prompt(&self) -> &PermissionPrompt {
+    pub(in crate::browser) fn prompt(&self) -> &PermissionPrompt {
         &self.prompt
     }
 }
@@ -48,7 +48,7 @@ fn feature_icon(permission: Permission) -> IconName {
 }
 
 impl Browser {
-    pub(super) fn show_permission_prompt(
+    pub(in crate::browser) fn show_permission_prompt(
         &mut self,
         tab: TabId,
         prompt: PermissionPrompt,
@@ -70,7 +70,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn cancel_permission_prompt(
+    pub(in crate::browser) fn cancel_permission_prompt(
         &mut self,
         tab: TabId,
         request: u64,
@@ -89,7 +89,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn permission_prompt_shown(&self, tab: TabId) {
+    pub(in crate::browser) fn permission_prompt_shown(&self, tab: TabId) {
         if self.active_tab != Some(tab) {
             return;
         }
@@ -104,7 +104,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn answer_permission_prompt(
+    pub(in crate::browser) fn answer_permission_prompt(
         &mut self,
         tab: TabId,
         outcome: PermissionOutcome,
@@ -141,7 +141,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn render_permission_prompt(
+    pub(in crate::browser) fn render_permission_prompt(
         &self,
         theme: Theme,
         _: &Window,

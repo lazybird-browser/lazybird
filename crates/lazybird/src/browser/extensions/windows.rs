@@ -3,7 +3,7 @@
 
 use gpui::{App, Bounds, Context, Pixels, Window, WindowHandle, px};
 
-use super::{Browser, Privacy, WindowContents};
+use crate::browser::{Browser, Privacy, WindowContents};
 use crate::{
     engine::{
         RequestedWindowState, TabId, TabMove, WindowChange, WindowId, WindowRequest,

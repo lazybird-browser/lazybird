@@ -39,7 +39,7 @@ use crate::{
 use picture::{Bitmap, Picture, file_name, save};
 use selection::{Drag, MIN_SELECTION, bounds_between, grab};
 
-const ELEMENT_SCRIPT: &str = include_str!("element_at_point.js");
+const ELEMENT_SCRIPT: &str = include_str!("scripts/element_at_point.js");
 
 /// The request ID tells the current screenshot apart from the screenshots that the user gave up on.
 static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);

@@ -8,16 +8,16 @@ use gpui::{
     anchored, deferred, div, ease_out_quint, img, point, prelude::*, px,
 };
 
-use super::{
+use crate::browser::{
     Browser, TabLayout, new_tab_page::is_new_tab_page, sidebar::RAIL_WIDTH,
-    tab_strip::TAB_STRIP_HEIGHT,
+    tabs::strip::TAB_STRIP_HEIGHT,
 };
 use crate::{engine::TabId, theme::Theme};
 
 const PREVIEW_DELAY: Duration = Duration::from_millis(500);
 const CARD_WIDTH: f32 = 280.;
 
-pub(super) struct HoveredTab {
+pub(in crate::browser) struct HoveredTab {
     tab: TabId,
     /// `None` until the card shows.
     position: Option<Point<Pixels>>,
@@ -25,13 +25,13 @@ pub(super) struct HoveredTab {
 }
 
 impl HoveredTab {
-    pub(super) fn tab_id(&self) -> TabId {
+    pub(in crate::browser) fn tab_id(&self) -> TabId {
         self.tab
     }
 }
 
 impl Browser {
-    pub(super) fn tab_hovered(
+    pub(in crate::browser) fn tab_hovered(
         &mut self,
         tab: TabId,
         hovered: bool,
@@ -110,7 +110,7 @@ impl Browser {
         self.active_tab == Some(tab) || self.is_split(tab)
     }
 
-    pub(super) fn set_tab_preview(
+    pub(in crate::browser) fn set_tab_preview(
         &mut self,
         tab: TabId,
         preview: Option<Arc<RenderImage>>,
@@ -129,7 +129,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn render_tab_preview(&self, theme: Theme) -> Option<AnyElement> {
+    pub(in crate::browser) fn render_tab_preview(&self, theme: Theme) -> Option<AnyElement> {
         // The preview hides while a menu is open, as a tooltip does.
         if self.page_popup_is_open() {
             return None;

@@ -10,7 +10,7 @@ use crate::{engine::TabId, theme::Theme};
 
 const READABILITY: &str = include_str!("readability/Readability.js");
 const READERABLE: &str = include_str!("readability/Readability-readerable.js");
-const READER_VIEW: &str = include_str!("reader_view.js");
+const READER_VIEW: &str = include_str!("scripts/reader_view.js");
 
 #[derive(Deserialize)]
 struct ReaderResult {

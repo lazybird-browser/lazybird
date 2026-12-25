@@ -16,7 +16,7 @@ use serde::Deserialize;
 use super::{Browser, FindNext, FindPrevious};
 use crate::{engine::TabId, theme::Theme};
 
-const FIND_SCRIPT: &str = include_str!("find_in_page.js");
+const FIND_SCRIPT: &str = include_str!("scripts/find_in_page.js");
 const FIND_BAR_WIDTH: f32 = 420.;
 
 pub(super) struct FindBar {

@@ -11,7 +11,7 @@ use gpui::{
     px, relative,
 };
 
-use super::{Browser, EngineState, ToggleSplitView, new_tab_page, sidebar::DraggedTab};
+use crate::browser::{Browser, EngineState, ToggleSplitView, new_tab_page, sidebar::DraggedTab};
 use crate::{
     engine::{PageCursor, Pane, TabId},
     page::{PageContents, PageSizing, PageState, page, synchronized_page_size_tracker},
@@ -22,23 +22,23 @@ use crate::{
 const MIN_RATIO: f32 = 0.2;
 const DIVIDER_WIDTH: f32 = 6.;
 
-pub(super) struct Split {
-    pub(super) left: TabId,
-    pub(super) right: TabId,
+pub(in crate::browser) struct Split {
+    pub(in crate::browser) left: TabId,
+    pub(in crate::browser) right: TabId,
     /// The fraction of the page area's width that the left pane takes.
     ratio: f32,
 }
 
 impl Split {
-    pub(super) fn contains(&self, tab: TabId) -> bool {
+    pub(in crate::browser) fn contains(&self, tab: TabId) -> bool {
         self.left == tab || self.right == tab
     }
 }
 
 /// The shell makes this pane the first time a split opens. The pane stays after the split ends.
-pub(super) struct SplitPane {
+pub(in crate::browser) struct SplitPane {
     /// The pane has a native view where the main pane has one.
-    pub(super) view: Option<PageView>,
+    pub(in crate::browser) view: Option<PageView>,
     layer: Option<NonZeroU32>,
     /// The native view's focus, where the pane has a native view.
     focus: FocusHandle,
@@ -56,12 +56,12 @@ impl Render for DraggedDivider {
 
 impl Browser {
     /// The tab shows in the split.
-    pub(super) fn is_split(&self, tab: TabId) -> bool {
+    pub(in crate::browser) fn is_split(&self, tab: TabId) -> bool {
         self.split.as_ref().is_some_and(|split| split.contains(tab))
     }
 
     /// The split of the tab, which shows or waits for one of its tabs to show.
-    pub(super) fn split_of(&self, tab: TabId) -> Option<&Split> {
+    pub(in crate::browser) fn split_of(&self, tab: TabId) -> Option<&Split> {
         self.split
             .iter()
             .chain(&self.hidden_splits)
@@ -69,7 +69,7 @@ impl Browser {
     }
 
     /// The other tab of a split that does not show stops showing too. The split keeps its tabs and its divider.
-    pub(super) fn hide_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn hide_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(split) = self.split.take() else {
             return;
         };
@@ -93,7 +93,7 @@ impl Browser {
     }
 
     /// Returns false when the tab is in no hidden split.
-    pub(super) fn show_hidden_split(
+    pub(in crate::browser) fn show_hidden_split(
         &mut self,
         tab: TabId,
         window: &mut Window,
@@ -120,7 +120,11 @@ impl Browser {
 
     /// A split's tabs sit side by side in the tab list, in one group. Moving one of them away ends the split. A pinned
     /// tab keeps its place among the pinned tabs, so its split never shares a row.
-    pub(super) fn end_splits_moved_apart(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn end_splits_moved_apart(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let tabs = &self.tabs;
         let apart = |split: &Split| {
             let Some(index) = tabs.iter().position(|tab| tab.id == split.left) else {
@@ -146,7 +150,7 @@ impl Browser {
     }
 
     /// `tab` takes the place of `replaced` in its split. `replaced` stays open beside the split.
-    pub(super) fn replace_in_split(
+    pub(in crate::browser) fn replace_in_split(
         &mut self,
         replaced: TabId,
         tab: TabId,
@@ -202,7 +206,7 @@ impl Browser {
     }
 
     /// Both tabs are in one split.
-    pub(super) fn are_split_partners(&self, tab: TabId, other: TabId) -> bool {
+    pub(in crate::browser) fn are_split_partners(&self, tab: TabId, other: TabId) -> bool {
         tab != other
             && self
                 .split_of(tab)
@@ -210,7 +214,7 @@ impl Browser {
     }
 
     /// The tabs of the tab's split trade panes and places in the tab list. Each keeps the width of its pane.
-    pub(super) fn swap_split_sides(
+    pub(in crate::browser) fn swap_split_sides(
         &mut self,
         tab: TabId,
         window: &mut Window,
@@ -249,7 +253,12 @@ impl Browser {
     }
 
     /// The tab shows alone again, in a split or not.
-    pub(super) fn end_split_of(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn end_split_of(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.is_split(tab) {
             self.close_split(window, cx);
         } else {
@@ -258,7 +267,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn main_pane_tab(&self) -> Option<TabId> {
+    pub(in crate::browser) fn main_pane_tab(&self) -> Option<TabId> {
         match &self.split {
             Some(split) => Some(split.left),
             None => self.active_tab,
@@ -267,7 +276,7 @@ impl Browser {
 
     /// A system menu takes the release of the button that opened it. So each pane's page gets the releases of the
     /// buttons that went down over it.
-    pub(super) fn release_buttons_taken_by_menu(&self, window: &Window) {
+    pub(in crate::browser) fn release_buttons_taken_by_menu(&self, window: &Window) {
         let Some(engine) = &self.engine else {
             return;
         };
@@ -297,7 +306,7 @@ impl Browser {
 
     /// Converts a position on the tab's page, in device pixels, to a position in the window. Either pane can show the
     /// tab.
-    pub(super) fn page_to_window(
+    pub(in crate::browser) fn page_to_window(
         &self,
         tab: TabId,
         x: f32,
@@ -322,7 +331,7 @@ impl Browser {
     }
 
     /// The native view that shows the tab's page through a remote layer, if one does.
-    pub(super) fn native_page_view_of(&self, tab: TabId) -> Option<&PageView> {
+    pub(in crate::browser) fn native_page_view_of(&self, tab: TabId) -> Option<&PageView> {
         match (&self.split, &self.split_pane) {
             (Some(split), Some(pane)) if split.right == tab => {
                 pane.view.as_ref().filter(|_| pane.layer.is_some())
@@ -334,20 +343,25 @@ impl Browser {
         }
     }
 
-    pub(super) fn native_page_views(&self) -> impl Iterator<Item = &PageView> {
+    pub(in crate::browser) fn native_page_views(&self) -> impl Iterator<Item = &PageView> {
         self.page_view
             .iter()
             .chain(self.split_pane.as_ref().and_then(|pane| pane.view.as_ref()))
     }
 
-    pub(super) fn active_pane_focus(&self) -> gpui::FocusHandle {
+    pub(in crate::browser) fn active_pane_focus(&self) -> gpui::FocusHandle {
         match (&self.split, &self.split_pane, self.active_tab) {
             (Some(split), Some(pane), Some(active)) if split.right == active => pane.focus.clone(),
             _ => self.page_focus.clone(),
         }
     }
 
-    pub(super) fn open_split(&mut self, right: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn open_split(
+        &mut self,
+        right: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(engine), Some(left)) = (self.engine.clone(), self.active_tab) else {
             return;
         };
@@ -418,7 +432,7 @@ impl Browser {
     }
 
     /// The active tab of the two stays and fills the whole page area.
-    pub(super) fn close_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn close_split(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(split) = self.split.take() else {
             return;
         };
@@ -441,7 +455,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn toggle_split_view(
+    pub(in crate::browser) fn toggle_split_view(
         &mut self,
         _: &ToggleSplitView,
         window: &mut Window,
@@ -465,8 +479,8 @@ impl Browser {
             None => {
                 let Some(tab) = self.open_tab_with(
                     "",
-                    super::OpenTab {
-                        placement: super::TabPlacement::After(active),
+                    crate::browser::OpenTab {
+                        placement: crate::browser::TabPlacement::After(active),
                         background: true,
                         ..Default::default()
                     },
@@ -480,7 +494,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn split_layer_changed(&mut self, layer: Option<NonZeroU32>) {
+    pub(in crate::browser) fn split_layer_changed(&mut self, layer: Option<NonZeroU32>) {
         if let Some(pane) = &mut self.split_pane {
             pane.layer = layer;
             if let Some(view) = &pane.view {
@@ -489,7 +503,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn split_tab_cursor_changed(&self, tab: TabId, cursor: &PageCursor) {
+    pub(in crate::browser) fn split_tab_cursor_changed(&self, tab: TabId, cursor: &PageCursor) {
         if let (Some(split), Some(pane)) = (&self.split, &self.split_pane)
             && split.right == tab
             && let Some(view) = &pane.view
@@ -511,7 +525,11 @@ impl Browser {
         }
     }
 
-    pub(super) fn render_split(&self, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(in crate::browser) fn render_split(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let split = self.split.as_ref()?;
         let engine = self.engine.clone()?;
         let left = self.tabs.iter().find(|tab| tab.id == split.left)?;
@@ -519,7 +537,7 @@ impl Browser {
         let pane = self.split_pane.as_ref()?;
 
         // A pane without a native view that shows a layer shows copies of the frames.
-        let render_pane = |tab: &super::Tab,
+        let render_pane = |tab: &crate::browser::Tab,
                            pane: Pane,
                            view: Option<&PageView>,
                            state: Rc<RefCell<PageState>>,
@@ -653,7 +671,7 @@ impl Browser {
 
     /// While a tab is dragged, this zone covers the page to take the drop. GPUI does not see the pointer over the page's
     /// native view, so the zone must cover the view.
-    pub(super) fn render_split_drop_zone(
+    pub(in crate::browser) fn render_split_drop_zone(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,

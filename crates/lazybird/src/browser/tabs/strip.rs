@@ -2,7 +2,7 @@ use gpui::{AnyElement, Context, MouseButton, SharedString, div, prelude::*, px};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
-use super::{
+use crate::browser::{
     Browser, NewTab, TRAFFIC_LIGHTS_WIDTH, Tab,
     sidebar::{DraggedTab, Segment, TabIconLook, tab_icon},
 };
@@ -18,7 +18,7 @@ const MAX_TAB_WIDTH: f32 = 240.;
 const PINNED_TAB_WIDTH: f32 = 40.;
 
 impl Browser {
-    pub(super) fn drop_tab_before(
+    pub(in crate::browser) fn drop_tab_before(
         &mut self,
         dragged: TabId,
         target: TabId,
@@ -27,7 +27,7 @@ impl Browser {
         self.drop_tab_beside(dragged, target, false, cx);
     }
 
-    pub(super) fn drop_tab_beside(
+    pub(in crate::browser) fn drop_tab_beside(
         &mut self,
         dragged: TabId,
         target: TabId,
@@ -62,7 +62,11 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn render_tab_strip(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::browser) fn render_tab_strip(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let min_width = match self.tab_settings.horizontal_tab_width {
             HorizontalTabWidth::Small => 76.,
             HorizontalTabWidth::Medium => 120.,
@@ -133,7 +137,7 @@ impl Browser {
             .pr_2()
             .bg(theme.sidebar)
             // The strip is the window's title bar. Without the strip, the toolbar is the title bar.
-            .on_mouse_down(MouseButton::Left, super::move_window)
+            .on_mouse_down(MouseButton::Left, crate::browser::move_window)
             .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
             .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                 this.drop_tab_at_end(dragged.tab, cx)

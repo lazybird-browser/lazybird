@@ -13,7 +13,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
-use super::Browser;
+use crate::browser::Browser;
 use crate::{
     engine::{
         PasskeyAnswer, PasskeyChoiceKind, PasskeyMessage, PasskeyPrompt, PasskeyStep, PhoneState,
@@ -30,7 +30,7 @@ const OPTION_ROW_HEIGHT: f32 = 34.;
 const QR_CODE_SIDE: f32 = 208.;
 const QR_CODE_QUIET_ZONE: usize = 4;
 
-pub(super) struct PasskeyState {
+pub(in crate::browser) struct PasskeyState {
     prompt: PasskeyPrompt,
     phone_state: PhoneState,
     pin: Option<Entity<InputState>>,
@@ -41,7 +41,7 @@ pub(super) struct PasskeyState {
 }
 
 impl PasskeyState {
-    pub(super) fn prompt(&self) -> &PasskeyPrompt {
+    pub(in crate::browser) fn prompt(&self) -> &PasskeyPrompt {
         &self.prompt
     }
 
@@ -80,7 +80,7 @@ impl PasskeyState {
 }
 
 impl Browser {
-    pub(super) fn show_passkey_prompt(
+    pub(in crate::browser) fn show_passkey_prompt(
         &mut self,
         tab: TabId,
         prompt: PasskeyPrompt,
@@ -132,7 +132,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn passkey_phone_state_changed(
+    pub(in crate::browser) fn passkey_phone_state_changed(
         &mut self,
         tab: TabId,
         phone_state: PhoneState,
@@ -145,7 +145,7 @@ impl Browser {
     }
 
     /// The ceremony went on without the current step. A message step stays until the user closes it.
-    pub(super) fn dismiss_passkey_prompt(
+    pub(in crate::browser) fn dismiss_passkey_prompt(
         &mut self,
         tab: TabId,
         window: &mut Window,
@@ -165,7 +165,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn answer_passkey_prompt(
+    pub(in crate::browser) fn answer_passkey_prompt(
         &mut self,
         tab: TabId,
         answer: PasskeyAnswer,
@@ -218,7 +218,7 @@ impl Browser {
         }
     }
 
-    pub(super) fn render_passkey_prompt(
+    pub(in crate::browser) fn render_passkey_prompt(
         &self,
         theme: Theme,
         cx: &mut Context<Self>,

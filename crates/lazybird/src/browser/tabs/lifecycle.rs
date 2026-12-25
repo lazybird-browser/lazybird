@@ -2,28 +2,35 @@
 
 use gpui::{Context, Window};
 
-use super::{Browser, DEFAULT_PAGE_SIZE, EngineState, OpenTab, Tab, TabPlacement, new_tab_page};
+use crate::browser::{
+    Browser, DEFAULT_PAGE_SIZE, EngineState, OpenTab, Tab, TabPlacement, new_tab_page,
+};
 use crate::{engine::TabId, hub::Hub};
 
 impl Browser {
-    pub(super) fn tab_index(&self, tab: TabId) -> Option<usize> {
+    pub(in crate::browser) fn tab_index(&self, tab: TabId) -> Option<usize> {
         self.tabs.iter().position(|candidate| candidate.id == tab)
     }
 
-    pub(super) fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab> {
+    pub(in crate::browser) fn tab_mut(&mut self, tab: TabId) -> Option<&mut Tab> {
         self.tabs.iter_mut().find(|candidate| candidate.id == tab)
     }
 
-    pub(super) fn active_tab(&self) -> Option<&Tab> {
+    pub(in crate::browser) fn active_tab(&self) -> Option<&Tab> {
         let active_tab = self.active_tab?;
         self.tabs.iter().find(|tab| tab.id == active_tab)
     }
 
-    pub(super) fn open_tab(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn open_tab(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.open_tab_with(text, OpenTab::default(), window, cx);
     }
 
-    pub(super) fn open_tab_with(
+    pub(in crate::browser) fn open_tab_with(
         &mut self,
         text: &str,
         options: OpenTab,
@@ -103,7 +110,12 @@ impl Browser {
         self.activate_tab(tab, window, cx);
     }
 
-    pub(super) fn activate_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn activate_tab(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.active_tab == Some(tab) {
             return;
         }
@@ -183,7 +195,12 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn close_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn close_tab(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let history = self.remember_closed_tab(tab, cx);
         if let Some(engine) = &self.engine {
             engine.close_tab(tab, history);
@@ -192,7 +209,12 @@ impl Browser {
         self.remove_tab(tab, window, cx);
     }
 
-    pub(super) fn remove_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn remove_tab(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(index) = self.tab_index(tab) else {
             return;
         };
@@ -277,7 +299,7 @@ impl Browser {
         cx.notify();
     }
 
-    pub(super) fn cycle_tabs(
+    pub(in crate::browser) fn cycle_tabs(
         &mut self,
         offset: isize,
         window: &mut Window,
@@ -293,7 +315,7 @@ impl Browser {
         self.focus_active_tab(window, cx);
     }
 
-    pub(super) fn active_tab_is_new_tab_page(&self) -> bool {
+    pub(in crate::browser) fn active_tab_is_new_tab_page(&self) -> bool {
         self.active_tab()
             .is_some_and(|tab| new_tab_page::is_new_tab_page(&tab.url))
     }
