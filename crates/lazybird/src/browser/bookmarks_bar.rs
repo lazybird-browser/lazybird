@@ -1,9 +1,9 @@
-use std::{rc::Rc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Context, Entity, Focusable as _, MouseButton,
-    MouseMoveEvent, Pixels, Point, SharedString, Subscription, Window, div, ease_out_quint, img,
-    point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, Bounds, Context, Entity, Focusable as _, MouseButton,
+    MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task, Window, div, ease_out_quint,
+    img, point, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -69,6 +69,19 @@ impl Render for DraggedBookmark {
             .text_size(px(12.))
             .child(self.title.clone())
     }
+}
+
+#[derive(Default)]
+pub(super) struct BookmarksBar {
+    /// The pointer is over the toolbar or the bookmarks bar. With the on-hover setting, this shows the bookmarks bar.
+    pub(super) hovered: bool,
+    /// The bar slides in or out. A bar that slides out still shows until the slide ends.
+    slide: Option<BarSlide>,
+    slides: usize,
+    _slide_end: Option<Task<()>>,
+    /// The bounds of the last paint, in window coordinates. The menus of the bar's folders open below these bounds.
+    pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
+    editor: Option<BookmarkEditor>,
 }
 
 impl Browser {
@@ -436,7 +449,7 @@ impl Browser {
         }
         window.focus(&name.focus_handle(cx), cx);
         name.update(cx, |field, cx| field.select_all(window, cx));
-        self.bookmark_editor = Some(BookmarkEditor {
+        self.bookmarks_bar.editor = Some(BookmarkEditor {
             kind,
             name,
             url,
@@ -447,7 +460,7 @@ impl Browser {
     }
 
     fn save_bookmark_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(editor) = &mut self.bookmark_editor else {
+        let Some(editor) = &mut self.bookmarks_bar.editor else {
             return;
         };
         let title = editor.name.read(cx).value().to_string();
@@ -481,7 +494,7 @@ impl Browser {
                 cx.refresh_windows();
             }
             Err(error) => {
-                if let Some(editor) = &mut self.bookmark_editor {
+                if let Some(editor) = &mut self.bookmarks_bar.editor {
                     editor.error = Some(error.into());
                 }
                 cx.notify();
@@ -491,7 +504,7 @@ impl Browser {
     }
 
     fn close_bookmark_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.bookmark_editor.take().is_some() {
+        if self.bookmarks_bar.editor.take().is_some() {
             window.focus(&self.page_focus, cx);
             cx.notify();
         }
@@ -503,7 +516,7 @@ impl Browser {
             ShowBookmarksBar::Always => true,
             ShowBookmarksBar::Never => false,
             ShowBookmarksBar::OnNewTabPage => self.active_tab_is_new_tab_page(),
-            ShowBookmarksBar::OnHover => self.bookmarks_bar_hovered,
+            ShowBookmarksBar::OnHover => self.bookmarks_bar.hovered,
         }
     }
 
@@ -516,10 +529,10 @@ impl Browser {
 
     /// The bar stays while a menu is open, because the menu can be a menu that opened from the bar.
     pub(super) fn end_bookmarks_bar_hover(&mut self, cx: &mut Context<Self>) {
-        if !self.bookmarks_bar_hovered || self.page_popup_is_open() {
+        if !self.bookmarks_bar.hovered || self.page_popup_is_open() {
             return;
         }
-        self.bookmarks_bar_hovered = false;
+        self.bookmarks_bar.hovered = false;
         self.slide_bookmarks_bar(true, cx);
         cx.notify();
     }
@@ -531,14 +544,14 @@ impl Browser {
         if shows == was_shown {
             return;
         }
-        self.bookmarks_bar_slides += 1;
-        let id = self.bookmarks_bar_slides;
-        self.bookmarks_bar_slide = Some(BarSlide { id, shows });
-        self._bookmarks_bar_slide_end = Some(cx.spawn(async move |this, cx| {
+        self.bookmarks_bar.slides += 1;
+        let id = self.bookmarks_bar.slides;
+        self.bookmarks_bar.slide = Some(BarSlide { id, shows });
+        self.bookmarks_bar._slide_end = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(BAR_SLIDE).await;
             this.update(cx, |this, cx| {
-                if this.bookmarks_bar_slide.is_some_and(|slide| slide.id == id) {
-                    this.bookmarks_bar_slide = None;
+                if this.bookmarks_bar.slide.is_some_and(|slide| slide.id == id) {
+                    this.bookmarks_bar.slide = None;
                     cx.notify();
                 }
             })
@@ -548,12 +561,12 @@ impl Browser {
     }
 
     fn bookmarks_bar_slides_out(&self) -> bool {
-        self.bookmarks_bar_slide.is_some_and(|slide| !slide.shows)
+        self.bookmarks_bar.slide.is_some_and(|slide| !slide.shows)
     }
 
     /// The bar slides from under the toolbar, as its height grows from the top.
     pub(super) fn slide(&self, bar: AnyElement) -> AnyElement {
-        let Some(BarSlide { id, shows }) = self.bookmarks_bar_slide else {
+        let Some(BarSlide { id, shows }) = self.bookmarks_bar.slide else {
             return bar;
         };
         div()
@@ -728,7 +741,7 @@ impl Browser {
                     }
                     None => {
                         let x = window.mouse_position().x - px(12.);
-                        let y = this.bookmarks_bar_bounds.get().bottom();
+                        let y = this.bookmarks_bar.bounds.get().bottom();
                         this.open_folder(id, point(x, y), window, cx)
                     }
                 }
@@ -791,7 +804,7 @@ impl Browser {
             .child(
                 gpui::canvas(
                     {
-                        let bounds = self.bookmarks_bar_bounds.clone();
+                        let bounds = self.bookmarks_bar.bounds.clone();
                         move |area, _, _| bounds.set(area)
                     },
                     |_, _, _, _| {},
@@ -835,7 +848,7 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let editor = self.bookmark_editor.as_ref()?;
+        let editor = self.bookmarks_bar.editor.as_ref()?;
         let label = |text: &'static str| {
             div()
                 .text_size(px(12.))

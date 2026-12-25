@@ -108,10 +108,10 @@ impl Browser {
         _: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.sidebar_expanded = !self.sidebar_expanded;
-        self.sidebar_toggles += 1;
-        self.sidebar_peek = false;
-        self.peek_task = None;
+        self.sidebar.expanded = !self.sidebar.expanded;
+        self.sidebar.toggles += 1;
+        self.sidebar.peek = false;
+        self.sidebar.peek_task = None;
         self.save_ui_state(cx);
         cx.notify();
     }

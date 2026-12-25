@@ -10,16 +10,16 @@ impl Browser {
             return;
         }
         if !hovered {
-            if !self.sidebar_peek {
-                self.peek_task = None;
+            if !self.sidebar.peek {
+                self.sidebar.peek_task = None;
             }
             return;
         }
-        self.peek_task = Some(cx.spawn(async move |this, cx| {
+        self.sidebar.peek_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(PEEK_DELAY).await;
             this.update(cx, |this, cx| {
-                this.sidebar_peek = true;
-                this.peek_count += 1;
+                this.sidebar.peek = true;
+                this.sidebar.peek_count += 1;
                 cx.notify();
             })
             .ok();
@@ -28,11 +28,11 @@ impl Browser {
 
     pub(super) fn end_peek(&mut self, cx: &mut Context<Self>) {
         // The group editor floats beside the sidebar. So the sidebar stays while the editor is open.
-        if !self.sidebar_peek || self.group_editor.is_some() {
+        if !self.sidebar.peek || self.group_editor.is_some() {
             return;
         }
-        self.sidebar_peek = false;
-        self.peek_task = None;
+        self.sidebar.peek = false;
+        self.sidebar.peek_task = None;
         cx.notify();
     }
 
@@ -43,7 +43,7 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        if self.sidebar_expanded || !self.sidebar_peek {
+        if self.sidebar.expanded || !self.sidebar.peek {
             return Vec::new();
         }
         let on_right = self.sidebar_on_right();
@@ -80,14 +80,14 @@ impl Browser {
                 }))
                 .child(
                     self.render_tab_list(theme, cx)
-                        .w(px(self.sidebar_width))
+                        .w(px(self.sidebar.width))
                         .flex_none(),
                 )
                 .with_animation(
-                    ("sidebar-peek", self.peek_count),
+                    ("sidebar-peek", self.sidebar.peek_count),
                     Animation::new(SIDEBAR_SLIDE).with_easing(ease_out_quint()),
                     {
-                        let width = self.sidebar_width;
+                        let width = self.sidebar.width;
                         move |peek, delta| peek.w(px(RAIL_WIDTH + (width - RAIL_WIDTH) * delta))
                     },
                 )

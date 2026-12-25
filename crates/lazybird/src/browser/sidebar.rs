@@ -3,7 +3,7 @@ use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 use gpui::{
     Anchor, Animation, AnimationExt as _, AnyElement, App, Context, Div, DragMoveEvent, Empty,
     Entity, MouseButton, MouseMoveEvent, PathBuilder, Pixels, Point, RenderImage, SharedString,
-    Size, Window, canvas, div, ease_out_quint, img, point, prelude::*, px, size,
+    Size, Task, Window, canvas, div, ease_out_quint, img, point, prelude::*, px, size,
 };
 use gpui_kit_assets::IconName;
 
@@ -37,6 +37,40 @@ const SIDEBAR_EDGE_FADE: Duration = Duration::from_millis(150);
 const SIDEBAR_EDGE_OPACITY: f32 = 0.35;
 /// The sidebar has a footer only when it holds the toolbar.
 pub(super) const FOOTER_HEIGHT: f32 = 40.;
+
+pub(super) struct Sidebar {
+    /// `true` shows the full list. `false` shows the rail of icons.
+    pub(super) expanded: bool,
+    pub(super) width: f32,
+    /// The full list floats over the page while the pointer rests on the rail.
+    pub(super) peek: bool,
+    pub(super) peek_task: Option<Task<()>>,
+    /// These counters are part of the IDs of the slide animations. So each change starts its slide again.
+    pub(super) toggles: usize,
+    peek_count: usize,
+    edge_hovered: bool,
+    edge_pressed: bool,
+    /// Part of the ID of the edge's fade, so each time the edge lights up or goes dark the fade starts again.
+    edge_fades: usize,
+}
+
+impl Sidebar {
+    pub(super) fn new(expanded: bool, saved_width: Option<f32>) -> Self {
+        Self {
+            expanded,
+            width: saved_width
+                .unwrap_or(DEFAULT_SIDEBAR_WIDTH)
+                .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
+            peek: false,
+            peek_task: None,
+            toggles: 0,
+            peek_count: 0,
+            edge_hovered: false,
+            edge_pressed: false,
+            edge_fades: 0,
+        }
+    }
+}
 
 /// The tabs of a group are always next to each other in the list.
 pub(super) enum Segment<'a> {
@@ -74,8 +108,8 @@ impl Browser {
         let width = f32::from(width)
             .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH)
             .round();
-        if width != self.sidebar_width {
-            self.sidebar_width = width;
+        if width != self.sidebar.width {
+            self.sidebar.width = width;
             self.save_ui_state(cx);
             cx.notify();
         }
@@ -83,10 +117,10 @@ impl Browser {
 
     pub(super) fn render_sidebar(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let on_right = self.sidebar_on_right();
-        let (content, from, to) = if self.sidebar_expanded {
+        let (content, from, to) = if self.sidebar.expanded {
             let list = div()
                 .relative()
-                .w(px(self.sidebar_width))
+                .w(px(self.sidebar.width))
                 .h_full()
                 .flex()
                 .flex_col()
@@ -99,9 +133,9 @@ impl Browser {
                 })
                 .child(self.render_sidebar_edge(theme, cx))
                 .into_any_element();
-            (list, RAIL_WIDTH, self.sidebar_width)
+            (list, RAIL_WIDTH, self.sidebar.width)
         } else {
-            (self.render_rail(theme, cx), self.sidebar_width, RAIL_WIDTH)
+            (self.render_rail(theme, cx), self.sidebar.width, RAIL_WIDTH)
         };
         let container = div()
             .id("sidebar")
@@ -116,12 +150,12 @@ impl Browser {
             .child(content)
             .children(self.render_welcome_lock("sidebar"));
         // Before the first toggle, the sidebar shows at its width, without a slide.
-        if self.sidebar_toggles == 0 {
+        if self.sidebar.toggles == 0 {
             return container.w(px(to)).into_any_element();
         }
         container
             .with_animation(
-                ("sidebar-slide", self.sidebar_toggles),
+                ("sidebar-slide", self.sidebar.toggles),
                 Animation::new(SIDEBAR_SLIDE).with_easing(ease_out_quint()),
                 move |sidebar, delta| sidebar.w(px(from + (to - from) * delta)),
             )
@@ -221,9 +255,9 @@ impl Browser {
         let lit = self.sidebar_edge_lit();
         // The fade is a child of the edge. Its ID changes with each fade, and as the edge's own ID that would make GPUI
         // forget the mouse down that starts a drag.
-        let highlight = (self.sidebar_edge_fades > 0).then(|| {
+        let highlight = (self.sidebar.edge_fades > 0).then(|| {
             div().absolute().inset_0().with_animation(
-                ("sidebar-edge-fade", self.sidebar_edge_fades),
+                ("sidebar-edge-fade", self.sidebar.edge_fades),
                 Animation::new(SIDEBAR_EDGE_FADE).with_easing(ease_out_quint()),
                 move |highlight, delta| {
                     let shown = if lit { delta } else { 1. - delta };
@@ -244,24 +278,24 @@ impl Browser {
             .children(highlight)
             // GPUI reports no hover while the button is down. So the edge stays lit while it is pressed or dragged.
             .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
-                this.light_sidebar_edge(|edge| edge.sidebar_edge_hovered = *hovered, cx)
+                this.light_sidebar_edge(|edge| edge.sidebar.edge_hovered = *hovered, cx)
             }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.light_sidebar_edge(|edge| edge.sidebar_edge_pressed = true, cx)
+                    this.light_sidebar_edge(|edge| edge.sidebar.edge_pressed = true, cx)
                 }),
             )
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.light_sidebar_edge(|edge| edge.sidebar_edge_pressed = false, cx)
+                    this.light_sidebar_edge(|edge| edge.sidebar.edge_pressed = false, cx)
                 }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
-                    this.light_sidebar_edge(|edge| edge.sidebar_edge_pressed = false, cx)
+                    this.light_sidebar_edge(|edge| edge.sidebar.edge_pressed = false, cx)
                 }),
             )
             .on_drag(DraggedSidebarEdge, |_, _, _, cx| {
@@ -269,7 +303,7 @@ impl Browser {
             })
             .on_click(cx.listener(|this, event: &gpui::ClickEvent, _, cx| {
                 if event.click_count() == 2 {
-                    this.sidebar_width = DEFAULT_SIDEBAR_WIDTH;
+                    this.sidebar.width = DEFAULT_SIDEBAR_WIDTH;
                     this.save_ui_state(cx);
                     cx.notify();
                 }
@@ -277,14 +311,14 @@ impl Browser {
     }
 
     fn sidebar_edge_lit(&self) -> bool {
-        self.sidebar_edge_hovered || self.sidebar_edge_pressed
+        self.sidebar.edge_hovered || self.sidebar.edge_pressed
     }
 
     fn light_sidebar_edge(&mut self, change: impl FnOnce(&mut Self), cx: &mut Context<Self>) {
         let was_lit = self.sidebar_edge_lit();
         change(self);
         if self.sidebar_edge_lit() != was_lit {
-            self.sidebar_edge_fades += 1;
+            self.sidebar.edge_fades += 1;
             cx.notify();
         }
     }

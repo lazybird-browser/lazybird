@@ -285,7 +285,7 @@ fn pinned_tabs_share_the_sidebar_s_width_evenly(cx: &mut TestAppContext) {
     }
     let first = test.find(&format!("pinned-tab-{}", tabs[0])).unwrap();
     let second = test.find(&format!("pinned-tab-{}", tabs[1])).unwrap();
-    let list_width = test.read(|browser, _| browser.sidebar_width) - 16.;
+    let list_width = test.read(|browser, _| browser.sidebar.width) - 16.;
 
     assert_eq!(first.size.width, second.size.width);
     assert_eq!(first.top(), second.top(), "the two pinned tabs share a row");
@@ -306,7 +306,7 @@ fn dragging_the_sidebar_s_edge_resizes_it(cx: &mut TestAppContext) {
 
     // The sidebar starts at the left side of the window, so its new width is where the pointer stopped.
     assert_eq!(
-        test.read(|browser, _| browser.sidebar_width),
+        test.read(|browser, _| browser.sidebar.width),
         f32::from(to.x).round()
     );
 }

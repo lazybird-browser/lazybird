@@ -303,36 +303,16 @@ pub struct Browser {
     groups: Vec<TabGroup>,
     next_group_id: u64,
     group_editor: Option<GroupEditor>,
-    /// `true` shows the full list. `false` shows the rail of icons.
-    sidebar_expanded: bool,
-    sidebar_width: f32,
-    /// The full list floats over the page while the pointer rests on the rail.
-    sidebar_peek: bool,
-    peek_task: Option<Task<()>>,
-    /// These counters are part of the IDs of the slide animations. So each change starts its slide again.
-    sidebar_toggles: usize,
-    peek_count: usize,
-    sidebar_edge_hovered: bool,
-    sidebar_edge_pressed: bool,
-    /// Part of the ID of the edge's fade, so each time the edge lights up or goes dark the fade starts again.
-    sidebar_edge_fades: usize,
+    sidebar: sidebar::Sidebar,
     /// Every window shares the bookmarks.
     bookmarks: Rc<RefCell<Bookmarks>>,
-    /// The pointer is over the toolbar or the bookmarks bar. With the on-hover setting, this shows the bookmarks bar.
-    bookmarks_bar_hovered: bool,
-    /// The bar slides in or out. A bar that slides out still shows until the slide ends.
-    bookmarks_bar_slide: Option<bookmarks_bar::BarSlide>,
-    bookmarks_bar_slides: usize,
-    _bookmarks_bar_slide_end: Option<Task<()>>,
+    bookmarks_bar: bookmarks_bar::BookmarksBar,
     /// The first settings say whether the bar shows when the window opens. Only later changes slide the bar.
     has_appearance_settings: bool,
-    /// The bounds of the last paint, in window coordinates. The menus of the bar's folders open below these bounds.
-    bookmarks_bar_bounds: Rc<std::cell::Cell<gpui::Bounds<gpui::Pixels>>>,
     location_bar: Entity<LocationBar>,
     theme: Theme,
     themes: Rc<ThemeRegistry>,
     theme_picker: Option<theme_picker::ThemePicker>,
-    bookmark_editor: Option<bookmarks_bar::BookmarkEditor>,
     new_tab_page: new_tab_page::NewTabPage,
     extension_prompt: Option<extensions::ExtensionPromptState>,
     appearance_settings: AppearanceSettings,
@@ -531,29 +511,14 @@ impl Browser {
             groups: Vec::new(),
             next_group_id: 1,
             group_editor: None,
-            sidebar_expanded: !sidebar_collapsed,
-            sidebar_width: saved_sidebar_width
-                .unwrap_or(DEFAULT_SIDEBAR_WIDTH)
-                .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH),
-            sidebar_peek: false,
-            peek_task: None,
-            sidebar_toggles: 0,
-            peek_count: 0,
-            sidebar_edge_hovered: false,
-            sidebar_edge_pressed: false,
-            sidebar_edge_fades: 0,
+            sidebar: sidebar::Sidebar::new(!sidebar_collapsed, saved_sidebar_width),
             bookmarks,
-            bookmarks_bar_hovered: false,
-            bookmarks_bar_slide: None,
-            bookmarks_bar_slides: 0,
-            _bookmarks_bar_slide_end: None,
+            bookmarks_bar: Default::default(),
             has_appearance_settings: false,
-            bookmarks_bar_bounds: Rc::default(),
             location_bar,
             theme,
             themes,
             theme_picker: None,
-            bookmark_editor: None,
             new_tab_page: Default::default(),
             extension_prompt: None,
             appearance_settings: AppearanceSettings::default(),
@@ -703,7 +668,7 @@ impl Browser {
 
     /// When this is true, the window has no toolbar row.
     fn toolbar_in_sidebar(&self) -> bool {
-        self.tab_layout() == TabLayout::Sidebar && self.sidebar_expanded
+        self.tab_layout() == TabLayout::Sidebar && self.sidebar.expanded
     }
 
     /// A sidebar that holds the toolbar is always on the left.
@@ -719,9 +684,9 @@ impl Browser {
         if !migrated {
             let settings = TabSettings {
                 vertical_tabs: true,
-                vertical_tabs_expanded: self.sidebar_expanded,
+                vertical_tabs_expanded: self.sidebar.expanded,
                 vertical_tabs_expand_on_hover: true,
-                vertical_tabs_width: Some(self.sidebar_width as u32),
+                vertical_tabs_width: Some(self.sidebar.width as u32),
                 ..settings
             };
             self.tab_settings = settings;
@@ -732,12 +697,12 @@ impl Browser {
             return;
         }
         self.tab_settings = settings;
-        if settings.vertical_tabs_expanded != self.sidebar_expanded {
-            self.sidebar_expanded = settings.vertical_tabs_expanded;
-            self.sidebar_toggles += 1;
-            self.sidebar_peek = false;
+        if settings.vertical_tabs_expanded != self.sidebar.expanded {
+            self.sidebar.expanded = settings.vertical_tabs_expanded;
+            self.sidebar.toggles += 1;
+            self.sidebar.peek = false;
         }
-        self.sidebar_width = settings
+        self.sidebar.width = settings
             .vertical_tabs_width
             .map_or(DEFAULT_SIDEBAR_WIDTH, |width| width as f32)
             .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
@@ -823,8 +788,8 @@ impl Browser {
     pub(super) fn save_ui_state(&mut self, cx: &mut Context<Self>) {
         let state = {
             let mut ui_state = self.ui_state.borrow_mut();
-            ui_state.sidebar_width = Some(self.sidebar_width);
-            ui_state.sidebar_collapsed = !self.sidebar_expanded;
+            ui_state.sidebar_width = Some(self.sidebar.width);
+            ui_state.sidebar_collapsed = !self.sidebar.expanded;
             if let Some(width) = self.extension_sidebars.width {
                 ui_state.extension_sidebar_width = Some(width);
             }
@@ -837,8 +802,8 @@ impl Browser {
             // The settings also keep the sidebar's state. The engine then sends the changed settings back.
             this.update(cx, |this, _| {
                 let settings = TabSettings {
-                    vertical_tabs_expanded: this.sidebar_expanded,
-                    vertical_tabs_width: Some(this.sidebar_width as u32),
+                    vertical_tabs_expanded: this.sidebar.expanded,
+                    vertical_tabs_width: Some(this.sidebar.width as u32),
                     ..this.tab_settings
                 };
                 if settings != this.tab_settings
@@ -1029,11 +994,11 @@ impl Render for Browser {
                         .flex_none()
                         .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
                             if *hovered
-                                && !this.bookmarks_bar_hovered
+                                && !this.bookmarks_bar.hovered
                                 && this.appearance_settings.show_bookmarks_bar
                                     == ShowBookmarksBar::OnHover
                             {
-                                this.bookmarks_bar_hovered = true;
+                                this.bookmarks_bar.hovered = true;
                                 this.slide_bookmarks_bar(false, cx);
                                 cx.notify();
                             }
@@ -1060,10 +1025,10 @@ impl Render for Browser {
                         },
                     ))
                     // The floating bookmarks bar hides when the pointer leaves it for the sidebar.
-                    .when(self.bookmarks_bar_hovered, |this| {
+                    .when(self.bookmarks_bar.hovered, |this| {
                         this.on_mouse_move(cx.listener(
                             |this, event: &gpui::MouseMoveEvent, _, cx| {
-                                if !this.bookmarks_bar_bounds.get().contains(&event.position) {
+                                if !this.bookmarks_bar.bounds.get().contains(&event.position) {
                                     this.end_bookmarks_bar_hover(cx);
                                 }
                             },

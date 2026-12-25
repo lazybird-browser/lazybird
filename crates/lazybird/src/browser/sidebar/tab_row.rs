@@ -29,7 +29,7 @@ impl Browser {
             title.clone(),
             tab.favicon.clone(),
             theme,
-            self.sidebar_width,
+            self.sidebar.width,
         );
         let drop_color = tab
             .group
@@ -76,34 +76,7 @@ impl Browser {
             .on_drag(dragged, |dragged, grab, _, cx| dragged.start(grab, cx))
             .on_drag_move(
                 cx.listener(move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
-                    let position = event.event.position;
-                    let bounds = event.bounds;
-                    let dragged = event.drag(cx).tab;
-                    let place = (bounds.contains(&position) && dragged != id).then(|| {
-                        let fraction = (position.y - bounds.top()) / bounds.size.height;
-                        // The other tab of the split trades places with this one.
-                        if this.are_split_partners(dragged, id) {
-                            DropPlace::Into
-                        } else if fraction < 0.3 {
-                            DropPlace::Before
-                        } else if fraction > 0.7 {
-                            DropPlace::After
-                        } else {
-                            DropPlace::Into
-                        }
-                    });
-                    let hint = this.tab_drop_hint;
-                    match place {
-                        Some(place) if hint != Some((id, place)) => {
-                            this.tab_drop_hint = Some((id, place));
-                            cx.notify();
-                        }
-                        None if hint.is_some_and(|(tab, _)| tab == id) => {
-                            this.tab_drop_hint = None;
-                            cx.notify();
-                        }
-                        _ => {}
-                    }
+                    this.tab_dragged_over_row(id, event, cx)
                 }),
             )
             .when(drop_place == Some(DropPlace::Into), |this| {
@@ -126,36 +99,7 @@ impl Browser {
                 },
             )
             .on_drop(cx.listener(move |this, dragged: &DraggedTab, window, cx| {
-                let place = this
-                    .tab_drop_hint
-                    .take()
-                    .filter(|(tab, _)| *tab == id)
-                    .map(|(_, place)| place);
-                if this.are_split_partners(dragged.tab, id) {
-                    this.swap_split_sides(id, window, cx);
-                    return;
-                }
-                // Before or after either tab of a split's row is before or after the whole row. On a tab of the row, the
-                // dropped tab takes its place in the split.
-                let split = in_split
-                    .then(|| this.split_of(id).map(|split| (split.left, split.right)))
-                    .flatten();
-                match (place, split) {
-                    (Some(DropPlace::Before), Some((left, _))) => {
-                        this.drop_tab_beside(dragged.tab, left, false, cx)
-                    }
-                    (Some(DropPlace::After), Some((_, right))) => {
-                        this.drop_tab_beside(dragged.tab, right, true, cx)
-                    }
-                    (_, Some(_)) => this.replace_in_split(id, dragged.tab, window, cx),
-                    (Some(DropPlace::Before), None) => {
-                        this.drop_tab_beside(dragged.tab, id, false, cx)
-                    }
-                    (Some(DropPlace::After), None) => {
-                        this.drop_tab_beside(dragged.tab, id, true, cx)
-                    }
-                    (_, None) => this.drop_tab_on_tab(dragged.tab, id, window, cx),
-                }
+                this.drop_tab_on_row(dragged.tab, id, in_split, window, cx)
             }))
             .child(self.tab_bounds_recorder(id))
             .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
@@ -218,8 +162,81 @@ impl Browser {
             .into_any_element()
     }
 
+    /// Shows where the dragged tab would go in the row of the tab `id`.
+    fn tab_dragged_over_row(
+        &mut self,
+        id: TabId,
+        event: &DragMoveEvent<DraggedTab>,
+        cx: &mut Context<Self>,
+    ) {
+        let position = event.event.position;
+        let bounds = event.bounds;
+        let dragged = event.drag(cx).tab;
+        let place = (bounds.contains(&position) && dragged != id).then(|| {
+            let fraction = (position.y - bounds.top()) / bounds.size.height;
+            // The other tab of the split trades places with this one.
+            if self.are_split_partners(dragged, id) {
+                DropPlace::Into
+            } else if fraction < 0.3 {
+                DropPlace::Before
+            } else if fraction > 0.7 {
+                DropPlace::After
+            } else {
+                DropPlace::Into
+            }
+        });
+        let hint = self.tab_drop_hint;
+        match place {
+            Some(place) if hint != Some((id, place)) => {
+                self.tab_drop_hint = Some((id, place));
+                cx.notify();
+            }
+            None if hint.is_some_and(|(tab, _)| tab == id) => {
+                self.tab_drop_hint = None;
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    fn drop_tab_on_row(
+        &mut self,
+        dragged: TabId,
+        id: TabId,
+        in_split: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let place = self
+            .tab_drop_hint
+            .take()
+            .filter(|(tab, _)| *tab == id)
+            .map(|(_, place)| place);
+        if self.are_split_partners(dragged, id) {
+            self.swap_split_sides(id, window, cx);
+            return;
+        }
+        // Before or after either tab of a split's row is before or after the whole row. On a tab of the row, the
+        // dropped tab takes its place in the split.
+        let split = in_split
+            .then(|| self.split_of(id).map(|split| (split.left, split.right)))
+            .flatten();
+        match (place, split) {
+            (Some(DropPlace::Before), Some((left, _))) => {
+                self.drop_tab_beside(dragged, left, false, cx)
+            }
+            (Some(DropPlace::After), Some((_, right))) => {
+                self.drop_tab_beside(dragged, right, true, cx)
+            }
+            (_, Some(_)) => self.replace_in_split(id, dragged, window, cx),
+            (Some(DropPlace::Before), None) => self.drop_tab_beside(dragged, id, false, cx),
+            (Some(DropPlace::After), None) => self.drop_tab_beside(dragged, id, true, cx),
+            (_, None) => self.drop_tab_on_tab(dragged, id, window, cx),
+        }
+    }
+
     pub(super) fn pinned_columns(&self, count: usize) -> u16 {
-        let width = self.sidebar_width - 2. * TAB_LIST_PADDING;
+        let width = self.sidebar.width - 2. * TAB_LIST_PADDING;
         let fit = ((width + PINNED_TILE_GAP) / (PINNED_TILE_MIN_WIDTH + PINNED_TILE_GAP)).floor()
             as usize;
         fit.clamp(1, count.max(1)) as u16
@@ -236,7 +253,7 @@ impl Browser {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
         let title = self.shown_tab_title(tab);
-        let dragged = DraggedTab::new(id, title, tab.favicon.clone(), theme, self.sidebar_width);
+        let dragged = DraggedTab::new(id, title, tab.favicon.clone(), theme, self.sidebar.width);
         div()
             .id(("pinned-tab", id))
             .debug_selector(move || format!("pinned-tab-{id}"))

@@ -71,8 +71,8 @@ impl Browser {
                 point(pointer.x - px(CARD_WIDTH / 2.), px(TAB_STRIP_HEIGHT + 4.))
             }
             TabLayout::Vertical | TabLayout::Sidebar => {
-                let width = if self.sidebar_expanded || self.sidebar_peek {
-                    self.sidebar_width
+                let width = if self.sidebar.expanded || self.sidebar.peek {
+                    self.sidebar.width
                 } else {
                     RAIL_WIDTH
                 };
