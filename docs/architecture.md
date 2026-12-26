@@ -69,6 +69,10 @@ the same Ladybird classes:
   (`browser/extensions/sidebar.rs`), in a page host of its own.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
+- **Bookmarks**: Ladybird's `BookmarkStore` keeps them. It is a part of Ladybird's Qt UI that doesn't use Qt, so
+  `bridge.cmake` compiles it into the bridge. `bridge/Bookmarks.cpp` sends each change to the shell, where `bookmarks.rs`
+  holds a copy to show, and answers Ladybird's about:bookmarks page, which also imports and exports them. What needs a
+  window goes to `browser/bookmarks_page.rs`.
 - **The screen of a crashed page**: `browser/crash_screen.rs`.
 - **Picture-in-picture**: `bridge/PictureInPicture.cpp` and `picture_in_picture.rs`.
 - **Screen readers**: `bridge/ViewAccessibility.cpp` keeps each tab's accessibility tree with Ladybird's
@@ -93,13 +97,12 @@ Lazybird adds some features Ladybird doesn't have:
 ## The profile
 
 The profile is in `~/Library/Application Support/Lazybird/Profile` on macOS and in
-`$XDG_DATA_HOME/Lazybird/Profile` on Linux. Ladybird keeps its settings, cookies, history and
-extensions there. Lazybird's own files are named `lazybird-*`:
+`$XDG_DATA_HOME/Lazybird/Profile` on Linux. Ladybird keeps its settings, cookies, history,
+bookmarks (`config/Bookmarks.json`) and extensions there. Lazybird's own files are named `lazybird-*`:
 
 | File                             | What it holds                                   |
 | -------------------------------- | ----------------------------------------------- |
 | `lazybird-session.json`          | The windows, tabs and groups, to restore        |
-| `lazybird-bookmarks.json`        | The bookmarks                                   |
 | `lazybird-ui.json`               | The interface's own state, such as the themes   |
 | `lazybird-themes/`               | Zed theme files and installed theme extensions  |
 | `data/lazybird-tab-histories.db` | The back and forward history of each tab        |

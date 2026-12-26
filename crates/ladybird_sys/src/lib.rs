@@ -657,6 +657,15 @@ pub struct LbCallbacks {
         crashed: bool,
         out_of_memory: bool,
     ),
+    pub bookmarks_changed: unsafe extern "C" fn(context: *mut c_void, items: LbString),
+    pub bookmark_icon: unsafe extern "C" fn(
+        context: *mut c_void,
+        hash: LbString,
+        png: *const u8,
+        png_length: usize,
+    ),
+    pub bookmarks_page_message:
+        unsafe extern "C" fn(context: *mut c_void, page_id: u64, name: LbString, data: LbString),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1274,6 +1283,45 @@ unsafe extern "C" {
     pub safe fn lb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);
     pub safe fn lb_engine_set_system_appearance(dark: bool);
     pub safe fn lb_engine_set_show_bookmarks_bar(show: u32);
+    pub unsafe fn lb_bookmark_add(
+        tab_id: LbTabId,
+        folder: *const c_char,
+        folder_length: usize,
+        url: *const c_char,
+        url_length: usize,
+        title: *const c_char,
+        title_length: usize,
+    );
+    pub unsafe fn lb_bookmark_add_folder(
+        parent: *const c_char,
+        parent_length: usize,
+        title: *const c_char,
+        title_length: usize,
+    );
+    pub unsafe fn lb_bookmark_edit(
+        id: *const c_char,
+        id_length: usize,
+        url: *const c_char,
+        url_length: usize,
+        title: *const c_char,
+        title_length: usize,
+    );
+    pub unsafe fn lb_bookmark_rename_folder(
+        id: *const c_char,
+        id_length: usize,
+        title: *const c_char,
+        title_length: usize,
+    );
+    pub unsafe fn lb_bookmark_move(
+        id: *const c_char,
+        id_length: usize,
+        folder: *const c_char,
+        folder_length: usize,
+        index: usize,
+    );
+    pub unsafe fn lb_bookmark_remove(id: *const c_char, id_length: usize);
+    pub safe fn lb_bookmarks_page_move_selection(page_id: u64);
+    pub safe fn lb_bookmarks_page_delete_selection(page_id: u64);
     pub safe fn lb_engine_download_action(id: u64, action: u32);
     pub safe fn lb_engine_send_downloads();
     pub unsafe fn lb_tab_find(

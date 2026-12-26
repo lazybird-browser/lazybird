@@ -94,7 +94,7 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - Give an element a test clicks or looks for a `.debug_selector(...)`. A `Button`'s selector is its
   ID.
 - A UI test reads and writes nothing in the profile; `Hub::init_for_test` keeps it that way. Code that
-  saves something checks that it has a file to save to, as `UiState` and `Bookmarks` do.
+  saves something checks that it has a file to save to, as `UiState` does.
 - Wait with `BrowserTest::wait`, which moves the test clock, and write timers with
   `cx.background_executor().timer(...)`, which that clock drives. Never sleep in a test.
 - After writing a test, break the code it covers by hand and watch it fail.

@@ -85,6 +85,9 @@ impl Browser {
                     self.activate_tab(tab, window, cx);
                 }
             }
+            EngineEvent::BookmarksPage(page, message) => {
+                self.bookmarks_page_message(page, message, window, cx)
+            }
             EngineEvent::OpenDownloadedFile { path, reveal } => {
                 if reveal {
                     cx.reveal_path(&path);
@@ -509,8 +512,10 @@ impl Browser {
                 .update(cx, |downloads, cx| downloads.remove(id, cx)),
             // The clipboard belongs to the app, so the hub reads and writes it. The hub also does the requests of
             // extensions for the windows, and picture-in-picture windows are windows of their own. The hub keeps the
-            // new tab page, which each window reads when it opens a tab.
+            // new tab page, which each window reads when it opens a tab, and the bookmarks.
             EngineEvent::ReadClipboard(_)
+            | EngineEvent::BookmarksChanged(_)
+            | EngineEvent::BookmarkIcon { .. }
             | EngineEvent::WriteClipboard(_)
             | EngineEvent::WindowRequest(_)
             | EngineEvent::PictureInPicture(_)

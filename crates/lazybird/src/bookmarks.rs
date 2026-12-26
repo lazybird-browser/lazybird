@@ -1,40 +1,63 @@
-//! The items at the top level are the items of the bookmarks bar.
+//! The engine keeps the bookmarks, in Ladybird's `BookmarkStore`. This is the browser's copy of them, to show. The
+//! engine sends them again after each change. The items at the top level are the items of the bookmarks bar.
 
-use std::path::{Path, PathBuf};
+use std::{collections::HashMap, fs, os::unix::fs::DirBuilderExt as _, path::Path, sync::Arc};
 
-use gpui::SharedString;
-use serde::{Deserialize, Serialize};
+use gpui::{Image, SharedString};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Value, json};
 
 use crate::profile::{load_json, save_json};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
-pub struct BookmarkId(pub u64);
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct BookmarkId(pub SharedString);
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg(test)]
+impl From<&'static str> for BookmarkId {
+    fn from(id: &'static str) -> Self {
+        Self(id.into())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum BookmarkNode {
     Bookmark {
         id: BookmarkId,
         url: SharedString,
+        #[serde(default, deserialize_with = "one_line")]
         title: SharedString,
+        /// Names the icon for [`Bookmarks::icon`].
+        #[serde(rename = "faviconHash")]
+        icon_hash: Option<SharedString>,
     },
     Folder {
         id: BookmarkId,
+        #[serde(default, deserialize_with = "one_line")]
         title: SharedString,
         children: Vec<BookmarkNode>,
     },
 }
 
+/// The title of a page can contain control characters, but the bar and the menus show it on one line.
+fn one_line<'de, D: Deserializer<'de>>(deserializer: D) -> Result<SharedString, D::Error> {
+    let title = String::deserialize(deserializer)?.replace(char::is_control, " ");
+    Ok(title.trim().to_owned().into())
+}
+
 impl BookmarkNode {
-    pub fn id(&self) -> BookmarkId {
+    pub fn id(&self) -> &BookmarkId {
         match self {
-            Self::Bookmark { id, .. } | Self::Folder { id, .. } => *id,
+            Self::Bookmark { id, .. } | Self::Folder { id, .. } => id,
         }
     }
 
-    pub fn title(&self) -> &SharedString {
+    /// What to show for the item. An item can have no title.
+    pub fn label(&self) -> SharedString {
         match self {
-            Self::Bookmark { title, .. } | Self::Folder { title, .. } => title,
+            Self::Bookmark { url, title, .. } if title.is_empty() => url.clone(),
+            Self::Folder { title, .. } if title.is_empty() => "Untitled Folder".into(),
+            Self::Bookmark { title, .. } | Self::Folder { title, .. } => title.clone(),
         }
     }
 
@@ -52,304 +75,120 @@ impl BookmarkNode {
 
 pub struct FolderEntry {
     pub id: BookmarkId,
-    pub title: SharedString,
+    pub label: SharedString,
     pub depth: usize,
 }
 
-#[derive(Default, Serialize, Deserialize)]
-struct File {
-    next_id: u64,
-    items: Vec<BookmarkNode>,
-}
-
+#[derive(Default)]
 pub struct Bookmarks {
-    path: Option<PathBuf>,
-    items: Vec<BookmarkNode>,
-    next_id: u64,
+    /// `None` until the engine sends them.
+    items: Option<Vec<BookmarkNode>>,
+    icons: HashMap<SharedString, Arc<Image>>,
 }
 
-/// A page title can contain control characters. The bar shows each title on one line, so this replaces them with
-/// spaces.
-fn clean_title(title: &str) -> String {
-    let title: String = title
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    title.trim().to_owned()
+/// Call this before the engine starts, as it reads the file then. Ladybird fills a missing file with links to its own
+/// website, and writes over a damaged one.
+pub fn prepare_file(profile: &Path) {
+    let path = profile.join("config/Bookmarks.json");
+    if load_json::<Value>(&path).is_some() {
+        return;
+    }
+    // Only the user can read the directories that Ladybird makes for the profile.
+    let saved = fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(profile.join("config"))
+        .and_then(|()| save_json(&path, &json!({ "version": 2, "items": [] })));
+    if let Err(error) = saved {
+        log::error!("Unable to write {}: {error}", path.display());
+    }
 }
 
 impl Bookmarks {
-    /// Without a directory, [`Bookmarks::save`] writes nothing.
-    pub fn load(directory: Option<&Path>) -> Self {
-        let path = directory.map(|directory| directory.join("lazybird-bookmarks.json"));
-        let file = path.as_deref().and_then(load_json::<File>);
-        let mut bookmarks = Self {
-            path,
-            items: Vec::new(),
-            next_id: 1,
-        };
-        if let Some(file) = file {
-            bookmarks.items = file.items;
-            bookmarks.next_id = file.next_id.max(1);
-        }
-        bookmarks
+    pub fn set_items(&mut self, items: Vec<BookmarkNode>) {
+        self.items = Some(items);
     }
 
-    fn allocate_id(&mut self) -> BookmarkId {
-        let id = BookmarkId(self.next_id);
-        self.next_id += 1;
-        id
+    pub fn add_icon(&mut self, hash: SharedString, icon: Arc<Image>) {
+        self.icons.insert(hash, icon);
+    }
+
+    pub fn icon(&self, hash: &SharedString) -> Option<Arc<Image>> {
+        self.icons.get(hash).cloned()
     }
 
     pub fn items(&self) -> &[BookmarkNode] {
-        &self.items
+        self.items.as_deref().unwrap_or_default()
+    }
+
+    /// False until the browser knows whether there are bookmarks.
+    pub fn are_known_to_be_empty(&self) -> bool {
+        self.items.as_ref().is_some_and(Vec::is_empty)
     }
 
     pub fn contains(&self, url: &str) -> bool {
-        fn contains(items: &[BookmarkNode], url: &str) -> bool {
-            items.iter().any(|item| match item {
-                BookmarkNode::Bookmark { url: other, .. } => other == url,
-                BookmarkNode::Folder { children, .. } => contains(children, url),
-            })
-        }
-        contains(&self.items, url)
+        !self.ids_for_url(url).is_empty()
     }
 
-    pub fn get(&self, id: BookmarkId) -> Option<&BookmarkNode> {
-        fn find(items: &[BookmarkNode], id: BookmarkId) -> Option<&BookmarkNode> {
-            items.iter().find_map(|item| {
-                if item.id() == id {
-                    return Some(item);
-                }
+    /// The bookmarks of the URL, also those in folders.
+    pub fn ids_for_url(&self, url: &str) -> Vec<BookmarkId> {
+        fn find(items: &[BookmarkNode], url: &str, ids: &mut Vec<BookmarkId>) {
+            for item in items {
                 match item {
-                    BookmarkNode::Folder { children, .. } => find(children, id),
-                    BookmarkNode::Bookmark { .. } => None,
-                }
-            })
-        }
-        find(&self.items, id)
-    }
-
-    fn get_mut(&mut self, id: BookmarkId) -> Option<&mut BookmarkNode> {
-        fn find(items: &mut [BookmarkNode], id: BookmarkId) -> Option<&mut BookmarkNode> {
-            for item in items {
-                if item.id() == id {
-                    return Some(item);
-                }
-                if let BookmarkNode::Folder { children, .. } = item
-                    && let Some(found) = find(children, id)
-                {
-                    return Some(found);
-                }
-            }
-            None
-        }
-        find(&mut self.items, id)
-    }
-
-    /// `None` is the bar. Returns `None` when `folder` is not a folder.
-    fn children_mut(&mut self, folder: Option<BookmarkId>) -> Option<&mut Vec<BookmarkNode>> {
-        match folder {
-            None => Some(&mut self.items),
-            Some(folder) => match self.get_mut(folder)? {
-                BookmarkNode::Folder { children, .. } => Some(children),
-                BookmarkNode::Bookmark { .. } => None,
-            },
-        }
-    }
-
-    /// If the URL has bookmarks, this removes all of them, also the bookmarks in folders. If not, it adds a bookmark to
-    /// the bar.
-    pub fn toggle(&mut self, url: &str, title: &str) {
-        if url.is_empty() {
-            return;
-        }
-        if self.contains(url) {
-            self.remove_url(url);
-        } else {
-            self.add_bookmark(None, url, title);
-        }
-    }
-
-    pub fn add_bookmark(
-        &mut self,
-        folder: Option<BookmarkId>,
-        url: &str,
-        title: &str,
-    ) -> BookmarkId {
-        let id = self.allocate_id();
-        let node = BookmarkNode::Bookmark {
-            id,
-            url: url.trim().to_owned().into(),
-            title: clean_title(title).into(),
-        };
-        match self.children_mut(folder) {
-            Some(children) => children.push(node),
-            None => self.items.push(node),
-        }
-        self.save();
-        id
-    }
-
-    pub fn add_folder(&mut self, parent: Option<BookmarkId>, title: &str) -> BookmarkId {
-        let id = self.allocate_id();
-        let node = BookmarkNode::Folder {
-            id,
-            title: clean_title(title).into(),
-            children: Vec::new(),
-        };
-        match self.children_mut(parent) {
-            Some(children) => children.push(node),
-            None => self.items.push(node),
-        }
-        self.save();
-        id
-    }
-
-    fn take(&mut self, id: BookmarkId) -> Option<BookmarkNode> {
-        fn take(items: &mut Vec<BookmarkNode>, id: BookmarkId) -> Option<BookmarkNode> {
-            if let Some(index) = items.iter().position(|item| item.id() == id) {
-                return Some(items.remove(index));
-            }
-            items.iter_mut().find_map(|item| match item {
-                BookmarkNode::Folder { children, .. } => take(children, id),
-                BookmarkNode::Bookmark { .. } => None,
-            })
-        }
-        take(&mut self.items, id)
-    }
-
-    /// Removing a folder also removes all the items in it.
-    pub fn remove(&mut self, id: BookmarkId) {
-        if self.take(id).is_some() {
-            self.save();
-        }
-    }
-
-    fn remove_url(&mut self, url: &str) {
-        fn remove(items: &mut Vec<BookmarkNode>, url: &str) {
-            items.retain(
-                |item| !matches!(item, BookmarkNode::Bookmark { url: other, .. } if other == url),
-            );
-            for item in items {
-                if let BookmarkNode::Folder { children, .. } = item {
-                    remove(children, url);
-                }
-            }
-        }
-        remove(&mut self.items, url);
-        self.save();
-    }
-
-    /// `None` for `url` keeps the URL of the bookmark. A folder ignores `url`.
-    pub fn edit(
-        &mut self,
-        id: BookmarkId,
-        url: Option<&str>,
-        title: &str,
-    ) -> Result<(), &'static str> {
-        let url = url.map(str::trim);
-        if url.is_some_and(str::is_empty) {
-            return Err("A bookmark needs a URL.");
-        }
-        match self.get_mut(id) {
-            Some(BookmarkNode::Bookmark {
-                url: old_url,
-                title: old_title,
-                ..
-            }) => {
-                if let Some(url) = url {
-                    *old_url = url.to_owned().into();
-                }
-                *old_title = clean_title(title).into();
-            }
-            Some(BookmarkNode::Folder {
-                title: old_title, ..
-            }) => {
-                if title.trim().is_empty() {
-                    return Err("A folder needs a name.");
-                }
-                *old_title = clean_title(title).into();
-            }
-            None => return Err("The bookmark is gone."),
-        }
-        self.save();
-        Ok(())
-    }
-
-    /// True when `id` is `ancestor` or is inside it. A folder cannot move into itself or into a folder inside it.
-    fn is_within(&self, id: BookmarkId, ancestor: BookmarkId) -> bool {
-        self.get(ancestor).is_some_and(|ancestor| {
-            fn has(node: &BookmarkNode, id: BookmarkId) -> bool {
-                node.id() == id
-                    || matches!(node, BookmarkNode::Folder { children, .. } if children.iter().any(|child| has(child, id)))
-            }
-            has(ancestor, id)
-        })
-    }
-
-    /// `None` is the bar. The item goes to the end.
-    pub fn move_into(&mut self, id: BookmarkId, folder: Option<BookmarkId>) {
-        if folder.is_some_and(|folder| self.is_within(folder, id)) {
-            return;
-        }
-        let Some(node) = self.take(id) else {
-            return;
-        };
-        match self.children_mut(folder) {
-            Some(children) => children.push(node),
-            None => self.items.push(node),
-        }
-        self.save();
-    }
-
-    /// The item also moves into the folder of `target`.
-    pub fn move_before(&mut self, id: BookmarkId, target: BookmarkId) {
-        if id == target || self.is_within(target, id) {
-            return;
-        }
-        let Some(node) = self.take(id) else {
-            return;
-        };
-        fn insert(
-            items: &mut Vec<BookmarkNode>,
-            target: BookmarkId,
-            node: BookmarkNode,
-        ) -> Result<(), BookmarkNode> {
-            if let Some(index) = items.iter().position(|item| item.id() == target) {
-                items.insert(index, node);
-                return Ok(());
-            }
-            let mut node = node;
-            for item in items.iter_mut() {
-                if let BookmarkNode::Folder { children, .. } = item {
-                    match insert(children, target, node) {
-                        Ok(()) => return Ok(()),
-                        Err(returned) => node = returned,
+                    BookmarkNode::Bookmark { id, url: other, .. } if other == url => {
+                        ids.push(id.clone())
                     }
+                    BookmarkNode::Bookmark { .. } => {}
+                    BookmarkNode::Folder { children, .. } => find(children, url, ids),
                 }
             }
-            Err(node)
         }
-        if let Err(node) = insert(&mut self.items, target, node) {
-            self.items.push(node);
+        let mut ids = Vec::new();
+        find(self.items(), url, &mut ids);
+        ids
+    }
+
+    pub fn get(&self, id: &BookmarkId) -> Option<&BookmarkNode> {
+        fn find<'a>(items: &'a [BookmarkNode], id: &BookmarkId) -> Option<&'a BookmarkNode> {
+            items.iter().find_map(|item| match item {
+                item if item.id() == id => Some(item),
+                BookmarkNode::Folder { children, .. } => find(children, id),
+                BookmarkNode::Bookmark { .. } => None,
+            })
         }
-        self.save();
+        find(self.items(), id)
+    }
+
+    /// The folder that holds the item, and the item's index in it. `None` for the folder is the bar.
+    pub fn place(&self, id: &BookmarkId) -> Option<(Option<BookmarkId>, usize)> {
+        fn find(
+            items: &[BookmarkNode],
+            folder: Option<&BookmarkId>,
+            id: &BookmarkId,
+        ) -> Option<(Option<BookmarkId>, usize)> {
+            if let Some(index) = items.iter().position(|item| item.id() == id) {
+                return Some((folder.cloned(), index));
+            }
+            items.iter().find_map(|item| match item {
+                BookmarkNode::Folder {
+                    id: folder,
+                    children,
+                    ..
+                } => find(children, Some(folder), id),
+                BookmarkNode::Bookmark { .. } => None,
+            })
+        }
+        find(self.items(), None, id)
     }
 
     /// Depth first, in the order that a menu shows them.
     pub fn folders(&self) -> Vec<FolderEntry> {
         fn walk(items: &[BookmarkNode], depth: usize, folders: &mut Vec<FolderEntry>) {
             for item in items {
-                if let BookmarkNode::Folder {
-                    id,
-                    title,
-                    children,
-                } = item
-                {
+                if let BookmarkNode::Folder { id, children, .. } = item {
                     folders.push(FolderEntry {
-                        id: *id,
-                        title: title.clone(),
+                        id: id.clone(),
+                        label: item.label(),
                         depth,
                     });
                     walk(children, depth + 1, folders);
@@ -357,24 +196,8 @@ impl Bookmarks {
             }
         }
         let mut folders = Vec::new();
-        walk(&self.items, 0, &mut folders);
+        walk(self.items(), 0, &mut folders);
         folders
-    }
-
-    pub fn save(&self) {
-        let Some(path) = &self.path else {
-            return;
-        };
-        let file = File {
-            next_id: self.next_id,
-            items: self.items.clone(),
-        };
-        if let Err(error) = save_json(path, &file) {
-            log::error!(
-                "Unable to save the bookmarks to {}: {error}",
-                path.display()
-            );
-        }
     }
 }
 
@@ -383,58 +206,60 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_damaged_file_is_kept_when_new_bookmarks_are_saved() {
+    fn the_items_of_the_engine_are_read() {
+        let items: Vec<BookmarkNode> = serde_json::from_str(
+            r#"[
+                {"id": "a", "dateAdded": 1, "lastModified": 2, "type": "bookmark", "url": "https://a.example/",
+                 "title": " A\npage ", "faviconHash": "ff", "faviconIsSiteFallback": true},
+                {"id": "f", "dateAdded": 1, "lastModified": 2, "type": "folder", "children": [
+                    {"id": "b", "dateAdded": 1, "lastModified": 2, "type": "bookmark", "url": "https://b.example/"}
+                ]}
+            ]"#,
+        )
+        .unwrap();
+        let labels: Vec<_> = items.iter().map(BookmarkNode::label).collect();
+        assert_eq!(labels, ["A page", "Untitled Folder"]);
+        assert!(
+            matches!(&items[0], BookmarkNode::Bookmark { icon_hash: Some(hash), .. } if hash == "ff")
+        );
+
+        let mut bookmarks = Bookmarks::default();
+        assert!(!bookmarks.are_known_to_be_empty());
+        bookmarks.set_items(items);
+        let inner = bookmarks.get(&"b".into()).unwrap();
+        assert_eq!(inner.label(), "https://b.example/");
+        assert_eq!(bookmarks.place(&"b".into()), Some((Some("f".into()), 0)));
+        assert_eq!(bookmarks.place(&"f".into()), Some((None, 1)));
+        assert_eq!(bookmarks.place(&"gone".into()), None);
+        assert_eq!(
+            bookmarks.ids_for_url("https://b.example/"),
+            [BookmarkId::from("b")]
+        );
+    }
+
+    #[test]
+    fn a_new_or_damaged_file_starts_empty_and_a_good_one_stays() {
         let profile = tempfile::tempdir().unwrap();
-        let mut bookmarks = Bookmarks::load(Some(profile.path()));
-        bookmarks.add_bookmark(None, "https://old.example", "Old");
-        bookmarks.save();
-        let path = profile.path().join("lazybird-bookmarks.json");
-        let saved = std::fs::read_to_string(&path).unwrap();
-        let damaged = &saved[..saved.len() / 2];
-        std::fs::write(&path, damaged).unwrap();
+        let config = profile.path().join("config");
+        let path = config.join("Bookmarks.json");
+        let read = || std::fs::read_to_string(&path).unwrap();
 
-        let mut bookmarks = Bookmarks::load(Some(profile.path()));
-        assert!(bookmarks.items().is_empty());
-        bookmarks.add_bookmark(None, "https://new.example", "New");
-        bookmarks.save();
-        let kept = profile.path().join("lazybird-bookmarks.json.damaged");
-        assert_eq!(std::fs::read_to_string(kept).unwrap(), damaged);
-        assert!(Bookmarks::load(Some(profile.path())).contains("https://new.example"));
-    }
-
-    #[test]
-    fn folders_hold_bookmarks_and_cannot_hold_themselves() {
-        let mut bookmarks = Bookmarks::load(None);
-        let folder = bookmarks.add_folder(None, "News");
-        let inner = bookmarks.add_folder(Some(folder), "Daily");
-        let page = bookmarks.add_bookmark(None, "https://example.com", "Example");
-        bookmarks.move_into(page, Some(inner));
-        assert!(bookmarks.contains("https://example.com"));
-        assert_eq!(bookmarks.items().len(), 1);
+        prepare_file(profile.path());
+        let empty = read();
         assert_eq!(
-            bookmarks.get(folder).map(BookmarkNode::urls),
-            Some(vec!["https://example.com".into()])
+            serde_json::from_str::<Value>(&empty).unwrap()["items"],
+            json!([])
         );
 
-        bookmarks.move_into(folder, Some(inner));
-        assert_eq!(bookmarks.items().len(), 1);
-        assert_eq!(bookmarks.folders().len(), 2);
+        let good = r#"{"version":2,"items":[{"id":"a"}]}"#;
+        std::fs::write(&path, good).unwrap();
+        prepare_file(profile.path());
+        assert_eq!(read(), good);
 
-        bookmarks.toggle("https://example.com", "");
-        assert!(!bookmarks.contains("https://example.com"));
-    }
-
-    #[test]
-    fn moving_before_an_item_puts_it_in_that_item_s_folder() {
-        let mut bookmarks = Bookmarks::load(None);
-        let a = bookmarks.add_bookmark(None, "https://a.example", "A");
-        let folder = bookmarks.add_folder(None, "Folder");
-        let b = bookmarks.add_bookmark(Some(folder), "https://b.example", "B");
-        bookmarks.move_before(a, b);
-        assert_eq!(bookmarks.items().len(), 1);
-        assert_eq!(
-            bookmarks.get(folder).map(BookmarkNode::urls),
-            Some(vec!["https://a.example".into(), "https://b.example".into()])
-        );
+        std::fs::write(&path, &good[..20]).unwrap();
+        prepare_file(profile.path());
+        assert_eq!(read(), empty);
+        let kept = std::fs::read_to_string(config.join("Bookmarks.json.damaged")).unwrap();
+        assert_eq!(kept, good[..20]);
     }
 }

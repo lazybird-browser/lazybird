@@ -167,6 +167,7 @@ Most Firefox extensions will work out of the box.
 
 - Welcome screen
 - History, downloads, bookmarks
+- Bookmark import and export
 - Find in page (with regex!)
 - Vertical tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
@@ -192,7 +193,7 @@ Most Firefox extensions will work out of the box.
   - Use an extension like [Bitwarden](https://addons.mozilla.org/en-US/firefox/addon/bitwarden-password-manager/) or [Proton Pass](https://addons.mozilla.org/en-US/firefox/addon/proton-pass/)
 - Form autofill (addresses, credit cards, etc)
 - Printing
-- Bookmark import from other browsers, bookmark syncing
+- Bookmark syncing
 
 ---
 

@@ -2,6 +2,7 @@ mod actions;
 mod app_menu;
 mod automation;
 mod bookmarks_bar;
+mod bookmarks_page;
 mod context_menu;
 mod crash_screen;
 mod downloads_panel;
@@ -90,6 +91,7 @@ actions!(
         ToggleSidebar,
         ToggleBookmark,
         ToggleBookmarksBar,
+        ShowBookmarks,
         Cut,
         Copy,
         Paste,
@@ -827,6 +829,7 @@ impl Browser {
             .on_action(cx.listener(Self::toggle_sidebar))
             .on_action(cx.listener(Self::toggle_bookmark))
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
+            .on_action(cx.listener(Self::show_bookmarks))
             .on_action(cx.listener(Self::toggle_reader_view))
             .on_action(cx.listener(Self::open_ladybird_website))
             .on_action(cx.listener(Self::copy_system_info))

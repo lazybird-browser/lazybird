@@ -1,4 +1,9 @@
 use super::*;
+use crate::bookmarks::BookmarkId;
+
+fn id_or_empty(id: &Option<BookmarkId>) -> &str {
+    id.as_ref().map_or("", |id| &id.0)
+}
 
 /// Each command of [`Engine`] is a variant. The engine's thread carries it out, or a test records it.
 #[derive(Clone, Debug, PartialEq)]
@@ -319,6 +324,36 @@ pub enum Command {
         name: Option<String>,
         suggestions: bool,
     },
+    /// `None` for a folder is the bookmarks bar.
+    AddBookmark {
+        /// The bookmark gets the icon of the tab's page, if that is the page it is for.
+        tab: Option<TabId>,
+        folder: Option<BookmarkId>,
+        url: String,
+        title: String,
+    },
+    AddBookmarkFolder {
+        parent: Option<BookmarkId>,
+        title: String,
+    },
+    EditBookmark {
+        id: BookmarkId,
+        url: String,
+        title: String,
+    },
+    RenameBookmarkFolder {
+        id: BookmarkId,
+        title: String,
+    },
+    MoveBookmark {
+        id: BookmarkId,
+        folder: Option<BookmarkId>,
+        /// The place in the folder as it was before the move. A larger index than the folder has is its end.
+        index: usize,
+    },
+    RemoveBookmark(BookmarkId),
+    MoveSelectionOfBookmarksPage(BookmarksPageId),
+    DeleteSelectionOfBookmarksPage(BookmarksPageId),
     SetContentBlocking(bool),
     SetFilterListEnabled {
         identifier: String,
@@ -946,6 +981,87 @@ pub(super) fn run(shared: &Shared, command: Command) {
             unsafe {
                 sys::lb_engine_set_search_engine(name.as_ptr().cast(), name.len(), suggestions)
             };
+        }
+        Command::AddBookmark {
+            tab,
+            folder,
+            url,
+            title,
+        } => {
+            let folder = id_or_empty(&folder);
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_bookmark_add(
+                    tab.unwrap_or(0),
+                    folder.as_ptr().cast(),
+                    folder.len(),
+                    url.as_ptr().cast(),
+                    url.len(),
+                    title.as_ptr().cast(),
+                    title.len(),
+                )
+            };
+        }
+        Command::AddBookmarkFolder { parent, title } => {
+            let parent = id_or_empty(&parent);
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_bookmark_add_folder(
+                    parent.as_ptr().cast(),
+                    parent.len(),
+                    title.as_ptr().cast(),
+                    title.len(),
+                )
+            };
+        }
+        Command::EditBookmark { id, url, title } => {
+            let id = &id.0;
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_bookmark_edit(
+                    id.as_ptr().cast(),
+                    id.len(),
+                    url.as_ptr().cast(),
+                    url.len(),
+                    title.as_ptr().cast(),
+                    title.len(),
+                )
+            };
+        }
+        Command::RenameBookmarkFolder { id, title } => {
+            let id = &id.0;
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_bookmark_rename_folder(
+                    id.as_ptr().cast(),
+                    id.len(),
+                    title.as_ptr().cast(),
+                    title.len(),
+                )
+            };
+        }
+        Command::MoveBookmark { id, folder, index } => {
+            let (id, folder) = (&id.0, id_or_empty(&folder));
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_bookmark_move(
+                    id.as_ptr().cast(),
+                    id.len(),
+                    folder.as_ptr().cast(),
+                    folder.len(),
+                    index,
+                )
+            };
+        }
+        Command::RemoveBookmark(BookmarkId(id)) => {
+            // SAFETY: The ID is valid for the call. The call copies it.
+            unsafe { sys::lb_bookmark_remove(id.as_ptr().cast(), id.len()) };
+        }
+        Command::MoveSelectionOfBookmarksPage(page) => {
+            sys::lb_bookmarks_page_move_selection(page.0)
+        }
+        Command::DeleteSelectionOfBookmarksPage(page) => {
+            sys::lb_bookmarks_page_delete_selection(page.0)
         }
         Command::SetContentBlocking(enabled) => sys::lb_engine_set_content_blocking(enabled),
         Command::SetFilterListEnabled {

@@ -38,3 +38,76 @@ fn the_bookmarks_bar_key_shows_and_hides_the_bar_through_the_settings() {
     browser.request(json!({ "op": "key", "keys": "secondary-shift-b" }));
     browser.wait_for("the bar to hide", |state| state["bookmarks_bar"] == false);
 }
+
+/// The icon is a PNG of 8 pixels.
+const PAGE_WITH_ICON: &str = "<!doctype html><title>page</title><link rel=icon href='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76LAAAAEklEQVR4nGP4z8DwHx9mGBkKAMLXf4EvceABAAAAAElFTkSuQmCC'>";
+
+/// The titles in the list of about:bookmarks.
+const TITLES: &str =
+    "[...document.querySelectorAll('.row .title')].map(title => title.textContent).join()";
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn ladybirds_bookmarks_page_shows_and_changes_the_bookmarks() {
+    let pages = Pages::serve(&[("/page.html", PAGE_WITH_ICON)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    browser.request(json!({ "op": "key", "keys": "secondary-d" }));
+    browser.action("lazybird::ShowBookmarks");
+    // Only this one: Ladybird would give a new profile links to its own website.
+    browser.wait_for_eval(TITLES, json!("page"));
+    browser.wait_for_eval(
+        "String(document.querySelector('.row .favicon img')?.naturalWidth)",
+        json!(8),
+    );
+
+    // The page hears of a change that the browser makes while it is open.
+    browser.eval("document.querySelector('#new-folder-button').click()");
+    browser.wait_for("the name field of the new folder", |state| {
+        state["bookmark_editor"] == true
+    });
+    browser.request(json!({ "op": "type", "text": "Folder" }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for_eval(TITLES, json!("page,Folder"));
+
+    let open_menu = |browser: &mut Browser, row: usize| {
+        browser.eval(&format!(
+            "document.querySelectorAll('.row')[{row}].dispatchEvent(new MouseEvent('contextmenu', {{ bubbles: true, cancelable: true, clientX: 300, clientY: 200 }}))"
+        ));
+        browser.wait_for("the menu of the row", |state| !state["menu"].is_null());
+    };
+    open_menu(&mut browser, 0);
+    browser.request(json!({ "op": "menu", "item": "Move To > Folder" }));
+    browser.wait_for_eval(TITLES, json!("Folder"));
+
+    // The browser hears of a change that the page makes.
+    browser.eval("document.querySelector('.row .title').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))");
+    browser.eval(
+        "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))",
+    );
+    browser.wait_for_eval(TITLES, json!(""));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn imported_bookmarks_stay_after_a_restart() {
+    let profile = tempfile::tempdir().unwrap();
+    let start = || Browser::start_in_profile(&["about:bookmarks".to_owned()], profile.path());
+    let mut browser = start();
+    browser.eval(
+        r#"
+        (() => {
+            const file = new File([`<!DOCTYPE NETSCAPE-Bookmark-file-1>
+                <DL><p><DT><A HREF="https://example.com/">Example</A></DL><p>`], "bookmarks.html");
+            const files = new DataTransfer();
+            files.items.add(file);
+            const input = document.querySelector("input[type=file]");
+            input.files = files.files;
+            input.dispatchEvent(new Event("change"));
+        })()
+        "#,
+    );
+    browser.wait_for_eval(TITLES, json!("Imported Bookmarks"));
+    browser.quit();
+    let mut browser = start();
+    browser.wait_for_eval(TITLES, json!("Imported Bookmarks"));
+}

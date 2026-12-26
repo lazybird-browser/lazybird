@@ -1131,6 +1131,14 @@ typedef struct {
     // The tab has an empty page then, and the shell shows what happened over it. When the tab shows a page again, as
     // after lb_tab_reload(), `crashed` is false.
     void (*page_crash_changed)(void* context, LbTabId tab, bool crashed, bool out_of_memory);
+    // The bookmarks of the profile, once before `ready` and then after each change. `items` is JSON, as Ladybird's
+    // BookmarkStore::serialize_items() makes it. The icons that it names came through `bookmark_icon` before.
+    void (*bookmarks_changed)(void* context, LbString items);
+    // An icon that bookmarks name with `hash`, as PNG data. It comes only once.
+    void (*bookmark_icon)(void* context, LbString hash, uint8_t const* png, size_t png_length);
+    // An open about:bookmarks page asks for something that needs a window: `newFolder`, `showContextMenu` or
+    // `exportBookmarks`. `data` is the JSON of the message of Ladybird's page.
+    void (*bookmarks_page_message)(void* context, uint64_t page_id, LbString name, LbString data);
 } LbCallbacks;
 
 typedef struct {
@@ -1410,6 +1418,21 @@ LB_API void lb_engine_answer_extension_prompt(uint32_t kind, uint64_t request_id
 LB_API void lb_engine_set_system_appearance(bool dark);
 // Changes the setting for when the bookmarks bar shows.
 LB_API void lb_engine_set_show_bookmarks_bar(uint32_t show);
+// These change the bookmarks, and `bookmarks_changed` reports the result. A bookmark or folder that is gone changes
+// nothing. A `folder` or `parent` that is empty is the bookmarks bar.
+//
+// The bookmark gets the icon of the tab's page, if that is the page it is for. A text that is no URL shows a notice.
+LB_API void lb_bookmark_add(LbTabId tab_id, char const* folder, size_t folder_length, char const* url, size_t url_length, char const* title, size_t title_length);
+LB_API void lb_bookmark_add_folder(char const* parent, size_t parent_length, char const* title, size_t title_length);
+LB_API void lb_bookmark_edit(char const* id, size_t id_length, char const* url, size_t url_length, char const* title, size_t title_length);
+LB_API void lb_bookmark_rename_folder(char const* id, size_t id_length, char const* title, size_t title_length);
+// `index` is a place in the folder as it was before the move. A larger index than the folder has is its end.
+LB_API void lb_bookmark_move(char const* id, size_t id_length, char const* folder, size_t folder_length, size_t index);
+LB_API void lb_bookmark_remove(char const* id, size_t id_length);
+// Tells an about:bookmarks page to move or to delete the items that it has selected. It asks the user first. A page that
+// has closed gets nothing.
+LB_API void lb_bookmarks_page_move_selection(uint64_t page_id);
+LB_API void lb_bookmarks_page_delete_selection(uint64_t page_id);
 // Applies the action to the download. Then `download_changed` or `download_removed` reports the result.
 LB_API void lb_engine_download_action(uint64_t id, uint32_t action);
 // Sends each download that the engine knows through `download_changed`.

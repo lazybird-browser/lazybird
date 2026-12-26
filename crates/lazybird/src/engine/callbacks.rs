@@ -1,4 +1,5 @@
 mod accessibility;
+mod bookmarks;
 mod downloads;
 mod extensions;
 mod location_bar;
@@ -11,6 +12,7 @@ mod settings;
 mod windows;
 
 use accessibility::*;
+use bookmarks::*;
 use downloads::*;
 use extensions::*;
 use location_bar::*;
@@ -106,6 +108,9 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         accessibility_announcement: on_accessibility_announcement,
         welcome_settings_changed: on_welcome_settings_changed,
         page_crash_changed: on_page_crash_changed,
+        bookmarks_changed: on_bookmarks_changed,
+        bookmark_icon: on_bookmark_icon,
+        bookmarks_page_message: on_bookmarks_page_message,
     }
 }
 

@@ -15,9 +15,11 @@
 #include <LibWebView/BuildInformation.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/Utilities.h>
+#include <LibWebView/WebUI/ApplicationWebUI.h>
 
 #include "Clipboard.h"
 #include "Engine.h"
+#include "LbString.h"
 #include "SystemColors.h"
 #include "View.h"
 #include "lazybird_bridge.h"
@@ -65,6 +67,27 @@ ByteString copy_string(char const* characters, size_t length)
     if (!characters || length == 0)
         return {};
     return ByteString { StringView { characters, length } };
+}
+
+// Ladybird's bookmarks have no ID where the bookmarks bar is meant, and no title where the user gave none.
+Optional<String> copy_id(char const* characters, size_t length)
+{
+    if (!characters || length == 0)
+        return {};
+    return String::from_utf8_with_replacement_character({ characters, length });
+}
+
+Optional<String> copy_title(char const* characters, size_t length)
+{
+    return copy_id(characters, length);
+}
+
+Optional<URL::URL> parse_bookmark_url(Lazybird::Engine& engine, ByteString const& text)
+{
+    auto url = WebView::sanitize_url(text);
+    if (!url.has_value())
+        engine.callbacks().notice(engine.callbacks().context, {}, Lazybird::lb_string("This bookmark needs a valid URL"sv));
+    return url;
 }
 
 Web::DevicePixelSize device_pixel_size(uint32_t width, uint32_t height)
@@ -947,6 +970,75 @@ void lb_engine_set_system_appearance(bool dark)
     run_on_engine([dark, colors](Lazybird::Engine& engine) {
         engine.set_system_appearance(dark, colors);
     });
+}
+
+void lb_bookmark_add(LbTabId tab_id, char const* folder, size_t folder_length, char const* url, size_t url_length, char const* title, size_t title_length)
+{
+    run_on_engine([tab_id, folder = copy_id(folder, folder_length), url = copy_string(url, url_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
+        auto parsed_url = parse_bookmark_url(engine, url);
+        if (!parsed_url.has_value())
+            return;
+        Lazybird::PageFavicon favicon;
+        if (auto* view = engine.find_tab(tab_id); view && view->url() == *parsed_url)
+            favicon = view->favicon();
+        engine.places().bookmarks().add_bookmark(parsed_url.release_value(), title, favicon.hash, folder, favicon.is_root);
+    });
+}
+
+void lb_bookmark_add_folder(char const* parent, size_t parent_length, char const* title, size_t title_length)
+{
+    run_on_engine([parent = copy_id(parent, parent_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
+        engine.places().bookmarks().add_folder(title, parent);
+    });
+}
+
+void lb_bookmark_edit(char const* id, size_t id_length, char const* url, size_t url_length, char const* title, size_t title_length)
+{
+    run_on_engine([id = copy_string(id, id_length), url = copy_string(url, url_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
+        if (auto parsed_url = parse_bookmark_url(engine, url); parsed_url.has_value())
+            engine.places().bookmarks().edit_bookmark(id, parsed_url.release_value(), title, {});
+    });
+}
+
+void lb_bookmark_rename_folder(char const* id, size_t id_length, char const* title, size_t title_length)
+{
+    run_on_engine([id = copy_string(id, id_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
+        engine.places().bookmarks().edit_folder(id, title);
+    });
+}
+
+void lb_bookmark_move(char const* id, size_t id_length, char const* folder, size_t folder_length, size_t index)
+{
+    run_on_engine([id = copy_id(id, id_length), folder = copy_id(folder, folder_length), index](Lazybird::Engine& engine) {
+        if (id.has_value())
+            engine.places().bookmarks().move_item(*id, folder, index);
+    });
+}
+
+void lb_bookmark_remove(char const* id, size_t id_length)
+{
+    run_on_engine([id = copy_id(id, id_length)](Lazybird::Engine& engine) {
+        if (id.has_value())
+            engine.places().bookmarks().remove_item(*id);
+    });
+}
+
+static void send_to_bookmarks_page(uint64_t page_id, StringView message)
+{
+    run_on_engine([page_id, message](Lazybird::Engine&) {
+        if (auto* page = WebView::ApplicationWebUI::find(page_id))
+            page->send_to_page(MUST(String::from_utf8(message)), {});
+    });
+}
+
+void lb_bookmarks_page_move_selection(uint64_t page_id)
+{
+    send_to_bookmarks_page(page_id, "moveSelectedItems"sv);
+}
+
+void lb_bookmarks_page_delete_selection(uint64_t page_id)
+{
+    send_to_bookmarks_page(page_id, "deleteSelectedItems"sv);
 }
 
 void lb_engine_set_show_bookmarks_bar(uint32_t show)

@@ -94,6 +94,9 @@ impl Global for Hub {}
 
 impl Hub {
     pub fn init(startup_urls: Vec<String>, cx: &mut App) {
+        if let Ok(profile) = profile_directory() {
+            crate::bookmarks::prepare_file(&profile);
+        }
         let (engine, engine_failure, events) = match Engine::start(&startup_urls, cx) {
             Ok((engine, events)) => (Some(engine), None, Some(events)),
             Err(error) => (None, Some(format!("{error:#}").into()), None),
@@ -113,14 +116,12 @@ impl Hub {
             }
         }));
 
-        let bookmarks = Bookmarks::load(profile_directory().ok().as_deref());
         let theme_store = profile_directory()
             .ok()
             .map(|profile| ThemeStore::new(profile.join("lazybird-themes")));
         Self::set_global(
             engine,
             engine_failure,
-            bookmarks,
             UiState::load(),
             startup_urls,
             true,
@@ -142,7 +143,6 @@ impl Hub {
         Self::set_global(
             Some(engine),
             None,
-            Bookmarks::load(None),
             UiState::default(),
             Vec::new(),
             false,
@@ -155,7 +155,6 @@ impl Hub {
     fn set_global(
         engine: Option<Engine>,
         engine_failure: Option<SharedString>,
-        bookmarks: Bookmarks,
         ui_state: UiState,
         startup_urls: Vec<String>,
         persist: bool,
@@ -173,7 +172,7 @@ impl Hub {
             next_window_id: 1,
             downloads,
 
-            bookmarks: Rc::new(RefCell::new(bookmarks)),
+            bookmarks: Default::default(),
             ui_state: Rc::new(RefCell::new(ui_state)),
             appearance_settings: None,
             tab_settings: None,
@@ -873,6 +872,17 @@ impl Hub {
             EngineEvent::TopSites(pages) => {
                 Self::broadcast(|| EngineEvent::TopSites(pages.clone()), cx)
             }
+            EngineEvent::BookmarksChanged(items) => {
+                Self::global(cx).bookmarks.borrow_mut().set_items(items);
+                for handle in Self::global(cx).handles() {
+                    handle
+                        .update(cx, |browser, _, cx| browser.bookmarks_changed(cx))
+                        .ok();
+                }
+            }
+            EngineEvent::BookmarkIcon { hash, icon } => {
+                Self::global(cx).bookmarks.borrow_mut().add_icon(hash, icon)
+            }
             EngineEvent::DownloadChanged(download) => {
                 let downloads = Self::global(cx).downloads.clone();
                 let started = downloads.update(cx, |downloads, cx| downloads.update(download, cx));
@@ -900,7 +910,9 @@ impl Hub {
                 let downloads = Self::global(cx).downloads.clone();
                 downloads.update(cx, |downloads, cx| downloads.remove(id, cx));
             }
-            EngineEvent::ChooseSavePath { .. }
+            // The user clicked in the page of the bookmarks, so the focused window shows it.
+            EngineEvent::BookmarksPage(..)
+            | EngineEvent::ChooseSavePath { .. }
             | EngineEvent::DownloadFinished { .. }
             | EngineEvent::Error(_)
             | EngineEvent::Suggestions { .. }

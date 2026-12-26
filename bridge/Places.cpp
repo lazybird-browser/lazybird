@@ -8,6 +8,7 @@
 #include <AK/Base64.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <AK/LexicalPath.h>
 #include <AK/QuickSort.h>
 #include <LibCore/EventLoop.h>
 #include <LibDatabase/Database.h>
@@ -74,18 +75,29 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
         send_suggestions(query_id, suggestions, kind);
     };
 
+    auto bookmarks_path = LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string();
+    m_bookmark_store = make<Ladybird::BookmarkStore>(Ladybird::BookmarkStore::create(move(bookmarks_path), *m_favicon_store));
+    m_bookmarks = make<Bookmarks>(m_callbacks, *m_bookmark_store);
+
     WebView::WebUI::add_application_page("history"_string, "History"_string);
+    WebView::WebUI::add_application_page("bookmarks"_string, "Bookmarks"_string);
     WebView::WebUI::add_application_page("downloads"_string, "Downloads"_string);
     WebView::ApplicationWebUI::set_callbacks({
         .on_open = [this](u64 id, String const& host, WebView::IsPrivate is_private) {
             if (host == "downloads"sv)
-                m_downloads_pages.set(id, make<DownloadsPage>(id, is_private, m_callbacks, m_download_history)); },
+                m_downloads_pages.set(id, make<DownloadsPage>(id, is_private, m_callbacks, m_download_history));
+            else if (host == "bookmarks"sv)
+                m_bookmarks->page_opened(id); },
         .on_message = [this](u64 id, String name, JsonValue data) {
             if (auto page = m_downloads_pages.get(id); page.has_value())
                 (*page)->received_message(name, data);
+            else if (m_bookmarks->has_page(id))
+                m_bookmarks->page_received_message(id, name, data);
             else
                 history_page_received_message(id, name, data); },
-        .on_close = [this](u64 id) { m_downloads_pages.remove(id); },
+        .on_close = [this](u64 id) {
+            m_downloads_pages.remove(id);
+            m_bookmarks->page_closed(id); },
     });
     if (m_download_history) {
         m_download_history->on_earlier_download_removed = [this](u64 shown_id) {
@@ -166,16 +178,18 @@ void Places::record_title(URL::URL const& url, String const& title)
     m_history_store->update_title(url, title);
 }
 
-void Places::record_favicon(URL::URL const& page_url, Gfx::Bitmap const& favicon, Optional<URL::URL const&> icon_url)
+PageFavicon Places::record_favicon(URL::URL const& page_url, Gfx::Bitmap const& favicon, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources)
 {
     auto favicon_png = Gfx::PNGWriter::encode(favicon);
     if (favicon_png.is_error())
-        return;
+        return {};
     auto hash = m_favicon_store->add_favicon(favicon_png.release_value());
     if (!hash.has_value())
-        return;
+        return {};
     auto is_root = icon_url.has_value() && WebView::is_root_favicon(page_url, *icon_url);
     m_history_store->update_favicon(page_url, *hash, is_root);
+    m_bookmark_store->update_favicon(page_url, *hash, icon_url, redirect_sources);
+    return { move(hash), is_root };
 }
 
 void Places::clear_history_since(UnixDateTime since)

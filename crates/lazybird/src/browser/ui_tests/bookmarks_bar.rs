@@ -1,6 +1,6 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
-use gpui::{TestAppContext, px};
+use gpui::{Image, ImageFormat, TestAppContext, px};
 
 use super::BrowserTest;
 use crate::{
@@ -17,48 +17,46 @@ impl BrowserTest {
         }));
     }
 
-    /// The bookmarks as an outline. A folder's items follow it, further in.
-    fn outline(&mut self) -> Vec<String> {
-        fn add(items: &[BookmarkNode], depth: usize, outline: &mut Vec<String>) {
-            for item in items {
-                let indent = "  ".repeat(depth);
-                match item {
-                    BookmarkNode::Bookmark { url, title, .. } => {
-                        outline.push(format!("{indent}{title}: {url}"))
-                    }
-                    BookmarkNode::Folder {
-                        title, children, ..
-                    } => {
-                        outline.push(format!("{indent}{title}/"));
-                        add(children, depth + 1, outline);
-                    }
-                }
-            }
-        }
-        self.read(|browser, _| {
-            let mut outline = Vec::new();
-            add(browser.bookmarks.borrow().items(), 0, &mut outline);
-            outline
-        })
+    /// The engine reports the bookmarks: the page `a`, and the folder `f` with the page `b` and the folder `g`.
+    pub(super) fn send_bookmarks(&mut self) {
+        let bookmark = |id: &'static str| BookmarkNode::Bookmark {
+            id: id.into(),
+            url: format!("https://{id}.example/").into(),
+            title: id.to_uppercase().into(),
+            icon_hash: Some(format!("icon of {id}").into()),
+        };
+        let folder = |id: &'static str, title: &'static str, children| BookmarkNode::Folder {
+            id: id.into(),
+            title: title.into(),
+            children,
+        };
+        self.send(EngineEvent::BookmarksChanged(vec![
+            bookmark("a"),
+            folder(
+                "f",
+                "Birds",
+                vec![bookmark("b"), folder("g", "Herons", Vec::new())],
+            ),
+        ]));
+        self.commands();
     }
 
-    fn add_folder(&mut self, name: &str) {
-        self.right_click("bookmarks-bar");
-        self.choose_menu_item("New Folder…");
-        self.type_text(name);
-        self.keys("enter");
+    /// The commands since the last call that change the bookmarks.
+    pub(super) fn bookmark_commands(&mut self) -> Vec<Command> {
+        let mut commands = self.commands();
+        commands.retain(|command| {
+            matches!(
+                command,
+                Command::AddBookmark { .. }
+                    | Command::AddBookmarkFolder { .. }
+                    | Command::EditBookmark { .. }
+                    | Command::RenameBookmarkFolder { .. }
+                    | Command::MoveBookmark { .. }
+                    | Command::RemoveBookmark(_)
+            )
+        });
+        commands
     }
-}
-
-#[gpui::test]
-fn the_bar_shows_without_bookmarks_with_a_hint(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.set_show_bookmarks_bar(ShowBookmarksBar::Always);
-    assert!(test.shows("bookmarks-bar"));
-    assert!(test.shows("bookmarks-bar-hint"));
-
-    test.set_show_bookmarks_bar(ShowBookmarksBar::Never);
-    assert!(!test.shows("bookmarks-bar"));
 }
 
 #[gpui::test]
@@ -133,29 +131,75 @@ fn the_bar_spans_the_page_rather_than_the_sidebar(cx: &mut TestAppContext) {
     assert_eq!(bar.bottom(), page.top());
 }
 
+/// The tab shows `a.example`, which the bar has.
+fn with_bookmarks(cx: &mut TestAppContext) -> BrowserTest {
+    let mut test = BrowserTest::new(cx, &["https://a.example/"]);
+    test.send_bookmarks();
+    test
+}
+
+#[gpui::test]
+fn the_hint_waits_until_the_engine_reports_no_bookmarks(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com/"]);
+    test.set_show_bookmarks_bar(ShowBookmarksBar::Always);
+    assert!(test.shows("bookmarks-bar"));
+    assert!(!test.shows("bookmarks-bar-hint"));
+    test.send(EngineEvent::BookmarksChanged(Vec::new()));
+    assert!(test.shows("bookmarks-bar-hint"));
+    test.send_bookmarks();
+    assert!(!test.shows("bookmarks-bar-hint"));
+    assert!(test.shows("bookmark-0"));
+
+    test.set_show_bookmarks_bar(ShowBookmarksBar::Never);
+    assert!(!test.shows("bookmarks-bar"));
+}
+
 #[gpui::test]
 fn the_key_adds_the_page_and_takes_it_away(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let mut test = BrowserTest::new(cx, &["https://b.example/"]);
+    let tab = test.active_tab();
     test.keys("secondary-d");
-    assert_eq!(test.outline(), ["Page: https://example.com"]);
-    assert!(test.shows("bookmark-0"));
-    assert!(!test.shows("bookmarks-bar-hint"));
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::AddBookmark {
+            tab: Some(tab),
+            folder: None,
+            url: "https://b.example/".into(),
+            title: "Page".into(),
+        }]
+    );
 
+    let is_bookmarked =
+        |test: &mut BrowserTest| test.read(|browser, _| browser.active_tab_is_bookmarked());
+    assert!(!is_bookmarked(&mut test));
+    test.send_bookmarks();
+    assert!(is_bookmarked(&mut test), "a folder has it");
     test.keys("secondary-d");
-    assert_eq!(test.outline(), [""; 0]);
-    assert!(!test.shows("bookmark-0"));
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::RemoveBookmark("b".into())]
+    );
 }
 
 #[gpui::test]
 fn a_new_bookmark_starts_from_the_page_and_can_change(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.right_click("bookmarks-bar");
+    let mut test = with_bookmarks(cx);
+    let tab = test.active_tab();
+    test.right_click("bookmark-1");
     test.choose_menu_item("Add Bookmark…");
     // The name is selected, so typing replaces it.
     test.type_text("Example");
     test.click("bookmark-save");
     assert!(!test.shows("bookmark-editor"));
-    assert_eq!(test.outline(), ["Example: https://example.com"]);
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::AddBookmark {
+            tab: Some(tab),
+            folder: Some("f".into()),
+            url: "https://a.example/".into(),
+            title: "Example".into(),
+        }]
+    );
 
     test.right_click("bookmark-0");
     test.choose_menu_item("Edit…");
@@ -163,100 +207,144 @@ fn a_new_bookmark_starts_from_the_page_and_can_change(cx: &mut TestAppContext) {
     test.keys("secondary-a");
     test.type_text("https://ladybird.org");
     test.keys("enter");
-    assert_eq!(test.outline(), ["Example: https://ladybird.org"]);
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::EditBookmark {
+            id: "a".into(),
+            url: "https://ladybird.org".into(),
+            title: "A".into(),
+        }]
+    );
 }
 
 #[gpui::test]
 fn the_editor_stays_open_until_the_bookmark_has_a_url(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("secondary-d");
+    let mut test = with_bookmarks(cx);
     test.right_click("bookmark-0");
     test.choose_menu_item("Edit…");
     test.click("bookmark-url");
     test.keys("secondary-a backspace enter");
     assert!(test.shows("bookmark-error"));
-    assert_eq!(test.outline(), ["Page: https://example.com"]);
 
     test.keys("escape");
     assert!(!test.shows("bookmark-editor"));
-    assert_eq!(test.outline(), ["Page: https://example.com"]);
+    assert_eq!(test.bookmark_commands(), []);
 }
 
 #[gpui::test]
 fn a_folder_needs_a_name(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.right_click("bookmarks-bar");
+    let mut test = with_bookmarks(cx);
+    test.right_click("bookmark-1");
     test.choose_menu_item("New Folder…");
     test.keys("enter");
     assert!(test.shows("bookmark-error"));
-    test.click("bookmark-cancel");
-    assert_eq!(test.outline(), [""; 0]);
-}
+    assert_eq!(test.bookmark_commands(), []);
 
-#[gpui::test]
-fn bookmarks_go_into_folders_and_out_again(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("secondary-d");
-    test.add_folder("Birds");
-    assert_eq!(test.outline(), ["Page: https://example.com", "Birds/"]);
-
-    let from = test.find("bookmark-0").unwrap().center();
-    let to = test.find("bookmark-1").unwrap().center();
-    test.drag(from, to);
-    assert_eq!(test.outline(), ["Birds/", "  Page: https://example.com"]);
-
-    // A folder made from the menu of a folder goes into it.
-    test.right_click("bookmark-0");
-    test.choose_menu_item("New Folder…");
-    test.type_text("Herons");
+    test.type_text("Swans");
     test.keys("enter");
     assert_eq!(
-        test.outline(),
-        ["Birds/", "  Page: https://example.com", "  Herons/"]
+        test.bookmark_commands(),
+        [Command::AddBookmarkFolder {
+            parent: Some("f".into()),
+            title: "Swans".into(),
+        }]
     );
-    test.right_click("bookmark-0");
-    let labels = test.menu_labels();
-    assert!(
-        !labels
-            .iter()
-            .any(|label| label.starts_with("Move To > ") && label.contains("Herons")),
-        "a folder can't go into itself: {labels:?}"
-    );
+
+    test.right_click("bookmark-1");
     test.choose_menu_item("Rename…");
     test.type_text("Water birds");
     test.keys("enter");
-    assert_eq!(test.outline()[0], "Water birds/");
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::RenameBookmarkFolder {
+            id: "f".into(),
+            title: "Water birds".into(),
+        }]
+    );
+}
+
+#[gpui::test]
+fn a_drag_moves_a_bookmark_into_a_folder_or_before_an_item(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let first = test.find("bookmark-0").unwrap().center();
+    let folder = test.find("bookmark-1").unwrap().center();
+    test.drag(first, folder);
+    let moved = |id: &'static str, folder: Option<&'static str>, index| {
+        [Command::MoveBookmark {
+            id: id.into(),
+            folder: folder.map(Into::into),
+            index,
+        }]
+    };
+    assert_eq!(test.bookmark_commands(), moved("a", Some("f"), usize::MAX));
+    test.drag(folder, first);
+    assert_eq!(test.bookmark_commands(), moved("f", None, 0));
 }
 
 #[gpui::test]
 fn the_menu_of_a_bookmark_moves_and_deletes_it(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("secondary-d");
-    test.add_folder("Birds");
+    let mut test = with_bookmarks(cx);
     test.right_click("bookmark-0");
     test.choose_menu_item("Move To > Birds");
-    assert_eq!(test.outline(), ["Birds/", "  Page: https://example.com"]);
-
     test.right_click("bookmark-0");
     test.choose_menu_item("Delete");
-    assert_eq!(test.outline(), [""; 0], "the folder takes its items along");
+    assert_eq!(
+        test.bookmark_commands(),
+        [
+            Command::MoveBookmark {
+                id: "a".into(),
+                folder: Some("f".into()),
+                index: usize::MAX,
+            },
+            Command::RemoveBookmark("a".into()),
+        ]
+    );
+
+    test.right_click("bookmark-1");
+    let labels = test.menu_labels();
+    assert!(
+        !labels
+            .iter()
+            .any(|label| label.starts_with("Move To > ") && label != "Move To > Bookmarks Bar"),
+        "a folder can't go into itself: {labels:?}"
+    );
 }
 
 #[gpui::test]
 fn a_click_opens_the_bookmark_in_the_tab_or_in_a_new_one(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.keys("secondary-d");
+    let mut test = with_bookmarks(cx);
     let tab = test.active_tab();
     test.change_url(tab, "https://elsewhere.example");
-    test.commands();
 
     test.click("bookmark-0");
     assert!(test.commands().iter().any(
         |command| matches!(command, Command::Load { tab: loaded, text, .. }
-            if *loaded == tab && text == "https://example.com")
+            if *loaded == tab && text == "https://a.example/")
     ));
 
     test.right_click("bookmark-0");
     test.choose_menu_item("Open in New Tab");
     assert_eq!(test.tabs().len(), 2);
+}
+
+#[gpui::test]
+fn a_bookmark_shows_its_icon_once_the_engine_sent_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(EngineEvent::BookmarkIcon {
+        hash: "icon of a".into(),
+        icon: Arc::new(Image::from_bytes(ImageFormat::PNG, Vec::new())),
+    });
+    test.send_bookmarks();
+    assert!(test.shows("bookmark-icon-0"));
+
+    test.send(EngineEvent::BookmarksChanged(vec![
+        BookmarkNode::Bookmark {
+            id: "c".into(),
+            url: "https://c.example/".into(),
+            title: "C".into(),
+            icon_hash: Some("not sent".into()),
+        },
+    ]));
+    assert!(test.shows("bookmark-0"));
+    assert!(!test.shows("bookmark-icon-0"));
 }

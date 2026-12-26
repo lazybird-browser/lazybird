@@ -1,9 +1,10 @@
 use std::{num::NonZeroU32, path::PathBuf, sync::Arc};
 
-use gpui::CursorStyle;
+use gpui::{CursorStyle, Image, SharedString};
 use ladybird_sys as sys;
 
 mod accessibility;
+mod bookmarks;
 mod downloads;
 mod extensions;
 mod location_bar;
@@ -16,6 +17,7 @@ mod settings;
 mod windows;
 
 pub use accessibility::*;
+pub use bookmarks::*;
 pub use downloads::*;
 pub use extensions::*;
 pub use location_bar::*;
@@ -28,6 +30,7 @@ pub use settings::*;
 pub use windows::*;
 
 use super::{TabId, WindowId};
+use crate::bookmarks::BookmarkNode;
 
 #[derive(Debug)]
 pub enum EngineEvent {
@@ -160,6 +163,14 @@ pub enum EngineEvent {
         sidebars: Vec<ExtensionSidebarChoice>,
     },
     PictureInPicture(PictureInPictureChange),
+    /// All the bookmarks: once at the start, and then after each change.
+    BookmarksChanged(Vec<BookmarkNode>),
+    /// An icon that bookmarks name with the hash. It comes only once, before the bookmarks do.
+    BookmarkIcon {
+        hash: SharedString,
+        icon: Arc<Image>,
+    },
+    BookmarksPage(BookmarksPageId, BookmarksPageMessage),
     DownloadChanged(Download),
     DownloadRemoved(u64),
     /// The shell must answer with [`Engine::dialog_closed`].

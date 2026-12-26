@@ -15,13 +15,21 @@
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
 
+#include "Bookmarks.h"
 #include "DownloadHistory.h"
 #include "DownloadsPage.h"
 #include "lazybird_bridge.h"
 
 namespace Lazybird {
 
-// Ladybird leaves the history and the favicons to its UI. So the bridge keeps them here.
+struct PageFavicon {
+    // None when the page has no favicon.
+    Optional<String> hash;
+    // Whether it is the favicon of the whole site.
+    bool is_root { false };
+};
+
+// Ladybird leaves the history, the bookmarks and the favicons to its UI. So the bridge keeps them here.
 class Places final : public WebView::AutocompleteHost {
     AK_ALLOC_WITH_KMALLOC;
 
@@ -30,10 +38,11 @@ public:
     virtual ~Places() override;
 
     WebView::HistoryStore& history() { return *m_history_store; }
+    Ladybird::BookmarkStore& bookmarks() { return *m_bookmark_store; }
 
     void record_visit(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition);
     void record_title(URL::URL const&, String const& title);
-    void record_favicon(URL::URL const& page_url, Gfx::Bitmap const&, Optional<URL::URL const&> icon_url);
+    PageFavicon record_favicon(URL::URL const& page_url, Gfx::Bitmap const&, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources);
     void clear_history_since(UnixDateTime);
 
     void query_suggestions(u64 query_id, String text);
@@ -58,8 +67,10 @@ private:
     OwnPtr<WebView::AutocompleteService> m_autocomplete_service;
     OwnPtr<WebView::Autocomplete> m_autocomplete;
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_suggestion_requests;
-    // The open about:downloads pages, by the ID of their WebUI. The other application pages are about:history.
+    // The open about:downloads pages, by the ID of their WebUI.
     HashMap<u64, NonnullOwnPtr<DownloadsPage>> m_downloads_pages;
+    OwnPtr<Ladybird::BookmarkStore> m_bookmark_store;
+    OwnPtr<Bookmarks> m_bookmarks;
     u64 m_next_suggestion_request_id { 1 };
 };
 

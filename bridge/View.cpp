@@ -196,8 +196,13 @@ void View::install_navigation_hooks()
     on_browser_history_traversal_complete = [this] { send_navigation_state(); };
 
     on_favicon_change = [this, &callbacks](Optional<Gfx::Bitmap const&> favicon, Optional<URL::URL const&> icon_url) {
-        if (favicon.has_value() && is_private() == WebView::IsPrivate::No)
-            m_engine.places().record_favicon(url(), *favicon, icon_url);
+        m_favicon = {};
+        if (favicon.has_value() && is_private() == WebView::IsPrivate::No) {
+            Vector<URL::URL> redirect_sources;
+            if (has_traversable())
+                redirect_sources = traversable().active_document().favicon_redirect_sources();
+            m_favicon = m_engine.places().record_favicon(url(), *favicon, icon_url, redirect_sources);
+        }
         if (!favicon.has_value() || favicon->format() != Gfx::BitmapFormat::BGRA8888) {
             callbacks.favicon_changed(callbacks.context, m_tab_id, 0, 0, 0, nullptr);
             return;

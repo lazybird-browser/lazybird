@@ -12,6 +12,7 @@
 #include <LibWebView/AccessibilityTreeManager.h>
 #include <LibWebView/HeadlessWebView.h>
 
+#include "Places.h"
 #include "lazybird_bridge.h"
 
 namespace Lazybird {
@@ -44,6 +45,8 @@ public:
     virtual ~View() override;
 
     LbTabId tab_id() const { return m_tab_id; }
+    // The favicon of the page. A private view tells of none, as the profile doesn't keep it.
+    PageFavicon const& favicon() const { return m_favicon; }
 
     // Tells the shell the page's background again, for a tab that the shell learns of only now.
     void report_page_background();
@@ -170,6 +173,7 @@ private:
     LbTabId m_tab_id { 0 };
     // Keeps the display awake while the page holds a screen wake lock.
     Optional<WakeLock::DisplaySleepInhibitor> m_display_sleep_inhibitor;
+    PageFavicon m_favicon;
     bool m_closing { false };
     bool m_is_picture_in_picture { false };
     bool m_discarding { false };

@@ -3,6 +3,7 @@
 # also links to their targets, not to an installed copy of them.
 
 set(lazybird_bridge_sources
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Bookmarks.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DownloadHistory.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DownloadsPage.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
@@ -18,6 +19,7 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewPasskeys.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewPermissions.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/lazybird_bridge.cpp"
+    "${LADYBIRD_SOURCE_DIR}/UI/Qt/BookmarkStore.cpp"
 )
 if (APPLE)
     set(lazybird_bridge_platform_sources

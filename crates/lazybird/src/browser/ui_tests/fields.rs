@@ -73,6 +73,8 @@ fn the_name_of_a_bookmark_folder_stays(cx: &mut TestAppContext) {
     test.choose_menu_item("New Folder…");
     test.type_across_applications("Bird", "s");
     test.keys("enter");
-    let title = test.read(|browser, _| browser.bookmarks.borrow().items()[0].title().to_string());
-    assert_eq!(title, "Birds");
+    assert!(test.commands().contains(&Command::AddBookmarkFolder {
+        parent: None,
+        title: "Birds".into(),
+    }));
 }

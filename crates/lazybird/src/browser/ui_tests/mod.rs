@@ -2,6 +2,7 @@
 
 mod accessibility;
 mod bookmarks_bar;
+mod bookmarks_page;
 mod bubbles;
 mod clipboard;
 mod crash_screen;
@@ -420,6 +421,19 @@ impl BrowserTest {
             paths.map(|paths| paths.iter().map(std::path::PathBuf::from).collect())
         });
         self.cx.run_until_parked_with_frame();
+    }
+
+    /// The user answers the save dialog of the system. `None` cancels it.
+    pub fn choose_save_path(&mut self, path: Option<&std::path::Path>) {
+        self.cx
+            .platform()
+            .simulate_new_path_selection(|_| path.map(std::path::Path::to_path_buf));
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// What the browser tells the user in the corner of the window.
+    pub fn notice(&mut self) -> Option<String> {
+        self.read(|browser, _| browser.notice_message().map(str::to_owned))
     }
 
     pub fn type_text(&mut self, text: &str) {

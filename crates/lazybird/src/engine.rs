@@ -25,7 +25,7 @@ mod events;
 pub use command::Command;
 pub use events::*;
 
-use crate::profile::profile_directory;
+use crate::{bookmarks::BookmarkId, profile::profile_directory};
 use callbacks::callbacks;
 use command::run;
 
@@ -808,6 +808,69 @@ impl Engine {
     /// Pages follow the appearance of the system, unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
         self.send(Command::SetSystemAppearance { dark });
+    }
+
+    /// The bookmark gets the icon of the tab's page, if that is the page it is for. `None` for the folder is the
+    /// bookmarks bar.
+    pub fn add_bookmark(
+        &self,
+        tab: Option<TabId>,
+        folder: Option<BookmarkId>,
+        url: &str,
+        title: &str,
+    ) {
+        self.send(Command::AddBookmark {
+            tab,
+            folder,
+            url: url.to_owned(),
+            title: title.to_owned(),
+        });
+    }
+
+    pub fn add_bookmark_folder(&self, parent: Option<BookmarkId>, title: &str) {
+        self.send(Command::AddBookmarkFolder {
+            parent,
+            title: title.to_owned(),
+        });
+    }
+
+    pub fn edit_bookmark(&self, id: BookmarkId, url: &str, title: &str) {
+        self.send(Command::EditBookmark {
+            id,
+            url: url.to_owned(),
+            title: title.to_owned(),
+        });
+    }
+
+    pub fn rename_bookmark_folder(&self, id: BookmarkId, title: &str) {
+        self.send(Command::RenameBookmarkFolder {
+            id,
+            title: title.to_owned(),
+        });
+    }
+
+    /// `index` is a place in the folder as it was before the move. The engine refuses to move a folder into itself.
+    pub fn move_bookmark(&self, id: BookmarkId, folder: Option<BookmarkId>, index: usize) {
+        self.send(Command::MoveBookmark { id, folder, index });
+    }
+
+    pub fn move_bookmark_to_end(&self, id: BookmarkId, folder: Option<BookmarkId>) {
+        self.move_bookmark(id, folder, usize::MAX);
+    }
+
+    /// Removing a folder also removes all the items in it.
+    pub fn remove_bookmark(&self, id: BookmarkId) {
+        self.send(Command::RemoveBookmark(id));
+    }
+
+    /// The page asks the user where to move the items that it has selected.
+    pub fn move_selection_of_bookmarks_page(&self, page: BookmarksPageId) {
+        self.send(Command::MoveSelectionOfBookmarksPage(page));
+    }
+
+    /// The page asks the user first when the selection has more than one item.
+    pub fn delete_selection_of_bookmarks_page(&self, page: BookmarksPageId) {
+        self.send(Command::DeleteSelectionOfBookmarksPage(page));
     }
 
     pub fn set_show_bookmarks_bar(&self, show: ShowBookmarksBar) {

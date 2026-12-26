@@ -12,7 +12,10 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
-use super::{Browser, ToggleBookmark, ToggleBookmarksBar, page_popups::Entry, tabs::on_browser};
+use super::{
+    Browser, ShowBookmarks, ToggleBookmark, ToggleBookmarksBar, page_popups::Entry,
+    tabs::on_browser,
+};
 use crate::{
     bookmarks::{BookmarkId, BookmarkNode},
     engine::ShowBookmarksBar,
@@ -28,8 +31,8 @@ pub(super) struct BarSlide {
     shows: bool,
 }
 
-#[derive(Clone, Copy)]
-enum EditorKind {
+#[derive(Clone)]
+pub(super) enum EditorKind {
     Edit(BookmarkId),
     NewBookmark { folder: Option<BookmarkId> },
     NewFolder { parent: Option<BookmarkId> },
@@ -89,19 +92,43 @@ impl Browser {
         &mut self,
         _: &ToggleBookmark,
         _: &mut Window,
-        cx: &mut Context<Self>,
+        _: &mut Context<Self>,
     ) {
         let Some(tab) = self.active_tab() else {
             return;
         };
-        let (url, title) = (tab.url.clone(), tab.title.clone());
-        if !super::can_bookmark(&url) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        if !super::can_bookmark(&tab.url) {
             return;
         }
-        self.bookmarks.borrow_mut().toggle(&url, &title);
-        cx.refresh_windows();
+        let existing = self.bookmarks.borrow().ids_for_url(&tab.url);
+        if existing.is_empty() {
+            engine.add_bookmark(Some(tab.id), None, &tab.url, &tab.title);
+        }
+        for id in existing {
+            engine.remove_bookmark(id);
+        }
+    }
+
+    /// The bookmarks that every window shares changed.
+    pub fn bookmarks_changed(&mut self, cx: &mut Context<Self>) {
         self.sync_location_bar(cx);
         cx.notify();
+    }
+
+    fn move_bookmark_before(&self, id: &BookmarkId, target: &BookmarkId) {
+        let place = self.bookmarks.borrow().place(target);
+        if let (Some(engine), Some((folder, index))) = (&self.engine, place) {
+            engine.move_bookmark(id.clone(), folder, index);
+        }
+    }
+
+    fn move_bookmark_into(&self, id: &BookmarkId, folder: Option<&BookmarkId>) {
+        if let Some(engine) = &self.engine {
+            engine.move_bookmark_to_end(id.clone(), folder.cloned());
+        }
     }
 
     pub(super) fn active_tab_is_bookmarked(&self) -> bool {
@@ -127,7 +154,7 @@ impl Browser {
 
     fn open_all_in_tabs(
         &mut self,
-        folder: BookmarkId,
+        folder: &BookmarkId,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -146,6 +173,7 @@ impl Browser {
     /// Bar" submenu on. So that submenu must stay after the other entries.
     fn bar_menu_entries(&self, folder: Option<BookmarkId>, cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
+        let parent = folder.clone();
         let can_add = self
             .active_tab()
             .is_some_and(|tab| super::can_bookmark(&tab.url));
@@ -164,6 +192,7 @@ impl Browser {
             Entry::item(
                 "Add Bookmark\u{2026}",
                 on_browser(&browser, move |this, window, cx| {
+                    let folder = folder.clone();
                     this.open_bookmark_editor(EditorKind::NewBookmark { folder }, window, cx)
                 }),
             )
@@ -171,7 +200,8 @@ impl Browser {
             Entry::item(
                 "New Folder\u{2026}",
                 on_browser(&browser, move |this, window, cx| {
-                    this.open_bookmark_editor(EditorKind::NewFolder { parent: folder }, window, cx)
+                    let parent = parent.clone();
+                    this.open_bookmark_editor(EditorKind::NewFolder { parent }, window, cx)
                 }),
             ),
             Entry::Separator,
@@ -190,12 +220,12 @@ impl Browser {
         ]
     }
 
-    fn move_to_entries(&self, id: BookmarkId, cx: &mut Context<Self>) -> Vec<Entry> {
+    fn move_to_entries(&self, id: &BookmarkId, cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let move_into = |folder: Option<BookmarkId>| {
-            on_browser(&browser, move |this, _, cx| {
-                this.bookmarks.borrow_mut().move_into(id, folder);
-                cx.refresh_windows();
+            let id = id.clone();
+            on_browser(&browser, move |this, _, _| {
+                this.move_bookmark_into(&id, folder.as_ref())
             })
         };
         let mut entries = vec![Entry::item("Bookmarks Bar", move_into(None))];
@@ -211,21 +241,46 @@ impl Browser {
                 continue;
             }
             inside_moved = None;
-            if folder.id == id {
+            if folder.id == *id {
                 inside_moved = Some(folder.depth);
                 continue;
             }
-            let label = format!("{}{}", "    ".repeat(folder.depth), folder.title);
+            let label = format!("{}{}", "    ".repeat(folder.depth), folder.label);
             entries.push(Entry::item(label, move_into(Some(folder.id))));
         }
         entries
     }
 
-    fn show_bookmark_menu(&mut self, id: BookmarkId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(node) = self.bookmarks.borrow().get(id).cloned() else {
+    fn show_bookmark_menu(&mut self, id: &BookmarkId, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut entries) = self.bookmark_entries(id, cx) else {
             return;
         };
+        let is_folder = self
+            .bookmarks
+            .borrow()
+            .get(id)
+            .is_some_and(BookmarkNode::is_folder);
+        entries.extend(self.bar_menu_entries(is_folder.then(|| id.clone()), cx));
+        self.show_chrome_menu(entries, window, cx);
+    }
+
+    /// `None` when the bookmark is gone.
+    pub(super) fn bookmark_entries(
+        &self,
+        id: &BookmarkId,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<Entry>> {
+        let node = self.bookmarks.borrow().get(id).cloned()?;
         let browser = cx.entity().downgrade();
+        let edit = |label: &'static str| {
+            let id = id.clone();
+            Entry::item(
+                label,
+                on_browser(&browser, move |this, window, cx| {
+                    this.open_bookmark_editor(EditorKind::Edit(id.clone()), window, cx)
+                }),
+            )
+        };
         let mut entries = match &node {
             BookmarkNode::Bookmark { url, .. } => {
                 let url = url.to_string();
@@ -260,19 +315,15 @@ impl Browser {
                             cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()))
                         }),
                     ),
-                    Entry::item(
-                        "Edit\u{2026}",
-                        on_browser(&browser, move |this, window, cx| {
-                            this.open_bookmark_editor(EditorKind::Edit(id), window, cx)
-                        }),
-                    ),
+                    edit("Edit\u{2026}"),
                 ]
             }
             BookmarkNode::Folder { children, .. } => vec![
                 Entry::item(
                     format!("Open All in Tabs ({})", node.urls().len()),
-                    on_browser(&browser, move |this, window, cx| {
-                        this.open_all_in_tabs(id, window, cx)
+                    on_browser(&browser, {
+                        let id = id.clone();
+                        move |this, window, cx| this.open_all_in_tabs(&id, window, cx)
                     }),
                 )
                 .enabled(!children.is_empty()),
@@ -284,12 +335,7 @@ impl Browser {
                 })
                 .enabled(!children.is_empty()),
                 Entry::Separator,
-                Entry::item(
-                    "Rename\u{2026}",
-                    on_browser(&browser, move |this, window, cx| {
-                        this.open_bookmark_editor(EditorKind::Edit(id), window, cx)
-                    }),
-                ),
+                edit("Rename\u{2026}"),
             ],
         };
         entries.push(Entry::Submenu(
@@ -299,15 +345,16 @@ impl Browser {
         entries.push(Entry::Separator);
         entries.push(Entry::item(
             "Delete",
-            on_browser(&browser, move |this, _, cx| {
-                this.bookmarks.borrow_mut().remove(id);
-                this.sync_location_bar(cx);
-                cx.refresh_windows();
+            on_browser(&browser, {
+                let id = id.clone();
+                move |this, _, _| {
+                    if let Some(engine) = &this.engine {
+                        engine.remove_bookmark(id.clone());
+                    }
+                }
             }),
         ));
-        let folder = node.is_folder().then_some(id);
-        entries.extend(self.bar_menu_entries(folder, cx));
-        self.show_chrome_menu(entries, window, cx);
+        Some(entries)
     }
 
     /// For the sidebar's footer, where there is no bar.
@@ -330,12 +377,24 @@ impl Browser {
                 .into_iter()
                 .take_while(|entry| !matches!(entry, Entry::Submenu(..))),
         );
+        entries.push(self.all_bookmarks_entry(cx));
         self.show_chrome_menu_anchored(entries, position, anchor, px(220.), window, cx);
     }
 
     fn show_bookmarks_bar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let entries = self.bar_menu_entries(None, cx);
+        let mut entries = self.bar_menu_entries(None, cx);
+        entries.push(Entry::Separator);
+        entries.push(self.all_bookmarks_entry(cx));
         self.show_chrome_menu(entries, window, cx);
+    }
+
+    fn all_bookmarks_entry(&self, cx: &mut Context<Self>) -> Entry {
+        Entry::item(
+            "Show All Bookmarks",
+            on_browser(&cx.entity().downgrade(), |this, window, cx| {
+                this.show_bookmarks(&ShowBookmarks, window, cx)
+            }),
+        )
     }
 
     fn folder_entries(&self, children: &[BookmarkNode], cx: &mut Context<Self>) -> Vec<Entry> {
@@ -343,23 +402,18 @@ impl Browser {
         let mut entries: Vec<Entry> = children
             .iter()
             .map(|child| match child {
-                BookmarkNode::Bookmark { url, title, .. } => {
-                    let label = if title.is_empty() {
-                        url.clone()
-                    } else {
-                        title.clone()
-                    };
+                BookmarkNode::Bookmark { url, .. } => {
                     let url = url.to_string();
                     Entry::item(
-                        label,
+                        child.label(),
                         on_browser(&browser, move |this, window, cx| {
                             this.open_bookmark(&url, false, window, cx)
                         }),
                     )
                 }
-                BookmarkNode::Folder {
-                    title, children, ..
-                } => Entry::Submenu(title.clone(), self.folder_entries(children, cx)),
+                BookmarkNode::Folder { children, .. } => {
+                    Entry::Submenu(child.label(), self.folder_entries(children, cx))
+                }
             })
             .collect();
         if entries.is_empty() {
@@ -387,7 +441,7 @@ impl Browser {
 
     fn open_folder(
         &mut self,
-        id: BookmarkId,
+        id: &BookmarkId,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -400,13 +454,13 @@ impl Browser {
         self.show_chrome_menu_at(entries, position, window, cx);
     }
 
-    fn open_bookmark_editor(
+    pub(super) fn open_bookmark_editor(
         &mut self,
         kind: EditorKind,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let (title, url) = match kind {
+        let (title, url) = match &kind {
             EditorKind::Edit(id) => match self.bookmarks.borrow().get(id) {
                 Some(BookmarkNode::Bookmark { url, title, .. }) => {
                     (title.to_string(), Some(url.to_string()))
@@ -459,6 +513,10 @@ impl Browser {
         cx.notify();
     }
 
+    pub(super) fn edits_bookmark(&self) -> bool {
+        self.bookmarks_bar.editor.is_some()
+    }
+
     fn save_bookmark_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(editor) = &mut self.bookmarks_bar.editor else {
             return;
@@ -468,39 +526,33 @@ impl Browser {
             .url
             .as_ref()
             .map(|url| url.read(cx).value().to_string());
-        let result = match editor.kind {
-            EditorKind::Edit(id) => self.bookmarks.borrow_mut().edit(id, url.as_deref(), &title),
-            EditorKind::NewBookmark { folder } => match url.as_deref().map(str::trim) {
-                Some(url) if !url.is_empty() => {
-                    self.bookmarks
-                        .borrow_mut()
-                        .add_bookmark(folder, url, &title);
-                    Ok(())
-                }
-                _ => Err("A bookmark needs a URL."),
-            },
-            EditorKind::NewFolder { parent } => {
-                if title.trim().is_empty() {
-                    Err("A folder needs a name.")
-                } else {
-                    self.bookmarks.borrow_mut().add_folder(parent, &title);
-                    Ok(())
-                }
-            }
+        let title = title.trim();
+        let error = match url.as_deref().map(str::trim) {
+            Some("") => Some("A bookmark needs a URL."),
+            None if title.is_empty() => Some("A folder needs a name."),
+            _ => None,
         };
-        match result {
-            Ok(()) => {
-                self.close_bookmark_editor(window, cx);
-                cx.refresh_windows();
-            }
-            Err(error) => {
-                if let Some(editor) = &mut self.bookmarks_bar.editor {
-                    editor.error = Some(error.into());
+        if let Some(error) = error {
+            editor.error = Some(error.into());
+            cx.notify();
+            return;
+        }
+        if let Some(engine) = &self.engine {
+            match (&editor.kind, url) {
+                (EditorKind::Edit(id), Some(url)) => engine.edit_bookmark(id.clone(), &url, title),
+                (EditorKind::Edit(id), None) => engine.rename_bookmark_folder(id.clone(), title),
+                (EditorKind::NewBookmark { folder }, url) => engine.add_bookmark(
+                    self.active_tab,
+                    folder.clone(),
+                    &url.unwrap_or_default(),
+                    title,
+                ),
+                (EditorKind::NewFolder { parent }, _) => {
+                    engine.add_bookmark_folder(parent.clone(), title)
                 }
-                cx.notify();
             }
         }
-        self.sync_location_bar(cx);
+        self.close_bookmark_editor(window, cx);
     }
 
     fn close_bookmark_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -636,47 +688,43 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let id = node.id();
-        let title: SharedString = match node {
-            BookmarkNode::Bookmark { url, title, .. } if title.is_empty() => url.clone(),
-            _ => node.title().clone(),
-        };
+        let id = node.id().clone();
+        let title = node.label();
         let icon: AnyElement = match node {
             BookmarkNode::Folder { .. } => Icon::new(IconName::Folder)
                 .size(px(14.))
                 .text_color(theme.muted_text)
                 .into_any_element(),
-            BookmarkNode::Bookmark { url, .. } => {
-                // Bookmarks do not keep favicons. So the bookmark uses the favicon of a tab that has its page open.
-                let favicon = self
-                    .tabs
-                    .iter()
-                    .find(|tab| tab.url == *url)
-                    .and_then(|tab| tab.favicon.clone());
-                match favicon {
-                    Some(favicon) => img(favicon).size(px(14.)).flex_none().into_any_element(),
-                    None => {
-                        let initial: SharedString = title
-                            .chars()
-                            .find(|c| c.is_alphanumeric())
-                            .map(|c| c.to_uppercase().to_string())
-                            .unwrap_or_else(|| "\u{2022}".into())
-                            .into();
-                        div()
-                            .size(px(14.))
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_sm()
-                            .bg(theme.hover)
-                            .text_color(theme.muted_text)
-                            .text_size(px(9.))
-                            .child(initial)
-                            .into_any_element()
-                    }
+            BookmarkNode::Bookmark { icon_hash, .. } => match icon_hash
+                .as_ref()
+                .and_then(|hash| self.bookmarks.borrow().icon(hash))
+            {
+                Some(icon) => img(icon)
+                    .debug_selector(move || format!("bookmark-icon-{index}"))
+                    .size(px(14.))
+                    .flex_none()
+                    .into_any_element(),
+                None => {
+                    let initial: SharedString = title
+                        .chars()
+                        .find(|c| c.is_alphanumeric())
+                        .map(|c| c.to_uppercase().to_string())
+                        .unwrap_or_else(|| "\u{2022}".into())
+                        .into();
+                    div()
+                        .size(px(14.))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_sm()
+                        .bg(theme.hover)
+                        .text_color(theme.muted_text)
+                        .text_size(px(9.))
+                        .child(initial)
+                        .into_any_element()
                 }
-            }
+            },
         };
         let is_folder = node.is_folder();
         let url = match node {
@@ -684,7 +732,7 @@ impl Browser {
             BookmarkNode::Folder { .. } => None,
         };
         let dragged = DraggedBookmark {
-            id,
+            id: id.clone(),
             title: title.clone(),
             theme,
         };
@@ -713,7 +761,7 @@ impl Browser {
             )
             .on_drag(dragged, |dragged, _, _, cx| {
                 cx.new(|_| DraggedBookmark {
-                    id: dragged.id,
+                    id: dragged.id.clone(),
                     title: dragged.title.clone(),
                     theme: dragged.theme,
                 })
@@ -725,17 +773,19 @@ impl Browser {
                     style.border_l_2().border_color(theme.accent)
                 }
             })
-            .on_drop(cx.listener(move |this, dragged: &DraggedBookmark, _, cx| {
-                cx.stop_propagation();
-                if is_folder {
-                    this.bookmarks.borrow_mut().move_into(dragged.id, Some(id));
-                } else {
-                    this.bookmarks.borrow_mut().move_before(dragged.id, id);
+            .on_drop(cx.listener({
+                let id = id.clone();
+                move |this, dragged: &DraggedBookmark, _, cx| {
+                    cx.stop_propagation();
+                    if is_folder {
+                        this.move_bookmark_into(&dragged.id, Some(&id));
+                    } else {
+                        this.move_bookmark_before(&dragged.id, &id);
+                    }
                 }
-                cx.refresh_windows();
             }))
             .on_click(cx.listener({
-                let url = url.clone();
+                let (id, url) = (id.clone(), url.clone());
                 move |this, event: &gpui::ClickEvent, window, cx| match &url {
                     Some(url) => {
                         this.open_bookmark(url, event.modifiers().secondary(cx), window, cx)
@@ -743,22 +793,25 @@ impl Browser {
                     None => {
                         let x = window.mouse_position().x - px(12.);
                         let y = this.bookmarks_bar.bounds.get().bottom();
-                        this.open_folder(id, point(x, y), window, cx)
+                        this.open_folder(&id, point(x, y), window, cx)
                     }
                 }
             }))
             .on_mouse_down(
                 MouseButton::Middle,
-                cx.listener(move |this, _, window, cx| match &url {
-                    Some(url) => this.open_bookmark(url, true, window, cx),
-                    None => this.open_all_in_tabs(id, window, cx),
+                cx.listener({
+                    let id = id.clone();
+                    move |this, _, window, cx| match &url {
+                        Some(url) => this.open_bookmark(url, true, window, cx),
+                        None => this.open_all_in_tabs(&id, window, cx),
+                    }
                 }),
             )
             .on_mouse_down(
                 MouseButton::Right,
                 cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.show_bookmark_menu(id, window, cx)
+                    this.show_bookmark_menu(&id, window, cx)
                 }),
             )
             .into_any_element()
@@ -780,7 +833,7 @@ impl Browser {
             .enumerate()
             .map(|(index, node)| self.render_bookmark_item(node, index, theme, cx))
             .collect();
-        let is_empty = items.is_empty();
+        let shows_hint = self.bookmarks.borrow().are_known_to_be_empty();
         let bar = div()
             .id("bookmarks-bar")
             .debug_selector(move || {
@@ -814,7 +867,7 @@ impl Browser {
                 .size_full(),
             )
             .children(items)
-            .when(is_empty, |this| {
+            .when(shows_hint, |this| {
                 this.child(
                     div()
                         .debug_selector(|| "bookmarks-bar-hint".into())
@@ -832,9 +885,8 @@ impl Browser {
                     .drag_over::<DraggedBookmark>(move |style, _, _, _| {
                         style.border_l_2().border_color(theme.accent)
                     })
-                    .on_drop(cx.listener(|this, dragged: &DraggedBookmark, _, cx| {
-                        this.bookmarks.borrow_mut().move_into(dragged.id, None);
-                        cx.refresh_windows();
+                    .on_drop(cx.listener(|this, dragged: &DraggedBookmark, _, _| {
+                        this.move_bookmark_into(&dragged.id, None)
                     })),
             )
             .on_mouse_down(

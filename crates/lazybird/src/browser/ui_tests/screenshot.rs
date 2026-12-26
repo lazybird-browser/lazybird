@@ -130,10 +130,6 @@ impl BrowserTest {
             entries => panic!("an image was not copied: {entries:?}"),
         }
     }
-
-    fn notice(&mut self) -> Option<String> {
-        self.read(|browser, _| browser.notice_message().map(str::to_owned))
-    }
 }
 
 fn at(page: gpui::Bounds<Pixels>, x: f32, y: f32) -> Point<Pixels> {

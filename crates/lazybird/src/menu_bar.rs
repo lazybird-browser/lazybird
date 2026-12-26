@@ -7,7 +7,7 @@ use crate::{
         FindInPage, FindNext, FindPrevious, FocusLocation, GoBack, GoForward, Minimize,
         NeverShowBookmarksBar, NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools,
         OpenLadybirdWebsite, OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab,
-        ReportIssue, ResetZoom, SelectAll, SelectTheme, ShowBookmarksBarOnHover,
+        ReportIssue, ResetZoom, SelectAll, SelectTheme, ShowBookmarks, ShowBookmarksBarOnHover,
         ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions, ShowHistory, Stop,
         TakeScreenshot, ToggleBookmark, ToggleBookmarksBar, ToggleReaderView, ToggleSidebar,
         ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
@@ -113,6 +113,8 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
                     ShowBookmarksBar::Never,
                 ),
             ])),
+            MenuItem::separator(),
+            MenuItem::action("Show All Bookmarks", ShowBookmarks),
         ]),
         Menu::new("History").items([
             MenuItem::action("Back", GoBack),
