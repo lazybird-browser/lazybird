@@ -87,7 +87,9 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
             if (host == "downloads"sv)
                 m_downloads_pages.set(id, make<DownloadsPage>(id, is_private, m_callbacks, m_download_history));
             else if (host == "bookmarks"sv)
-                m_bookmarks->page_opened(id); },
+                m_bookmarks->page_opened(id);
+            else if (host == "history"sv && is_private == WebView::IsPrivate::Yes)
+                m_private_history_pages.set(id); },
         .on_message = [this](u64 id, String name, JsonValue data) {
             if (auto page = m_downloads_pages.get(id); page.has_value())
                 (*page)->received_message(name, data);
@@ -97,6 +99,7 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
                 history_page_received_message(id, name, data); },
         .on_close = [this](u64 id) {
             m_downloads_pages.remove(id);
+            m_private_history_pages.remove(id);
             m_bookmarks->page_closed(id); },
     });
     if (m_download_history) {
@@ -336,6 +339,7 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
     if (!data.is_object())
         return;
     auto const& object = data.as_object();
+    auto is_private = m_private_history_pages.contains(web_ui_id);
 
     if (name == "loadHistoryEntries"sv) {
         auto offset = object.get_integer<size_t>("offset"sv).value_or(0);
@@ -343,7 +347,9 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
         auto request_id = object.get_integer<i64>("requestId"sv).value_or(0);
         auto query = object.get_string("query"sv).value_or(String {});
 
-        auto entries = m_history_store->list_entries(query, offset, limit + 1);
+        Vector<WebView::HistoryEntry> entries;
+        if (!is_private)
+            entries = m_history_store->list_entries(query, offset, limit + 1);
         auto has_more = entries.size() > limit;
         if (has_more)
             entries.resize(limit);
@@ -364,6 +370,8 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
         return;
     }
 
+    if (is_private)
+        return;
     auto url = object.get_string("url"sv);
     if (!url.has_value())
         return;

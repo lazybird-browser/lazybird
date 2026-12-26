@@ -8,6 +8,7 @@
 #pragma once
 
 #include <AK/HashMap.h>
+#include <AK/HashTable.h>
 #include <AK/OwnPtr.h>
 #include <LibRequests/Request.h>
 #include <LibWebView/Autocomplete.h>
@@ -69,6 +70,8 @@ private:
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_suggestion_requests;
     // The open about:downloads pages, by the ID of their WebUI.
     HashMap<u64, NonnullOwnPtr<DownloadsPage>> m_downloads_pages;
+    // The open about:history pages of private windows, by the ID of their WebUI. They show and change no history.
+    HashTable<u64> m_private_history_pages;
     OwnPtr<Ladybird::BookmarkStore> m_bookmark_store;
     OwnPtr<Bookmarks> m_bookmarks;
     u64 m_next_suggestion_request_id { 1 };

@@ -13,6 +13,7 @@ mod crash;
 mod downloads;
 mod extensions;
 mod find;
+mod history;
 mod input;
 // Only macOS has a dictionary to look words up in.
 #[cfg(target_os = "macos")]
