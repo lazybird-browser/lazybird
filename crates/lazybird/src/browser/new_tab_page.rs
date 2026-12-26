@@ -44,22 +44,16 @@ impl Browser {
     }
 
     /// The location bar leaves out the address of a custom new tab page, as it does that of the new tab page.
-    fn is_custom_new_tab_page(&self, url: &str, cx: &App) -> bool {
-        self.custom_new_tab_page(cx).is_some_and(|page| page == url)
-    }
-
-    /// What the location bar shows for a tab's URL and address text.
-    pub(super) fn location_bar_address<'a>(
-        &self,
-        url: &'a str,
-        address_text: &'a str,
-        cx: &App,
-    ) -> (&'a str, &'a str) {
-        if self.is_custom_new_tab_page(url, cx) {
-            ("", "")
-        } else {
-            (url, address_text)
-        }
+    pub(super) fn show_active_tab_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let custom_new_tab_page = self.custom_new_tab_page(cx);
+        let (url, address) = self
+            .active_tab()
+            .filter(|tab| custom_new_tab_page.as_ref() != Some(&tab.url))
+            .map(|tab| (tab.url.clone(), tab.address.clone()))
+            .unwrap_or_default();
+        self.location_bar.update(cx, |location_bar, cx| {
+            location_bar.set_url(&url, address, window, cx)
+        });
     }
 
     fn custom_new_tab_page(&self, cx: &App) -> Option<SharedString> {
@@ -119,12 +113,12 @@ impl Browser {
         let removed = self.ui_state.borrow().removed_top_sites.clone();
         self.new_tab_page.top_sites = pages
             .into_iter()
-            .filter(|page| !is_removed(&host_of(&page.url), &removed))
+            .filter(|page| !is_removed(&page.site_key, &removed))
             .take(TOP_SITE_COUNT)
             .map(|page| TopSite {
                 // A page's title is often not the name of the site, for example the title of a search. So name the
                 // site by its host.
-                title: host_of(&page.url).into(),
+                title: page.site_key.into(),
                 url: page.url.into(),
                 favicon: page.favicon_png.map(|png| {
                     let png = crate::favicon::shrink_favicon_png(
@@ -514,12 +508,4 @@ fn is_removed(host: &str, removed: &[String]) -> bool {
                 .strip_suffix(site.as_str())
                 .is_some_and(|rest| rest.ends_with('.'))
     })
-}
-
-fn host_of(url: &str) -> String {
-    url.split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default())
-        .unwrap_or(url)
-        .trim_start_matches("www.")
-        .to_owned()
 }

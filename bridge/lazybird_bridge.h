@@ -338,9 +338,26 @@ typedef enum {
     LB_LOCATION_BAR_DESTINATION_TYPED_TEXT = 2,
 } LbLocationBarDestination;
 
+// The address of a page, and what the shell shows of it.
+typedef struct {
+    // What the shell loads, copies and saves.
+    LbString url;
+    // The URL as a person reads it: the domain in Unicode, unless it could pass for another, and percent-encoded text
+    // decoded. The location bar shows it while the user edits.
+    LbString address_text;
+    // `address_text` shortened, for example without the scheme. The location bar shows it while the user does not edit.
+    LbString display_text;
+    // The host, with the port if the URL has one, and without a user name. It is empty for a page that has no host.
+    LbString host;
+    // The page came over plain HTTP from another machine.
+    bool is_insecure;
+} LbPageAddress;
+
 // A page from the history.
 typedef struct {
     LbString url;
+    // The host without "www.", with the port if the URL has one.
+    LbString site_key;
     LbString title;
     // The favicon of the page as PNG data, or none when the page has no favicon.
     uint8_t const* favicon_png;
@@ -932,9 +949,7 @@ typedef struct {
     // The engine calls this when the page closed itself, and also after lb_tab_close().
     void (*tab_closed)(void* context, LbTabId tab);
     void (*title_changed)(void* context, LbTabId tab, char const* title, size_t title_length);
-    // `address_text` is the URL as a person reads it: the domain in Unicode, unless it could pass for another, and
-    // percent-encoded text decoded. The location bar shows it; `url` is what the shell loads, copies and saves.
-    void (*url_changed)(void* context, LbTabId tab, LbString url, LbString address_text);
+    void (*url_changed)(void* context, LbTabId tab, LbPageAddress const* address);
     void (*loading_changed)(void* context, LbTabId tab, bool is_loading);
     void (*navigation_changed)(void* context, LbTabId tab, bool can_go_back, bool can_go_forward);
     // A frame of the tab's page, as BGRA rows of `stride` bytes. When `opaque` is true, ignore the alpha bytes. Frames

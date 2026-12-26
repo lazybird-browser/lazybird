@@ -6,8 +6,8 @@ use super::BrowserTest;
 use crate::{
     browser::Privacy,
     engine::{
-        Command, EngineEvent, LocationBarDestination, LocationBarUse, Suggestion, SuggestionKind,
-        Zoom,
+        Command, EngineEvent, LocationBarDestination, LocationBarUse, PageAddress, Suggestion,
+        SuggestionKind, Zoom,
     },
 };
 
@@ -165,18 +165,42 @@ fn escape_takes_the_completion_back(cx: &mut TestAppContext) {
     assert_eq!(test.location_text(), ("redd".into(), "".into()));
 }
 
-/// The field shows the address text shortened. The end-to-end test `the_location_bar_shows_the_address_decoded` checks
-/// that the field shows all of it while the user edits: a test window does not tell the field that it has the focus.
+/// The end-to-end test `the_location_bar_shows_the_address_decoded` checks that the field shows the whole address while
+/// the user edits: a test window does not tell the field that it has the focus.
 #[gpui::test]
-fn the_field_shows_the_address_text_from_the_engine(cx: &mut TestAppContext) {
+fn the_field_shows_the_display_text_from_the_engine(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     let tab = test.active_tab();
     test.send(EngineEvent::UrlChanged {
         tab,
         url: "https://www.xn--bcher-kva.de/stra%C3%9Fe".into(),
-        address_text: "https://www.bücher.de/straße".into(),
+        address: PageAddress {
+            address_text: "https://www.bücher.de/straße".into(),
+            display_text: "bücher.de/straße".into(),
+            ..Default::default()
+        },
     });
     assert_eq!(test.location_text(), ("bücher.de/straße".into(), "".into()));
+}
+
+#[gpui::test]
+fn only_a_page_that_the_engine_reports_as_insecure_shows_not_secure(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["http://localhost:3000/"]);
+    assert!(!test.shows("not-secure"));
+
+    let tab = test.active_tab();
+    test.send(EngineEvent::UrlChanged {
+        tab,
+        url: "http://example.com/".into(),
+        address: PageAddress {
+            is_insecure: true,
+            ..Default::default()
+        },
+    });
+    assert!(test.shows("not-secure"));
+
+    test.keys("secondary-t");
+    assert!(!test.shows("not-secure"), "the new tab has its own address");
 }
 
 fn used(

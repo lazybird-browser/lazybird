@@ -641,7 +641,7 @@ impl Browser {
                 .pt(px(48.))
                 .bg(gpui::black().opacity(if theme.is_dark { 0.4 } else { 0.15 }))
                 .occlude()
-                .child(self.render_dialog_card(tab.id, &host_of(&tab.url), dialog, theme, cx))
+                .child(self.render_dialog_card(tab.id, &tab.address.host, dialog, theme, cx))
                 .into_any_element(),
         )
     }
@@ -1064,17 +1064,6 @@ pub(in crate::browser) fn message_title(kind: DialogKind, speaker: &str) -> Shar
         _ if speaker.is_empty() => "This page says".into(),
         _ => format!("{speaker} says").into(),
     }
-}
-
-pub(in crate::browser) fn host_of(url: &str) -> String {
-    url.split_once("://")
-        .map(|(_, rest)| {
-            rest.split(['/', '?', '#'])
-                .next()
-                .unwrap_or_default()
-                .to_owned()
-        })
-        .unwrap_or_default()
 }
 
 /// `value` is in the format that an input of `input_type` uses.

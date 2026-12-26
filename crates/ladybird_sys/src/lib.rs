@@ -363,12 +363,8 @@ pub struct LbCallbacks {
         title: *const c_char,
         title_length: usize,
     ),
-    pub url_changed: unsafe extern "C" fn(
-        context: *mut c_void,
-        tab: LbTabId,
-        url: LbString,
-        address_text: LbString,
-    ),
+    pub url_changed:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, address: *const LbPageAddress),
     pub loading_changed: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, is_loading: bool),
     pub navigation_changed: unsafe extern "C" fn(
         context: *mut c_void,
@@ -943,8 +939,19 @@ pub struct LbExtensionPrompt {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
+pub struct LbPageAddress {
+    pub url: LbString,
+    pub address_text: LbString,
+    pub display_text: LbString,
+    pub host: LbString,
+    pub is_insecure: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
 pub struct LbPage {
     pub url: LbString,
+    pub site_key: LbString,
     pub title: LbString,
     pub favicon_png: *const u8,
     pub favicon_png_length: usize,

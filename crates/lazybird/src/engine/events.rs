@@ -69,9 +69,7 @@ pub enum EngineEvent {
     UrlChanged {
         tab: TabId,
         url: String,
-        /// The URL as a person reads it, from Ladybird: the domain in Unicode, unless it could pass for another, and
-        /// percent-encoded text decoded. Only the location bar shows it.
-        address_text: String,
+        address: PageAddress,
     },
     LoadingChanged(TabId, bool),
     NavigationChanged {

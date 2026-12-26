@@ -4,9 +4,10 @@
 //! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in, or to
 //! the window whose ID is in `window`.
 //!
-//! - `{"op": "state"}` returns the state of the window: the tabs with the cursor each page asked for and the `crash` of
-//!   a page that crashed, `Crashed` or `OutOfMemory`, what shows over the page, the position of the page in the window, the refresh rate of the window's display, and the IDs of every
-//!   window in `windows`.
+//! - `{"op": "state"}` returns the state of the window: the tabs with what the engine told about each URL under
+//!   `address`, the cursor each page asked for and the `crash` of a page that crashed, `Crashed` or `OutOfMemory`,
+//!   what shows over the page, the position of the page in the window, the refresh rate of the window's display, and
+//!   the IDs of every window in `windows`.
 //! - `{"op": "events"}` returns the names of the engine's events since the last `events` request. Use it to wait for
 //!   an event.
 //! - `{"op": "action", "name": "lazybird::ViewSource"}` dispatches an action, as its key binding does.
@@ -668,6 +669,12 @@ impl Browser {
                     "id": tab.id,
                     "title": tab.title.as_ref(),
                     "url": tab.url.as_ref(),
+                    "address": {
+                        "address_text": tab.address.address_text,
+                        "display_text": tab.address.display_text,
+                        "host": tab.address.host,
+                        "is_insecure": tab.address.is_insecure,
+                    },
                     "loading": tab.is_loading,
                     "pinned": tab.pinned,
                     "muted": tab.muted,
@@ -684,10 +691,9 @@ impl Browser {
             .collect();
         let tab = self.active_tab();
         let dialog = tab.and_then(|tab| {
-            let speaker = super::prompts::dialogs::host_of(&tab.url);
             tab.dialog
                 .as_ref()
-                .map(|dialog| automation_dialog(dialog, &speaker))
+                .map(|dialog| automation_dialog(dialog, &tab.address.host))
         });
         let popup_dialog = self.extension_buttons.popup_dialog.as_ref().map(|dialog| {
             automation_dialog(dialog, &self.extension_popup_name().unwrap_or_default())

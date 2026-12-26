@@ -12,7 +12,8 @@ use gpui_kit_assets::IconName;
 
 use crate::{
     engine::{
-        EditCommand, Engine, LocationBarDestination, LocationBarUse, Suggestion, SuggestionKind,
+        EditCommand, Engine, LocationBarDestination, LocationBarUse, PageAddress, Suggestion,
+        SuggestionKind,
     },
     theme::Theme,
 };
@@ -53,8 +54,7 @@ pub enum ReaderView {
 pub struct LocationBar {
     input: Entity<InputState>,
     url: String,
-    /// The field shows this text for `url`, shortened while the user does not edit it.
-    address_text: String,
+    address: PageAddress,
     bookmark: BookmarkState,
     reader_view: ReaderView,
     zoom: f64,
@@ -91,7 +91,7 @@ impl LocationBar {
         Self {
             input,
             url: String::new(),
-            address_text: String::new(),
+            address: PageAddress::default(),
             bookmark: BookmarkState::default(),
             reader_view: ReaderView::default(),
             zoom: 1.,
@@ -330,24 +330,19 @@ impl LocationBar {
             .update(cx, |input, cx| input.set_value(value, window, cx));
     }
 
-    /// An empty `address_text` shows the URL itself.
+    /// An `address` that the engine did not report yet shows the URL itself.
     pub fn set_url(
         &mut self,
         url: &str,
-        address_text: &str,
+        address: PageAddress,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let address_text = if address_text.is_empty() {
-            url
-        } else {
-            address_text
-        };
-        if self.url == url && self.address_text == address_text {
+        if self.url == url && self.address == address {
             return;
         }
         self.url = url.to_owned();
-        self.address_text = address_text.to_owned();
+        self.address = address;
         // Do not replace the text while the user types. The blur shows the new URL.
         if !self.is_focused(window, cx) {
             self.show_url(window, cx);
@@ -383,12 +378,18 @@ impl LocationBar {
 
     fn show_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.is_editing = false;
-        let text = if display_url(&self.url).is_empty() {
-            String::new()
-        } else {
-            display_url(&self.address_text)
-        };
+        let text = self.text_for_url(&self.address.display_text);
         self.set_value(text, window, cx);
+    }
+
+    fn text_for_url(&self, reported: &str) -> String {
+        if hides_address(&self.url) {
+            String::new()
+        } else if reported.is_empty() {
+            self.url.clone()
+        } else {
+            reported.to_owned()
+        }
     }
 
     pub fn is_focused(&self, window: &Window, cx: &App) -> bool {
@@ -413,12 +414,7 @@ impl LocationBar {
             return;
         }
         self.is_editing = true;
-        // Do not show the URL of the new tab page. So the field is empty and ready for what the user types.
-        let text = if display_url(&self.url).is_empty() {
-            String::new()
-        } else {
-            self.address_text.clone()
-        };
+        let text = self.text_for_url(&self.address.address_text);
         self.set_value(text, window, cx);
         self.typed.clear();
         self.select_all(window, cx);
@@ -431,13 +427,14 @@ impl LocationBar {
     }
 
     fn render_security(&self, is_focused: bool) -> Option<impl IntoElement + use<>> {
-        if security(&self.url) != Security::Insecure {
+        if !self.address.is_insecure {
             return None;
         }
         let theme = self.theme;
         Some(
             div()
                 .id("not-secure")
+                .debug_selector(|| "not-secure".into())
                 .flex_none()
                 .flex()
                 .items_center()
@@ -463,7 +460,7 @@ impl LocationBar {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        if display_url(&self.url).is_empty() {
+        if hides_address(&self.url) {
             return None;
         }
         let theme = self.theme;
@@ -860,47 +857,6 @@ pub fn edit_focused_input(command: EditCommand, window: &mut Window, cx: &mut Ap
     window.dispatch_action(action, cx);
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Security {
-    /// HTTPS, a page of the browser, or plain HTTP to this machine.
-    Secure,
-    /// Plain HTTP to another machine.
-    Insecure,
-}
-
-fn security(url: &str) -> Security {
-    let Some(rest) = url.strip_prefix("http://") else {
-        return Security::Secure;
-    };
-    let host = rest
-        .split(['/', '?', '#'])
-        .next()
-        .unwrap_or_default()
-        .rsplit_once('@')
-        .map_or(
-            rest.split(['/', '?', '#']).next().unwrap_or_default(),
-            |(_, host)| host,
-        );
-    let host = host
-        .strip_prefix('[')
-        .and_then(|host| host.split_once(']'))
-        .map_or_else(
-            || host.split(':').next().unwrap_or_default(),
-            |(host, _)| host,
-        );
-    // Pages from this machine do not cross the network. So plain HTTP is safe for them.
-    if host == "localhost"
-        || host.ends_with(".localhost")
-        || host == "::1"
-        || host
-            .parse::<std::net::Ipv4Addr>()
-            .is_ok_and(|address| address.is_loopback())
-    {
-        return Security::Secure;
-    }
-    Security::Insecure
-}
-
 /// The rest of the suggestion after the typed text, in the first form of the suggestion that starts with the typed text:
 /// as the location bar shows it, or without its scheme or `www.`.
 fn completion<'a>(typed: &str, suggestion: &'a Suggestion) -> Option<&'a str> {
@@ -925,96 +881,11 @@ fn completion<'a>(typed: &str, suggestion: &'a Suggestion) -> Option<&'a str> {
     })
 }
 
-/// The new tab page shows an empty field. So the field shows its placeholder, which offers to search. `url` can be the
-/// URL or its address text.
 pub fn zoom_percent(zoom: f64) -> String {
     format!("{}%", (zoom * 100.).round() as i64)
 }
 
-pub fn display_url(url: &str) -> String {
-    if url == "about:newtab" || url == "about:blank" {
-        return String::new();
-    }
-    let Some(rest) = url.strip_prefix("https://") else {
-        return url.to_owned();
-    };
-    // "www.com" keeps its "www.", since the rest is not a host of its own.
-    let host_end = rest.find(['/', '?', '#', ':']).unwrap_or(rest.len());
-    let rest = match rest.strip_prefix("www.") {
-        Some(without_www) if rest[4..host_end].contains('.') => without_www,
-        _ => rest,
-    };
-    let shortened = match rest.strip_suffix('/') {
-        Some(site) if !site.contains(['/', '?', '#']) => site,
-        _ => rest,
-    };
-    // Without the scheme, text that starts right to left would lay out the address right to left, as Ladybird avoids.
-    if starts_right_to_left(shortened) {
-        return url.to_owned();
-    }
-    shortened.to_owned()
-}
-
-fn starts_right_to_left(text: &str) -> bool {
-    use unicode_bidi::BidiClass;
-    text.chars()
-        .map(unicode_bidi::bidi_class)
-        .find(|class| matches!(class, BidiClass::L | BidiClass::R | BidiClass::AL))
-        .is_some_and(|class| class != BidiClass::L)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn display_url_hides_https_www_and_the_root_slash() {
-        assert_eq!(display_url("https://ladybird.org/"), "ladybird.org");
-        assert_eq!(display_url("https://www.reddit.com/"), "reddit.com");
-        assert_eq!(
-            display_url("https://www.reddit.com/r/rust/"),
-            "reddit.com/r/rust/"
-        );
-        assert_eq!(display_url("https://www.com/"), "www.com");
-        assert_eq!(
-            display_url("https://www.example.com:8443/"),
-            "example.com:8443"
-        );
-        assert_eq!(
-            display_url("http://www.example.com/"),
-            "http://www.example.com/"
-        );
-        assert_eq!(
-            display_url("https://ladybird.org/news/"),
-            "ladybird.org/news/"
-        );
-        assert_eq!(display_url("https://a.org/?q=1"), "a.org/?q=1");
-        assert_eq!(display_url("http://example.com/"), "http://example.com/");
-        assert_eq!(display_url("about:newtab"), "");
-        assert_eq!(display_url("about:settings"), "about:settings");
-    }
-
-    #[test]
-    fn display_url_keeps_the_scheme_of_an_address_that_starts_right_to_left() {
-        assert_eq!(
-            display_url("https://example.com/مرحبا"),
-            "example.com/مرحبا"
-        );
-        assert_eq!(
-            display_url("https://مثال.example/"),
-            "https://مثال.example/"
-        );
-    }
-
-    #[test]
-    fn plain_http_is_insecure_except_to_this_machine() {
-        assert!(security("http://example.com/") == Security::Insecure);
-        assert!(security("http://user@example.com:8080/") == Security::Insecure);
-        assert!(security("http://127.example.com/") == Security::Insecure);
-        assert!(security("http://localhost:3000/") == Security::Secure);
-        assert!(security("http://127.0.0.1/") == Security::Secure);
-        assert!(security("http://[::1]:80/") == Security::Secure);
-        assert!(security("https://example.com/") == Security::Secure);
-        assert!(security("about:blank") == Security::Secure);
-    }
+/// The new tab page shows an empty field. So the field shows its placeholder, which offers to search.
+fn hides_address(url: &str) -> bool {
+    matches!(url, "" | "about:newtab" | "about:blank")
 }

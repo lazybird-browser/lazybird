@@ -22,6 +22,7 @@ pub(super) unsafe extern "C" fn on_top_sites(
         .map(|page| HistoryPage {
             // SAFETY: The strings and the favicon of the page are valid for the call.
             url: unsafe { lb_string(page.url) }.unwrap_or_default(),
+            site_key: unsafe { lb_string(page.site_key) }.unwrap_or_default(),
             title: unsafe { lb_string(page.title) }.unwrap_or_default(),
             favicon_png: (!page.favicon_png.is_null() && page.favicon_png_length > 0).then(|| {
                 // SAFETY: The favicon is `favicon_png_length` bytes.

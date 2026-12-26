@@ -320,16 +320,21 @@ pub(super) unsafe extern "C" fn on_title_changed(
 pub(super) unsafe extern "C" fn on_url_changed(
     context: *mut c_void,
     tab: TabId,
-    url: sys::LbString,
-    address_text: sys::LbString,
+    address: *const sys::LbPageAddress,
 ) {
-    // SAFETY: The engine calls back with its context and valid strings.
-    let (shared, url, address_text) =
-        unsafe { (shared(context), lb_string(url), lb_string(address_text)) };
+    // SAFETY: The engine calls back with its context and an address whose strings are valid for the call.
+    let (shared, address) = unsafe { (shared(context), &*address) };
+    // SAFETY: As above.
+    let text = |string| unsafe { lb_string(string) }.unwrap_or_default();
     shared.send(EngineEvent::UrlChanged {
         tab,
-        url: url.unwrap_or_default(),
-        address_text: address_text.unwrap_or_default(),
+        url: text(address.url),
+        address: PageAddress {
+            address_text: text(address.address_text),
+            display_text: text(address.display_text),
+            host: text(address.host),
+            is_insecure: address.is_insecure,
+        },
     });
 }
 

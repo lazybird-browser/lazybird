@@ -187,15 +187,7 @@ impl Browser {
         }
         self.permission_prompt_shown(tab);
 
-        let (url, address_text) = self
-            .active_tab()
-            .map(|tab| (tab.url.clone(), tab.address_text.clone()))
-            .unwrap_or_default();
-        let (url, address_text) = self.location_bar_address(&url, &address_text, cx);
-        let (url, address_text) = (url.to_owned(), address_text.to_owned());
-        self.location_bar.update(cx, |location_bar, cx| {
-            location_bar.set_url(&url, &address_text, window, cx)
-        });
+        self.show_active_tab_address(window, cx);
         self.sync_location_bar(cx);
         if self.active_tab_shows_new_tab_page() {
             self.new_tab_page_shown(window, cx);
@@ -295,7 +287,7 @@ impl Browser {
                         page_view.set_tab(None);
                     }
                     self.location_bar.update(cx, |location_bar, cx| {
-                        location_bar.set_url("", "", window, cx)
+                        location_bar.set_url("", Default::default(), window, cx)
                     })
                 }
             }

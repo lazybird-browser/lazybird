@@ -298,15 +298,17 @@ void Places::send_top_sites(u64 request_id, size_t limit)
     }
 
     Vector<ByteString> strings;
-    strings.ensure_capacity(top_sites.size() * 2);
+    strings.ensure_capacity(top_sites.size() * 3);
     auto keep = [&](String const& string) {
         strings.unchecked_append(string.to_byte_string());
         return lb_string(strings.last());
     };
     Vector<LbPage> pages;
     for (auto const* entry : top_sites) {
+        auto url = URL::Parser::basic_parse(entry->url);
         pages.append({
             .url = keep(entry->url),
+            .site_key = keep(url.has_value() ? WebView::favicon_site_key(*url).value_or(String {}) : String {}),
             .title = keep(entry->title.value_or(String {})),
             .favicon_png = entry->favicon_png.has_value() ? entry->favicon_png->data() : nullptr,
             .favicon_png_length = entry->favicon_png.has_value() ? entry->favicon_png->size() : 0,

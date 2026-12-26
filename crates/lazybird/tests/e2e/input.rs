@@ -194,7 +194,10 @@ fn the_location_bar_shows_the_address_decoded() {
         state["tabs"][0]["url"] == json!(address) && state["tabs"][0]["title"] == "red"
     });
     let decoded = pages.url("/café.html");
-    assert_eq!(state["location_bar"]["text"], json!(decoded));
+    assert_eq!(
+        state["location_bar"]["text"],
+        json!(decoded.trim_start_matches("http://"))
+    );
 
     // While the user edits, the field shows the whole address, decoded too.
     browser.request(json!({ "op": "key", "keys": "secondary-l" }));

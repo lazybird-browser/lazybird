@@ -11,6 +11,11 @@ fn pages(urls: &[&str]) -> EngineEvent {
         urls.iter()
             .map(|url| HistoryPage {
                 url: url.to_string(),
+                site_key: url
+                    .trim_start_matches("https://")
+                    .trim_start_matches("www.")
+                    .trim_end_matches('/')
+                    .to_owned(),
                 title: String::new(),
                 favicon_png: None,
             })
@@ -163,6 +168,7 @@ fn a_top_site_s_large_favicon_is_shrunk_to_the_size_it_shows_at(cx: &mut TestApp
         .unwrap();
     test.send(EngineEvent::TopSites(vec![HistoryPage {
         url: "https://example.com".to_string(),
+        site_key: "example.com".to_string(),
         title: String::new(),
         favicon_png: Some(favicon),
     }]));

@@ -58,8 +58,8 @@ use crate::{
     bookmarks::Bookmarks,
     engine::{
         AppearanceSettings, DeviceSize, EditCommand, Engine, Frame, KeyEventKind,
-        LocationBarDestination, PageCrash, PageCursor, ShowBookmarksBar, TabId, TabSettings,
-        WindowDisplay, WindowId, system_accent_color,
+        LocationBarDestination, PageAddress, PageCrash, PageCursor, ShowBookmarksBar, TabId,
+        TabSettings, WindowDisplay, WindowId, system_accent_color,
     },
     hub::Hub,
     page::{PageFrame, PageState, modifier_bits},
@@ -155,8 +155,8 @@ struct Tab {
     id: TabId,
     title: SharedString,
     url: SharedString,
-    /// What the location bar shows for `url`. Empty until the engine reports it: a restored tab shows its URL.
-    address_text: SharedString,
+    /// Empty until the engine reports it: a restored tab shows its URL.
+    address: PageAddress,
     is_loading: bool,
     can_go_back: bool,
     can_go_forward: bool,
@@ -241,7 +241,7 @@ impl Tab {
             id,
             title: "New Tab".into(),
             url: SharedString::default(),
-            address_text: SharedString::default(),
+            address: PageAddress::default(),
             is_loading: true,
             can_go_back: false,
             can_go_forward: false,

@@ -781,7 +781,21 @@ void View::send_url(URL::URL const& url)
     auto const& callbacks = m_engine.callbacks();
     auto serialized = url.serialize();
     auto address_text = WebView::url_for_editing(url);
-    callbacks.url_changed(callbacks.context, m_tab_id, lb_string(serialized.bytes_as_string_view()), lb_string(address_text.bytes_as_string_view()));
+    auto display_text = WebView::url_for_display(url);
+    auto host = url.host();
+    ByteString host_text;
+    if (host.has_value())
+        host_text = url.port().has_value() ? ByteString::formatted("{}:{}", url.serialized_host(), *url.port()) : ByteString { url.serialized_host() };
+
+    LbPageAddress address {
+        .url = lb_string(serialized.bytes_as_string_view()),
+        .address_text = lb_string(address_text.bytes_as_string_view()),
+        .display_text = lb_string(display_text.bytes_as_string_view()),
+        .host = lb_string(host_text),
+        // Pages from this machine do not cross the network. So plain HTTP is safe for them.
+        .is_insecure = url.scheme() == "http"sv && host.has_value() && !host->is_loopback_or_localhost(),
+    };
+    callbacks.url_changed(callbacks.context, m_tab_id, &address);
 }
 
 void View::send_state()

@@ -52,7 +52,7 @@ use gpui::{
 
 use super::{Browser, Privacy, WindowContents, page_popups::Entry};
 use crate::{
-    engine::{Command, Engine, EngineEvent, Frame, Recorder, TabId, TabSettings},
+    engine::{Command, Engine, EngineEvent, Frame, PageAddress, Recorder, TabId, TabSettings},
     hub::Hub,
 };
 
@@ -160,12 +160,16 @@ impl BrowserTest {
         self.send(EngineEvent::LoadingChanged(tab, false));
     }
 
-    /// The engine reports the URL, with an address text that is the URL itself.
+    /// The engine reports the URL, with texts that are the URL itself.
     pub fn change_url(&mut self, tab: TabId, url: &str) {
         self.send(EngineEvent::UrlChanged {
             tab,
             url: url.into(),
-            address_text: url.into(),
+            address: PageAddress {
+                address_text: url.into(),
+                display_text: url.into(),
+                ..Default::default()
+            },
         });
     }
 

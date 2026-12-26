@@ -34,9 +34,25 @@ pub struct InputMethodState {
     pub caret: Option<[i32; 4]>,
 }
 
+/// What Ladybird tells about the URL of a page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PageAddress {
+    /// The URL as a person reads it: the domain in Unicode, unless it could pass for another, and percent-encoded text
+    /// decoded.
+    pub address_text: String,
+    /// `address_text` shortened, for example without the scheme.
+    pub display_text: String,
+    /// With the port, if the URL has one. Empty for a page that has no host.
+    pub host: String,
+    /// The page came over plain HTTP from another machine.
+    pub is_insecure: bool,
+}
+
 #[derive(Clone)]
 pub struct HistoryPage {
     pub url: String,
+    /// The host without `www.`, with the port if the URL has one.
+    pub site_key: String,
     pub title: String,
     pub favicon_png: Option<Vec<u8>>,
 }
