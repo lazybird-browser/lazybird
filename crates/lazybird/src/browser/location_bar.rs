@@ -892,7 +892,9 @@ fn security(url: &str) -> Security {
     if host == "localhost"
         || host.ends_with(".localhost")
         || host == "::1"
-        || host.starts_with("127.")
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|address| address.is_loopback())
     {
         return Security::Secure;
     }
@@ -1008,6 +1010,7 @@ mod tests {
     fn plain_http_is_insecure_except_to_this_machine() {
         assert!(security("http://example.com/") == Security::Insecure);
         assert!(security("http://user@example.com:8080/") == Security::Insecure);
+        assert!(security("http://127.example.com/") == Security::Insecure);
         assert!(security("http://localhost:3000/") == Security::Secure);
         assert!(security("http://127.0.0.1/") == Security::Secure);
         assert!(security("http://[::1]:80/") == Security::Secure);
