@@ -78,7 +78,9 @@ jobs:
       - name: Build Ladybird
         id: ladybird
         run: |
-          mkdir -p .ccache "$RUNNER_TEMP/home"
+          mkdir -p .ccache
+          # pipx, run by the container's root, refuses a home that another account owns or can write to.
+          sudo install -d -o root -g root -m 755 "$RUNNER_TEMP/home"
           docker run --rm --init \
             -v "$GITHUB_WORKSPACE:/work/lazybird" \
             -v "$RUNNER_TEMP/home:/work/home" \
