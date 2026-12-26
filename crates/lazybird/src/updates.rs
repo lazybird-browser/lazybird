@@ -203,6 +203,11 @@ impl Updates {
 
     /// Quits, and starts the AppImage again once this process ended, which is then the newer release.
     pub fn restart(cx: &mut App) {
+        // The new process waits for this one to end, so it starts only when nothing can keep this one open.
+        Hub::ask_to_quit(Self::restart_now, cx);
+    }
+
+    fn restart_now(cx: &mut App) {
         let Some(Updater::GitHub {
             appimage: Some(appimage),
             ..

@@ -9,7 +9,7 @@ use gpui::{
 
 use crate::{
     bookmarks::Bookmarks,
-    browser::{Browser, Privacy, WindowContents},
+    browser::{Browser, Leaving, Privacy, WindowContents},
     downloads::Downloads,
     engine::{
         AppearanceSettings, ClipboardContent, Engine, EngineEvent, ExtensionAction, TabId,
@@ -43,11 +43,19 @@ struct BrowserWindow {
     handle: WindowHandle<Browser>,
 }
 
+/// The user asked to quit, and the windows let their pages ask the user to stay, one window after another.
+struct QuitRequest {
+    asked: Vec<WindowId>,
+    asking: Option<WindowId>,
+    quit: Box<dyn FnOnce(&mut App)>,
+}
+
 pub struct Hub {
     engine: Option<Engine>,
     engine_failure: Option<SharedString>,
     running: bool,
     quitting: bool,
+    quit_request: Option<QuitRequest>,
     /// In the order that the windows opened.
     windows: Vec<BrowserWindow>,
     /// The window that the user works in. The engine's events for no particular window go to this window.
@@ -167,6 +175,7 @@ impl Hub {
             engine_failure,
             running: false,
             quitting: false,
+            quit_request: None,
             windows: Vec::new(),
             focused: None,
             next_window_id: 1,
@@ -409,6 +418,8 @@ impl Hub {
 
     /// The session keeps the last window. So the last window does not go to the list of closed windows.
     pub fn window_closed(id: WindowId, contents: Option<SessionWindow>, cx: &mut App) {
+        // The window that asked is gone, so the next one asks.
+        cx.defer(move |cx| Self::window_answered_quit(id, true, cx));
         cx.update_global(|hub: &mut Self, _| {
             hub.windows.retain(|window| window.id != id);
             if hub.focused == Some(id) {
@@ -614,6 +625,71 @@ impl Hub {
                 browser.open_urls(&urls, window, cx)
             }),
             None => Self::open_window(WindowContents::Urls(urls), cx),
+        }
+    }
+
+    /// Runs `quit` when no page asks the user to stay, or the user leaves every page that does. Until then, every window
+    /// keeps its tabs.
+    pub fn ask_to_quit(quit: impl FnOnce(&mut App) + 'static, cx: &mut App) {
+        // The caller can be inside the update of a window, which this asks too.
+        cx.defer(move |cx| {
+            let asking = cx.update_global(|hub: &mut Self, _| {
+                let request = hub.quit_request.get_or_insert_with(|| QuitRequest {
+                    asked: Vec::new(),
+                    asking: None,
+                    quit: Box::new(|_| {}),
+                });
+                request.quit = Box::new(quit);
+                request.asking
+            });
+            match asking {
+                Some(window) => Self::ask_window_to_quit(window, cx),
+                None => Self::ask_next_window_to_quit(cx),
+            }
+        });
+    }
+
+    fn ask_next_window_to_quit(cx: &mut App) {
+        let next = cx.update_global(|hub: &mut Self, _| {
+            let request = hub.quit_request.as_mut()?;
+            let next = hub
+                .focused
+                .into_iter()
+                .chain(hub.windows.iter().map(|window| window.id))
+                .find(|window| !request.asked.contains(window));
+            request.asked.extend(next);
+            request.asking = next;
+            next
+        });
+        if let Some(window) = next {
+            Self::ask_window_to_quit(window, cx);
+        } else if let Some(request) = cx.global_mut::<Self>().quit_request.take() {
+            (request.quit)(cx);
+        }
+    }
+
+    fn ask_window_to_quit(window: WindowId, cx: &mut App) {
+        let asked = Self::global(cx).handle_of(window).is_some_and(|handle| {
+            handle
+                .update(cx, |browser, window, cx| {
+                    browser.ask_to_leave(Leaving::Quit, window, cx)
+                })
+                .is_ok()
+        });
+        if !asked {
+            Self::window_answered_quit(window, true, cx);
+        }
+    }
+
+    pub fn window_answered_quit(window: WindowId, may_quit: bool, cx: &mut App) {
+        let hub = cx.global_mut::<Self>();
+        if hub.quit_request.as_ref().and_then(|request| request.asking) != Some(window) {
+            return;
+        }
+        if may_quit {
+            Self::ask_next_window_to_quit(cx);
+        } else {
+            hub.quit_request = None;
         }
     }
 

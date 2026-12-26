@@ -570,6 +570,10 @@ impl Browser {
     /// Quits as the user does, and waits for the browser to end.
     pub fn quit(mut self) {
         self.action("lazybird::Quit");
+        self.wait_for_end();
+    }
+
+    pub fn wait_for_end(mut self) {
         let started = Instant::now();
         while started.elapsed() < TIMEOUT {
             if matches!(self.child.try_wait(), Ok(Some(_))) {

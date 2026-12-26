@@ -13,7 +13,7 @@ fn starting(cx: &mut TestAppContext) -> BrowserTest {
 }
 
 /// Whether the app quit since this call.
-fn watch_quit(cx: &mut TestAppContext) -> Rc<Cell<bool>> {
+pub(super) fn watch_quit(cx: &mut TestAppContext) -> Rc<Cell<bool>> {
     let quit = Rc::new(Cell::new(false));
     cx.update(|cx| {
         let quit = quit.clone();

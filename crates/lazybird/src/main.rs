@@ -32,6 +32,7 @@ std::cfg_select! {
         #[cfg_attr(test, path = "open_panel_gpui.rs")]
         mod open_panel;
         mod page_view;
+        mod quit_requests;
         mod resize_sync;
         mod sparkle;
     }
@@ -48,6 +49,8 @@ std::cfg_select! {
         mod open_panel;
         #[path = "page_view_unavailable.rs"]
         mod page_view;
+        #[path = "quit_requests_unavailable.rs"]
+        mod quit_requests;
         #[path = "resize_sync_unavailable.rs"]
         mod resize_sync;
         #[path = "sparkle_unavailable.rs"]
@@ -92,6 +95,7 @@ fn main() {
         init_app(cx);
         browser::Automation::start(cx);
         hub::Hub::init(startup_urls, cx);
+        quit_requests::handle(cx);
         cx.spawn(async move |cx| {
             use futures::StreamExt as _;
             while let Some(urls) = urls_to_open.next().await {
@@ -168,7 +172,7 @@ fn show_app_icon() {
 fn init_app(cx: &mut App) {
     // GPUI gives precedence to the key bindings that come last. So Lazybird binds its keys after the components do.
     gpui_component::init(cx);
-    cx.on_action(|_: &Quit, cx| cx.quit());
+    cx.on_action(|_: &Quit, cx| hub::Hub::ask_to_quit(|cx| cx.quit(), cx));
     // A menu's action runs while GPUI handles AppKit's callback, and the panel taking focus calls back into GPUI.
     cx.on_action(|_: &About, cx| {
         cx.spawn(async |_| {

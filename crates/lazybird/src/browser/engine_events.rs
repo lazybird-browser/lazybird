@@ -320,7 +320,10 @@ impl Browser {
                 log::error!("{message}");
                 self.show_notice(message, None, window, cx);
             }
-            EngineEvent::Dialog(tab, dialog) => self.show_dialog(tab, dialog, window, cx),
+            EngineEvent::Dialog(tab, dialog) => {
+                self.show_dialog(tab, dialog, window, cx);
+                self.show_window_that_asks(tab, window, cx);
+            }
             EngineEvent::FilePicker {
                 tab,
                 allow_multiple,

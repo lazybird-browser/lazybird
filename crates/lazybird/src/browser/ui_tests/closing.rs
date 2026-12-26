@@ -1,7 +1,10 @@
 use gpui::TestAppContext;
 
-use super::BrowserTest;
-use crate::engine::{Command, Dialog, DialogKind, DialogSpeaker, EngineEvent, TabId};
+use super::{BrowserTest, engine_state::watch_quit};
+use crate::{
+    browser::Privacy,
+    engine::{Command, Dialog, DialogKind, DialogSpeaker, EngineEvent, TabId},
+};
 
 const THREE_PAGES: &[&str] = &[
     "https://example.com",
@@ -139,4 +142,111 @@ fn an_alert_does_not_keep_a_tab_open(cx: &mut TestAppContext) {
         matches!((closed, asked), (Some(closed), Some(asked)) if closed < asked),
         "{commands:#?}"
     );
+}
+
+#[gpui::test]
+fn a_window_closes_after_every_page_agreed(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, THREE_PAGES);
+    test.open_other_window("https://example.com/other", Privacy::Normal);
+    let tabs = test.tabs();
+    let [first, second, shown] = tabs[..3] else {
+        panic!("three tabs are open: {tabs:?}");
+    };
+    test.set_asks_before_closing(first);
+    test.set_asks_before_closing(second);
+    test.commands();
+
+    test.press_close_button();
+    assert_eq!(asked_and_closed(&mut test), (vec![first], vec![]));
+    assert_eq!(test.active_tab(), first, "the tab that asks shows");
+    test.send(answer(first, true));
+    assert_eq!(
+        asked_and_closed(&mut test),
+        (vec![second], vec![]),
+        "the tab stays until the other page agrees"
+    );
+    test.send(ask_to_stay(second));
+    test.press_close_button();
+    assert_eq!(asked_and_closed(&mut test), (vec![], vec![]));
+    test.send(answer(second, false));
+    assert_eq!(asked_and_closed(&mut test), (vec![], vec![]));
+    assert_eq!(test.tabs(), tabs, "the window keeps every tab");
+    assert_eq!(test.active_tab(), second, "the page with the draft shows");
+
+    test.update(|browser, window, cx| browser.activate_tab(shown, window, cx));
+    test.press_close_button();
+    test.send(answer(first, true));
+    assert_eq!(asked_and_closed(&mut test), (vec![first, second], vec![]));
+    test.send(answer(second, true));
+    assert_eq!(asked_and_closed(&mut test), (vec![], tabs));
+    assert_eq!(test.windows().len(), 1);
+}
+
+#[gpui::test]
+fn a_window_without_drafts_closes_at_once(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.open_other_window("https://example.com/other", Privacy::Normal);
+    test.press_close_button();
+    assert_eq!(test.windows().len(), 1);
+}
+
+#[gpui::test]
+fn the_app_quits_after_the_pages_of_every_window_agreed(cx: &mut TestAppContext) {
+    let quit = watch_quit(cx);
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let other_window = test.open_other_window("https://example.com/other", Privacy::Private);
+    let tabs = test.tabs();
+    let other = test.tabs_of(other_window)[0];
+    test.set_asks_before_closing(tabs[0]);
+    test.set_asks_before_closing(other);
+    test.commands();
+
+    // The windows ask in turn, and either can be the one that the user works in.
+    let ask = |test: &mut BrowserTest| {
+        test.keys("secondary-q");
+        let (asked, closed) = asked_and_closed(test);
+        assert_eq!((asked.len(), closed.len()), (1, 0));
+        asked[0]
+    };
+    let first = ask(&mut test);
+    let second = if first == other { tabs[0] } else { other };
+    test.send(answer(first, true));
+    assert_eq!(asked_and_closed(&mut test), (vec![second], vec![]));
+    test.send(answer(second, false));
+    assert!(!quit.get());
+    assert_eq!(asked_and_closed(&mut test), (vec![], vec![]));
+    assert_eq!(test.windows().len(), 2);
+
+    assert_eq!(ask(&mut test), first, "a new request asks every page again");
+    test.send(answer(first, true));
+    if second == other {
+        assert_eq!(
+            test.active_tab(),
+            tabs[1],
+            "the saved session keeps the tab that the user had in front"
+        );
+    }
+    assert!(!quit.get());
+    test.send(answer(second, true));
+    assert!(quit.get());
+}
+
+#[gpui::test]
+fn the_app_quits_at_once_without_drafts(cx: &mut TestAppContext) {
+    let quit = watch_quit(cx);
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-q");
+    assert!(quit.get());
+}
+
+#[gpui::test]
+fn quitting_goes_on_when_the_tab_that_asked_is_gone(cx: &mut TestAppContext) {
+    let quit = watch_quit(cx);
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let tab = test.active_tab();
+    test.set_asks_before_closing(tab);
+    test.keys("secondary-q");
+    assert!(!quit.get());
+    test.send(EngineEvent::TabClosed(tab));
+    assert!(quit.get());
 }

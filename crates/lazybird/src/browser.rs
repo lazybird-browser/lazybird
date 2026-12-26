@@ -37,6 +37,7 @@ mod windows;
 pub use automation::Automation;
 pub use extensions::windows::{apply_requested_bounds, do_window_request, set_window_state};
 pub(crate) use new_tab_page::NEW_TAB_PAGE_URL;
+pub use tabs::closing::Leaving;
 pub use windows::{Privacy, WindowContents};
 
 use std::{
@@ -497,6 +498,21 @@ impl Browser {
             }),
         ];
         cx.on_release(|this, cx| this.released(cx)).detach();
+        let browser = cx.weak_entity();
+        window.on_window_should_close(cx, move |window, cx| {
+            let browser = browser.clone();
+            // The window system waits for this answer, so the window closes itself after its pages agreed.
+            window
+                .spawn(cx, async move |cx| {
+                    browser
+                        .update_in(cx, |this, window, cx| {
+                            this.ask_to_leave(Leaving::CloseWindow, window, cx)
+                        })
+                        .ok();
+                })
+                .detach();
+            false
+        });
         let theme = Theme::default();
         subscriptions.push(cx.observe(&downloads, |_, _, cx| cx.notify()));
         location_bar.update(cx, |location_bar, _| {

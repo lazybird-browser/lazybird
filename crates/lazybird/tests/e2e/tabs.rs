@@ -350,13 +350,7 @@ fn a_page_with_a_draft_asks_before_its_tab_closes() {
         ("/draft.html", DRAFT),
         ("/other.html", "<title>other</title>"),
     ]);
-    let mut browser = Browser::start(&[pages.url("/other.html"), pages.url("/draft.html")]);
-    assert_eq!(browser.active_tab()["title"], "draft");
-    let field = browser.page_rect("#field").center();
-    browser.mouse("click", field, json!({}));
-    browser.wait_for_eval("document.activeElement.id", json!("field"));
-    browser.request(json!({ "op": "type", "text": "Dear" }));
-    browser.wait_for_eval("document.querySelector('#field').value", json!("Dear"));
+    let mut browser = browser_with_a_draft(&pages);
 
     let asks = |state: &serde_json::Value| state["dialog"]["kind"] == "BeforeUnload";
     browser.action("lazybird::CloseTab");
@@ -372,4 +366,74 @@ fn a_page_with_a_draft_asks_before_its_tab_closes() {
         state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 1)
     });
     browser.wait_for_eval("localStorage.asked", json!(2));
+}
+
+/// Opens a page with typed text, which asks the user to stay, after another page.
+fn browser_with_a_draft(pages: &Pages) -> Browser {
+    let mut browser = Browser::start(&[pages.url("/other.html"), pages.url("/draft.html")]);
+    let field = browser.page_rect("#field").center();
+    browser.mouse("click", field, json!({}));
+    browser.wait_for_eval("document.activeElement.id", json!("field"));
+    browser.request(json!({ "op": "type", "text": "Dear" }));
+    browser.wait_for_eval("document.querySelector('#field').value", json!("Dear"));
+    browser
+}
+
+fn stays_then_quits(mut browser: Browser, ask_to_quit: impl Fn(&mut Browser)) {
+    for stays in [true, false] {
+        ask_to_quit(&mut browser);
+        browser.wait_for("the question", |state| {
+            state["dialog"]["kind"] == "BeforeUnload"
+        });
+        if stays {
+            browser.answer("dialog", json!({ "accept": false }));
+            browser.wait_for("the question to go", |state| state["dialog"].is_null());
+            browser.wait_for_eval("document.querySelector('#field').value", json!("Dear"));
+        }
+    }
+    browser.answer("dialog", json!({ "accept": true }));
+    browser.wait_for_end();
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_with_a_draft_asks_before_the_browser_quits() {
+    let pages = Pages::serve(&[
+        ("/draft.html", DRAFT),
+        ("/other.html", "<title>other</title>"),
+    ]);
+    stays_then_quits(browser_with_a_draft(&pages), |browser| {
+        browser.action("lazybird::Quit")
+    });
+}
+
+/// Asks the browser to quit as the Dock and a logout do.
+#[cfg(target_os = "macos")]
+fn ask_to_quit_as_macos_does(browser: &mut Browser) {
+    let script = format!(
+        "ObjC.import('AppKit');
+         $.NSRunningApplication.runningApplicationWithProcessIdentifier({}).terminate",
+        browser.pid()
+    );
+    let status = std::process::Command::new("osascript")
+        .args(["-l", "JavaScript", "-e", &script])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .expect("osascript runs");
+    assert!(status.success());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_with_a_draft_asks_before_macos_quits_the_browser() {
+    let pages = Pages::serve(&[
+        ("/draft.html", DRAFT),
+        ("/other.html", "<title>other</title>"),
+    ]);
+    stays_then_quits(browser_with_a_draft(&pages), ask_to_quit_as_macos_does);
+
+    let mut browser = Browser::start(&[pages.url("/other.html")]);
+    ask_to_quit_as_macos_does(&mut browser);
+    browser.wait_for_end();
 }

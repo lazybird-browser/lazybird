@@ -196,6 +196,14 @@ impl BrowserTest {
         self.recorder.set_asks_before_closing(tab);
     }
 
+    /// The user presses the close button of the window.
+    pub fn press_close_button(&mut self) {
+        if self.cx.simulate_close() {
+            self.update(|_, window, _| window.remove_window());
+        }
+        self.cx.run_until_parked_with_frame();
+    }
+
     pub fn commands(&self) -> Vec<Command> {
         self.recorder.take()
     }
