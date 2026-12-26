@@ -148,6 +148,23 @@ in the changelog's user section only.
 For each gap, write: what the feature is, the commit that added it, what users get without it, and what supporting it
 would take in `bridge/` and in the shell.
 
+**Our code that Ladybird could replace.** These parts look like copies of Ladybird's code, but each has a reason to
+stay. Check whether the update removes a reason. If it does, list the part in the changelog, and offer to replace it in
+a commit of its own:
+
+| Part | Reason |
+| --- | --- |
+| `SpellCheckingMacOS.mm` | Ladybird's version calls AppKit on the engine's thread. In Lazybird, AppKit belongs to another thread. |
+| `NotificationsMacOS.mm`, `MediaControlsMacOS.mm` | They already wrap Ladybird's classes, and only move calls between threads. |
+| `ExternalURLHandlerMacOS.mm` | Ladybird's version answers on the main queue. The engine needs the answer on its own thread. |
+| `session.rs` | Ladybird's `SessionStore` has no tab groups. |
+| `updates.rs`, `sparkle.rs` | Ladybird's update check reads Ladybird's own release feed. |
+| `find_in_page.js` | Ladybird finds plain text for us. The script adds whole words, regular expressions and scroll bar marks. |
+| `DownloadHistory.cpp` | Ladybird's `DownloadStore` keeps only the downloads that it can resume. |
+| `SystemColorsMacOS.mm`, `SystemPreferencesMacOS.mm` | Ladybird's readers would save almost no code. The accent color still needs our color conversion, and the other settings need our observer. If a scroll bar notification breaks, look at `ScrollbarPreferencesMac.mm`. |
+| `Downloads::active_progress()` | Rust already has the list of downloads. A callback for Ladybird's `downloads_button_state()` would be more code than the function. |
+| `Places::history_page_received_message`, `DownloadsPage.cpp` | Ladybird's `HistoryPage.cpp` and `DownloadsPage.cpp` need its Qt `Application` and its Hub process. Our downloads page also lists the downloads of earlier runs. Step 4 compares them. |
+
 ## 8. Commit
 
 Commit the submodule with the bridge's fixes, so every commit builds. A fix that changes the bridge's C interface
@@ -189,5 +206,6 @@ git log --no-merges --format='%s' OLD..NEW                                      
   name a large internal change in one line only when users feel it, such as a new memory allocator.
 - **Gaps**: every gap that step 7 found, most important first: the feature, its commit, what users get without it,
   and what supporting it would take. Then ask the user which ones to add.
+- **Code to replace**: each part in step 7's table whose reason to stay is gone. Leave this out when there is none.
 - **Still waiting on Ladybird**: the issues in docs/ladybird-notes.md that are still open, and the ones the update
   fixed.
