@@ -53,7 +53,9 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
   `bridge/Engine.cpp` subclasses `WebView::Application`. Renamed hooks, changed signatures and new pure virtual
   functions there break the bridge first.
 - `bridge/bridge.cmake` compiles some files of `UI/Qt/` that need no Qt into the bridge. A change to their interface,
-  or a new use of Qt in them, breaks the bridge.
+  or a new use of Qt in them, breaks the bridge. `ExternalURLHandler.cpp` and `ExternalURLActivationToken.cpp` are
+  compiled only on Linux, so a macOS build does not show a break there. The second file uses Qt only under
+  `LADYBIRD_HAS_WAYLAND_ACTIVATION`, which the bridge does not define.
 - `bridge/TabHistories.cpp` creates the tables that `UI/Qt/SessionHistorySnapshotStorage.cpp` uses, as
   `UI/Qt/SessionStore.cpp`'s migrations leave them. When `git diff OLD NEW -- UI/Qt/SessionStore.cpp` shows changes to
   those tables, add a migration to `TabHistories.cpp` for each. Existing profiles keep the old tables, and the bridge

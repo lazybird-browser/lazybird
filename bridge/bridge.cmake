@@ -37,13 +37,14 @@ if (APPLE)
 else()
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
-        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerGIO.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsFreedesktop.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesNone.cpp"
+        "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLActivationToken.cpp"
+        "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLHandler.cpp"
     )
 endif()
 add_library(lazybird_bridge SHARED ${lazybird_bridge_sources} ${lazybird_bridge_platform_sources})
@@ -73,7 +74,7 @@ if (APPLE)
     target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit")
 else()
     find_package(PkgConfig REQUIRED)
-    pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0)
+    pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
     target_link_libraries(lazybird_bridge PRIVATE PkgConfig::LAZYBIRD_GIO)
 endif()
 

@@ -24,6 +24,7 @@
 #include <LibWebView/URL.h>
 #include <LibWebView/WebContentPage.h>
 #include <UI/Qt/DownloadPresentation.h>
+#include <UI/Qt/ExternalURLHandler.h>
 
 #include "Clipboard.h"
 #include "Engine.h"
@@ -1032,7 +1033,12 @@ void Engine::did_clear_history_since(UnixDateTime since) const
 
 void Engine::resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandlerCallback callback) const
 {
+#if defined(AK_OS_LINUX)
+    // A link that this browser would open itself stays in it. This ID is the APP_ID of script/bundle-linux.
+    Ladybird::resolve_external_url_handler(url, "com.lazybirdbrowser.Lazybird"_string, move(callback));
+#else
     Lazybird::resolve_external_url_handler(url, move(callback));
+#endif
 }
 
 void Engine::open_devtools()
@@ -1147,6 +1153,9 @@ void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
 
 void Engine::did_start()
 {
+#if defined(AK_OS_LINUX)
+    Ladybird::initialize_external_url_handler(Core::EventLoop::current());
+#endif
     browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls); };
     browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
 
