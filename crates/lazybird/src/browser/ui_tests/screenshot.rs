@@ -1,4 +1,7 @@
-use gpui::{ClipboardEntry, Modifiers, Pixels, Platform as _, Point, TestAppContext, point, px};
+use gpui::{
+    ClipboardEntry, ClipboardKind, Modifiers, Pixels, Platform as _, Point, TestAppContext, point,
+    px,
+};
 use serde_json::Value;
 
 use super::BrowserTest;
@@ -123,7 +126,7 @@ impl BrowserTest {
         let item = self
             .cx
             .platform()
-            .read_from_clipboard()
+            .read_clipboard(ClipboardKind::Standard)
             .expect("something was copied");
         match item.entries() {
             [ClipboardEntry::Image(image)] => image.bytes.clone(),

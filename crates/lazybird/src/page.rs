@@ -371,6 +371,13 @@ pub fn page(
                             ),
                             false,
                         ),
+                        ScrollDelta::Pages(delta) => (
+                            (
+                                -delta.x * bounds.size.width.as_f32(),
+                                -delta.y * bounds.size.height.as_f32(),
+                            ),
+                            false,
+                        ),
                     };
                     let (x, y) = to_device(event.position);
                     engine.mouse_event(

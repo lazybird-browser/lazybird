@@ -30,8 +30,8 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 
 - Don't edit `third_party/ladybird`. Ladybird is an unchanged submodule; work around it in
   `bridge/`.
-- Changes to `third_party/gpui-component` are kept few, and each is marked with a `LAZYBIRD:`
-  comment saying why.
+- Changes to `third_party/gpui-component` and `third_party/gpui-base` are kept few, and each is
+  marked with a `LAZYBIRD:` comment saying why.
 - Don't change the CMake version in `mise.toml`: vcpkg then rebuilds every Ladybird dependency.
 - A new file in `bridge/` must be added to the source list in `bridge/bridge.cmake`.
 

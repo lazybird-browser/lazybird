@@ -39,8 +39,8 @@ Ladybird build, or from the app bundle.
   - `browser.rs` and `browser/` are a browser window and its parts. `tabs/`, `sidebar/`, `extensions/`, `prompts/` and
     `screenshot/` hold the larger ones, and `scripts/` the scripts that Lazybird runs in pages.
   - `key_bindings.rs` and `menu_bar.rs` have the app's shortcuts and menus.
-- **`third_party/gpui-component`**: a copy of Longbridge's component library, with the few changes
-  Lazybird needs marked `LAZYBIRD:`.
+- **`third_party/gpui-component`** and **`third_party/gpui-base`**: copies of Longbridge's component
+  library and the crate it is built on, with the few changes Lazybird needs marked `LAZYBIRD:`.
 - **`website/`**: the public website, an Astro site with Starlight, deployed to Cloudflare. It is
   separate from the app: nothing in the build uses it.
 

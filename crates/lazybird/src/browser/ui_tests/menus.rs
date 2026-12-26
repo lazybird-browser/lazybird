@@ -1,4 +1,4 @@
-use gpui::{MenuItem, Platform as _, TestAppContext};
+use gpui::{ClipboardKind, MenuItem, Platform as _, TestAppContext};
 
 use super::BrowserTest;
 use crate::{
@@ -323,7 +323,7 @@ fn the_browser_menu_copies_the_system_info(cx: &mut TestAppContext) {
     let info = test
         .cx
         .platform()
-        .read_from_clipboard()
+        .read_clipboard(ClipboardKind::Standard)
         .and_then(|item| item.text())
         .expect("text was copied");
     let parts: Vec<&str> = info.split(" | ").collect();

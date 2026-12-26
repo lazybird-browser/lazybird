@@ -1,4 +1,4 @@
-use gpui::{ClipboardItem, Window, prelude::*};
+use gpui::{ClipboardItem, ClipboardKind, Window, prelude::*};
 
 use super::{
     Browser, CloseDevTools, CloseTab, CopySystemInfo, FocusLocation, GoBack, GoForward, NewTab,
@@ -147,7 +147,7 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         let info = crate::system_info::system_info(window, cx);
-        cx.write_to_clipboard(ClipboardItem::new_string(info));
+        cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(info));
         self.show_notice("Copied the system info", None, window, cx);
     }
 

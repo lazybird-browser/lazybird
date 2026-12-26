@@ -13,10 +13,10 @@ use std::{
 
 use anyhow::{Context as _, Result};
 use gpui::{
-    AnyElement, Bounds, ClipboardItem, Context, CursorStyle, DispatchPhase, FocusHandle, Hsla,
-    Image, ImageFormat, ImageFrame, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, Pixels, Point, RenderImage, Window, canvas, div, hsla, img, point, prelude::*,
-    px, size,
+    AnyElement, Bounds, ClipboardItem, ClipboardKind, Context, CursorStyle, DispatchPhase,
+    FocusHandle, Hsla, Image, ImageFormat, ImageFrame, KeyDownEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, Window, canvas, div, hsla, img,
+    point, prelude::*, px, size,
 };
 use gpui_component::{
     Icon,
@@ -531,10 +531,10 @@ impl Browser {
             let result = encoded.await;
             this.update_in(cx, |this, window, cx| match result {
                 Ok(png) => {
-                    cx.write_to_clipboard(ClipboardItem::new_image(&Image::from_bytes(
-                        ImageFormat::PNG,
-                        png,
-                    )));
+                    cx.write_clipboard(
+                        ClipboardKind::Standard,
+                        ClipboardItem::new_image(&Image::from_bytes(ImageFormat::PNG, png)),
+                    );
                     this.show_notice("Copied the screenshot", None, window, cx);
                 }
                 Err(error) => {

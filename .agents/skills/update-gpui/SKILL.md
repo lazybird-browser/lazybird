@@ -14,8 +14,10 @@ Lazybird's UI is GPUI plus Longbridge's gpui-component. They are pinned in two w
 - **gpui-component** is a copy of its crates.io release in `third_party/gpui-component`, which `[patch.crates-io]`
   points to. It is not a submodule: it is committed source. The copy differs from the release in a few places, each
   marked with a `LAZYBIRD:` comment: changes for GPUI's main branch, which the release isn't written against, and
-  additions to its menu that Lazybird's `<select>` popups use. The crates it comes with (`gpui-base`,
-  `gpui-kit-assets`, `gpui-component-macros`) come from crates.io unchanged, at the versions in `Cargo.lock`.
+  additions to its menu that Lazybird's `<select>` popups use. The crates it comes with (`gpui-kit-assets`,
+  `gpui-component-macros`) come from crates.io unchanged, at the versions in `Cargo.lock`.
+- **gpui-base**, which gpui-component is built on, is a copy of the same kind in `third_party/gpui-base`. It is there
+  only for GPUI's `main`: since `520ce4d7`, `ScrollDelta` has pages and `pixel_delta` takes the viewport's size.
 
 ## 1. See where the pins are
 
@@ -42,8 +44,9 @@ offer to pin that release in place of `main`:
 - Pin the release's tag (as `v0.4.0`) in the same `rev`s, or use the crates.io release and delete the GPUI lines in
   `[patch.crates-io]`.
 - When gpui-component's newest release is written against that GPUI release (`status.sh` prints which), the copy's
-  `LAZYBIRD:` changes for GPUI's `main` (in `time_field.rs` and the `deprecated` lint) are not needed. If the menu
-  changes are also gone, delete `third_party/gpui-component` and its patch line, and use the crates.io crate.
+  `LAZYBIRD:` changes for GPUI's `main` (in `time_field.rs`, `scroll_mask.rs` and the `deprecated` lint) and the copy of
+  gpui-base are not needed. If the menu changes are also gone, delete `third_party/gpui-component` and its patch line,
+  and use the crates.io crate.
 - Delete `main-only-fixes.txt` and this section, or keep in it only the fixes the release still does not have.
 
 When Lazybird starts to need a fix that is only on `main`, add it to `main-only-fixes.txt`.
@@ -75,11 +78,14 @@ GPUI keeps a deprecated alias of a renamed API for one release. The copy of gpui
 
 ```sh
 sh .agents/skills/update-gpui/refresh-gpui-component.sh NEW_VERSION
+sh .agents/skills/update-gpui/refresh-gpui-component.sh NEW_VERSION gpui-base
 ```
+
+When the new gpui-base builds unchanged with the pinned GPUI, delete `third_party/gpui-base` and its patch line instead.
 
 The script downloads the old and the new release from crates.io, takes Lazybird's changes as the difference between the
 copy's `src/` and the old release, replaces the copy with the new release, and applies the changes to it again. It
-leaves a `.rej` file next to each file a change didn't apply to, keeps the changes in `third_party/gpui-component.patch`,
+leaves a `.rej` file next to each file a change didn't apply to, keeps the changes in `third_party/CRATE.patch`,
 and prints the `LAZYBIRD:` sections of the old `Cargo.toml`, which it doesn't apply.
 
 Then:
@@ -91,7 +97,7 @@ Then:
 - Bump `gpui-component`, `gpui-kit-assets` and their versions in `[workspace.dependencies]`, and run `cargo update -p
   gpui-component -p gpui-base -p gpui-kit-assets -p gpui-component-macros`. Keep `default-features = false` and the
   `gpui-pre` feature: Lazybird uses the components built on GPUI, not gpui-fast.
-- Delete `third_party/gpui-component.patch` once the copy builds.
+- Delete the `third_party/*.patch` files once the copies build.
 - Keep the changes in the copy few. A change Lazybird needs that other users of gpui-component would want, such as a
   bug fix, is worth offering to Longbridge (`https://github.com/longbridge/gpui-kit`, the `crates/component`
   directory), and the `LAZYBIRD:` comment then links to it.

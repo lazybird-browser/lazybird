@@ -2,7 +2,7 @@
 
 use gpui::{EntityInputHandler as _, TestAppContext};
 
-use super::BrowserTest;
+use super::{BrowserTest, is_key_press};
 use crate::engine::{Command, EngineEvent, InputMethodState, TabId};
 
 fn text_commands(commands: Vec<Command>) -> Vec<Command> {
@@ -11,11 +11,8 @@ fn text_commands(commands: Vec<Command>) -> Vec<Command> {
         .filter(|command| {
             matches!(
                 command,
-                Command::SetMarkedText { .. }
-                    | Command::CommitText { .. }
-                    | Command::UnmarkText(_)
-                    | Command::KeyEvent { .. }
-            )
+                Command::SetMarkedText { .. } | Command::CommitText { .. } | Command::UnmarkText(_)
+            ) || is_key_press(command)
         })
         .collect()
 }

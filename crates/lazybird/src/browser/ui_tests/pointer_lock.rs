@@ -84,14 +84,14 @@ fn escape_gives_the_pointer_back_without_the_page_seeing_the_key(cx: &mut TestAp
     // to the engine once, not again through the page.
     assert_eq!(
         test.commands(),
-        vec![Command::KeyEvent {
+        [KeyEventKind::Down, KeyEventKind::Up].map(|kind| Command::KeyEvent {
             tab,
-            kind: KeyEventKind::Down,
+            kind,
             key: "escape".into(),
             text: None,
             modifiers: 0,
             repeat: false,
-        }]
+        })
     );
     assert!(!test.shows("pointer-lock-notice"));
     test.send(unlock(tab));

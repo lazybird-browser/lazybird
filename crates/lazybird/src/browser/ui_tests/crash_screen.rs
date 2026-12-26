@@ -1,6 +1,6 @@
 use gpui::TestAppContext;
 
-use super::BrowserTest;
+use super::{BrowserTest, is_key_press};
 use crate::engine::{
     AuthenticationRequest, Command, Dialog, DialogKind, DialogSpeaker, EngineEvent,
     ExternalUrlRequest, PageCrash, PasskeyAnswer, PasskeyPrompt, PasskeyStep, TabId,
@@ -61,11 +61,7 @@ fn the_keyboard_reloads_a_crashed_page_and_types_nothing_in_it(cx: &mut TestAppC
     test.send(crashed(tab));
     test.keys("a enter");
     let commands = test.commands();
-    assert!(
-        !commands
-            .iter()
-            .any(|command| matches!(command, Command::KeyEvent { .. }))
-    );
+    assert!(!commands.iter().any(is_key_press));
     assert_eq!(reloads(commands), [tab]);
 }
 

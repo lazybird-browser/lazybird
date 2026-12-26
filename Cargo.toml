@@ -17,10 +17,10 @@ env_logger = "0.11"
 # Theme extensions come from Zed's extension API as gzipped tar archives.
 flate2 = "1.1.11"
 futures = "0.3.34"
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
 # `runtime_shaders` compiles GPUI's Metal shaders when the app starts. So the build needs no Metal toolchain. On Linux,
 # GPUI has no display backend unless a feature names it, and then it runs without windows.
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb", features = [
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba", features = [
     "font-kit",
     "runtime_shaders",
     "wayland",
@@ -73,22 +73,24 @@ ureq = "3.6.0"
 # the build has only one GPUI, and the components are elements of Lazybird's GPUI. The pinned commit has fixes to native
 # views that the release does not have.
 [patch.crates-io]
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
 # gpui-component 1.1.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
 gpui-component = { path = "third_party/gpui-component" }
-gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
+# gpui-base 1.1.0, which gpui-component is built on, with such changes too.
+gpui-base = { path = "third_party/gpui-base" }
+gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
 
-gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
-gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "3a887c8b1ecff68d0783a5383626f877ffda44fb" }
+gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
+gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "9b5c8f975d1888f4d4c343af726f7a463d027bba" }
 
 [profile.dev]
 # Without optimizations, GPUI is too slow to use. Also, the shell copies the frames of a page each time the page paints.

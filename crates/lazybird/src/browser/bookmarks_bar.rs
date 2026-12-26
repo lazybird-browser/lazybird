@@ -488,7 +488,10 @@ impl Browser {
                     Entry::item(
                         "Copy Link",
                         on_browser(&browser, move |_, _, cx| {
-                            cx.write_to_clipboard(gpui::ClipboardItem::new_string(url.clone()))
+                            cx.write_clipboard(
+                                gpui::ClipboardKind::Standard,
+                                gpui::ClipboardItem::new_string(url.clone()),
+                            )
                         }),
                     ),
                     edit("Edit\u{2026}"),

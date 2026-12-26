@@ -11,7 +11,8 @@ pub(super) mod strip;
 use std::rc::Rc;
 
 use gpui::{
-    AnyElement, ClipboardItem, Context, SharedString, WeakEntity, Window, div, prelude::*, px,
+    AnyElement, ClipboardItem, ClipboardKind, Context, SharedString, WeakEntity, Window, div,
+    prelude::*, px,
 };
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
@@ -197,7 +198,12 @@ impl Browser {
                 "Copy Link",
                 on_browser(&browser, {
                     let url = url.clone();
-                    move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(url.clone()))
+                    move |_, _, cx| {
+                        cx.write_clipboard(
+                            ClipboardKind::Standard,
+                            ClipboardItem::new_string(url.clone()),
+                        )
+                    }
                 }),
             )
             .enabled(!url.is_empty()),

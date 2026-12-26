@@ -2,9 +2,9 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui::{
-    App, AppContext as _, BorrowAppContext as _, Bounds, ClipboardItem, Entity, Global, Image,
-    ImageFormat, SharedString, Task, TitlebarOptions, WindowBounds, WindowHandle, WindowOptions,
-    point, px, size,
+    App, AppContext as _, BorrowAppContext as _, Bounds, ClipboardItem, ClipboardKind, Entity,
+    Global, Image, ImageFormat, SharedString, Task, TitlebarOptions, WindowBounds, WindowHandle,
+    WindowOptions, point, px, size,
 };
 
 use crate::{
@@ -971,17 +971,22 @@ impl Hub {
                 }
             }
             EngineEvent::ReadClipboard(request) => {
-                let text = cx.read_from_clipboard().and_then(|item| item.text());
+                let text = cx
+                    .read_clipboard(ClipboardKind::Standard)
+                    .and_then(|item| item.text());
                 if let Some(engine) = &Self::global(cx).engine {
                     engine.clipboard_read(request, text.as_deref());
                 }
             }
-            EngineEvent::WriteClipboard(content) => cx.write_to_clipboard(match content {
-                ClipboardContent::Text(text) => ClipboardItem::new_string(text),
-                ClipboardContent::Png(png) => {
-                    ClipboardItem::new_image(&Image::from_bytes(ImageFormat::PNG, png))
-                }
-            }),
+            EngineEvent::WriteClipboard(content) => cx.write_clipboard(
+                ClipboardKind::Standard,
+                match content {
+                    ClipboardContent::Text(text) => ClipboardItem::new_string(text),
+                    ClipboardContent::Png(png) => {
+                        ClipboardItem::new_image(&Image::from_bytes(ImageFormat::PNG, png))
+                    }
+                },
+            ),
             EngineEvent::DownloadRemoved(id) => {
                 let downloads = Self::global(cx).downloads.clone();
                 downloads.update(cx, |downloads, cx| downloads.remove(id, cx));

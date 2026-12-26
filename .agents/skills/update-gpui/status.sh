@@ -45,7 +45,9 @@ locked() {
 for crate in gpui-component gpui-base gpui-kit-assets gpui-component-macros; do
     printf "%-22s in use %-8s newest %s\n" "$crate" "$(locked "$crate")" "$(newest "$crate")"
 done
-copy=$(awk -F'"' '/^version = / { print $2; exit }' third_party/gpui-component/Cargo.toml)
-echo
-echo "third_party/gpui-component is gpui-component $copy, with these changes of Lazybird's:"
-grep -rn "LAZYBIRD:" third_party/gpui-component --include=*.rs --include=*.toml | sed 's/^/  /'
+for crate in gpui-component gpui-base; do
+    copy=$(awk -F'"' '/^version = / { print $2; exit }' "third_party/$crate/Cargo.toml")
+    echo
+    echo "third_party/$crate is $crate $copy, with these changes of Lazybird's:"
+    grep -rn "LAZYBIRD:" "third_party/$crate" --include=*.rs --include=*.toml | sed 's/^/  /'
+done

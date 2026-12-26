@@ -47,13 +47,15 @@ mod welcome;
 use std::{sync::Arc, time::Duration};
 
 use gpui::{
-    App, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, TestBackgroundExecutorExt as _,
-    VisualTestContext, WindowHandle,
+    App, Bounds, Modifiers, MouseButton, Pixels, TestAppContext, VisualTestContext, WindowHandle,
 };
 
 use super::{Browser, Privacy, WindowContents, page_popups::Entry};
 use crate::{
-    engine::{Command, Engine, EngineEvent, Frame, PageAddress, Recorder, TabId, TabSettings},
+    engine::{
+        Command, Engine, EngineEvent, Frame, KeyEventKind, PageAddress, Recorder, TabId,
+        TabSettings,
+    },
     hub::Hub,
 };
 
@@ -68,6 +70,17 @@ pub(super) struct BrowserTest {
     cx: VisualTestContext,
     window: WindowHandle<Browser>,
     recorder: Arc<Recorder>,
+}
+
+/// Whether the page gets the press of a key. The release of a key that the browser used still reaches the page.
+fn is_key_press(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::KeyEvent {
+            kind: KeyEventKind::Down,
+            ..
+        }
+    )
 }
 
 impl BrowserTest {
@@ -473,7 +486,7 @@ impl BrowserTest {
 
     /// Advances the test clock, so timers fire. No real time passes.
     pub fn wait(&mut self, duration: Duration) {
-        self.cx.background_executor().advance_clock(duration);
+        self.cx.advance_clock(duration);
         self.cx.run_until_parked_with_frame();
     }
 

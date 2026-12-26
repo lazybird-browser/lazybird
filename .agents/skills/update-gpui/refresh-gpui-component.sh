@@ -1,14 +1,15 @@
 #!/bin/sh
 set -e
 version="$1"
-[ -n "$version" ] || { echo "usage: $0 <version>" >&2; exit 2; }
+crate="${2:-gpui-component}"
+[ -n "$version" ] || { echo "usage: $0 <version> [gpui-component | gpui-base]" >&2; exit 2; }
 cd "$(git rev-parse --show-toplevel)"
-copy=third_party/gpui-component
+copy=third_party/$crate
 old=$(awk -F'"' '/^version = / { print $2; exit }' "$copy/Cargo.toml")
 work=$(mktemp -d)
 
 fetch() {
-    curl -sfL -A lazybird-update-gpui "https://static.crates.io/crates/gpui-component/gpui-component-$1.crate" |
+    curl -sfL -A lazybird-update-gpui "https://static.crates.io/crates/$crate/$crate-$1.crate" |
         tar xz -C "$work"
 }
 fetch "$old"
@@ -16,14 +17,14 @@ fetch "$version"
 
 mkdir -p "$work/lazybird" && cp -R "$copy/src" "$work/lazybird/src"
 # diff exits with 1 when the trees differ. Here they always differ.
-(cd "$work" && diff -ruN "gpui-component-$old/src" lazybird/src > changes.patch) || true
-echo "Lazybird's changes to gpui-component $old: $(grep -c '^+++ ' "$work/changes.patch") files"
+(cd "$work" && diff -ruN "$crate-$old/src" lazybird/src > changes.patch) || true
+echo "Lazybird's changes to $crate $old: $(grep -c '^+++ ' "$work/changes.patch") files"
 cp "$work/changes.patch" "$copy.patch"
 
 grep -n -A3 "LAZYBIRD:" "$copy/Cargo.toml" > "$work/cargo-toml-changes.txt" || true
 
 rm -rf "$copy"
-cp -R "$work/gpui-component-$version" "$copy"
+cp -R "$work/$crate-$version" "$copy"
 rm -f "$copy/Cargo.lock"
 (cd "$copy" && patch -p1 --forward --batch -i "$work/changes.patch" < /dev/null) || echo "Some changes didn't apply: see the *.rej files"
 echo
