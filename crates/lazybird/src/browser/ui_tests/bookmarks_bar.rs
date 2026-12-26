@@ -479,3 +479,26 @@ fn a_bookmark_shows_its_icon_once_the_engine_sent_it(cx: &mut TestAppContext) {
     assert!(test.shows("bookmark-0"));
     assert!(!test.shows("bookmark-icon-0"));
 }
+
+#[gpui::test]
+fn a_folder_s_menu_shows_the_icons_of_its_bookmarks(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.click("bookmark-1");
+    assert!(test.shows("bookmark-row-b"));
+    assert!(!test.shows("bookmark-row-icon-b"));
+    test.keys("escape");
+
+    test.send(EngineEvent::BookmarkIcon {
+        hash: "icon of b".into(),
+        icon: Arc::new(Image::from_bytes(ImageFormat::PNG, Vec::new())),
+    });
+    test.click("bookmark-1");
+    let row = test.find("bookmark-row-b").unwrap();
+    let icon = test.find("bookmark-row-icon-b").expect("the icon shows");
+    assert!(row.contains(&icon.origin));
+    assert_eq!(icon.center().y, row.center().y);
+
+    let folder = test.find("bookmark-row-g").unwrap();
+    assert_eq!(row.size.height, px(30.));
+    assert_eq!(folder.size, row.size);
+}

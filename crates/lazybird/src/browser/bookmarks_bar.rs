@@ -21,12 +21,14 @@ use super::{
     tabs::on_browser,
 };
 use crate::{
-    bookmarks::{BookmarkId, BookmarkNode},
+    bookmarks::{BookmarkId, BookmarkNode, Bookmarks},
     engine::ShowBookmarksBar,
     theme::Theme,
 };
 
 pub const BOOKMARKS_BAR_HEIGHT: f32 = 30.;
+const BOOKMARK_ICON_SIZE: Pixels = px(14.);
+const FOLDER_MENU_ROW_HEIGHT: Pixels = px(30.);
 const BAR_SLIDE: Duration = Duration::from_millis(180);
 
 #[derive(Clone, Copy)]
@@ -56,6 +58,76 @@ pub struct DraggedBookmark {
     id: BookmarkId,
     title: SharedString,
     theme: Theme,
+}
+
+/// The icon of the page or the folder. A page whose icon the engine didn't send shows the first letter of its title.
+fn bookmark_icon(
+    node: &BookmarkNode,
+    bookmarks: &Bookmarks,
+    image_selector: String,
+    theme: Theme,
+) -> AnyElement {
+    let icon_hash = match node {
+        BookmarkNode::Folder { .. } => {
+            return Icon::new(IconName::Folder)
+                .size(BOOKMARK_ICON_SIZE)
+                .text_color(theme.muted_text)
+                .into_any_element();
+        }
+        BookmarkNode::Bookmark { icon_hash, .. } => icon_hash,
+    };
+    if let Some(icon) = icon_hash.as_ref().and_then(|hash| bookmarks.icon(hash)) {
+        return img(icon)
+            .debug_selector(move || image_selector)
+            .size(BOOKMARK_ICON_SIZE)
+            .flex_none()
+            .into_any_element();
+    }
+    let initial: SharedString = node
+        .label()
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .map(|c| c.to_uppercase().to_string())
+        .unwrap_or_else(|| "\u{2022}".into())
+        .into();
+    div()
+        .size(BOOKMARK_ICON_SIZE)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_sm()
+        .bg(theme.hover)
+        .text_color(theme.muted_text)
+        .text_size(px(9.))
+        .child(initial)
+        .into_any_element()
+}
+
+/// Makes the row of a folder's menu taller, with a place for the icon before its label.
+fn folder_menu_row(row: Stateful<Div>, icon: Option<AnyElement>) -> Stateful<Div> {
+    // The menu sets the height of an item's row after this, so only the minimum height changes it. A submenu's label
+    // fills its row, which needs the height.
+    row.h(FOLDER_MENU_ROW_HEIGHT)
+        .min_h(FOLDER_MENU_ROW_HEIGHT)
+        .child(
+            div()
+                .size(BOOKMARK_ICON_SIZE)
+                .flex_none()
+                .self_center()
+                .mr_1()
+                .children(icon),
+        )
+}
+
+/// An entry that is not a bookmark, in line with the bookmarks of the same menu.
+fn entry_beside_bookmarks(entry: Entry) -> Entry {
+    match entry {
+        Entry::Item { .. } => {
+            Entry::Decorated(Box::new(entry), Rc::new(|row| folder_menu_row(row, None)))
+        }
+        entry => entry,
+    }
 }
 
 impl Render for DraggedBookmark {
@@ -476,12 +548,16 @@ impl Browser {
             self.folder_entries(&items, cx)
         };
         // Leave out the "Show Bookmarks Bar" submenu, because there is no bar here.
-        entries.extend(
-            self.bar_menu_entries(None, cx)
-                .into_iter()
-                .take_while(|entry| !matches!(entry, Entry::Submenu(..))),
-        );
-        entries.push(self.all_bookmarks_entry(cx));
+        let commands = self
+            .bar_menu_entries(None, cx)
+            .into_iter()
+            .take_while(|entry| !matches!(entry, Entry::Submenu(..)))
+            .chain([self.all_bookmarks_entry(cx)]);
+        if items.is_empty() {
+            entries.extend(commands);
+        } else {
+            entries.extend(commands.map(entry_beside_bookmarks));
+        }
         self.show_chrome_menu_anchored(entries, position, anchor, px(220.), window, cx);
     }
 
@@ -502,17 +578,26 @@ impl Browser {
     }
 
     /// The menu closes when the drag starts, as it can cover the bar's place for the drop.
-    fn draggable_entry(&self, node: &BookmarkNode, entry: Entry, cx: &mut Context<Self>) -> Entry {
+    fn bookmark_entry(&self, node: &BookmarkNode, entry: Entry, cx: &mut Context<Self>) -> Entry {
         let browser = cx.entity().downgrade();
         let dragged = DraggedBookmark {
             id: node.id().clone(),
             title: node.label(),
             theme: self.theme,
         };
+        let bookmarks = self.bookmarks.clone();
+        let node = node.clone();
         let decorator = move |row: Stateful<Div>| {
             let browser = browser.clone();
             let id = dragged.id.clone();
-            row.debug_selector(move || format!("bookmark-row-{}", id.0))
+            let icon = bookmark_icon(
+                &node,
+                &bookmarks.borrow(),
+                format!("bookmark-row-icon-{}", id.0),
+                dragged.theme,
+            );
+            folder_menu_row(row, Some(icon))
+                .debug_selector(move || format!("bookmark-row-{}", id.0))
                 .on_drag(dragged.clone(), move |dragged, _, window, cx| {
                     let browser = browser.clone();
                     window.defer(cx, move |window, cx| {
@@ -549,7 +634,7 @@ impl Browser {
                         Entry::Submenu(child.label(), self.folder_entries(children, cx))
                     }
                 };
-                self.draggable_entry(child, entry, cx)
+                self.bookmark_entry(child, entry, cx)
             })
             .collect();
         if entries.is_empty() {
@@ -563,14 +648,14 @@ impl Browser {
                 })
                 .collect();
             entries.push(Entry::Separator);
-            entries.push(Entry::item(
+            entries.push(entry_beside_bookmarks(Entry::item(
                 "Open All in Tabs",
                 on_browser(&browser, move |this, window, cx| {
                     for url in &urls {
                         this.open_tab(url, window, cx);
                     }
                 }),
-            ));
+            )));
         }
         entries
     }
@@ -829,42 +914,12 @@ impl Browser {
     ) -> AnyElement {
         let id = node.id().clone();
         let title = node.label();
-        let icon: AnyElement = match node {
-            BookmarkNode::Folder { .. } => Icon::new(IconName::Folder)
-                .size(px(14.))
-                .text_color(theme.muted_text)
-                .into_any_element(),
-            BookmarkNode::Bookmark { icon_hash, .. } => match icon_hash
-                .as_ref()
-                .and_then(|hash| self.bookmarks.borrow().icon(hash))
-            {
-                Some(icon) => img(icon)
-                    .debug_selector(move || format!("bookmark-icon-{index}"))
-                    .size(px(14.))
-                    .flex_none()
-                    .into_any_element(),
-                None => {
-                    let initial: SharedString = title
-                        .chars()
-                        .find(|c| c.is_alphanumeric())
-                        .map(|c| c.to_uppercase().to_string())
-                        .unwrap_or_else(|| "\u{2022}".into())
-                        .into();
-                    div()
-                        .size(px(14.))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_sm()
-                        .bg(theme.hover)
-                        .text_color(theme.muted_text)
-                        .text_size(px(9.))
-                        .child(initial)
-                        .into_any_element()
-                }
-            },
-        };
+        let icon = bookmark_icon(
+            node,
+            &self.bookmarks.borrow(),
+            format!("bookmark-icon-{index}"),
+            theme,
+        );
         let takes_drop = self.bookmarks_bar.drop_hint == Some(BookmarkDrop::IntoFolder(id.clone()));
         let url = match node {
             BookmarkNode::Bookmark { url, .. } => Some(url.to_string()),
