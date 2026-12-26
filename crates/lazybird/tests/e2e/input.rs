@@ -371,8 +371,7 @@ fn the_page_sets_the_cursor_over_it() {
         ),
     ] {
         let center = browser.page_rect(selector).center();
-        browser.mouse("move", center, json!({}));
-        browser.wait_for(&format!("the cursor over {selector}"), |state| {
+        browser.hover_until(&format!("the cursor over {selector}"), center, |state| {
             state["tabs"][0]["cursor"] == expected
         });
     }

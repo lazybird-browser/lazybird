@@ -458,6 +458,30 @@ impl Browser {
         ));
     }
 
+    /// Holds the pointer at the position until the state is as expected. The real pointer also moves over the window,
+    /// and each of its moves replaces the test's. So this sends the move again each time it looks at the state.
+    pub fn hover_until(
+        &mut self,
+        what: &str,
+        position: (f64, f64),
+        done: impl Fn(&Value) -> bool,
+    ) -> Value {
+        let started = Instant::now();
+        loop {
+            self.mouse("move", position, json!({}));
+            let state = self.state();
+            if done(&state) {
+                return state;
+            }
+            assert!(
+                started.elapsed() < TIMEOUT,
+                "timed out waiting for {what}: {state:#}\n{}",
+                self.log_tail()
+            );
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
     /// `selector` is a CSS selector in the page of the active tab. This first scrolls the element to the middle of the
     /// view. The result is in points, from the top left of the window.
     pub fn page_rect(&mut self, selector: &str) -> Rect {

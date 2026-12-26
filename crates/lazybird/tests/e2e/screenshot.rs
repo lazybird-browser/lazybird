@@ -143,13 +143,22 @@ fn a_click_selects_an_element_of_the_page() {
         ),
         ("the parent of a tiny element", at(93., 113.), card),
     ] {
-        browser.mouse("move", position, json!({}));
-        browser.wait_for(what, |state| is(&state["screenshot"]["element"], expected));
+        browser.hover_until(what, position, |state| {
+            is(&state["screenshot"]["element"], expected)
+        });
     }
-    browser.mouse("click", at(93., 113.), json!({}));
-    browser.wait_for("the element to be selected", |state| {
-        is(&state["screenshot"]["selection"], card)
+    // The real pointer can move between the hover and the click, and then the click selects nothing.
+    let selected = (0..20).any(|_| {
+        let state = browser.hover_until("the element to click", at(93., 113.), |state| {
+            is(&state["screenshot"]["element"], card) || is(&state["screenshot"]["selection"], card)
+        });
+        if is(&state["screenshot"]["selection"], card) {
+            return true;
+        }
+        browser.mouse("click", at(93., 113.), json!({}));
+        false
     });
+    assert!(selected, "a click selects the element");
 }
 
 const FRAMES: &str = "<!doctype html><title>Frames</title>\
