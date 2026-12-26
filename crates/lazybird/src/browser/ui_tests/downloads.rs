@@ -98,6 +98,29 @@ fn the_downloads_button_shows_the_downloads(cx: &mut TestAppContext) {
     assert!(!test.shows("downloads-panel"));
 }
 
+fn running_download(id: u64, downloaded_size: u64, total_size: Option<u64>) -> EngineEvent {
+    let EngineEvent::DownloadChanged(mut download) = new_download(id, DownloadStatus::InProgress)
+    else {
+        unreachable!()
+    };
+    download.downloaded_size = downloaded_size;
+    download.total_size = total_size;
+    EngineEvent::DownloadChanged(download)
+}
+
+#[gpui::test]
+fn a_download_of_unknown_size_leaves_the_progress_of_the_others(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(running_download(1, 70, None));
+    assert!(test.shows("downloads-button"));
+    assert!(!test.shows("downloads-progress"));
+
+    test.send(running_download(2, 50, Some(100)));
+    let bar = test.find("downloads-progress").unwrap();
+    let done = test.find("downloads-progress-done").unwrap();
+    assert_eq!(done.size.width, bar.size.width / 2.);
+}
+
 #[gpui::test]
 fn the_browser_menu_opens_the_downloads_panel(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);

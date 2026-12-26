@@ -184,6 +184,7 @@ impl Browser {
             .when_some(progress.flatten(), |this, progress| {
                 this.child(
                     div()
+                        .debug_selector(|| "downloads-progress".into())
                         .absolute()
                         .left(px(6.))
                         .bottom(px(3.))
@@ -193,6 +194,7 @@ impl Browser {
                         .bg(theme.border)
                         .child(
                             div()
+                                .debug_selector(|| "downloads-progress-done".into())
                                 .h_full()
                                 .w(gpui::relative(progress))
                                 .rounded_full()

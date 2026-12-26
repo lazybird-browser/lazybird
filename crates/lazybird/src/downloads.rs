@@ -113,23 +113,23 @@ impl Downloads {
         self.items.is_empty()
     }
 
-    /// `None` when no download runs. `Some(None)` when a running download does not know its total size.
+    /// `None` when no download runs. `Some(None)` when no running download knows its total size. A download of unknown
+    /// size doesn't count toward the progress of the others.
     pub fn active_progress(&self) -> Option<Option<f32>> {
-        let active: Vec<&Download> = self
-            .items
-            .iter()
-            .filter(|item| item.status == DownloadStatus::InProgress)
-            .collect();
-        if active.is_empty() {
-            return None;
+        let mut is_active = false;
+        let mut downloaded = 0;
+        let mut total = 0;
+        for item in &self.items {
+            if item.status != DownloadStatus::InProgress {
+                continue;
+            }
+            is_active = true;
+            if let Some(size) = item.total_size {
+                downloaded += item.downloaded_size.min(size);
+                total += size;
+            }
         }
-        let total: Option<u64> = active.iter().map(|item| item.total_size).sum();
-        let downloaded: u64 = active.iter().map(|item| item.downloaded_size).sum();
-        Some(
-            total
-                .filter(|total| *total > 0)
-                .map(|total| (downloaded as f32 / total as f32).min(1.)),
-        )
+        is_active.then(|| (total > 0).then(|| downloaded as f32 / total as f32))
     }
 
     pub fn act(&self, id: u64, action: DownloadAction) {
