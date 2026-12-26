@@ -183,7 +183,7 @@ OwnPtr<TabHistories> TabHistories::open()
         auto database = TRY(Database::Database::create(WebView::Application::profile().paths().data, "lazybird-tab-histories"sv, { .foreign_keys = Database::Database::ForeignKeys::Yes }));
         if (TRY(migrate_schema(database)) != Database::MigrationOutcome::Success)
             return Error::from_string_literal("The database is of a newer version");
-        auto snapshot_statements = TRY(prepare_session_history_snapshot_statements(database));
+        auto snapshot_statements = TRY(Ladybird::prepare_session_history_snapshot_statements(database));
         Statements statements {
             .upsert_tab = TRY(database->prepare_statement("INSERT INTO SessionTabs (id, current_used_step_index) VALUES (:id, :current_used_step_index) ON CONFLICT (id) DO UPDATE SET current_used_step_index = excluded.current_used_step_index;"sv)),
             .select_tab = TRY(database->prepare_statement("SELECT current_used_step_index FROM SessionTabs WHERE id = :id;"sv)),
@@ -199,7 +199,7 @@ OwnPtr<TabHistories> TabHistories::open()
     return opened.release_value();
 }
 
-TabHistories::TabHistories(NonnullRefPtr<Database::Database> database, SessionHistorySnapshotStatements snapshot_statements, Statements statements)
+TabHistories::TabHistories(NonnullRefPtr<Database::Database> database, Ladybird::SessionHistorySnapshotStatements snapshot_statements, Statements statements)
     : m_database(move(database))
     , m_snapshot_statements(move(snapshot_statements))
     , m_statements(statements)
@@ -215,7 +215,7 @@ Optional<WebView::SessionHistorySnapshot> TabHistories::load(u64 key)
             return {}; }));
         if (!current_used_step_index.has_value() || *current_used_step_index < 0)
             return Optional<WebView::SessionHistorySnapshot> {};
-        return TRY(load_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key), static_cast<size_t>(*current_used_step_index)));
+        return TRY(Ladybird::load_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key), static_cast<size_t>(*current_used_step_index)));
     }();
     if (snapshot.is_error()) {
         warnln("Lazybird: Unable to read the history of a tab: {}", snapshot.error());
@@ -226,7 +226,7 @@ Optional<WebView::SessionHistorySnapshot> TabHistories::load(u64 key)
 
 void TabHistories::store(u64 key, WebView::SessionHistorySnapshot const& snapshot)
 {
-    if (validate_session_history_snapshot_storable(snapshot).is_error()) {
+    if (Ladybird::validate_session_history_snapshot_storable(snapshot).is_error()) {
         delete_tab(key);
         return;
     }
@@ -235,8 +235,8 @@ void TabHistories::store(u64 key, WebView::SessionHistorySnapshot const& snapsho
             TRY(bind("id"sv, static_cast<i64>(key)));
             return bind("current_used_step_index"sv, static_cast<i64>(snapshot.current_used_step_index));
         }));
-        TRY(delete_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key)));
-        return store_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key), snapshot);
+        TRY(Ladybird::delete_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key)));
+        return Ladybird::store_session_history_snapshot(*m_database, m_snapshot_statements, static_cast<i64>(key), snapshot);
     });
     if (stored.is_error())
         warnln("Lazybird: Unable to save the history of a tab: {}", stored.error());

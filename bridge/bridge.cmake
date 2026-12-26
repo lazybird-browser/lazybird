@@ -10,7 +10,6 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/PictureInPicture.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Places.cpp"
-    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SessionHistorySnapshotStorage.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/TabHistories.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/View.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewAccessibility.cpp"
@@ -20,6 +19,7 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewPermissions.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/lazybird_bridge.cpp"
     "${LADYBIRD_SOURCE_DIR}/UI/Qt/BookmarkStore.cpp"
+    "${LADYBIRD_SOURCE_DIR}/UI/Qt/SessionHistorySnapshotStorage.cpp"
 )
 if (APPLE)
     set(lazybird_bridge_platform_sources

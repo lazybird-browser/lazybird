@@ -12,8 +12,7 @@
 #include <AK/Span.h>
 #include <LibDatabase/Database.h>
 #include <LibWebView/SessionHistory.h>
-
-#include "SessionHistorySnapshotStorage.h"
+#include <UI/Qt/SessionHistorySnapshotStorage.h>
 
 namespace Lazybird {
 
@@ -39,12 +38,12 @@ private:
         Database::StatementID select_tab_keys;
     };
 
-    TabHistories(NonnullRefPtr<Database::Database>, SessionHistorySnapshotStatements, Statements);
+    TabHistories(NonnullRefPtr<Database::Database>, Ladybird::SessionHistorySnapshotStatements, Statements);
 
     void delete_tab(u64 key);
 
     NonnullRefPtr<Database::Database> m_database;
-    SessionHistorySnapshotStatements m_snapshot_statements;
+    Ladybird::SessionHistorySnapshotStatements m_snapshot_statements;
     Statements m_statements;
 };
 
