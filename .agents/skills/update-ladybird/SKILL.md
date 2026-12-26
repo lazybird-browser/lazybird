@@ -56,10 +56,10 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
   or a new use of Qt in them, breaks the bridge. `ExternalURLHandler.cpp` and `ExternalURLActivationToken.cpp` are
   compiled only on Linux, so a macOS build does not show a break there. The second file uses Qt only under
   `LADYBIRD_HAS_WAYLAND_ACTIVATION`, which the bridge does not define.
-- `bridge/TabHistories.cpp` creates the tables that `UI/Qt/SessionHistorySnapshotStorage.cpp` uses, as
-  `UI/Qt/SessionStore.cpp`'s migrations leave them. When `git diff OLD NEW -- UI/Qt/SessionStore.cpp` shows changes to
-  those tables, add a migration to `TabHistories.cpp` for each. Existing profiles keep the old tables, and the bridge
-  still builds without the migration.
+- `bridge/TabHistories.cpp` inserts rows in the `Sessions` and `SessionTabs` tables, which the migrations in
+  `UI/Qt/SessionStore.cpp` create. When `git diff OLD NEW -- UI/Qt/SessionStore.cpp` adds a required column to one of
+  them, or changes one that is there, change the inserts to match. The bridge still builds without that, and then tabs
+  come back without their histories.
 - `script/build-ladybird` calls Ladybird's build tooling in `Meta/ladybird.py`: `find_main_ladybird_source_dir`,
   `configure_build_env`, `validate_cmake_version` and `build_main`, and the platform, vcpkg and dependency helpers.
   A change to their names or arguments breaks `mise run ladybird` before any compiling.
