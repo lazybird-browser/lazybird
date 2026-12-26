@@ -19,14 +19,48 @@ Bookmarks::Bookmarks(LbCallbacks const& callbacks, Ladybird::BookmarkStore& stor
     , m_callbacks(callbacks)
     , m_store(store)
 {
+    update_autocomplete_bookmarks();
     send_to_shell();
 }
 
 void Bookmarks::bookmarks_changed()
 {
+    update_autocomplete_bookmarks();
     send_to_shell();
     for (auto page_id : m_pages)
         send_to_page(page_id);
+}
+
+static void append_autocomplete_bookmarks(Ladybird::BookmarkStore const& store, Vector<WebView::AutocompleteBookmark>& autocomplete_bookmarks, ReadonlySpan<Ladybird::BookmarkItem> items, Optional<String> const& parent_folder)
+{
+    for (auto const& item : items) {
+        if (item.is_bookmark()) {
+            auto const& bookmark = item.bookmark();
+            autocomplete_bookmarks.append({
+                .url = bookmark.url.serialize(URL::ExcludeFragment::Yes),
+                .title = bookmark.title,
+                .folder = parent_folder,
+                .favicon_png = bookmark.favicon_hash.has_value() ? store.favicon_png(*bookmark.favicon_hash) : OptionalNone {},
+            });
+            continue;
+        }
+        auto const& title = item.folder().title;
+        auto folder = parent_folder;
+        if (title.has_value() && !title->is_empty())
+            folder = parent_folder.has_value() ? MUST(String::formatted("{} / {}", *parent_folder, *title)) : *title;
+        append_autocomplete_bookmarks(store, autocomplete_bookmarks, item.folder().children, folder);
+    }
+}
+
+void Bookmarks::update_autocomplete_bookmarks()
+{
+    m_autocomplete_bookmarks.clear();
+    append_autocomplete_bookmarks(m_store, m_autocomplete_bookmarks, m_store.root_items(), {});
+}
+
+Vector<WebView::AutocompleteSuggestion> Bookmarks::suggestions_for(StringView query, size_t max_suggestions) const
+{
+    return WebView::rank_bookmark_suggestions(query.trim_whitespace(), m_autocomplete_bookmarks, WebView::autocomplete_preliminary_limit(max_suggestions));
 }
 
 void Bookmarks::send_to_shell()

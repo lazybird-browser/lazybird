@@ -89,7 +89,7 @@ fn ladybirds_bookmarks_page_shows_and_changes_the_bookmarks() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
-fn imported_bookmarks_stay_after_a_restart() {
+fn the_location_bar_suggests_imported_bookmarks_also_after_a_restart() {
     let profile = tempfile::tempdir().unwrap();
     let start = || Browser::start_in_profile(&["about:bookmarks".to_owned()], profile.path());
     let mut browser = start();
@@ -97,7 +97,7 @@ fn imported_bookmarks_stay_after_a_restart() {
         r#"
         (() => {
             const file = new File([`<!DOCTYPE NETSCAPE-Bookmark-file-1>
-                <DL><p><DT><A HREF="https://example.com/">Example</A></DL><p>`], "bookmarks.html");
+                <DL><p><DT><A HREF="https://example.com/">Zebra handbook</A></DL><p>`], "bookmarks.html");
             const files = new DataTransfer();
             files.items.add(file);
             const input = document.querySelector("input[type=file]");
@@ -107,7 +107,23 @@ fn imported_bookmarks_stay_after_a_restart() {
         "#,
     );
     browser.wait_for_eval(TITLES, json!("Imported Bookmarks"));
+    // The browser never visited the page. So only the bookmark can bring it up.
+    let type_the_title = |browser: &mut Browser| {
+        browser.request(json!({ "op": "key", "keys": "secondary-l" }));
+        browser.request(json!({ "op": "type", "text": "zebra" }));
+        browser.wait_for("the bookmark's suggestion", |state| {
+            state["location_bar"]["suggestions"]
+                .as_array()
+                .is_some_and(|suggestions| {
+                    suggestions
+                        .iter()
+                        .any(|suggestion| suggestion["text"] == "https://example.com/")
+                })
+        });
+    };
+    type_the_title(&mut browser);
     browser.quit();
     let mut browser = start();
     browser.wait_for_eval(TITLES, json!("Imported Bookmarks"));
+    type_the_title(&mut browser);
 }

@@ -202,7 +202,9 @@ void Places::clear_history_since(UnixDateTime since)
 
 void Places::query_suggestions(u64 query_id, String text)
 {
-    m_autocomplete->query_autocomplete_engine(query_id, move(text));
+    auto max_suggestions = WebView::default_autocomplete_suggestion_limit;
+    auto bookmarks = m_bookmarks->suggestions_for(text, max_suggestions);
+    m_autocomplete->query_autocomplete_engine(query_id, move(text), max_suggestions, move(bookmarks));
 }
 
 void Places::cancel_suggestions()
@@ -379,10 +381,13 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
     if (!parsed_url.has_value())
         return;
 
-    if (name == "removeHistoryEntry"sv)
-        m_history_store->remove_entry_for_url(*parsed_url);
-    else if (name == "forgetHistorySite"sv)
+    if (name == "removeHistoryEntry"sv) {
+        // What the user typed to reach a bookmarked page stays. So the location bar keeps offering the page.
+        auto remove_engagements = m_bookmark_store->is_bookmarked(*parsed_url) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
+        m_history_store->remove_entry_for_url(*parsed_url, remove_engagements);
+    } else if (name == "forgetHistorySite"sv) {
         (void)m_history_store->remove_entries_for_same_site(*parsed_url);
+    }
 }
 
 }

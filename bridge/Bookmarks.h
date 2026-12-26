@@ -8,6 +8,8 @@
 
 #include <AK/HashTable.h>
 #include <AK/JsonValue.h>
+#include <LibWebView/Autocomplete.h>
+#include <LibWebView/AutocompleteRanker.h>
 #include <UI/Qt/BookmarkStore.h>
 
 #include "lazybird_bridge.h"
@@ -31,15 +33,20 @@ public:
     bool has_page(u64 page_id) const { return m_pages.contains(page_id); }
     void page_received_message(u64 page_id, String const& name, JsonValue const& data);
 
+    // The bookmarks that match what the user typed in the location bar.
+    Vector<WebView::AutocompleteSuggestion> suggestions_for(StringView query, size_t max_suggestions) const;
+
 private:
     // ^Ladybird::BookmarkStoreObserver
     virtual void bookmarks_changed() override;
 
+    void update_autocomplete_bookmarks();
     void send_to_shell();
     void send_to_page(u64 page_id) const;
 
     LbCallbacks const& m_callbacks;
     Ladybird::BookmarkStore& m_store;
+    Vector<WebView::AutocompleteBookmark> m_autocomplete_bookmarks;
     HashTable<u64> m_pages;
     // The shell keeps each icon that it gets, so it gets each one only once.
     HashTable<String> m_icons_of_shell;
