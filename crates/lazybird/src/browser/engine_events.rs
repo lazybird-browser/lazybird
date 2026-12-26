@@ -78,6 +78,9 @@ impl Browser {
                 }
             }
             EngineEvent::TabClosed(tab) => self.remove_tab(tab, window, cx),
+            EngineEvent::CloseAnswered { tab, may_close } => {
+                self.close_answered(tab, may_close, window, cx)
+            }
             EngineEvent::TabDiscarded(tab) => self.tab_discarded(tab, window, cx),
             EngineEvent::ShowTab(tab) => self.show_tab(tab, window, cx),
             EngineEvent::ActivateTab(tab) => {

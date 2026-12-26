@@ -665,6 +665,7 @@ pub struct LbCallbacks {
     pub bookmarks_page_message:
         unsafe extern "C" fn(context: *mut c_void, page_id: u64, name: LbString, data: LbString),
     pub question_withdrawn: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, kind: u32),
+    pub close_answered: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, may_close: bool),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1169,6 +1170,8 @@ unsafe extern "C" {
     pub safe fn lb_tab_set_active(tab: LbTabId, active: bool);
     pub safe fn lb_tab_set_pinned(tab: LbTabId, pinned: bool);
     pub safe fn lb_tab_unload(tab: LbTabId);
+    pub safe fn lb_tab_may_ask_before_closing(tab: LbTabId, timeout_ms: u32) -> bool;
+    pub safe fn lb_tab_ask_to_close(tab: LbTabId);
     pub safe fn lb_tab_unload_check(tab: LbTabId, timeout_ms: u32) -> i64;
     pub safe fn lb_tab_set_focused(tab: LbTabId, focused: bool);
     pub safe fn lb_engine_set_split_tab(window: LbWindowId, tab: LbTabId);

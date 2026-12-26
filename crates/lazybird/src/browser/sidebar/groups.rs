@@ -157,9 +157,7 @@ impl Browser {
             .filter(|tab| tab.group == Some(id))
             .map(|tab| tab.id)
             .collect();
-        for tab in tabs {
-            self.close_tab(tab, window, cx);
-        }
+        self.close_tabs(tabs, window, cx);
         self.prune_groups();
     }
 

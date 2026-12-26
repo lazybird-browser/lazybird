@@ -1173,6 +1173,9 @@ typedef struct {
     void (*bookmarks_page_message)(void* context, uint64_t page_id, LbString name, LbString data);
     // The page or the frame that asked is gone. The shell closes the question of this kind, and gives no answer.
     void (*question_withdrawn)(void* context, LbTabId tab, uint32_t kind); // LbPageQuestion
+    // The answer to lb_tab_ask_to_close(). With `may_close`, the shell closes the tab with lb_tab_close(). Otherwise, the
+    // user chose to stay on the page.
+    void (*close_answered)(void* context, LbTabId tab, bool may_close);
 } LbCallbacks;
 
 typedef struct {
@@ -1259,7 +1262,14 @@ LB_API void lb_tab_create(LbTabId tab, LbWindowId window, char const* text, size
 LB_API void lb_tab_move_to_window(LbTabId tab, LbWindowId window);
 // With `keep_history`, the engine keeps the history of a tab in a normal window, so that the user can reopen the tab.
 // The engine then keeps it until lb_tab_restore_closed_history() or lb_tab_forget_closed_history().
+// The page of the tab cannot keep the user from closing it.
 LB_API void lb_tab_close(LbTabId tab, bool keep_history);
+// Whether the page may ask the user to stay when the tab closes, as when the user would lose what they typed. Waits up
+// to `timeout_ms` for the engine, and returns true when it does not answer.
+LB_API bool lb_tab_may_ask_before_closing(LbTabId tab, uint32_t timeout_ms);
+// Lets the page ask the user to stay, through `dialog`. The engine answers with `close_answered`. The page's other
+// dialogs do not show until then.
+LB_API void lb_tab_ask_to_close(LbTabId tab);
 // The engine keeps the back and forward history of a tab of a normal window in the profile under `key`, which is below
 // 2^63, from now on. When lb_tab_create() opens a tab whose key has a kept history, the tab comes back with it. So the
 // shell keeps the key with the tab in its session, and gives it to the tab again before it opens the tab.

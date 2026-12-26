@@ -5,6 +5,7 @@ mod bookmarks_bar;
 mod bookmarks_page;
 mod bubbles;
 mod clipboard;
+mod closing;
 mod crash_screen;
 mod display_sharing;
 mod downloads;
@@ -189,6 +190,10 @@ impl BrowserTest {
     /// commands.
     pub fn set_unload_check(&self, tab: TabId, check: crate::engine::UnloadCheck) {
         self.recorder.set_unload_check(tab, check);
+    }
+
+    pub fn set_asks_before_closing(&self, tab: TabId) {
+        self.recorder.set_asks_before_closing(tab);
     }
 
     pub fn commands(&self) -> Vec<Command> {

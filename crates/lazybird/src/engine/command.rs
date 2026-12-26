@@ -46,6 +46,7 @@ pub enum Command {
         scale_factor: f32,
         active: bool,
     },
+    AskToCloseTab(TabId),
     CloseTab {
         tab: TabId,
         history: ClosedTabHistory,
@@ -445,6 +446,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
                 )
             };
         }
+        Command::AskToCloseTab(tab) => sys::lb_tab_ask_to_close(tab),
         Command::CloseTab { tab, history } => {
             shared.frames.lock().remove(&tab);
             sys::lb_tab_close(tab, history == ClosedTabHistory::Keep);

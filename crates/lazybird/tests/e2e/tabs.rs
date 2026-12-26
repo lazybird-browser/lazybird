@@ -333,3 +333,43 @@ fn a_command_clicked_link_opens_in_a_background_tab_after_its_page() {
     });
     browser.quit();
 }
+
+/// Counts its `beforeunload` events in the storage, which the other tab reads.
+const DRAFT: &str = r#"<!doctype html><title>draft</title><textarea id=field></textarea>
+<script>
+addEventListener('beforeunload', event => {
+  localStorage.asked = Number(localStorage.asked || 0) + 1;
+  event.preventDefault();
+});
+</script>"#;
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_with_a_draft_asks_before_its_tab_closes() {
+    let pages = Pages::serve(&[
+        ("/draft.html", DRAFT),
+        ("/other.html", "<title>other</title>"),
+    ]);
+    let mut browser = Browser::start(&[pages.url("/other.html"), pages.url("/draft.html")]);
+    assert_eq!(browser.active_tab()["title"], "draft");
+    let field = browser.page_rect("#field").center();
+    browser.mouse("click", field, json!({}));
+    browser.wait_for_eval("document.activeElement.id", json!("field"));
+    browser.request(json!({ "op": "type", "text": "Dear" }));
+    browser.wait_for_eval("document.querySelector('#field').value", json!("Dear"));
+
+    let asks = |state: &serde_json::Value| state["dialog"]["kind"] == "BeforeUnload";
+    browser.action("lazybird::CloseTab");
+    browser.wait_for("the question", asks);
+    browser.answer("dialog", json!({ "accept": false }));
+    browser.wait_for("the question to go", |state| state["dialog"].is_null());
+    browser.wait_for_eval("document.querySelector('#field').value", json!("Dear"));
+
+    browser.action("lazybird::CloseTab");
+    browser.wait_for("the question", asks);
+    browser.answer("dialog", json!({ "accept": true }));
+    browser.wait_for("the tab to close", |state| {
+        state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 1)
+    });
+    browser.wait_for_eval("localStorage.asked", json!(2));
+}

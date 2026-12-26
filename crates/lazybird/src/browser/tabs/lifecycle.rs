@@ -195,7 +195,8 @@ impl Browser {
         cx.notify();
     }
 
-    pub(in crate::browser) fn close_tab(
+    /// The page cannot ask the user to stay. `close_tab` lets it ask.
+    pub(in crate::browser) fn close_tab_without_asking(
         &mut self,
         tab: TabId,
         window: &mut Window,
@@ -293,6 +294,7 @@ impl Browser {
                 }
             }
         }
+        self.forget_tab_to_close(tab, window, cx);
         // A window closes when its last tab closes, unless it is the only window.
         if self.tabs.is_empty() && Hub::global(cx).window_count() > 1 {
             window.remove_window();

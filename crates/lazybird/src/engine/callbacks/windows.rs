@@ -102,6 +102,16 @@ pub(super) unsafe extern "C" fn on_tab_closed(context: *mut c_void, tab: TabId) 
     shared.send(EngineEvent::TabClosed(tab));
 }
 
+pub(super) unsafe extern "C" fn on_close_answered(
+    context: *mut c_void,
+    tab: TabId,
+    may_close: bool,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::CloseAnswered { tab, may_close });
+}
+
 pub(super) unsafe extern "C" fn on_show_tab(context: *mut c_void, tab: TabId) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };

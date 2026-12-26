@@ -48,6 +48,12 @@ pub enum EngineEvent {
         is_private: bool,
     },
     TabClosed(TabId),
+    /// The answer to [`Engine::ask_to_close_tab`].
+    CloseAnswered {
+        tab: TabId,
+        /// `false` when the user chose to stay on the page.
+        may_close: bool,
+    },
     /// The engine closed the tab's page to free memory. The tab stays, and its page comes back when
     /// [`Engine::create_tab`] creates it again.
     TabDiscarded(TabId),

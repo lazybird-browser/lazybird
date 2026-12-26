@@ -56,6 +56,8 @@ public:
     void close();
     // Closes the view, as close() does, but the shell keeps the tab. The tab loads its page again when the user shows it.
     void close_to_discard();
+    // Lets the page ask the user to stay, and tells the shell whether the tab may close.
+    void ask_to_close();
     bool is_discarding() const { return m_discarding; }
     // The user asked to unload the tab. Ladybird unloads it with the other tabs that its process shows, so that the
     // process ends. If it cannot, this returns why, for the user.
@@ -193,6 +195,8 @@ private:
     Optional<WakeLock::DisplaySleepInhibitor> m_display_sleep_inhibitor;
     PageFavicon m_favicon;
     bool m_closing { false };
+    bool m_asking_to_close { false };
+    bool m_may_close { false };
     bool m_is_picture_in_picture { false };
     bool m_discarding { false };
     bool m_has_presented_in_remote_layer { false };

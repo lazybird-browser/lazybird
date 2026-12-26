@@ -1,6 +1,7 @@
 //! Pinned tabs come first in the tab list and are in no group. They show only their icons. The user must unpin a tab
 //! before closing it. The browser keeps pinned tabs from one run to the next.
 
+pub(super) mod closing;
 pub(super) mod drag;
 pub(super) mod lifecycle;
 pub(super) mod previews;
@@ -463,9 +464,7 @@ impl Browser {
             .filter(|tab| !tab.pinned && should_close(tab))
             .map(|tab| tab.id)
             .collect();
-        for tab in tabs {
-            self.close_tab(tab, window, cx);
-        }
+        self.close_tabs(tabs, window, cx);
     }
 
     fn duplicate_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {

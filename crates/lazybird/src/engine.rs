@@ -58,6 +58,9 @@ pub enum ClosedTabHistory {
 /// The shell waits this long for the engine's answer while it opens a menu.
 const UNLOAD_CHECK_TIMEOUT_MS: u32 = 100;
 
+/// The shell waits this long for the engine's answer before it closes a tab.
+const CLOSE_CHECK_TIMEOUT_MS: u32 = 100;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnloadCheck {
     /// Unloading the tab also unloads the other tabs that its process shows, so that the process ends.
@@ -89,6 +92,8 @@ pub struct Recorder {
     frames: Mutex<HashMap<TabId, Frame>>,
     /// What `unload_check` answers for a tab. Other tabs unload alone.
     unload_checks: Mutex<HashMap<TabId, UnloadCheck>>,
+    /// The tabs whose pages may ask the user to stay.
+    tabs_that_ask: Mutex<std::collections::HashSet<TabId>>,
 }
 
 #[cfg(test)]
@@ -104,6 +109,10 @@ impl Recorder {
 
     pub fn set_unload_check(&self, tab: TabId, check: UnloadCheck) {
         self.unload_checks.lock().insert(tab, check);
+    }
+
+    pub fn set_asks_before_closing(&self, tab: TabId) {
+        self.tabs_that_ask.lock().insert(tab);
     }
 }
 
@@ -237,6 +246,7 @@ impl Engine {
             next_tab: 1.into(),
             frames: Mutex::default(),
             unload_checks: Mutex::default(),
+            tabs_that_ask: Mutex::default(),
         });
         (
             Self {
@@ -354,6 +364,21 @@ impl Engine {
     /// The tab must be hidden. The engine answers with `TabDiscarded`, or with a `Notice` that says why it cannot.
     pub fn unload_tab(&self, tab: TabId) {
         self.send(Command::UnloadTab(tab));
+    }
+
+    /// Waits briefly for the engine to say whether the page of the tab may ask the user to stay when the tab closes.
+    /// Without an answer, it may.
+    pub fn may_ask_before_closing(&self, tab: TabId) -> bool {
+        match &self.backend {
+            Backend::Ladybird(_) => sys::lb_tab_may_ask_before_closing(tab, CLOSE_CHECK_TIMEOUT_MS),
+            #[cfg(test)]
+            Backend::Recorder(recorder) => recorder.tabs_that_ask.lock().contains(&tab),
+        }
+    }
+
+    /// The engine answers with [`EngineEvent::CloseAnswered`], after the user answered the page if it asked.
+    pub fn ask_to_close_tab(&self, tab: TabId) {
+        self.send(Command::AskToCloseTab(tab));
     }
 
     /// Waits briefly for the engine to say whether `unload_tab` would unload the tab now.

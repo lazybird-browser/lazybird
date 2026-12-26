@@ -176,6 +176,7 @@ Most Firefox extensions will work out of the box.
 - Built-in search engines
 - Developer tools
 - Automatic tab unloading
+- Unsaved changes warning
 - Passkeys
 - Private browsing
 - Mute/unmute tabs

@@ -547,16 +547,28 @@ Optional<ByteString> View::frame_origin_for_dialog(URL::Origin const& origin) co
 void View::install_dialog_hooks()
 {
     on_request_alert = [this](URL::Origin const& origin, Utf16String const& message) {
+        if (m_asking_to_close) {
+            alert_closed();
+            return;
+        }
         send_dialog({ LB_DIALOG_ALERT, frame_origin_for_dialog(origin), message.to_byte_string(), {} });
     };
     on_request_confirm = [this](URL::Origin const& origin, Utf16String const& message) {
+        if (m_asking_to_close) {
+            confirm_closed(false);
+            return;
+        }
         send_dialog({ LB_DIALOG_CONFIRM, frame_origin_for_dialog(origin), message.to_byte_string(), {} });
     };
     on_request_prompt = [this](URL::Origin const& origin, Utf16String const& message, Utf16String const& default_text) {
+        if (m_asking_to_close) {
+            prompt_closed({});
+            return;
+        }
         send_dialog({ LB_DIALOG_PROMPT, frame_origin_for_dialog(origin), message.to_byte_string(), default_text.to_byte_string() });
     };
     on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
-        // The user already asked to close the tab, so do not ask the page for permission again.
+        // The shell closes a tab only after the page could ask, or with its window.
         if (m_closing) {
             on_complete(true);
             return;
@@ -629,9 +641,24 @@ void View::close()
     if (m_closing)
         return;
     m_closing = true;
-    request_close();
+    // The page already had its beforeunload event when it let the user close the tab.
+    if (m_may_close)
+        force_close();
+    else
+        request_close();
     // The tab must close also when the page does not answer.
     schedule_forced_close();
+}
+
+void View::ask_to_close()
+{
+    m_asking_to_close = true;
+    request_close_preflight([this](bool may_close) {
+        m_asking_to_close = false;
+        m_may_close = may_close;
+        auto const& callbacks = m_engine.callbacks();
+        callbacks.close_answered(callbacks.context, m_tab_id, may_close);
+    });
 }
 
 void View::close_to_discard()

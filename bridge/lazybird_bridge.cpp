@@ -53,6 +53,30 @@ bool run_on_engine(Callback&& callback)
     return true;
 }
 
+// Returns none when the engine does not run, or does not answer in time.
+template<typename T, typename Callback>
+Optional<T> ask_engine(uint32_t timeout_ms, Callback&& callback)
+{
+    // The engine may answer after the shell stopped waiting. So the answer lives as long as either of them uses it.
+    struct Answer {
+        std::mutex mutex;
+        std::condition_variable condition;
+        Optional<T> value;
+    };
+    auto answer = std::make_shared<Answer>();
+    auto queued = run_on_engine([answer, callback = forward<Callback>(callback)](Lazybird::Engine& engine) {
+        auto value = callback(engine);
+        std::lock_guard lock(answer->mutex);
+        answer->value = value;
+        answer->condition.notify_one();
+    });
+    if (!queued)
+        return {};
+    std::unique_lock lock(answer->mutex);
+    answer->condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return answer->value.has_value(); });
+    return answer->value;
+}
+
 template<typename Callback>
 void run_on_tab(LbTabId tab_id, Callback&& callback)
 {
@@ -373,25 +397,26 @@ void lb_tab_unload(LbTabId tab_id)
 
 int64_t lb_tab_unload_check(LbTabId tab_id, uint32_t timeout_ms)
 {
-    // The engine may answer after the shell stopped waiting. So the answer lives as long as either of them uses it.
-    struct Answer {
-        std::mutex mutex;
-        std::condition_variable condition;
-        Optional<int64_t> tabs_unloaded_along;
-    };
-    auto answer = std::make_shared<Answer>();
-    auto queued = run_on_engine([tab_id, answer](Lazybird::Engine& engine) {
-        auto tabs_unloaded_along = engine.tabs_unloaded_along(tab_id);
-        std::lock_guard lock(answer->mutex);
-        answer->tabs_unloaded_along = tabs_unloaded_along;
-        answer->condition.notify_one();
+    return ask_engine<int64_t>(timeout_ms, [tab_id](Lazybird::Engine& engine) { return engine.tabs_unloaded_along(tab_id); })
+        .value_or(LB_UNLOAD_CHECK_UNKNOWN);
+}
+
+bool lb_tab_may_ask_before_closing(LbTabId tab_id, uint32_t timeout_ms)
+{
+    return ask_engine<bool>(timeout_ms, [tab_id](Lazybird::Engine& engine) {
+        auto* view = engine.find_tab(tab_id);
+        return view && view->needs_beforeunload_check();
+    }).value_or(true);
+}
+
+void lb_tab_ask_to_close(LbTabId tab_id)
+{
+    run_on_engine([tab_id](Lazybird::Engine& engine) {
+        if (auto* view = engine.find_tab(tab_id))
+            view->ask_to_close();
+        else
+            engine.callbacks().close_answered(engine.callbacks().context, tab_id, true);
     });
-    if (!queued)
-        return LB_UNLOAD_CHECK_UNKNOWN;
-    std::unique_lock lock(answer->mutex);
-    if (!answer->condition.wait_for(lock, std::chrono::milliseconds(timeout_ms), [&] { return answer->tabs_unloaded_along.has_value(); }))
-        return LB_UNLOAD_CHECK_UNKNOWN;
-    return *answer->tabs_unloaded_along;
 }
 
 void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length)

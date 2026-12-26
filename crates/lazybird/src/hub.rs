@@ -925,6 +925,7 @@ impl Hub {
             }
             EngineEvent::PictureInPicture(change) => PictureInPicture::dispatch(change, cx),
             EngineEvent::TabClosed(tab)
+            | EngineEvent::CloseAnswered { tab, .. }
             | EngineEvent::ExtensionSidebarVisibility { tab, .. }
             | EngineEvent::ExtensionSidebarClosed(tab)
             | EngineEvent::TabDiscarded(tab)
