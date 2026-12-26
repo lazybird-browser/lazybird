@@ -80,6 +80,10 @@ run = "script/bundle-macos"
 description = "Put Lazybird together, with Ladybird, in target/release/Lazybird (Linux)"
 run = "script/bundle-linux"
 
+[tasks.nightly]
+description = "Start a nightly build of GitHub's main, which replaces the nightly pre-release"
+run = "gh workflow run nightly.yml"
+
 [tasks.dev]
 description = "Run Lazybird, with any URLs to open"
 depends = ["ladybird:first"]
