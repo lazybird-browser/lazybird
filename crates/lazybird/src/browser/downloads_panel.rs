@@ -7,7 +7,7 @@ use gpui_kit_assets::IconName;
 
 use super::Browser;
 use crate::{
-    downloads::{file_icon, status_line},
+    downloads::file_icon,
     engine::{Download, DownloadAction, DownloadStatus},
     theme::Theme,
 };
@@ -252,6 +252,12 @@ impl Browser {
             }
         };
 
+        let status_text = if file_is_missing {
+            "Moved or deleted".to_owned()
+        } else {
+            item.status_text.clone()
+        };
+
         div()
             .id(("download", id))
             .debug_selector(move || format!("download-{id}"))
@@ -330,11 +336,11 @@ impl Browser {
                             } else {
                                 theme.muted_text
                             })
-                            .child(if file_is_missing {
-                                "Moved or deleted".to_owned()
-                            } else {
-                                status_line(item)
-                            }),
+                            .debug_selector({
+                                let status_text = status_text.clone();
+                                move || format!("download-{id}-status: {status_text}")
+                            })
+                            .child(status_text),
                     ),
             )
             .child(

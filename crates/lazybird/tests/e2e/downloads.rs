@@ -54,9 +54,10 @@ fn the_downloads_stay_listed_until_they_are_cleared() {
     let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
     std::fs::create_dir_all(browser.home().join("Downloads")).unwrap();
     browser.click_page("#get");
-    browser.wait_for("the download to finish", |state| {
+    let state = browser.wait_for("the download to finish", |state| {
         download_paths(state) == ["notes.txt"]
     });
+    assert_eq!(state["downloads"][0]["status_text"], "5 bytes");
     browser.quit();
 
     let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());

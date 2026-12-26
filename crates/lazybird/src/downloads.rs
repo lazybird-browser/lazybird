@@ -1,6 +1,6 @@
 use std::{
     collections::HashSet,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 use gpui::Context;
@@ -145,54 +145,6 @@ impl Downloads {
     }
 }
 
-pub fn status_line(item: &Download) -> String {
-    match item.status {
-        DownloadStatus::InProgress if item.is_waiting_to_retry => {
-            "Waiting to try again\u{2026}".into()
-        }
-        DownloadStatus::InProgress => {
-            let mut line = match item.total_size {
-                Some(total) => format!(
-                    "{} of {}",
-                    format_size(item.downloaded_size),
-                    format_size(total)
-                ),
-                None => format_size(item.downloaded_size),
-            };
-            if let Some(rate) = item.bytes_per_second.filter(|rate| *rate > 0) {
-                line.push_str(&format!(" \u{2014} {}/s", format_size(rate)));
-                if let Some(total) = item.total_size
-                    && total > item.downloaded_size
-                {
-                    let seconds = (total - item.downloaded_size) / rate;
-                    line.push_str(&format!(
-                        ", {} left",
-                        format_duration(Duration::from_secs(seconds))
-                    ));
-                }
-            }
-            line
-        }
-        DownloadStatus::Paused => format!("Paused \u{2014} {}", format_size(item.downloaded_size)),
-        DownloadStatus::Completed => {
-            format_size(item.total_size.unwrap_or(item.downloaded_size))
-                + " \u{2014} "
-                + host_of(&item.url)
-        }
-        DownloadStatus::Canceled => "Canceled".into(),
-        DownloadStatus::Failed => item
-            .error
-            .clone()
-            .map_or_else(|| "Failed".into(), |error| format!("Failed: {error}")),
-    }
-}
-
-fn host_of(url: &str) -> &str {
-    url.split_once("://")
-        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or_default())
-        .unwrap_or(url)
-}
-
 pub fn file_icon(name: &str) -> IconName {
     let extension = name
         .rsplit_once('.')
@@ -211,44 +163,5 @@ pub fn file_icon(name: &str) -> IconName {
             IconName::FileCode
         }
         _ => IconName::File,
-    }
-}
-
-pub fn format_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
-    let mut value = bytes as f64;
-    let mut unit = 0;
-    while value >= 1000. && unit < UNITS.len() - 1 {
-        value /= 1000.;
-        unit += 1;
-    }
-    if unit == 0 {
-        format!("{bytes} bytes")
-    } else if value >= 100. {
-        format!("{value:.0} {}", UNITS[unit])
-    } else {
-        format!("{value:.1} {}", UNITS[unit])
-    }
-}
-
-fn format_duration(duration: Duration) -> String {
-    let seconds = duration.as_secs();
-    match seconds {
-        0..60 => format!("{seconds} s"),
-        60..3600 => format!("{} min", seconds.div_ceil(60)),
-        _ => format!("{} h {} min", seconds / 3600, (seconds % 3600) / 60),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sizes_read_as_people_write_them() {
-        assert_eq!(format_size(512), "512 bytes");
-        assert_eq!(format_size(1_500), "1.5 KB");
-        assert_eq!(format_size(250_000_000), "250 MB");
-        assert_eq!(format_duration(Duration::from_secs(90)), "2 min");
     }
 }

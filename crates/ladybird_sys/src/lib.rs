@@ -909,13 +909,11 @@ pub struct LbDownload {
     pub url: LbString,
     pub path: LbString,
     pub status: u32,
+    pub status_text: LbString,
     pub downloaded_size: u64,
     pub total_size: i64,
-    pub bytes_per_second: i64,
-    pub error: LbString,
     pub can_resume: bool,
     pub can_retry: bool,
-    pub is_waiting_to_retry: bool,
     pub created_time: i64,
 }
 

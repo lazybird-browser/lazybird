@@ -19,13 +19,11 @@ pub(super) unsafe extern "C" fn on_download_changed(
             sys::LB_DOWNLOAD_FAILED => DownloadStatus::Failed,
             _ => DownloadStatus::InProgress,
         },
+        status_text: text(download.status_text).unwrap_or_default(),
         downloaded_size: download.downloaded_size,
         total_size: u64::try_from(download.total_size).ok(),
-        bytes_per_second: u64::try_from(download.bytes_per_second).ok(),
-        error: text(download.error),
         can_resume: download.can_resume,
         can_retry: download.can_retry,
-        is_waiting_to_retry: download.is_waiting_to_retry,
         created_time: download.created_time,
     };
     shared.send(EngineEvent::DownloadChanged(download));

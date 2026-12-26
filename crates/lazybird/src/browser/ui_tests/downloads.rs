@@ -9,13 +9,11 @@ fn download(id: u64, status: DownloadStatus) -> EngineEvent {
         url: format!("https://example.com/file-{id}.zip"),
         path: format!("/tmp/file-{id}.zip").into(),
         status,
+        status_text: "100 bytes".into(),
         downloaded_size: 100,
         total_size: Some(100),
-        bytes_per_second: None,
-        error: None,
         can_resume: false,
         can_retry: false,
-        is_waiting_to_retry: false,
         created_time: 0,
     })
 }
@@ -94,6 +92,7 @@ fn the_downloads_button_shows_the_downloads(cx: &mut TestAppContext) {
     test.click("downloads-button");
     assert!(test.shows("download-1"));
     assert!(test.shows("download-2"));
+    assert!(test.shows("download-2-status: 100 bytes"));
 
     test.click("downloads-button");
     assert!(!test.shows("downloads-panel"));
@@ -165,6 +164,7 @@ fn a_download_whose_file_is_gone_does_not_open(cx: &mut TestAppContext) {
     assert_eq!(test.opened_file(), None);
     assert!(!test.shows("reveal-1"));
     assert!(test.shows("remove-1"), "it can still leave the list");
+    assert!(test.shows("download-1-status: Moved or deleted"));
 }
 
 #[gpui::test]

@@ -22,6 +22,7 @@
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/WebContentPage.h>
+#include <UI/Qt/DownloadPresentation.h>
 
 #include "Clipboard.h"
 #include "Engine.h"
@@ -60,20 +61,17 @@ void DownloadObserver::send(WebView::FileDownloader::Download const& download, u
     // when the last private window closes.
     auto url = download.url.serialize();
     auto const& path = download.destination.string();
-    auto error = download.error.has_value() ? download.error->to_byte_string() : ByteString {};
-    auto url_bytes = url.bytes_as_string_view();
+    auto status_text = Ladybird::download_status_text(download);
     LbDownload shell_download {
         .id = shown_id,
-        .url = { url_bytes.characters_without_null_termination(), url_bytes.length() },
-        .path = { path.characters(), path.length() },
+        .url = lb_string(url),
+        .path = lb_string(path),
         .status = static_cast<u32>(download.status),
+        .status_text = lb_string(status_text),
         .downloaded_size = download.downloaded_size,
         .total_size = download.total_size.has_value() ? static_cast<i64>(*download.total_size) : -1,
-        .bytes_per_second = download.bytes_per_second.has_value() ? static_cast<i64>(*download.bytes_per_second) : -1,
-        .error = { download.error.has_value() ? error.characters() : nullptr, error.length() },
         .can_resume = download.can_resume,
         .can_retry = download.can_retry,
-        .is_waiting_to_retry = download.is_waiting_to_retry,
         .created_time = download.created_time.seconds_since_epoch(),
     };
     m_callbacks.download_changed(m_callbacks.context, &shell_download);

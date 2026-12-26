@@ -423,16 +423,13 @@ typedef struct {
     // The path where the download saves the file.
     LbString path;
     uint32_t status; // LbDownloadStatus
+    // Tells the user how far the download is, or why it failed.
+    LbString status_text;
     uint64_t downloaded_size;
     // The size of the file in bytes, or -1 while the size is not known.
     int64_t total_size;
-    // The speed of the download, or -1 while the speed is not known.
-    int64_t bytes_per_second;
-    // Why the download failed, or none.
-    LbString error;
     bool can_resume;
     bool can_retry;
-    bool is_waiting_to_retry;
     // When the download started, in seconds since the Unix epoch.
     int64_t created_time;
 } LbDownload;

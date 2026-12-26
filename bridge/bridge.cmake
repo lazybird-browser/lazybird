@@ -19,6 +19,7 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ViewPermissions.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/lazybird_bridge.cpp"
     "${LADYBIRD_SOURCE_DIR}/UI/Qt/BookmarkStore.cpp"
+    "${LADYBIRD_SOURCE_DIR}/UI/Qt/DownloadPresentation.cpp"
     "${LADYBIRD_SOURCE_DIR}/UI/Qt/SessionHistorySnapshotStorage.cpp"
 )
 if (APPLE)

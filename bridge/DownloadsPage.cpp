@@ -11,6 +11,7 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
+#include <UI/Qt/DownloadPresentation.h>
 
 #include "DownloadsPage.h"
 
@@ -33,27 +34,6 @@ static StringView status_name(FileDownloader::DownloadStatus status)
         return "failed"sv;
     }
     VERIFY_NOT_REACHED();
-}
-
-static String count_text(i64 count, StringView one, StringView many)
-{
-    return MUST(String::formatted("{} {}", count, count == 1 ? one : many));
-}
-
-// The same words as Ladybird's Qt UI.
-static String time_remaining_text(AK::Duration time_remaining)
-{
-    auto seconds = time_remaining.to_seconds();
-    if (seconds < 60)
-        return MUST(String::formatted("{} left", count_text(max(seconds, static_cast<i64>(1)), "second"sv, "seconds"sv)));
-    auto total_minutes = (seconds + 59) / 60;
-    if (total_minutes < 60)
-        return MUST(String::formatted("{} left", count_text(total_minutes, "minute"sv, "minutes"sv)));
-    auto hours = total_minutes / 60;
-    auto minutes = total_minutes % 60;
-    if (minutes == 0)
-        return MUST(String::formatted("{} left", count_text(hours, "hour"sv, "hours"sv)));
-    return MUST(String::formatted("{} {} left", count_text(hours, "hour"sv, "hours"sv), count_text(minutes, "minute"sv, "minutes"sv)));
 }
 
 static String display_text(StringView path)
@@ -119,7 +99,7 @@ JsonObject DownloadsPage::serialize(FileDownloader::Download const& download, u6
     serialized.set("isWaitingToRetry"sv, download.is_waiting_to_retry);
     serialized.set("bytesPerSecond"sv, download.bytes_per_second.has_value() ? JsonValue { *download.bytes_per_second } : JsonValue {});
     auto time_remaining = download.estimated_time_remaining();
-    serialized.set("timeRemaining"sv, time_remaining.has_value() ? JsonValue { time_remaining_text(*time_remaining) } : JsonValue {});
+    serialized.set("timeRemaining"sv, time_remaining.has_value() ? JsonValue { Ladybird::download_time_remaining_text(*time_remaining) } : JsonValue {});
 
     JsonArray segments;
     auto ladybird_id = ladybird_download_id(shown_id);

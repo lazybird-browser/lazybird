@@ -55,9 +55,9 @@
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
 //! `size`, and lists the extensions whose sidebar the user can show under `extension_sidebars`.
-//! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path` and
-//! `status`. It shows what the system's media controls show under `now_playing`, on macOS only: the `title`, and
-//! whether it is `playing`. `welcome` is true while the window shows the welcome screen, and
+//! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path`,
+//! `status` and `status_text`. It shows what the system's media controls show under `now_playing`, on macOS only: the
+//! `title`, and whether it is `playing`. `welcome` is true while the window shows the welcome screen, and
 //! `bookmark_editor` while it shows the fields of a bookmark or a folder.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
@@ -763,6 +763,7 @@ impl Browser {
                 "id": item.id,
                 "path": item.path,
                 "status": format!("{:?}", item.status),
+                "status_text": item.status_text,
             })).collect::<Vec<_>>(),
             "scale_factor": window.scale_factor(),
             "refresh_rate": self.display().map(|display| display.refresh_rate),
