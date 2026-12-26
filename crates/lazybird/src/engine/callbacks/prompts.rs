@@ -87,12 +87,19 @@ pub(super) unsafe extern "C" fn on_dialog(
     context: *mut c_void,
     tab: TabId,
     kind: u32,
+    frame_origin: sys::LbString,
     message: sys::LbString,
     default_text: sys::LbString,
 ) {
     // SAFETY: The engine calls back with its context and strings that are valid for the call.
-    let (shared, message, default_text) =
-        unsafe { (shared(context), lb_string(message), lb_string(default_text)) };
+    let (shared, frame_origin, message, default_text) = unsafe {
+        (
+            shared(context),
+            lb_string(frame_origin),
+            lb_string(message),
+            lb_string(default_text),
+        )
+    };
     let kind = match kind {
         sys::LB_DIALOG_CONFIRM => DialogKind::Confirm,
         sys::LB_DIALOG_PROMPT => DialogKind::Prompt,
@@ -103,6 +110,11 @@ pub(super) unsafe extern "C" fn on_dialog(
         tab,
         Dialog {
             kind,
+            speaker: match frame_origin {
+                None => DialogSpeaker::Page,
+                Some(origin) if origin.is_empty() => DialogSpeaker::OpaqueOrigin,
+                Some(origin) => DialogSpeaker::Frame(origin),
+            },
             message: message.unwrap_or_default(),
             default_text: default_text.unwrap_or_default(),
         },

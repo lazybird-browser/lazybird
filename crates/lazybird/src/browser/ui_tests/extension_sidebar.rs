@@ -2,8 +2,8 @@ use gpui::{TestAppContext, point, px};
 
 use super::BrowserTest;
 use crate::engine::{
-    Command, Dialog, DialogKind, EngineEvent, ExtensionSidebarChoice, KeyEventKind, TabId,
-    TabSettings,
+    Command, Dialog, DialogKind, DialogSpeaker, EngineEvent, ExtensionSidebarChoice, KeyEventKind,
+    TabId, TabSettings,
 };
 
 const SIDEBAR: TabId = 77;
@@ -188,6 +188,7 @@ fn a_dialog_of_the_sidebar_page_shows_over_the_sidebar(cx: &mut TestAppContext) 
         SIDEBAR,
         Dialog {
             kind: DialogKind::Alert,
+            speaker: DialogSpeaker::Page,
             message: "Saved".into(),
             default_text: String::new(),
         },

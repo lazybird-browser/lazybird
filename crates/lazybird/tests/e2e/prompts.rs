@@ -143,6 +143,32 @@ fn cancelling_a_passkey_sign_in_rejects_the_pages_request() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_dialog_names_the_frame_that_asks() {
+    let frames = Pages::serve(&[("/frame.html", ALERT)]);
+    // `localhost` and `127.0.0.1` are two sites.
+    let origin = frames.url("").replace("localhost", "127.0.0.1");
+    for (frame, title) in [
+        (
+            format!("src='{origin}/frame.html'"),
+            format!("An embedded page at {origin} says"),
+        ),
+        (
+            "sandbox='allow-scripts allow-modals' srcdoc='<button onclick=\"alert(1)\">Ask</button>'"
+                .into(),
+            "This document says".into(),
+        ),
+    ] {
+        let page = format!("<!doctype html><title>page</title><iframe {frame}></iframe>");
+        let pages = Pages::serve(&[("/page.html", &page)]);
+        let mut browser = Browser::start(&[pages.url("/page.html")]);
+        browser.click_in_frame("iframe");
+        let state = browser.wait_for("the dialog", |state| !state["dialog"].is_null());
+        assert_eq!(state["dialog"]["title"], json!(title));
+    }
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn a_confirm_dialog_answers_the_page() {
     let pages = Pages::serve(&[("/alert.html", ALERT)]);
     let mut browser = Browser::start(&[pages.url("/alert.html")]);

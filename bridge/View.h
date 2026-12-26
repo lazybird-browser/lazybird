@@ -165,7 +165,15 @@ private:
     // If the user did not answer the previous step, this answers it with nothing.
     u64 begin_passkey_step(LbPasskeyStep);
     void send_passkey_prompt(u64 request_id, LbPasskeyStep, u32 kind, String const& site, Vector<ByteString> const& options = {}, ReadonlyBytes qr_code = {});
-    void send_dialog(LbDialogKind, ByteString const& message, ByteString const& default_text);
+    struct Dialog {
+        LbDialogKind kind;
+        // Empty for an opaque origin, and none when the tab's page itself asks.
+        Optional<ByteString> frame_origin;
+        ByteString message;
+        ByteString default_text;
+    };
+    void send_dialog(Dialog);
+    Optional<ByteString> frame_origin_for_dialog(URL::Origin const&) const;
     void send_dictionary_lookup(WebView::DictionaryLookup const&, Gfx::IntPoint position);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
     void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
@@ -206,12 +214,7 @@ private:
     bool m_copies_link_to_highlight_when_made { false };
     u64 m_select_dropdown_id { 0 };
     Optional<LbDialogKind> m_pending_dialog;
-    struct HeldDialog {
-        LbDialogKind kind;
-        ByteString message;
-        ByteString default_text;
-    };
-    Optional<HeldDialog> m_held_dialog;
+    Optional<Dialog> m_held_dialog;
     bool m_shown_in_shell { true };
     Function<void(bool)> m_before_unload_callback;
     Vector<PendingPermissionPrompt> m_permission_prompts;

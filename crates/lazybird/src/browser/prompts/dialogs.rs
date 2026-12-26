@@ -14,7 +14,8 @@ use jiff::civil;
 use crate::browser::Browser;
 use crate::{
     engine::{
-        AuthenticationRequest, DatePickerRequest, Dialog, DialogKind, ExternalUrlRequest, TabId,
+        AuthenticationRequest, DatePickerRequest, Dialog, DialogKind, DialogSpeaker,
+        ExternalUrlRequest, TabId,
     },
     theme::Theme,
 };
@@ -28,6 +29,7 @@ const SWATCHES: [u32; 24] = [
 pub(in crate::browser) enum PageDialog {
     Message {
         kind: DialogKind,
+        speaker: DialogSpeaker,
         message: SharedString,
         /// `Some` only for a prompt.
         input: Option<Entity<InputState>>,
@@ -142,6 +144,7 @@ impl Browser {
             tab,
             PageDialog::Message {
                 kind: dialog.kind,
+                speaker: dialog.speaker,
                 message,
                 input,
                 focus: cx.focus_handle(),
@@ -697,11 +700,11 @@ impl Browser {
         )
     }
 
-    /// `speaker` says the message: the page's host or the extension's name.
+    /// `page_name` is the page's host or the extension's name.
     fn render_dialog_card(
         &self,
         tab_id: TabId,
-        speaker: &str,
+        page_name: &str,
         dialog: &PageDialog,
         theme: Theme,
         cx: &mut Context<Self>,
@@ -710,11 +713,12 @@ impl Browser {
             match dialog {
                 PageDialog::Message {
                     kind,
+                    speaker,
                     message,
                     input,
                     ..
                 } => {
-                    let title = message_title(*kind, speaker);
+                    let title = message_title(*kind, speaker, page_name);
                     let body = div()
                         .flex()
                         .flex_col()
@@ -1044,8 +1048,10 @@ impl Browser {
                 cx.stop_propagation();
             }))
             .when_some(title, |this, title| {
+                let selector = format!("dialog-title: {title}");
                 this.child(
                     div()
+                        .debug_selector(move || selector)
                         .text_size(px(15.))
                         .font_weight(gpui::FontWeight::SEMIBOLD)
                         .child(title),
@@ -1057,12 +1063,18 @@ impl Browser {
     }
 }
 
-/// `speaker` says the message: the page's host or the extension's name.
-pub(in crate::browser) fn message_title(kind: DialogKind, speaker: &str) -> SharedString {
-    match kind {
-        DialogKind::BeforeUnload => "Leave this page?".into(),
-        _ if speaker.is_empty() => "This page says".into(),
-        _ => format!("{speaker} says").into(),
+/// `page_name` is the page's host or the extension's name.
+pub(in crate::browser) fn message_title(
+    kind: DialogKind,
+    speaker: &DialogSpeaker,
+    page_name: &str,
+) -> SharedString {
+    match (kind, speaker) {
+        (DialogKind::BeforeUnload, _) => "Leave this page?".into(),
+        (_, DialogSpeaker::Frame(origin)) => format!("An embedded page at {origin} says").into(),
+        (_, DialogSpeaker::OpaqueOrigin) => "This document says".into(),
+        (_, DialogSpeaker::Page) if page_name.is_empty() => "This page says".into(),
+        (_, DialogSpeaker::Page) => format!("{page_name} says").into(),
     }
 }
 

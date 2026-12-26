@@ -434,6 +434,7 @@ pub struct LbCallbacks {
         context: *mut c_void,
         tab: LbTabId,
         kind: u32,
+        frame_origin: LbString,
         message: LbString,
         default_text: LbString,
     ),

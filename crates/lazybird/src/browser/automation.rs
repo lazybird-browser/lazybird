@@ -1111,11 +1111,16 @@ fn menu_labels(entries: &[Entry], prefix: &str) -> Vec<String> {
     labels
 }
 
-fn automation_dialog(dialog: &PageDialog, speaker: &str) -> Value {
+fn automation_dialog(dialog: &PageDialog, page_name: &str) -> Value {
     match dialog {
-        PageDialog::Message { kind, message, .. } => json!({
+        PageDialog::Message {
+            kind,
+            speaker,
+            message,
+            ..
+        } => json!({
             "kind": format!("{kind:?}"),
-            "title": super::prompts::dialogs::message_title(*kind, speaker).as_ref(),
+            "title": super::prompts::dialogs::message_title(*kind, speaker, page_name).as_ref(),
             "message": message.as_ref(),
         }),
         PageDialog::Date { input_type, .. } => {

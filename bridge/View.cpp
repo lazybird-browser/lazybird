@@ -510,34 +510,47 @@ void View::read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem
     WebView::Application::the().read_clipboard_item(move(on_read));
 }
 
-void View::send_dialog(LbDialogKind kind, ByteString const& message, ByteString const& default_text)
+void View::send_dialog(Dialog dialog)
 {
-    m_pending_dialog = kind;
+    m_pending_dialog = dialog.kind;
     if (!m_shown_in_shell) {
-        m_held_dialog = HeldDialog { kind, message, default_text };
+        m_held_dialog = move(dialog);
         return;
     }
     auto const& callbacks = m_engine.callbacks();
-    callbacks.dialog(callbacks.context, m_tab_id, kind, { message.characters(), message.length() }, { default_text.characters(), default_text.length() });
+    callbacks.dialog(callbacks.context, m_tab_id, dialog.kind, lb_string(dialog.frame_origin), lb_string(dialog.message), lb_string(dialog.default_text));
 }
 
 void View::release_held_dialog()
 {
     m_shown_in_shell = true;
     if (auto held = exchange(m_held_dialog, {}); held.has_value())
-        send_dialog(held->kind, held->message, held->default_text);
+        send_dialog(held.release_value());
+}
+
+Optional<ByteString> View::frame_origin_for_dialog(URL::Origin const& origin) const
+{
+    auto page_origin = url().origin();
+    if (origin.is_same_origin(page_origin))
+        return {};
+    if (!origin.is_opaque())
+        return origin.serialize().to_byte_string();
+    // Each opaque origin differs from every other, also from the one that the page's own URL gives here.
+    if (page_origin.is_opaque())
+        return {};
+    return ByteString::empty();
 }
 
 void View::install_dialog_hooks()
 {
-    on_request_alert = [this](URL::Origin const&, Utf16String const& message) {
-        send_dialog(LB_DIALOG_ALERT, message.to_byte_string(), {});
+    on_request_alert = [this](URL::Origin const& origin, Utf16String const& message) {
+        send_dialog({ LB_DIALOG_ALERT, frame_origin_for_dialog(origin), message.to_byte_string(), {} });
     };
-    on_request_confirm = [this](URL::Origin const&, Utf16String const& message) {
-        send_dialog(LB_DIALOG_CONFIRM, message.to_byte_string(), {});
+    on_request_confirm = [this](URL::Origin const& origin, Utf16String const& message) {
+        send_dialog({ LB_DIALOG_CONFIRM, frame_origin_for_dialog(origin), message.to_byte_string(), {} });
     };
-    on_request_prompt = [this](URL::Origin const&, Utf16String const& message, Utf16String const& default_text) {
-        send_dialog(LB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
+    on_request_prompt = [this](URL::Origin const& origin, Utf16String const& message, Utf16String const& default_text) {
+        send_dialog({ LB_DIALOG_PROMPT, frame_origin_for_dialog(origin), message.to_byte_string(), default_text.to_byte_string() });
     };
     on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
         // The user already asked to close the tab, so do not ask the page for permission again.
@@ -546,7 +559,7 @@ void View::install_dialog_hooks()
             return;
         }
         m_before_unload_callback = move(on_complete);
-        send_dialog(LB_DIALOG_BEFORE_UNLOAD, {}, {});
+        send_dialog({ LB_DIALOG_BEFORE_UNLOAD, {}, {}, {} });
     };
 }
 

@@ -2,8 +2,8 @@ use gpui::TestAppContext;
 
 use super::BrowserTest;
 use crate::engine::{
-    AuthenticationRequest, Command, Dialog, DialogKind, EngineEvent, ExternalUrlRequest, PageCrash,
-    PasskeyAnswer, PasskeyPrompt, PasskeyStep, TabId,
+    AuthenticationRequest, Command, Dialog, DialogKind, DialogSpeaker, EngineEvent,
+    ExternalUrlRequest, PageCrash, PasskeyAnswer, PasskeyPrompt, PasskeyStep, TabId,
 };
 
 fn crashed(tab: TabId) -> EngineEvent {
@@ -95,6 +95,7 @@ fn what_the_page_asked_goes_away_with_it(cx: &mut TestAppContext) {
         tab,
         Dialog {
             kind: DialogKind::Confirm,
+            speaker: DialogSpeaker::Page,
             message: "Sure?".into(),
             default_text: String::new(),
         },

@@ -66,9 +66,21 @@ pub enum DialogKind {
     BeforeUnload,
 }
 
+/// Who asks with a dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DialogSpeaker {
+    /// The page of the tab.
+    Page,
+    /// A frame of another origin than the page's, with that origin.
+    Frame(String),
+    /// A document without an origin to name, such as a sandboxed frame.
+    OpaqueOrigin,
+}
+
 #[derive(Clone, Debug)]
 pub struct Dialog {
     pub kind: DialogKind,
+    pub speaker: DialogSpeaker,
     pub message: String,
     /// The initial text in the field of a prompt.
     pub default_text: String,

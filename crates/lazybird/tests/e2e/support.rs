@@ -436,6 +436,12 @@ impl Browser {
         self.request(json!({ "op": "click_page", "selector": selector }));
     }
 
+    /// Clicks near the top left of the frame, where its first element is.
+    pub fn click_in_frame(&mut self, selector: &str) {
+        let frame = self.page_rect(selector);
+        self.mouse("click", (frame.x + 25., frame.y + 20.), json!({}));
+    }
+
     pub fn action(&mut self, name: &str) {
         self.request(json!({ "op": "action", "name": name }));
     }

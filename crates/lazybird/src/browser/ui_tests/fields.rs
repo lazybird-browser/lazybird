@@ -4,7 +4,7 @@
 use gpui::TestAppContext;
 
 use super::BrowserTest;
-use crate::engine::{Command, Dialog, DialogKind, EngineEvent};
+use crate::engine::{Command, Dialog, DialogKind, DialogSpeaker, EngineEvent};
 
 impl BrowserTest {
     fn type_across_applications(&mut self, before: &str, after: &str) {
@@ -52,6 +52,7 @@ fn the_answer_to_a_page_stays(cx: &mut TestAppContext) {
         tab,
         Dialog {
             kind: DialogKind::Prompt,
+            speaker: DialogSpeaker::Page,
             message: "Which bird?".into(),
             default_text: "none".into(),
         },

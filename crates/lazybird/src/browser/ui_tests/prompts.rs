@@ -4,9 +4,9 @@ use gpui::TestAppContext;
 
 use super::BrowserTest;
 use crate::engine::{
-    AuthenticationRequest, Command, Dialog, DialogKind, EngineEvent, ExternalUrlRequest,
-    PasskeyAnswer, PasskeyChoiceKind, PasskeyMessage, PasskeyPrompt, PasskeyStep, Permission,
-    PermissionOutcome, PermissionPrompt, PinReason, QrCode, TabId,
+    AuthenticationRequest, Command, Dialog, DialogKind, DialogSpeaker, EngineEvent,
+    ExternalUrlRequest, PasskeyAnswer, PasskeyChoiceKind, PasskeyMessage, PasskeyPrompt,
+    PasskeyStep, Permission, PermissionOutcome, PermissionPrompt, PinReason, QrCode, TabId,
 };
 
 fn passkey(tab: TabId, request: u64, step: PasskeyStep) -> EngineEvent {
@@ -269,6 +269,7 @@ fn a_page_dialog_goes_before_another_application(cx: &mut TestAppContext) {
         tab,
         Dialog {
             kind: DialogKind::Alert,
+            speaker: DialogSpeaker::Page,
             message: "Hello".into(),
             default_text: String::new(),
         },
@@ -276,6 +277,31 @@ fn a_page_dialog_goes_before_another_application(cx: &mut TestAppContext) {
     test.send(external_url(tab, 1));
     assert_eq!(external_url_answers(test.commands()), vec![(1, false)]);
     assert!(test.shows("dialog-accept"), "the alert still shows");
+}
+
+#[gpui::test]
+fn a_dialog_names_the_frame_that_asks(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    for (speaker, title) in [
+        (DialogSpeaker::Page, "This page says"),
+        (
+            DialogSpeaker::Frame("https://ads.example".into()),
+            "An embedded page at https://ads.example says",
+        ),
+        (DialogSpeaker::OpaqueOrigin, "This document says"),
+    ] {
+        test.send(EngineEvent::Dialog(
+            tab,
+            Dialog {
+                kind: DialogKind::Prompt,
+                speaker,
+                message: "Your password?".into(),
+                default_text: String::new(),
+            },
+        ));
+        assert!(test.shows(&format!("dialog-title: {title}")), "{title}");
+    }
 }
 
 fn authentication(tab: TabId, request: u64) -> EngineEvent {
@@ -311,6 +337,7 @@ fn alert(tab: TabId) -> EngineEvent {
         tab,
         Dialog {
             kind: DialogKind::Alert,
+            speaker: DialogSpeaker::Page,
             message: "Hello".into(),
             default_text: String::new(),
         },

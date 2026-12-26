@@ -986,8 +986,9 @@ typedef struct {
     void (*error)(void* context, char const* message, size_t message_length);
     // The engine sends the appearance settings when it starts, and again each time they change.
     void (*appearance_settings_changed)(void* context, LbAppearanceSettings const* settings);
-    // The shell answers with lb_tab_dialog_closed().
-    void (*dialog)(void* context, LbTabId tab, uint32_t kind, LbString message, LbString default_text);
+    // The shell answers with lb_tab_dialog_closed(). `frame_origin` is the origin of the document that asks, when it is
+    // not the origin of the tab's page, and empty when that origin is opaque. It is null when the page itself asks.
+    void (*dialog)(void* context, LbTabId tab, uint32_t kind, LbString frame_origin, LbString message, LbString default_text);
     // The shell answers with lb_tab_file_picker_closed(). `accept` lists the file types from the accept attribute: MIME
     // types such as "image/png" or "image/*", or extensions such as ".png".
     void (*file_picker)(void* context, LbTabId tab, bool allow_multiple, LbString const* accept, size_t accept_count);
