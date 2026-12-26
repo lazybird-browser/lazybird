@@ -298,12 +298,14 @@ impl Engine {
         self.send(Command::MoveTabToWindow { tab, window });
     }
 
-    /// `text` is a URL or a search. An empty `text` opens the new tab page.
+    /// An empty `text` opens the new tab page.
+    #[allow(clippy::too_many_arguments)]
     pub fn create_tab(
         &self,
         tab: TabId,
         window: WindowId,
         text: &str,
+        destination_kind: LocationBarDestination,
         size: DeviceSize,
         scale_factor: f32,
         active: bool,
@@ -312,6 +314,7 @@ impl Engine {
             tab,
             window,
             text: text.to_owned(),
+            destination_kind,
             size,
             scale_factor,
             active,
@@ -391,14 +394,21 @@ impl Engine {
         self.send(Command::Load {
             tab,
             text: text.to_owned(),
+            destination_kind: LocationBarDestination::TypedText,
             from_location_bar: false,
         });
     }
 
-    pub fn load_from_location_bar(&self, tab: TabId, text: &str) {
+    pub fn load_from_location_bar(
+        &self,
+        tab: TabId,
+        text: &str,
+        destination_kind: LocationBarDestination,
+    ) {
         self.send(Command::Load {
             tab,
             text: text.to_owned(),
+            destination_kind,
             from_location_bar: true,
         });
     }

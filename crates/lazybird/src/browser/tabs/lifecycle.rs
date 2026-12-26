@@ -53,7 +53,15 @@ impl Browser {
             engine.restore_closed_tab_history(closed_tab, tab);
         }
         let history_key = self.give_history_key(tab, options.history_key);
-        engine.create_tab(tab, self.window_id, text, size, scale_factor, activate);
+        engine.create_tab(
+            tab,
+            self.window_id,
+            text,
+            options.destination_kind,
+            size,
+            scale_factor,
+            activate,
+        );
         if options.pinned {
             engine.set_tab_pinned(tab, true);
         }

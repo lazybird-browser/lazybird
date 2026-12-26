@@ -116,9 +116,12 @@ public:
     // The shell did an extension's request for its windows, or failed to with the error.
     void window_request_done(u64 request_id, Optional<ByteString> error, Optional<LbWindowId> new_window);
 
+    // The kind is an LbLocationBarDestination.
+    static Optional<URL::URL> url_for_destination(StringView text, u32 destination_kind);
+
     // A tab that the engine discarded comes back where the user left it, and a closed tab that the shell reopens comes
     // back with its history. Then `text` is not used.
-    void create_tab(LbTabId, LbWindowId, StringView text, Web::DevicePixelSize, double device_pixel_ratio, bool active);
+    void create_tab(LbTabId, LbWindowId, StringView text, u32 destination_kind, Web::DevicePixelSize, double device_pixel_ratio, bool active);
     void close_tab(LbTabId, ClosedTabHistory);
     void set_tab_history_key(LbTabId, u64 key);
     void keep_tab_histories(ReadonlySpan<u64> keys);

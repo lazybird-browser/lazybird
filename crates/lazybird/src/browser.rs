@@ -56,9 +56,9 @@ use gpui_component::input::InputState;
 use crate::{
     bookmarks::Bookmarks,
     engine::{
-        AppearanceSettings, DeviceSize, EditCommand, Engine, Frame, KeyEventKind, PageCrash,
-        PageCursor, ShowBookmarksBar, TabId, TabSettings, WindowDisplay, WindowId,
-        system_accent_color,
+        AppearanceSettings, DeviceSize, EditCommand, Engine, Frame, KeyEventKind,
+        LocationBarDestination, PageCrash, PageCursor, ShowBookmarksBar, TabId, TabSettings,
+        WindowDisplay, WindowId, system_accent_color,
     },
     hub::Hub,
     page::{PageFrame, PageState, modifier_bits},
@@ -213,6 +213,7 @@ enum TabPlacement {
 
 #[derive(Clone, Copy, Default)]
 struct OpenTab {
+    destination_kind: LocationBarDestination,
     placement: TabPlacement,
     pinned: bool,
     /// The new tab opens behind the active tab and does not become active.
@@ -636,9 +637,20 @@ impl Browser {
                 {
                     engine.record_location_bar_use(used.clone());
                 }
+                let destination_kind = used
+                    .as_ref()
+                    .map_or(LocationBarDestination::Url, |used| used.destination_kind);
                 match (&self.engine, self.active_tab) {
-                    (Some(engine), Some(tab)) => engine.load_from_location_bar(tab, text),
-                    _ => self.open_tab(text, window, cx),
+                    (Some(engine), Some(tab)) => {
+                        engine.load_from_location_bar(tab, text, destination_kind)
+                    }
+                    _ => {
+                        let options = OpenTab {
+                            destination_kind,
+                            ..OpenTab::default()
+                        };
+                        self.open_tab_with(text, options, window, cx);
+                    }
                 }
                 self.focus_page(window, cx);
             }

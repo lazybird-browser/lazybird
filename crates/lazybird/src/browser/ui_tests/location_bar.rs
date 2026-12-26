@@ -359,3 +359,85 @@ fn keys_that_come_before_the_field_draws_its_focus_stay(cx: &mut TestAppContext)
     });
     assert_eq!(test.location_text().0, "a");
 }
+
+/// The kinds of the destinations that the tabs loaded from the location bar since the last call.
+fn loads_with_kind(test: &BrowserTest) -> Vec<(String, LocationBarDestination)> {
+    test.commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::Load {
+                text,
+                destination_kind,
+                from_location_bar: true,
+                ..
+            } => Some((text, destination_kind)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// `setup.py` reads as an address too. So the engine must know that the user chose the search.
+fn choose_the_search_for_setup_py(test: &mut BrowserTest) {
+    test.keys("secondary-l");
+    test.type_text("setup.py");
+    test.answer_suggestions(vec![search("setup.py")]);
+    test.keys("down enter");
+}
+
+#[gpui::test]
+fn a_chosen_search_loads_as_a_search(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    choose_the_search_for_setup_py(&mut test);
+    assert_eq!(
+        loads_with_kind(&test),
+        [("setup.py".into(), LocationBarDestination::Search)]
+    );
+}
+
+#[gpui::test]
+fn a_chosen_search_loads_as_a_search_in_a_private_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    choose_the_search_for_setup_py(&mut test);
+    assert_eq!(
+        loads_with_kind(&test),
+        [("setup.py".into(), LocationBarDestination::Search)]
+    );
+}
+
+#[gpui::test]
+fn typed_text_loads_as_typed(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("setup.py");
+    test.keys("enter");
+    assert_eq!(
+        loads_with_kind(&test),
+        [("setup.py".into(), LocationBarDestination::TypedText)]
+    );
+}
+
+#[gpui::test]
+fn a_chosen_search_opens_as_a_search_in_a_window_without_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::TabClosed(tab));
+    assert!(test.tabs().is_empty());
+
+    choose_the_search_for_setup_py(&mut test);
+    let opened: Vec<_> = test
+        .commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::CreateTab {
+                text,
+                destination_kind,
+                ..
+            } => Some((text, destination_kind)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        opened,
+        [("setup.py".into(), LocationBarDestination::Search)]
+    );
+}

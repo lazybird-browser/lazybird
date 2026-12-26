@@ -1215,8 +1215,9 @@ LB_API uint64_t lb_window_begin_synchronized_resize(LbWindowId window, uint32_t 
 LB_API bool lb_window_await_synchronized_resize_frame(LbWindowId window, uint32_t pane, uint64_t token, uint32_t width, uint32_t height, uint32_t timeout_ms);
 LB_API void lb_window_commit_synchronized_resize(LbWindowId window, uint32_t pane, uint64_t token, uint32_t timeout_ms);
 
-// Opens a tab in the window. The tab loads `text`, a URL or a search, or the new tab page when `text_length` is 0.
-LB_API void lb_tab_create(LbTabId tab, LbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
+// Opens a tab in the window. The tab loads `text` as lb_tab_load() does, or the new tab page when `text_length` is 0.
+// `destination_kind` is an LbLocationBarDestination.
+LB_API void lb_tab_create(LbTabId tab, LbWindowId window, char const* text, size_t text_length, uint32_t destination_kind, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
 // Moves the tab to another window. The tab stays hidden until that window shows it.
 LB_API void lb_tab_move_to_window(LbTabId tab, LbWindowId window);
 // With `keep_history`, the engine keeps the history of a tab in a normal window, so that the user can reopen the tab.
@@ -1275,9 +1276,10 @@ LB_API void lb_tab_request_preview(LbTabId tab);
 // the same ID.
 LB_API void lb_tab_take_screenshot(LbTabId tab, uint64_t request_id, bool full_page);
 LB_API void lb_tab_resize(LbTabId tab, uint32_t width, uint32_t height, double device_pixel_ratio);
-// Loads what the user typed: a URL, or a search for the text. The history counts a load `from_location_bar` as a
-// direct visit. Ladybird completes only the addresses that the user went to directly.
-LB_API void lb_tab_load(LbTabId tab, char const* text, size_t text_length, bool from_location_bar);
+// Loads a URL, or a search for the text. `destination_kind` is an LbLocationBarDestination: a search goes to the search
+// engine, also when the text reads as an address. The history counts a load `from_location_bar` as a direct visit.
+// Ladybird completes only the addresses that the user went to directly.
+LB_API void lb_tab_load(LbTabId tab, char const* text, size_t text_length, uint32_t destination_kind, bool from_location_bar);
 LB_API void lb_tab_go_back(LbTabId tab);
 LB_API void lb_tab_go_forward(LbTabId tab);
 // Asks for the pages that the tab can go back to, or forward to when `back` is false. The answer comes through

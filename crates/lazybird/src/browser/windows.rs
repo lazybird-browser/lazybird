@@ -14,7 +14,9 @@ use super::{
     page_popups::Entry, tabs::on_browser,
 };
 use crate::{
-    engine::{ClosedTabHistory, TabId, WindowId, WindowReport, WindowState},
+    engine::{
+        ClosedTabHistory, LocationBarDestination, TabId, WindowId, WindowReport, WindowState,
+    },
     hub::{Closed, Hub},
     session::{SessionGroup, SessionTab, SessionWindow},
     tab_groups::{GroupColor, GroupId, TabGroup},
@@ -293,7 +295,15 @@ impl Browser {
             .borrow()
             .last_size()
             .unwrap_or((super::DEFAULT_PAGE_SIZE, window.scale_factor()));
-        engine.create_tab(tab, self.window_id, &url, size, scale_factor, active);
+        engine.create_tab(
+            tab,
+            self.window_id,
+            &url,
+            LocationBarDestination::Url,
+            size,
+            scale_factor,
+            active,
+        );
         if pinned {
             engine.set_tab_pinned(tab, true);
         }
@@ -572,6 +582,7 @@ impl Browser {
                 .any(|neighbor| neighbor.group == Some(*group))
         });
         let options = OpenTab {
+            destination_kind: LocationBarDestination::Url,
             placement: before.map_or(TabPlacement::Start, |tab| TabPlacement::After(tab.id)),
             pinned: saved.pinned,
             background: false,

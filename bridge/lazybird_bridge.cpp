@@ -301,10 +301,10 @@ void lb_window_request_done(uint64_t request_id, char const* error, size_t error
     });
 }
 
-void lb_tab_create(LbTabId tab_id, LbWindowId window, char const* text, size_t text_length, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
+void lb_tab_create(LbTabId tab_id, LbWindowId window, char const* text, size_t text_length, uint32_t destination_kind, uint32_t width, uint32_t height, double device_pixel_ratio, bool active)
 {
-    run_on_engine([tab_id, window, text = copy_string(text, text_length), size = device_pixel_size(width, height), device_pixel_ratio, active](Lazybird::Engine& engine) {
-        engine.create_tab(tab_id, window, text, size, device_pixel_ratio, active);
+    run_on_engine([tab_id, window, text = copy_string(text, text_length), destination_kind, size = device_pixel_size(width, height), device_pixel_ratio, active](Lazybird::Engine& engine) {
+        engine.create_tab(tab_id, window, text, destination_kind, size, device_pixel_ratio, active);
     });
 }
 
@@ -483,10 +483,10 @@ void lb_tab_resize(LbTabId tab_id, uint32_t width, uint32_t height, double devic
     });
 }
 
-void lb_tab_load(LbTabId tab_id, char const* text, size_t text_length, bool from_location_bar)
+void lb_tab_load(LbTabId tab_id, char const* text, size_t text_length, uint32_t destination_kind, bool from_location_bar)
 {
-    run_on_tab(tab_id, [text = copy_string(text, text_length), from_location_bar](Lazybird::View& view) {
-        auto url = WebView::sanitize_url(text, WebView::Application::settings().search_engine_settings().engine);
+    run_on_tab(tab_id, [text = copy_string(text, text_length), destination_kind, from_location_bar](Lazybird::View& view) {
+        auto url = Lazybird::Engine::url_for_destination(text, destination_kind);
         if (!url.has_value()) {
             warnln("Lazybird: Not a URL: {}", text);
             return;

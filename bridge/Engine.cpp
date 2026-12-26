@@ -16,6 +16,7 @@
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/NotificationManager.h>
+#include <LibWebView/Omnibox.h>
 #include <LibWebView/PageHost.h>
 #include <LibWebView/PictureInPictureManager.h>
 #include <LibWebView/RecordingNotificationBackend.h>
@@ -479,7 +480,13 @@ void Engine::report_window(LbWindowId window_id, ShellWindowReport const& shell_
         dbgln("Lazybird: Ladybird did not take the report of window {}", window_id);
 }
 
-void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
+Optional<URL::URL> Engine::url_for_destination(StringView text, u32 destination_kind)
+{
+    auto kind = destination_kind == LB_LOCATION_BAR_DESTINATION_SEARCH ? WebView::OmniboxDestinationKind::Search : WebView::OmniboxDestinationKind::URL;
+    return WebView::url_for_omnibox_destination(text, kind, settings().search_engine_settings().engine, WebView::AppendTLD::No);
+}
+
+void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, u32 destination_kind, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
 {
     set_last_viewport(viewport_size, device_pixel_ratio);
 
@@ -521,7 +528,7 @@ void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, Web:
 
     Optional<URL::URL> url;
     if (!text.is_empty())
-        url = WebView::sanitize_url(text, settings().search_engine_settings().engine);
+        url = url_for_destination(text, destination_kind);
     view.load_from_browser_ui(url.value_or_lazy_evaluated([&] { return new_tab_page_url(view.is_private()); }));
 }
 

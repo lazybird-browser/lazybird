@@ -5,6 +5,14 @@ fn id_or_empty(id: &Option<BookmarkId>) -> &str {
     id.as_ref().map_or("", |id| &id.0)
 }
 
+fn destination_kind_code(kind: LocationBarDestination) -> u32 {
+    match kind {
+        LocationBarDestination::Url => sys::LB_LOCATION_BAR_DESTINATION_URL,
+        LocationBarDestination::Search => sys::LB_LOCATION_BAR_DESTINATION_SEARCH,
+        LocationBarDestination::TypedText => sys::LB_LOCATION_BAR_DESTINATION_TYPED_TEXT,
+    }
+}
+
 /// Each command of [`Engine`] is a variant. The engine's thread carries it out, or a test records it.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -34,6 +42,7 @@ pub enum Command {
         tab: TabId,
         window: WindowId,
         text: String,
+        destination_kind: LocationBarDestination,
         size: DeviceSize,
         scale_factor: f32,
         active: bool,
@@ -73,6 +82,7 @@ pub enum Command {
     Load {
         tab: TabId,
         text: String,
+        destination_kind: LocationBarDestination,
         from_location_bar: bool,
     },
     GoBack(TabId),
@@ -416,6 +426,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
             tab,
             window,
             text,
+            destination_kind,
             size,
             scale_factor,
             active,
@@ -427,6 +438,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
                     window,
                     text.as_ptr().cast(),
                     text.len(),
+                    destination_kind_code(destination_kind),
                     size.width,
                     size.height,
                     scale_factor as f64,
@@ -459,10 +471,19 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::Load {
             tab,
             text,
+            destination_kind,
             from_location_bar,
         } => {
             // SAFETY: The text is valid for the call. The call copies it.
-            unsafe { sys::lb_tab_load(tab, text.as_ptr().cast(), text.len(), from_location_bar) };
+            unsafe {
+                sys::lb_tab_load(
+                    tab,
+                    text.as_ptr().cast(),
+                    text.len(),
+                    destination_kind_code(destination_kind),
+                    from_location_bar,
+                )
+            };
         }
         Command::GoBack(tab) => sys::lb_tab_go_back(tab),
         Command::GoForward(tab) => sys::lb_tab_go_forward(tab),
@@ -859,11 +880,6 @@ pub(super) fn run(shared: &Shared, command: Command) {
         }
         Command::CancelSuggestions => sys::lb_engine_cancel_suggestions(),
         Command::RecordLocationBarUse(used) => {
-            let kind = match used.destination_kind {
-                LocationBarDestination::Url => sys::LB_LOCATION_BAR_DESTINATION_URL,
-                LocationBarDestination::Search => sys::LB_LOCATION_BAR_DESTINATION_SEARCH,
-                LocationBarDestination::TypedText => sys::LB_LOCATION_BAR_DESTINATION_TYPED_TEXT,
-            };
             // SAFETY: The strings are valid for the call. The call copies them.
             unsafe {
                 sys::lb_engine_record_location_bar_use(
@@ -871,7 +887,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
                     used.input.len(),
                     used.destination.as_ptr().cast(),
                     used.destination.len(),
-                    kind,
+                    destination_kind_code(used.destination_kind),
                     used.was_explicit,
                 )
             };

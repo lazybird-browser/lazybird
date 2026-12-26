@@ -51,7 +51,8 @@
 //!   does: `click`, `focus`, `scroll_into_view`, or `set_value` with a `value`.
 //!
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
-//! the engine. It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
+//! the engine, each with its `kind`, such as `Url` or `Search`.
+//! It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
 //! `size`, and lists the extensions whose sidebar the user can show under `extension_sidebars`.
@@ -779,6 +780,7 @@ impl Browser {
             .iter()
             .map(|suggestion| {
                 json!({
+                    "kind": format!("{:?}", suggestion.kind),
                     "text": suggestion.text,
                     "can_be_inline_completed": suggestion.can_be_inline_completed,
                 })

@@ -1098,6 +1098,7 @@ unsafe extern "C" {
         window: LbWindowId,
         text: *const c_char,
         text_length: usize,
+        destination_kind: u32,
         width: u32,
         height: u32,
         device_pixel_ratio: f64,
@@ -1155,6 +1156,7 @@ unsafe extern "C" {
         tab: LbTabId,
         text: *const c_char,
         text_length: usize,
+        destination_kind: u32,
         from_location_bar: bool,
     );
     pub safe fn lb_tab_go_back(tab: LbTabId);

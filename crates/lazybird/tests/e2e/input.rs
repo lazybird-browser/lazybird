@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::support::{Browser, Frames, Pages};
 
@@ -200,6 +200,46 @@ fn the_location_bar_shows_the_address_decoded() {
     browser.request(json!({ "op": "key", "keys": "secondary-l" }));
     let state = browser.state();
     assert_eq!(state["location_bar"]["selected_text"], json!(decoded));
+}
+
+/// `setup.py` is also an address. So the engine must search for it only because the user chose the search.
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_chosen_search_for_text_that_is_also_an_address_searches() {
+    let pages = Pages::serve(&[("/page.html", PAGE), ("/search", RED)]);
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let config = profile.path().join("config");
+    std::fs::create_dir_all(&config).expect("the profile's config directory");
+    let settings = json!({
+        "firstRunComplete": true,
+        "searchEngine": {
+            "custom": [{ "name": "Local", "url": pages.url("/search?q=%s") }],
+            "engine": "Local",
+        },
+    });
+    std::fs::write(config.join("Settings.json"), settings.to_string())
+        .expect("the profile's settings");
+    let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
+
+    browser.request(json!({ "op": "key", "keys": "secondary-l" }));
+    browser.request(json!({ "op": "type", "text": "setup.py" }));
+    let state = browser.wait_for("the engine to offer the search", |state| {
+        search_row(state).is_some()
+    });
+    let row = search_row(&state).expect("the row of the search");
+    browser.request(json!({ "op": "key", "keys": vec!["down"; row + 1].join(" ") }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    let results = pages.url("/search?q=setup.py");
+    browser.wait_for("the search to open", |state| {
+        state["tabs"][0]["url"] == json!(results) && state["tabs"][0]["title"] == "red"
+    });
+}
+
+fn search_row(state: &Value) -> Option<usize> {
+    state["location_bar"]["suggestions"]
+        .as_array()?
+        .iter()
+        .position(|suggestion| suggestion["kind"] == "Search" && suggestion["text"] == "setup.py")
 }
 
 /// The engine learns from the location bar what the typed text led to. So a site that the user typed once completes.

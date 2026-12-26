@@ -26,11 +26,12 @@ pub struct Suggestion {
     pub favicon: Option<Arc<gpui::Image>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LocationBarDestination {
     Url,
     Search,
     /// The text as the user typed it. The engine decides whether it is a URL or a search.
+    #[default]
     TypedText,
 }
 
