@@ -1,6 +1,6 @@
 ---
 name: update-ladybird
-description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
+description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
 ---
 
 # Updating Ladybird
@@ -108,9 +108,8 @@ the one in `mise.toml`, and fails on dependencies that need a newer Rust.
 
 ## 7. Find what Lazybird should add
 
-An update can bring engine features that Lazybird only gets when the shell does something. Find them before you
-commit. Don't add them in the update's commit: list them in the changelog (step 9), and offer to add each one in a
-commit of its own.
+An update can bring engine features that Lazybird only gets when the shell does something. Find these gaps before you
+commit. Don't fill them in the update's commit: step 9 fills each one in a commit of its own.
 
 **New API the bridge doesn't use.** Look at every header the bridge includes from Ladybird, not only the ones that
 broke the build. Find new `on_*` hooks, new public methods, new virtual functions, new settings and new files:
@@ -193,7 +192,36 @@ what it lacks:
 
 Others take the update with `git pull`, `git submodule update` and `mise run ladybird`.
 
-## 9. Give the user a changelog
+## 9. Fill the gaps
+
+Fill every gap that step 7 found, most important first, without asking first: running this skill is the request. Start
+after the update's commit, and finish one gap, with its tests and its commit, before the next.
+
+For each gap:
+
+1. Confirm that it is real: see what a page or the user gets today, in the running browser where that is possible. If
+   Lazybird already handles it, or shows the feature in its own way on purpose, it is not a gap.
+2. Fill it in `bridge/` and in the shell, as AGENTS.md says, on macOS and on Linux. Use `UI/Qt` to see how Ladybird does
+   it, but make it look and work like the rest of Lazybird.
+3. Add tests: a UI test for what the shell shows or sends, and an end-to-end test for what only the real engine shows.
+   Break the code by hand and watch them fail.
+4. Run `mise run fmt`, `mise run check` and `mise run test:e2e`. For a change to the Linux side, also run
+   `mise run test:linux`. When there is no Podman or Docker, say in the changelog that the Linux side was not run.
+5. Commit it alone, with a subject that names what the user gets. Update README.md and docs/ as step 8 says. Leave
+   changes in the checkout that are not yours out of the commit.
+
+Leave a gap open, and go on to the next one, only when:
+
+- filling it needs a decision that is the user's: a trade-off in privacy or security, or a new part of the interface
+  that could reasonably go several ways. An obvious default is not such a decision: take it, and name it in the
+  changelog.
+- it needs something that Ladybird, GPUI or the system doesn't have yet, or an edit to `third_party/ladybird`.
+- it is a project of its own, such as a new subsystem, rather than a feature that the shell passes on.
+- it still fails its tests after a real attempt. Take its changes out again, so that every commit builds and passes.
+
+This is only for gaps. Code that Ladybird could replace (the table in step 7) is still only offered. Don't push.
+
+## 10. Give the user a changelog
 
 End by giving the user a changelog of the update, in the chat. Write it for a person who uses the browser and works on
 it, not as a list of commits:
@@ -209,8 +237,10 @@ git log --no-merges --format='%s' OLD..NEW                                      
 - **What users get from Ladybird**: the changes a user can see or feel, grouped (pages and rendering, speed and memory,
   extensions, privacy and downloads, media), each in a line. Leave out tests, CI, refactors and internal moves, and
   name a large internal change in one line only when users feel it, such as a new memory allocator.
-- **Gaps**: every gap that step 7 found, most important first: the feature, its commit, what users get without it,
-  and what supporting it would take. Then ask the user which ones to add.
+- **Gaps filled**: each gap that step 9 filled: what the user can do now, Lazybird's commit and Ladybird's, any default
+  you chose, and what was not tested. Leave this out when there is none.
+- **Gaps left open**: each one with the feature, its commit, what users get without it, what supporting it would take,
+  and why step 9 left it. Ask the user only for the decisions that these need. Leave this out when there is none.
 - **Code to replace**: each part in step 7's table whose reason to stay is gone. Leave this out when there is none.
 - **Still waiting on Ladybird**: the issues in docs/ladybird-notes.md that are still open, and the ones the update
   fixed.
