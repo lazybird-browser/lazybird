@@ -26,6 +26,7 @@ set(lazybird_bridge_sources
 if (APPLE)
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DefinitionPopoverMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsMacOS.mm"
@@ -33,6 +34,7 @@ if (APPLE)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesMacOS.mm"
+        "${LADYBIRD_SOURCE_DIR}/UI/Qt/DictionaryLookup.mm"
     )
     set_source_files_properties(${lazybird_bridge_platform_sources} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 else()
@@ -72,7 +74,7 @@ target_link_libraries(lazybird_bridge PRIVATE
     LibWebView
 )
 if (APPLE)
-    target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit")
+    target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit" "-framework CoreText")
 else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)

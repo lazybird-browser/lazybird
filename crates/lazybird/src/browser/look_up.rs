@@ -30,7 +30,7 @@ impl Browser {
             return;
         };
         if !cx.is_test() {
-            crate::definition_popover::show(window, &lookup.text, lookup.font.as_ref(), position);
+            crate::definition_popover::show(window, &lookup, position);
         }
         self.shown_definition = Some(ShownDefinition {
             tab,

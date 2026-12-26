@@ -1057,6 +1057,33 @@ pub fn system_accent_color() -> gpui::Hsla {
     gpui::rgba(sys::lb_system_accent_color()).into()
 }
 
+/// Shows the definition popover with the start of the text's baseline at `x` and `y`, in the coordinates of the view.
+///
+/// # Safety
+///
+/// `ns_view` is a live NSView, and this runs on the main thread.
+#[cfg(target_os = "macos")]
+pub unsafe fn show_definition(ns_view: *mut c_void, lookup: &DictionaryLookup, x: f64, y: f64) {
+    let bridge_string = |text: &str| sys::LbString {
+        characters: text.as_ptr().cast(),
+        length: text.len(),
+    };
+    let font = lookup.font.as_ref();
+    let bridge_lookup = sys::LbDictionaryLookup {
+        text: bridge_string(&lookup.text),
+        has_style: font.is_some(),
+        font_family: bridge_string(font.map_or("", |font| &font.family)),
+        weight: font.map_or(0, |font| font.weight),
+        italic: font.is_some_and(|font| font.italic),
+        point_size: font.map_or(0., |font| font.point_size),
+        optical_size: font.and_then(|font| font.optical_size).unwrap_or(0.),
+        x: 0,
+        y: 0,
+    };
+    // SAFETY: The caller passes a live view on the main thread. The strings outlive the call.
+    unsafe { sys::lb_show_definition(ns_view, &bridge_lookup, x, y) };
+}
+
 /// In an app bundle, Ladybird's helper processes are next to the executable, and its resources are in the bundle's
 /// `Resources`. Otherwise they are in the Ladybird build that the bridge was built with.
 fn ladybird_app_directory() -> PathBuf {

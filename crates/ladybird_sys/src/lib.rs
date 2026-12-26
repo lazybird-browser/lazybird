@@ -1362,5 +1362,12 @@ unsafe extern "C" {
     pub unsafe fn lb_engine_set_color_theme(name: *const c_char, name_length: usize);
     pub safe fn lb_engine_complete_first_run();
     pub safe fn lb_system_accent_color() -> u32;
+    #[cfg(target_os = "macos")]
+    pub unsafe fn lb_show_definition(
+        ns_view: *mut c_void,
+        lookup: *const LbDictionaryLookup,
+        x: f64,
+        y: f64,
+    );
     pub safe fn lb_ladybird_commit() -> *const c_char;
 }

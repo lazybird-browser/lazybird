@@ -1463,6 +1463,12 @@ LB_API void lb_engine_set_color_theme(char const* name, size_t name_length);
 LB_API void lb_engine_complete_first_run(void);
 // Returns the accent color of the user as 0xRRGGBBAA. Call this on the main thread.
 LB_API uint32_t lb_system_accent_color(void);
+#ifdef __APPLE__
+// Shows the system's definition popover for the lookup over `ns_view`, an NSView, with the start of the text's baseline
+// at `x` and `y` in the coordinates of the view. The position in the lookup is not used. Call this on the main thread:
+// it calls AppKit before it returns, and does not need the engine to run.
+LB_API void lb_show_definition(void* ns_view, LbDictionaryLookup const* lookup, double x, double y);
+#endif
 // Returns the commit of Ladybird that the engine was built from, as a NUL-terminated string that lives as long as the
 // process.
 LB_API char const* lb_ladybird_commit(void);

@@ -3,6 +3,6 @@
 
 use gpui::{Pixels, Point, Window};
 
-use crate::engine::LookUpFont;
+use crate::engine::DictionaryLookup;
 
-pub fn show(_: &Window, _: &str, _: Option<&LookUpFont>, _: Point<Pixels>) {}
+pub fn show(_: &Window, _: &DictionaryLookup, _: Point<Pixels>) {}
