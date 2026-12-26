@@ -130,11 +130,8 @@ pub fn set_reduce_motion_preference(preference: ReduceMotionPreference, cx: &mut
 /// Whether the application runs on GPUI's deterministic test scheduler,
 /// which must not be woken by a platform answering from its own thread.
 fn is_test_scheduler(cx: &App) -> bool {
-    cx.background_executor()
-        .scheduler_executor()
-        .scheduler()
-        .as_test()
-        .is_some()
+    // LAZYBIRD: In GPUI's main branch, `Scheduler::as_test` needs the `test-support` feature.
+    cx.background_executor().is_test()
 }
 
 /// Writes one reading of the system preference into the flag, unless the

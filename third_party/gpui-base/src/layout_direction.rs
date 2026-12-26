@@ -89,12 +89,8 @@ pub(crate) fn init(cx: &mut App) {
     if cx.has_global::<GlobalLayoutDirection>() {
         return;
     }
-    let is_test = cx
-        .background_executor()
-        .scheduler_executor()
-        .scheduler()
-        .as_test()
-        .is_some();
+    // LAZYBIRD: In GPUI's main branch, `Scheduler::as_test` needs the `test-support` feature.
+    let is_test = cx.background_executor().is_test();
     let direction = if is_test {
         LayoutDirection::Ltr
     } else {
