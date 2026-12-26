@@ -219,6 +219,23 @@ Leave a gap open, and go on to the next one, only when:
 - it is a project of its own, such as a new subsystem, rather than a feature that the shell passes on.
 - it still fails its tests after a real attempt. Take its changes out again, so that every commit builds and passes.
 
+**Write the open gaps down.** When gaps stay open for a decision, their size or a failure, write them to one file,
+`plans/YYYY-MM-DD-ladybird-SHA-gaps.md`: today's date, and the first 11 characters of the new pin's commit, as in
+`plans/2026-12-26-ladybird-5848155a27f-gaps.md`. Write no file when there are none. A gap that only waits on Ladybird,
+GPUI or the system goes in the changelog, not in the file, as there is nothing to do for it yet. Git ignores `plans/`,
+so don't commit the file. If it exists already, update it and keep what the user wrote in it.
+
+Write it so that a new session can start from the file alone. Begin with the old and new pin, then give each gap a
+section, most important first, with:
+
+- **Feature**: what it is, Ladybird's commit, and what users get without it.
+- **Why it is open**: decision, size or failure.
+- **What it takes**: the files and functions to change in `bridge/` and in the shell, how `UI/Qt` does it, and the
+  tests to add.
+- For a decision, the question, the options with what each costs, and the one you recommend. For a project, its parts in
+  an order where each can be committed alone. For a failure, what you tried, the exact error, and what you think causes
+  it.
+
 This is only for gaps. Code that Ladybird could replace (the table in step 7) is still only offered. Don't push.
 
 ## 10. Give the user a changelog
@@ -240,7 +257,8 @@ git log --no-merges --format='%s' OLD..NEW                                      
 - **Gaps filled**: each gap that step 9 filled: what the user can do now, Lazybird's commit and Ladybird's, any default
   you chose, and what was not tested. Leave this out when there is none.
 - **Gaps left open**: each one with the feature, its commit, what users get without it, what supporting it would take,
-  and why step 9 left it. Ask the user only for the decisions that these need. Leave this out when there is none.
+  and why step 9 left it. Keep each to a few lines, and give the path of the file in `plans/` for the rest. Ask the user
+  only for the decisions that these need. Leave this out when there is none.
 - **Code to replace**: each part in step 7's table whose reason to stay is gone. Leave this out when there is none.
 - **Still waiting on Ladybird**: the issues in docs/ladybird-notes.md that are still open, and the ones the update
   fixed.
