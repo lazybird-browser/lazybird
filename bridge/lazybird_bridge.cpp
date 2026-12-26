@@ -817,7 +817,7 @@ void lb_tab_click_extension_menu_item(LbTabId tab_id, uint64_t item_id, uint32_t
 void lb_tab_select_dropdown_closed(LbTabId tab_id, uint64_t request_id, bool has_item, uint32_t item_id)
 {
     run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Lazybird::View& view) {
-        view.select_dropdown_closed(request_id, item);
+        view.answer_select_dropdown(request_id, item);
     });
 }
 
@@ -1086,13 +1086,8 @@ void lb_engine_set_tab_settings(LbTabSettings const* settings)
 
 void lb_engine_set_search_engine(char const* name, size_t name_length, bool suggestions)
 {
-    run_on_engine([name = copy_string(name, name_length), suggestions](Lazybird::Engine&) {
-        auto& settings = WebView::Application::settings();
-        WebView::SearchEngineSettings search;
-        if (!name.is_empty())
-            search.engine = settings.find_search_engine_by_name(name);
-        search.suggestions = suggestions;
-        settings.set_search_engine_settings(move(search));
+    run_on_engine([name = copy_string(name, name_length), suggestions](Lazybird::Engine& engine) {
+        engine.set_search_engine(name, suggestions);
     });
 }
 
@@ -1110,20 +1105,7 @@ void lb_engine_set_filter_list_enabled(char const* identifier, size_t identifier
 
 void lb_engine_set_color_theme(char const* name, size_t name_length)
 {
-    run_on_engine([name = copy_string(name, name_length)](Lazybird::Engine&) {
-        Optional<WebView::ColorTheme> color_theme;
-#define __ENUMERATE_COLOR_THEME(theme, string) \
-    if (name == string##sv)                    \
-        color_theme = WebView::ColorTheme::theme;
-        ENUMERATE_COLOR_THEMES(__ENUMERATE_COLOR_THEME)
-#undef __ENUMERATE_COLOR_THEME
-        if (!color_theme.has_value())
-            return;
-        auto& settings = WebView::Application::settings();
-        auto appearance = settings.appearance();
-        appearance.color_theme = *color_theme;
-        settings.set_appearance(appearance);
-    });
+    run_on_engine([name = copy_string(name, name_length)](Lazybird::Engine& engine) { engine.set_color_theme(name); });
 }
 
 void lb_engine_complete_first_run(void)

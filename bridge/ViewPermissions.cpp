@@ -114,14 +114,19 @@ void View::answer_permission_prompt(u64 request_id, u32 outcome, ByteString cons
     pending.callback(prompt_outcome);
 }
 
-void View::ignore_permission_prompts()
+Vector<View::PendingPermissionPrompt> View::withdraw_permission_prompts()
 {
     auto prompts = move(m_permission_prompts);
     auto const& callbacks = m_engine.callbacks();
     // The shell shows the first prompt, so that one goes last and none of the others shows in its place.
     for (auto const& prompt : prompts.in_reverse())
         callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, prompt.id);
-    for (auto& prompt : prompts)
+    return prompts;
+}
+
+void View::ignore_permission_prompts()
+{
+    for (auto& prompt : withdraw_permission_prompts())
         prompt.callback(Web::Permissions::PromptOutcome::Ignored);
 }
 
@@ -279,12 +284,8 @@ void View::reset_site_settings()
     if (origin.is_opaque())
         return;
     auto& settings = WebView::Application::settings();
-    auto host = current_host_for_settings();
     settings.remove_autoplay_site_filter(origin.serialize());
-    if (is_private() == WebView::IsPrivate::Yes)
-        settings.reset_private_force_dark_for_host(host);
-    else
-        settings.reset_host_setting(WebView::HostSetting::ForceDark, host);
+    settings.reset_force_dark_for_host(current_host_for_settings(), is_private());
     reset_site_permissions(origin);
     if (m_watches_site_settings)
         send_site_settings();

@@ -6,6 +6,8 @@
  */
 
 #include <AK/AnyOf.h>
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
 #include <AK/LexicalPath.h>
 #include <AK/QuickSort.h>
 #include <LibCore/EventLoop.h>
@@ -1258,13 +1260,44 @@ void Engine::update_theme()
 static StringView color_theme_name(WebView::ColorTheme color_theme)
 {
     switch (color_theme) {
-#define __ENUMERATE_COLOR_THEME(name, string) \
-    case WebView::ColorTheme::name:           \
-        return string##sv;
-        ENUMERATE_COLOR_THEMES(__ENUMERATE_COLOR_THEME)
-#undef __ENUMERATE_COLOR_THEME
+    case WebView::ColorTheme::Neutral:
+        return "neutral"sv;
+    case WebView::ColorTheme::Harbor:
+        return "harbor"sv;
+    case WebView::ColorTheme::Glacier:
+        return "glacier"sv;
+    case WebView::ColorTheme::Lagoon:
+        return "lagoon"sv;
+    case WebView::ColorTheme::Moss:
+        return "moss"sv;
+    case WebView::ColorTheme::Saffron:
+        return "saffron"sv;
+    case WebView::ColorTheme::Copper:
+        return "copper"sv;
+    case WebView::ColorTheme::Cherry:
+        return "cherry"sv;
+    case WebView::ColorTheme::Blossom:
+        return "blossom"sv;
+    case WebView::ColorTheme::Lavender:
+        return "lavender"sv;
     }
     VERIFY_NOT_REACHED();
+}
+
+// Ladybird keeps the setters of some settings to its own settings page. But Settings takes changes from another process
+// in the format of the settings file, with only the members that change, and tells its observers of them.
+static void change_setting(StringView name, JsonValue value)
+{
+    JsonObject changes;
+    changes.set(name, move(value));
+    WebView::Application::settings().apply_changes(changes.serialized());
+}
+
+void Engine::set_color_theme(StringView name)
+{
+    JsonObject appearance;
+    appearance.set("colorTheme"sv, name);
+    change_setting("appearance"sv, move(appearance));
 }
 
 void Engine::send_appearance_settings() const
@@ -1339,9 +1372,48 @@ void Engine::set_tab_settings(LbTabSettings const& shell_settings)
         tabs.vertical_tabs_expanded_width.clear();
     else
         tabs.vertical_tabs_expanded_width = static_cast<u16>(min(shell_settings.vertical_tabs_width, NumericLimits<u16>::max()));
-    settings().set_tab_settings(move(tabs));
+    settings().set_tab_settings(tabs);
     if (settings().restore_previous_session() != shell_settings.restore_previous_session)
-        settings().set_restore_previous_session(shell_settings.restore_previous_session);
+        change_setting("restorePreviousSession"sv, shell_settings.restore_previous_session);
+}
+
+// Settings lists the built-in search engines first, and does not tell where the user's own start.
+static ReadonlySpan<WebView::SearchEngine> builtin_search_engines()
+{
+    auto& settings = WebView::Application::settings();
+    size_t custom_engine_count = 0;
+    if (auto json = JsonValue::from_string(settings.serialized()); !json.is_error() && json.value().is_object()) {
+        if (auto search = json.value().as_object().get_object("searchEngine"sv); search.has_value()) {
+            if (auto custom = search->get_array("custom"sv); custom.has_value())
+                custom_engine_count = custom->size();
+        }
+    }
+    auto engines = settings.search_engines();
+    return engines.slice(0, engines.size() - min(custom_engine_count, engines.size()));
+}
+
+struct GeneralFilterList {
+    StringView identifier;
+    StringView description;
+};
+
+// The built-in lists that are not for one language, as in Ladybird's settings/content_blocker_lists.rs. Settings does
+// not give their descriptions, and does not tell them from the other lists.
+static constexpr Array GENERAL_FILTER_LISTS {
+    GeneralFilterList { "easyList"sv, "Blocks advertising on English-language websites."sv },
+    GeneralFilterList { "easyPrivacy"sv, "Blocks tracking scripts, pixels, and other tracking requests."sv },
+    GeneralFilterList { "easyListCookie"sv, "Blocks cookie banners and other cookie notices."sv },
+    GeneralFilterList { "fanboyAnnoyances"sv, "Blocks pop-ups, social widgets, newsletters, and other annoyances."sv },
+    GeneralFilterList { "fanboySocial"sv, "Blocks social media widgets and other social content."sv },
+    GeneralFilterList { "adblockWarningRemoval"sv, "Blocks warnings aimed at people who use a content blocker."sv },
+};
+
+void Engine::set_search_engine(StringView name, bool suggestions)
+{
+    JsonObject search;
+    search.set("engine"sv, name.is_empty() ? JsonValue {} : JsonValue { name });
+    search.set("suggestions"sv, suggestions);
+    change_setting("searchEngine"sv, move(search));
 }
 
 void Engine::send_welcome_settings() const
@@ -1349,20 +1421,22 @@ void Engine::send_welcome_settings() const
     auto const& search = settings().search_engine_settings();
 
     Vector<LbSearchEngine> shell_engines;
-    for (auto const& engine : WebView::builtin_search_engines())
+    for (auto const& engine : builtin_search_engines())
         shell_engines.append({ .name = lb_string(engine.name), .has_suggestions = engine.suggestions_url.has_value() });
     quick_sort(shell_engines, [](auto const& a, auto const& b) {
         return StringView { a.name.characters, a.name.length } < StringView { b.name.characters, b.name.length };
     });
 
     Vector<LbFilterList> shell_lists;
-    for (auto const& list : settings().content_blocker_lists()) {
-        if (!list.built_in || list.language_specific)
+    for (auto const& general_list : GENERAL_FILTER_LISTS) {
+        auto found = settings().content_blocker_list(general_list.identifier);
+        if (!found.has_value())
             continue;
+        auto const& list = *found;
         shell_lists.append({
             .identifier = lb_string(list.identifier),
             .name = lb_string(list.name),
-            .description = lb_string(list.description),
+            .description = lb_string(general_list.description),
             .enabled = list.enabled,
         });
     }
@@ -1384,7 +1458,11 @@ void Engine::send_welcome_settings() const
 void Engine::set_content_blocking(bool enabled)
 {
     settings().set_content_blocker_enabled(enabled);
-    settings().set_filter_list_updates_enabled(enabled);
+    JsonObject features;
+    features.set("contentBlockerSubscriptionUpdates"sv, enabled);
+    JsonObject background_networking;
+    background_networking.set("features"sv, move(features));
+    change_setting("backgroundNetworking"sv, move(background_networking));
     if (!enabled)
         return;
     for (auto const& list : settings().content_blocker_lists()) {
@@ -1395,7 +1473,11 @@ void Engine::set_content_blocking(bool enabled)
 
 void Engine::set_filter_list_enabled(StringView identifier, bool enabled)
 {
-    settings().set_content_blocker_list_enabled(identifier, enabled);
+    JsonObject built_in_lists;
+    built_in_lists.set(identifier, enabled);
+    JsonObject content_blockers;
+    content_blockers.set("builtInLists"sv, move(built_in_lists));
+    change_setting("contentBlockers"sv, move(content_blockers));
     if (enabled && settings().content_blocker_enabled())
         download_content_blocker_list_if_needed(Badge<Engine> {}, identifier);
 }

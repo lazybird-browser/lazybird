@@ -79,6 +79,7 @@ public:
 
     void apply_theme(Core::AnonymousBuffer const& theme, bool dark);
 
+    void answer_select_dropdown(u64 request_id, Optional<u32> item_id);
     void dialog_closed(bool accepted, Optional<ByteString> text);
     // An extension popup takes over the dialog hooks. Call this to make the shell show the page's dialogs again.
     void install_dialog_hooks();
@@ -118,6 +119,12 @@ public:
 
 private:
     View(Engine&, LbTabId, WebView::IsPrivate, Web::DevicePixelSize, double device_pixel_ratio);
+
+    struct PendingPermissionPrompt {
+        u64 id { 0 };
+        WebView::PermissionPromptRequest request;
+        WebView::PermissionPromptCallback callback;
+    };
 
     // Returns false when the image cannot be shown.
     bool send_image_cursor(Gfx::ImageCursor const&) const;
@@ -162,6 +169,8 @@ private:
     void send_dictionary_lookup(WebView::DictionaryLookup const&, Gfx::IntPoint position);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
     void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
+    // Takes the prompts away from the shell, and returns them without an answer.
+    Vector<PendingPermissionPrompt> withdraw_permission_prompts();
 
     // The tabs that the callback opens do not become active.
     template<typename Callback>
@@ -195,6 +204,7 @@ private:
     Optional<URL::URL> m_context_menu_search_url;
     Optional<URL::URL> m_link_to_highlight;
     bool m_copies_link_to_highlight_when_made { false };
+    u64 m_select_dropdown_id { 0 };
     Optional<LbDialogKind> m_pending_dialog;
     struct HeldDialog {
         LbDialogKind kind;
@@ -204,11 +214,6 @@ private:
     Optional<HeldDialog> m_held_dialog;
     bool m_shown_in_shell { true };
     Function<void(bool)> m_before_unload_callback;
-    struct PendingPermissionPrompt {
-        u64 id { 0 };
-        WebView::PermissionPromptRequest request;
-        WebView::PermissionPromptCallback callback;
-    };
     Vector<PendingPermissionPrompt> m_permission_prompts;
     u64 m_next_permission_prompt_id { 1 };
     // The view keeps one question of each kind. A new question answers the previous one with no.

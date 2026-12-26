@@ -188,6 +188,9 @@ public:
     void location_use_may_have_changed();
     void set_tab_settings(LbTabSettings const&);
     void send_welcome_settings() const;
+    // An empty name means that the location bar does not search.
+    void set_search_engine(StringView name, bool suggestions);
+    void set_color_theme(StringView name);
     void set_content_blocking(bool enabled);
     void set_filter_list_enabled(StringView identifier, bool enabled);
     void complete_first_run();

@@ -382,8 +382,13 @@ void View::install_picker_hooks()
 {
     auto const& callbacks = m_engine.callbacks();
 
-    on_request_select_dropdown = [this](u64 request_id, Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
-        send_select_dropdown(request_id, select_rect, items);
+    on_request_select_dropdown = [this](Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
+        send_select_dropdown(++m_select_dropdown_id, select_rect, items);
+    };
+
+    // New options for the dropdown that is open, so an answer that is on its way still counts.
+    on_update_select_dropdown = [this](Gfx::IntRect select_rect, float, Vector<Web::HTML::SelectItem> items) {
+        send_select_dropdown(m_select_dropdown_id, select_rect, items);
     };
 
     on_close_select_dropdown = [this, &callbacks] {
@@ -438,15 +443,7 @@ void View::install_prompt_hooks()
         send_permission_prompt(request, move(callback));
     };
 
-    on_cancel_permission_prompts = [this, &callbacks](ReadonlySpan<WebView::PermissionPromptRequest> requests) {
-        for (auto const& request : requests) {
-            auto index = m_permission_prompts.find_first_index_if([&](auto const& pending) { return pending.request.is_same_request_as(request); });
-            if (!index.has_value())
-                continue;
-            auto pending = m_permission_prompts.take(*index);
-            callbacks.permission_prompt_cancelled(callbacks.context, m_tab_id, pending.id);
-        }
-    };
+    on_cancel_permission_prompts = [this] { withdraw_permission_prompts(); };
 
     on_request_external_url_confirmation = [this, &callbacks](URL::URL const& url, URL::Origin const& initiator_origin, WebView::ExternalURLHandler const& handler, Function<void(bool)> on_complete) {
         // The view keeps one question at a time. If the shell did not answer the previous question, answer it with no.
@@ -533,13 +530,13 @@ void View::release_held_dialog()
 
 void View::install_dialog_hooks()
 {
-    on_request_alert = [this](Utf16String const& message) {
+    on_request_alert = [this](URL::Origin const&, Utf16String const& message) {
         send_dialog(LB_DIALOG_ALERT, message.to_byte_string(), {});
     };
-    on_request_confirm = [this](Utf16String const& message) {
+    on_request_confirm = [this](URL::Origin const&, Utf16String const& message) {
         send_dialog(LB_DIALOG_CONFIRM, message.to_byte_string(), {});
     };
-    on_request_prompt = [this](Utf16String const& message, Utf16String const& default_text) {
+    on_request_prompt = [this](URL::Origin const&, Utf16String const& message, Utf16String const& default_text) {
         send_dialog(LB_DIALOG_PROMPT, message.to_byte_string(), default_text.to_byte_string());
     };
     on_request_before_unload = [this](String const&, Function<void(bool)> on_complete) {
@@ -922,6 +919,13 @@ WebView::ViewImplementation* View::create_view_for_new_tab_or_window(WebView::Is
 void View::did_change_session_history(WebView::SessionHistorySnapshot const&, URL::URL const&)
 {
     m_engine.tab_history_changed(m_tab_id);
+}
+
+void View::answer_select_dropdown(u64 request_id, Optional<u32> item_id)
+{
+    // The answer can be to a dropdown that the page closed since.
+    if (request_id == m_select_dropdown_id)
+        select_dropdown_closed(item_id);
 }
 
 void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const& items)
