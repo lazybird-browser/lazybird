@@ -81,6 +81,7 @@ pub(super) unsafe fn accessibility_node(node: &sys::LbAccessibilityNode) -> Acce
             invalid: has(sys::LB_ACCESSIBILITY_INVALID),
             multi_selectable: has(sys::LB_ACCESSIBILITY_MULTI_SELECTABLE),
             visited: has(sys::LB_ACCESSIBILITY_VISITED),
+            has_click_listener: has(sys::LB_ACCESSIBILITY_HAS_CLICK_LISTENER),
         },
         checked: tristate(node.checked),
         expanded: tristate(node.expanded).map(|state| state != Tristate::Off),

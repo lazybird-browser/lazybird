@@ -878,6 +878,8 @@ enum {
     LB_ACCESSIBILITY_INVALID = 1 << 7,
     LB_ACCESSIBILITY_MULTI_SELECTABLE = 1 << 8,
     LB_ACCESSIBILITY_VISITED = 1 << 9,
+    // A script listens for clicks on the node, so a press does something even where its role promises nothing.
+    LB_ACCESSIBILITY_HAS_CLICK_LISTENER = 1 << 10,
 };
 
 // The same values as Ladybird's AccessibilityNodeData::CheckedState, ExpandedState and PressedState: 0 where the state

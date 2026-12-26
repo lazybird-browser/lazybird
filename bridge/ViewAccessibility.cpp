@@ -125,6 +125,7 @@ void View::send_accessibility_nodes(bool whole_tree, ReadonlySpan<WebView::Acces
         set(node->is_invalid, LB_ACCESSIBILITY_INVALID);
         set(node->is_multi_selectable, LB_ACCESSIBILITY_MULTI_SELECTABLE);
         set(node->is_visited, LB_ACCESSIBILITY_VISITED);
+        set(node->has_click_listener, LB_ACCESSIBILITY_HAS_CLICK_LISTENER);
         shell_nodes.unchecked_append(LbAccessibilityNode {
             .id = node->id,
             .parent_id = node->parent_id,

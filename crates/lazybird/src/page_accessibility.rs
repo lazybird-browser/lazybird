@@ -537,6 +537,8 @@ pub fn role(data: &AccessibilityNode) -> Role {
         "treegrid" => Role::TreeGrid,
         "treeitem" => Role::TreeItem,
         _ if data.states.editable => Role::TextInput,
+        // AccessKit leaves a generic node out of the tree, and then nothing could press it.
+        _ if data.states.has_click_listener => Role::Group,
         _ => Role::GenericContainer,
     }
 }
@@ -575,7 +577,7 @@ pub fn supported_actions(data: &AccessibilityNode) -> Vec<Action> {
             | Role::ComboBox
     ) || data.expanded.is_some()
         || data.pressed.is_some();
-    if pressable {
+    if pressable || data.states.has_click_listener {
         actions.push(Action::Click);
     }
     if pressable || is_text_field(data) || is_range(role) {
@@ -705,6 +707,22 @@ mod tests {
         assert!(supported_actions(&button).is_empty());
         button.bounds = Some(AccessibilityBounds::default());
         assert_eq!(supported_actions(&button), vec![Action::ScrollIntoView]);
+    }
+
+    #[test]
+    fn a_node_that_a_script_makes_clickable_can_be_pressed() {
+        let mut node = node("generic");
+        assert_eq!(role(&node), Role::GenericContainer);
+        assert!(supported_actions(&node).is_empty());
+        node.states.has_click_listener = true;
+        assert_eq!(role(&node), Role::Group);
+        assert_eq!(supported_actions(&node), vec![Action::Click]);
+
+        node.role = "paragraph".into();
+        assert_eq!(role(&node), Role::Paragraph);
+        assert_eq!(supported_actions(&node), vec![Action::Click]);
+        node.states.disabled = true;
+        assert!(supported_actions(&node).is_empty());
     }
 
     #[test]

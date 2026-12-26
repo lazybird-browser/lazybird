@@ -6,7 +6,9 @@ const FORM: &str = r#"<!doctype html><title>form</title>
 <h1>Welcome</h1>
 <button onclick="document.title = 'pressed'">Go</button>
 <input aria-label="Name">
+<div id=star>Star</div>
 <script>
+document.getElementById('star').addEventListener('click', () => document.title = 'starred');
 function addText() {
   const paragraph = document.createElement('p');
   paragraph.textContent = 'Added later';
@@ -46,6 +48,23 @@ fn the_engine_sends_the_pages_accessibility_tree() {
     let button = id_of(&tree, "button", "Go");
     browser.request(json!({ "op": "accessibility_action", "node": button, "action": "click" }));
     browser.wait_for_eval("document.title", json!("pressed"));
+
+    // So does a press of an element that only a script makes clickable.
+    let text = id_of(&tree, "text leaf", "Star");
+    let star = tree["nodes"]
+        .as_array()
+        .and_then(|nodes| {
+            nodes.iter().find(|node| {
+                node["children"]
+                    .as_array()
+                    .is_some_and(|children| children.contains(&json!(text)))
+            })
+        })
+        .unwrap_or_else(|| panic!("nothing holds the text: {tree:#}"));
+    assert_eq!(star["role"], "generic");
+    let star = &star["id"];
+    browser.request(json!({ "op": "accessibility_action", "node": star, "action": "click" }));
+    browser.wait_for_eval("document.title", json!("starred"));
 
     // The field takes the focus, and the engine reports it.
     let field = id_of(&tree, "textbox", "Name");

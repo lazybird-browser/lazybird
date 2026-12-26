@@ -61,6 +61,8 @@ pub struct AccessibilityStates {
     pub invalid: bool,
     pub multi_selectable: bool,
     pub visited: bool,
+    /// A script listens for clicks on the node.
+    pub has_click_listener: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
