@@ -79,6 +79,14 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
     m_bookmark_store = make<Ladybird::BookmarkStore>(Ladybird::BookmarkStore::create(move(bookmarks_path), *m_favicon_store));
     m_bookmarks = make<Bookmarks>(m_callbacks, *m_bookmark_store);
 
+    // The history and the bookmarks share the favicons. So only now is it known which ones nothing uses any more.
+    if (!created.is_error() && created.value()) {
+        auto used_favicons = m_bookmark_store->favicon_hashes();
+        for (auto& hash : m_history_store->referenced_favicon_hashes())
+            used_favicons.set(move(hash));
+        m_favicon_store->remove_unreferenced_favicons(used_favicons);
+    }
+
     WebView::WebUI::add_application_page("history"_string, "History"_string);
     WebView::WebUI::add_application_page("bookmarks"_string, "Bookmarks"_string);
     WebView::WebUI::add_application_page("downloads"_string, "Downloads"_string);
