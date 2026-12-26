@@ -2,7 +2,7 @@ use std::{sync::Arc, time::Duration};
 
 use gpui::{Image, ImageFormat, Modifiers, TestAppContext, point, px};
 
-use super::{BrowserTest, is_key_press};
+use super::BrowserTest;
 use crate::{
     bookmarks::BookmarkNode,
     browser::bookmarks_bar::BOOKMARKS_BAR_HEIGHT,
@@ -359,7 +359,11 @@ fn escape_cancels_the_drag_of_a_bookmark(cx: &mut TestAppContext) {
     let mut test = with_bookmarks(cx);
     let bar = test.find("bookmarks-bar").unwrap();
     let end = point(bar.right() - px(20.), bar.center().y);
-    let escape_reached_the_page = |commands: &[Command]| commands.iter().any(is_key_press);
+    let escape_reached_the_page = |commands: &[Command]| {
+        commands
+            .iter()
+            .any(|command| matches!(command, Command::KeyEvent { key, .. } if key == "escape"))
+    };
     for source in ["bookmark-0", "bookmark-row-b"] {
         if source == "bookmark-row-b" {
             test.click("bookmark-1");

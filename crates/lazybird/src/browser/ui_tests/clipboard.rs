@@ -53,13 +53,11 @@ fn the_page_gets_the_undo_and_redo_keys(cx: &mut TestAppContext) {
     } else {
         sys::LB_MOD_CTRL
     };
-    // The browser sends the page a press and a release, and then the page gets the release of the test's own key too.
     test.keys("secondary-z");
     assert_eq!(
         test.commands(),
         [
             key(KeyEventKind::Down, secondary),
-            key(KeyEventKind::Up, secondary),
             key(KeyEventKind::Up, secondary)
         ]
     );
@@ -67,10 +65,6 @@ fn the_page_gets_the_undo_and_redo_keys(cx: &mut TestAppContext) {
     let redo = secondary | sys::LB_MOD_SHIFT;
     assert_eq!(
         test.commands(),
-        [
-            key(KeyEventKind::Down, redo),
-            key(KeyEventKind::Up, redo),
-            key(KeyEventKind::Up, redo)
-        ]
+        [key(KeyEventKind::Down, redo), key(KeyEventKind::Up, redo)]
     );
 }

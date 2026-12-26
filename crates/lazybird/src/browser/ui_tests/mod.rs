@@ -52,10 +52,7 @@ use gpui::{
 
 use super::{Browser, Privacy, WindowContents, page_popups::Entry};
 use crate::{
-    engine::{
-        Command, Engine, EngineEvent, Frame, KeyEventKind, PageAddress, Recorder, TabId,
-        TabSettings,
-    },
+    engine::{Command, Engine, EngineEvent, Frame, PageAddress, Recorder, TabId, TabSettings},
     hub::Hub,
 };
 
@@ -70,17 +67,6 @@ pub(super) struct BrowserTest {
     cx: VisualTestContext,
     window: WindowHandle<Browser>,
     recorder: Arc<Recorder>,
-}
-
-/// Whether the page gets the press of a key. The release of a key that the browser used still reaches the page.
-fn is_key_press(command: &Command) -> bool {
-    matches!(
-        command,
-        Command::KeyEvent {
-            kind: KeyEventKind::Down,
-            ..
-        }
-    )
 }
 
 impl BrowserTest {

@@ -21,6 +21,7 @@ use parking_lot::Mutex;
 mod callbacks;
 mod command;
 mod events;
+mod held_keys;
 mod omnibox;
 
 pub use command::Command;
@@ -30,6 +31,7 @@ pub use omnibox::{Omnibox, OmniboxEvent};
 use crate::{bookmarks::BookmarkId, profile::profile_directory};
 use callbacks::callbacks;
 use command::run;
+use held_keys::HeldKeys;
 
 pub type TabId = sys::LbTabId;
 pub type WindowId = sys::LbWindowId;
@@ -81,6 +83,7 @@ enum Backend {
 #[derive(Clone)]
 pub struct Engine {
     backend: Backend,
+    held_keys: Arc<Mutex<HeldKeys>>,
 }
 
 #[cfg(test)]
@@ -234,6 +237,7 @@ impl Engine {
         Ok((
             Self {
                 backend: Backend::Ladybird(shared),
+                held_keys: Arc::default(),
             },
             receiver,
         ))
@@ -251,6 +255,7 @@ impl Engine {
         (
             Self {
                 backend: Backend::Recorder(recorder.clone()),
+                held_keys: Arc::default(),
             },
             recorder,
         )
@@ -334,6 +339,7 @@ impl Engine {
     }
 
     pub fn close_tab(&self, tab: TabId, history: ClosedTabHistory) {
+        self.held_keys.lock().forget(tab);
         self.send(Command::CloseTab { tab, history });
     }
 
@@ -678,7 +684,8 @@ impl Engine {
         });
     }
 
-    /// `key` uses the names of GPUI for keys. `text` is the text that the key types.
+    /// `key` uses the names of GPUI for keys. `text` is the text that the key types. The page does not get the release
+    /// of a key whose press the browser used, such as the Esc that cancels a drag.
     pub fn key_event(
         &self,
         tab: TabId,
@@ -688,6 +695,14 @@ impl Engine {
         modifiers: u32,
         repeat: bool,
     ) {
+        match kind {
+            KeyEventKind::Down => self.held_keys.lock().press(tab, key),
+            KeyEventKind::Up => {
+                if !self.held_keys.lock().release(tab, key) {
+                    return;
+                }
+            }
+        }
         self.send(Command::KeyEvent {
             tab,
             kind,

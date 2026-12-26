@@ -1,6 +1,6 @@
 use gpui::{Bounds, Modifiers, MouseButton, Pixels, Point, TestAppContext, point, px};
 
-use super::{BrowserTest, is_key_press};
+use super::BrowserTest;
 use crate::{
     browser::Privacy,
     engine::{Command, WindowId},
@@ -334,7 +334,10 @@ fn escape_cancels_the_drag_of_a_tab(cx: &mut TestAppContext) {
         assert_eq!(test.tabs(), tabs, "{at:?}");
         assert_eq!(test.windows().len(), 1, "{at:?}");
         assert!(
-            !test.commands().iter().any(is_key_press),
+            !test
+                .commands()
+                .iter()
+                .any(|command| matches!(command, Command::KeyEvent { key, .. } if key == "escape")),
             "the page doesn't get the key: {at:?}"
         );
     }
