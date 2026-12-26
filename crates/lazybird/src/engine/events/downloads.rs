@@ -25,6 +25,7 @@ pub struct Download {
     pub status_text: String,
     pub downloaded_size: u64,
     pub total_size: Option<u64>,
+    pub bytes_per_second: Option<u64>,
     pub can_resume: bool,
     pub can_retry: bool,
     /// In seconds since the Unix epoch.

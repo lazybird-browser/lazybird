@@ -451,6 +451,8 @@ typedef struct {
     uint64_t downloaded_size;
     // The size of the file in bytes, or -1 while the size is not known.
     int64_t total_size;
+    // The download speed, or 0 while it is not known.
+    uint64_t bytes_per_second;
     bool can_resume;
     bool can_retry;
     // When the download started, in seconds since the Unix epoch.

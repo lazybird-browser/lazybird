@@ -58,7 +58,7 @@
 //! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
 //! `size`, and lists the extensions whose sidebar the user can show under `extension_sidebars`.
 //! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path`,
-//! `status` and `status_text`. It shows what the system's media controls show under `now_playing`, on macOS only: the
+//! `status`, `status_text` and `bytes_per_second`. It shows what the system's media controls show under `now_playing`, on macOS only: the
 //! `title`, and whether it is `playing`. `welcome` is true while the window shows the welcome screen, and
 //! `bookmark_editor` while it shows the fields of a bookmark or a folder.
 //!
@@ -771,6 +771,7 @@ impl Browser {
                 "path": item.path,
                 "status": format!("{:?}", item.status),
                 "status_text": item.status_text,
+                "bytes_per_second": item.bytes_per_second,
             })).collect::<Vec<_>>(),
             "scale_factor": window.scale_factor(),
             "refresh_rate": self.display().map(|display| display.refresh_rate),

@@ -908,6 +908,7 @@ pub struct LbDownload {
     pub status_text: LbString,
     pub downloaded_size: u64,
     pub total_size: i64,
+    pub bytes_per_second: u64,
     pub can_resume: bool,
     pub can_retry: bool,
     pub created_time: i64,

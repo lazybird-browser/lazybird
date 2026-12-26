@@ -7,12 +7,12 @@ use gpui_kit_assets::IconName;
 
 use super::Browser;
 use crate::{
-    downloads::file_icon,
+    downloads::{file_icon, speed_text},
     engine::{Download, DownloadAction, DownloadStatus},
     theme::Theme,
 };
 
-const PANEL_WIDTH: f32 = 380.;
+const PANEL_WIDTH: f32 = 400.;
 const ROW_HEIGHT: f32 = 52.;
 /// As in Ladybird, the list grows to three downloads. Past that, it scrolls with half of the next one in view.
 const FULLY_VISIBLE_ROWS: f32 = 3.;
@@ -257,6 +257,10 @@ impl Browser {
         } else {
             item.status_text.clone()
         };
+        let speed = item
+            .bytes_per_second
+            .filter(|_| item.status == DownloadStatus::InProgress)
+            .map(speed_text);
 
         div()
             .id(("download", id))
@@ -327,20 +331,38 @@ impl Browser {
                     })
                     .child(
                         div()
-                            .overflow_hidden()
+                            .flex()
+                            .gap_2()
                             .whitespace_nowrap()
-                            .text_ellipsis()
                             .text_size(px(11.))
                             .text_color(if item.status == DownloadStatus::Failed {
                                 theme.warning
                             } else {
                                 theme.muted_text
                             })
-                            .debug_selector({
-                                let status_text = status_text.clone();
-                                move || format!("download-{id}-status: {status_text}")
-                            })
-                            .child(status_text),
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .text_ellipsis()
+                                    .debug_selector({
+                                        let status_text = status_text.clone();
+                                        move || format!("download-{id}-status: {status_text}")
+                                    })
+                                    .child(status_text),
+                            )
+                            .when_some(speed, |this, speed| {
+                                this.child(
+                                    div()
+                                        .flex_none()
+                                        .debug_selector({
+                                            let speed = speed.clone();
+                                            move || format!("download-{id}-speed: {speed}")
+                                        })
+                                        .child(speed),
+                                )
+                            }),
                     ),
             )
             .child(

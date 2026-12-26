@@ -22,6 +22,7 @@ pub(super) unsafe extern "C" fn on_download_changed(
         status_text: text(download.status_text).unwrap_or_default(),
         downloaded_size: download.downloaded_size,
         total_size: u64::try_from(download.total_size).ok(),
+        bytes_per_second: (download.bytes_per_second > 0).then_some(download.bytes_per_second),
         can_resume: download.can_resume,
         can_retry: download.can_retry,
         created_time: download.created_time,

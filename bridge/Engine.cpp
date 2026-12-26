@@ -72,6 +72,7 @@ void DownloadObserver::send(WebView::FileDownloader::Download const& download, u
         .status_text = lb_string(status_text),
         .downloaded_size = download.downloaded_size,
         .total_size = download.total_size.has_value() ? static_cast<i64>(*download.total_size) : -1,
+        .bytes_per_second = download.bytes_per_second.value_or(0),
         .can_resume = download.can_resume,
         .can_retry = download.can_retry,
         .created_time = download.created_time.seconds_since_epoch(),

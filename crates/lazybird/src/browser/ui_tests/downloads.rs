@@ -12,6 +12,7 @@ fn download(id: u64, status: DownloadStatus) -> EngineEvent {
         status_text: "100 bytes".into(),
         downloaded_size: 100,
         total_size: Some(100),
+        bytes_per_second: None,
         can_resume: false,
         can_retry: false,
         created_time: 0,
@@ -119,6 +120,28 @@ fn a_download_of_unknown_size_leaves_the_progress_of_the_others(cx: &mut TestApp
     let bar = test.find("downloads-progress").unwrap();
     let done = test.find("downloads-progress-done").unwrap();
     assert_eq!(done.size.width, bar.size.width / 2.);
+}
+
+#[gpui::test]
+fn a_running_download_shows_its_speed(cx: &mut TestAppContext) {
+    let at_speed = |status, bytes_per_second| {
+        let EngineEvent::DownloadChanged(mut download) = new_download(1, status) else {
+            unreachable!()
+        };
+        download.bytes_per_second = bytes_per_second;
+        EngineEvent::DownloadChanged(download)
+    };
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(at_speed(DownloadStatus::InProgress, Some(3_240_000)));
+    assert!(test.shows("download-1-status: 100 bytes"));
+    assert!(test.shows("download-1-speed: 3.2 MB/s"));
+
+    test.send(at_speed(DownloadStatus::InProgress, Some(45_600)));
+    assert!(test.shows("download-1-speed: 45.6 KB/s"));
+
+    test.send(at_speed(DownloadStatus::Paused, Some(45_600)));
+    assert!(test.shows("download-1-status: 100 bytes"));
+    assert!(!test.shows("download-1-speed: 45.6 KB/s"));
 }
 
 #[gpui::test]

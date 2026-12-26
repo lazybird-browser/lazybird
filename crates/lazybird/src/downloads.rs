@@ -145,6 +145,17 @@ impl Downloads {
     }
 }
 
+/// In the decimal units of Ladybird's download sizes, which show beside it.
+pub fn speed_text(bytes_per_second: u64) -> String {
+    let (divisor, unit) = match bytes_per_second {
+        0..1_000 => return format!("{bytes_per_second} bytes/s"),
+        1_000..1_000_000 => (1e3, "KB"),
+        1_000_000..1_000_000_000 => (1e6, "MB"),
+        _ => (1e9, "GB"),
+    };
+    format!("{:.1} {unit}/s", bytes_per_second as f64 / divisor)
+}
+
 pub fn file_icon(name: &str) -> IconName {
     let extension = name
         .rsplit_once('.')
