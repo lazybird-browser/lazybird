@@ -632,23 +632,24 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         match event {
-            LocationBarEvent::Submit { text, used } => {
+            LocationBarEvent::Submit {
+                text,
+                destination_kind,
+                used,
+            } => {
                 // A private window leaves nothing behind, so the engine does not learn from it.
                 if let (Some(engine), Some(used), false) =
                     (&self.engine, used, self.privacy.is_private())
                 {
                     engine.record_location_bar_use(used.clone());
                 }
-                let destination_kind = used
-                    .as_ref()
-                    .map_or(LocationBarDestination::Url, |used| used.destination_kind);
                 match (&self.engine, self.active_tab) {
                     (Some(engine), Some(tab)) => {
-                        engine.load_from_location_bar(tab, text, destination_kind)
+                        engine.load_from_location_bar(tab, text, *destination_kind)
                     }
                     _ => {
                         let options = OpenTab {
-                            destination_kind,
+                            destination_kind: *destination_kind,
                             ..OpenTab::default()
                         };
                         self.open_tab_with(text, options, window, cx);

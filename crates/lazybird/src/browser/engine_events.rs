@@ -456,11 +456,13 @@ impl Browser {
             EngineEvent::PermissionPromptCancelled { tab, request } => {
                 self.cancel_permission_prompt(tab, request, cx)
             }
-            EngineEvent::Suggestions { query, suggestions } => {
-                self.location_bar.update(cx, |location_bar, cx| {
-                    location_bar.set_suggestions(query, suggestions, window, cx)
-                })
-            }
+            EngineEvent::Suggestions {
+                query,
+                suggestions,
+                is_final,
+            } => self.location_bar.update(cx, |location_bar, cx| {
+                location_bar.suggestions_arrived(query, &suggestions, is_final, window, cx)
+            }),
             EngineEvent::AppearanceSettings(settings) => {
                 let was_shown = self.shows_bookmarks_bar();
                 self.appearance_settings = settings;

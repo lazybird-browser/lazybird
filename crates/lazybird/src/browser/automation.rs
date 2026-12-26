@@ -51,8 +51,8 @@
 //! - `{"op": "accessibility_action", "node": 4, "action": "click"}` does to the node what an assistive technology
 //!   does: `click`, `focus`, `scroll_into_view`, or `set_value` with a `value`.
 //!
-//! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, and the `suggestions` from
-//! the engine, each with its `kind`, such as `Url` or `Search`.
+//! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, the `suggestions` it
+//! shows, each with its `kind`, such as `Url` or `Search`, and the index of the highlighted one as `selected_suggestion`.
 //! It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
@@ -796,6 +796,7 @@ impl Browser {
             "text": location_bar.text(cx),
             "selected_text": location_bar.selected_text(cx),
             "suggestions": suggestions,
+            "selected_suggestion": location_bar.selected_suggestion(),
         })
     }
 

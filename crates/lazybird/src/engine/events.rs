@@ -185,10 +185,11 @@ pub enum EngineEvent {
     /// The color is the initial color of the picker. The shell must answer with [`Engine::color_picker_update`].
     ColorPicker(TabId, gpui::Rgba),
     /// The answer to the [`Engine::query_suggestions`] call with the ID in `query`. The best suggestion is first.
-    /// Better suggestions can come later and replace these.
+    /// Until `is_final`, better suggestions come later and replace these.
     Suggestions {
         query: u64,
         suggestions: Vec<Suggestion>,
+        is_final: bool,
     },
     /// The answer to [`Engine::query_top_sites`].
     TopSites(Vec<HistoryPage>),

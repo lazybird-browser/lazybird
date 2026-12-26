@@ -971,6 +971,7 @@ pub const LB_SUGGESTION_HISTORY: u32 = 2;
 pub const LB_SUGGESTION_BOOKMARK: u32 = 3;
 pub const LB_SUGGESTION_SEARCH: u32 = 4;
 pub const LB_SUGGESTION_CHOOSE_SEARCH_ENGINE: u32 = 5;
+pub const LB_SUGGESTION_REMOTE_URL: u32 = 6;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -980,14 +981,46 @@ pub struct LbSuggestion {
     pub display_text: LbString,
     pub title: LbString,
     pub subtitle: LbString,
+    pub relevance: i32,
     pub can_be_inline_completed: bool,
+    pub can_be_automatically_selected: bool,
+    pub is_verbatim: bool,
+    pub is_visited_host: bool,
     pub favicon_png: *const u8,
     pub favicon_png_length: usize,
 }
 
 pub const LB_LOCATION_BAR_DESTINATION_URL: u32 = 0;
 pub const LB_LOCATION_BAR_DESTINATION_SEARCH: u32 = 1;
-pub const LB_LOCATION_BAR_DESTINATION_TYPED_TEXT: u32 = 2;
+
+#[repr(C)]
+pub struct LbOmnibox {
+    _opaque: [u8; 0],
+}
+
+#[repr(C)]
+pub struct LbOmniboxCallbacks {
+    pub context: *mut c_void,
+    pub query: unsafe extern "C" fn(context: *mut c_void, query_id: u64, text: LbString),
+    pub cancel_query: unsafe extern "C" fn(context: *mut c_void),
+    pub display_changed:
+        unsafe extern "C" fn(context: *mut c_void, text: LbString, selection_start: usize),
+    pub popup_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        suggestions: *const LbSuggestion,
+        suggestion_count: usize,
+        selected: i64,
+    ),
+    pub used: unsafe extern "C" fn(
+        context: *mut c_void,
+        input: LbString,
+        destination: LbString,
+        destination_kind: u32,
+        was_explicit: bool,
+    ),
+    pub committed:
+        unsafe extern "C" fn(context: *mut c_void, text: LbString, destination_kind: u32),
+}
 
 pub const LB_DIALOG_ALERT: u32 = 0;
 pub const LB_DIALOG_CONFIRM: u32 = 1;
@@ -1284,6 +1317,36 @@ unsafe extern "C" {
         destination_length: usize,
         destination_kind: u32,
         was_explicit: bool,
+    );
+    pub unsafe fn lb_omnibox_create(callbacks: *const LbOmniboxCallbacks) -> *mut LbOmnibox;
+    pub unsafe fn lb_omnibox_destroy(omnibox: *mut LbOmnibox);
+    pub unsafe fn lb_omnibox_begin_editing(
+        omnibox: *mut LbOmnibox,
+        text: *const c_char,
+        text_length: usize,
+    );
+    pub unsafe fn lb_omnibox_end_editing(omnibox: *mut LbOmnibox);
+    pub unsafe fn lb_omnibox_set_suspended(omnibox: *mut LbOmnibox, suspended: bool);
+    pub unsafe fn lb_omnibox_text_edited(
+        omnibox: *mut LbOmnibox,
+        text: *const c_char,
+        text_length: usize,
+        deleted: bool,
+        caret_at_end: bool,
+    );
+    pub unsafe fn lb_omnibox_caret_moved(omnibox: *mut LbOmnibox, at_end: bool);
+    pub unsafe fn lb_omnibox_accept_completion(omnibox: *mut LbOmnibox);
+    pub unsafe fn lb_omnibox_return_pressed(omnibox: *mut LbOmnibox);
+    pub unsafe fn lb_omnibox_escape_pressed(omnibox: *mut LbOmnibox) -> bool;
+    pub unsafe fn lb_omnibox_select_next(omnibox: *mut LbOmnibox);
+    pub unsafe fn lb_omnibox_select_previous(omnibox: *mut LbOmnibox);
+    pub unsafe fn lb_omnibox_suggestion_clicked(omnibox: *mut LbOmnibox, index: usize);
+    pub unsafe fn lb_omnibox_suggestions_arrived(
+        omnibox: *mut LbOmnibox,
+        query_id: u64,
+        suggestions: *const LbSuggestion,
+        suggestion_count: usize,
+        r#final: bool,
     );
     pub safe fn lb_engine_query_top_sites(request_id: u64, limit: usize);
     pub fn lb_engine_install_extension(path: *const c_char, path_length: usize);

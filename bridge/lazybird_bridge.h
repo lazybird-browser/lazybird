@@ -303,7 +303,7 @@ typedef enum {
 } LbDialogKind;
 
 typedef enum {
-    // A web address, as the user typed it or as the search engine suggests it.
+    // A web address, as the user typed it.
     LB_SUGGESTION_URL = 0,
     // One of the browser's own pages, such as about:settings.
     LB_SUGGESTION_BROWSER_PAGE = 1,
@@ -312,6 +312,8 @@ typedef enum {
     LB_SUGGESTION_SEARCH = 4,
     // There is no search engine. So the suggestion offers to choose one, instead of a search.
     LB_SUGGESTION_CHOOSE_SEARCH_ENGINE = 5,
+    // A web address that the search engine suggests.
+    LB_SUGGESTION_REMOTE_URL = 6,
 } LbSuggestionKind;
 
 typedef struct {
@@ -324,18 +326,22 @@ typedef struct {
     LbString title;
     // The text under the title, or none.
     LbString subtitle;
-    // The location bar can complete the typed text to this suggestion while the user types.
+    // The omnibox reads these fields to order the suggestions, and to choose the one that Enter goes to. They are those
+    // of Ladybird's AutocompleteSuggestion.
+    int32_t relevance;
     bool can_be_inline_completed;
+    bool can_be_automatically_selected;
+    bool is_verbatim;
+    bool is_visited_host;
     // The favicon of the page as PNG data, or none.
     uint8_t const* favicon_png;
     size_t favicon_png_length;
 } LbSuggestion;
 
 typedef enum {
+    // The engine reads the text as an address if it can, and searches for it otherwise.
     LB_LOCATION_BAR_DESTINATION_URL = 0,
     LB_LOCATION_BAR_DESTINATION_SEARCH = 1,
-    // The text as the user typed it. The engine decides whether it is a URL or a search.
-    LB_LOCATION_BAR_DESTINATION_TYPED_TEXT = 2,
 } LbLocationBarDestination;
 
 // The address of a page, and what the shell shows of it.
@@ -1419,6 +1425,50 @@ LB_API void lb_engine_cancel_suggestions(void);
 // are not private.
 LB_API void lb_engine_record_location_bar_use(char const* input, size_t input_length, char const* destination,
     size_t destination_length, uint32_t destination_kind, bool was_explicit);
+
+// The state of a location bar that the user edits: what the field shows, the rows under it, and where Enter goes. It is
+// Ladybird's WebView::Omnibox. It works without the engine, and all calls and callbacks are on the main thread. The
+// callbacks come during a call, and must not call the omnibox again. What they get is valid for the callback.
+typedef struct LbOmnibox LbOmnibox;
+
+typedef struct {
+    void* context;
+    // The shell asks for suggestions, as with lb_engine_query_suggestions(), and answers with
+    // lb_omnibox_suggestions_arrived(). A new query replaces the last one.
+    void (*query)(void* context, uint64_t query_id, LbString text);
+    void (*cancel_query)(void* context);
+    // The field shows `text`, with the caret at its end, and selected from the byte `selection_start` to its end.
+    void (*display_changed)(void* context, LbString text, size_t selection_start);
+    // The rows to show under the field, or none. `selected` is the index of the highlighted row, or -1.
+    void (*popup_changed)(void* context, LbSuggestion const* suggestions, size_t suggestion_count, int64_t selected);
+    // What to learn from the `committed` that follows, as lb_engine_record_location_bar_use() takes it.
+    void (*used)(void* context, LbString input, LbString destination, uint32_t destination_kind, bool was_explicit);
+    // The user goes to `text`. `destination_kind` is an LbLocationBarDestination.
+    void (*committed)(void* context, LbString text, uint32_t destination_kind);
+} LbOmniboxCallbacks;
+
+LB_API LbOmnibox* lb_omnibox_create(LbOmniboxCallbacks const* callbacks);
+LB_API void lb_omnibox_destroy(LbOmnibox* omnibox);
+// The user starts to edit, with `text` in the field. The omnibox ignores the other calls until then.
+LB_API void lb_omnibox_begin_editing(LbOmnibox* omnibox, char const* text, size_t text_length);
+LB_API void lb_omnibox_end_editing(LbOmnibox* omnibox);
+// A suspended omnibox keeps the suggestions that arrive, and changes nothing until it resumes.
+LB_API void lb_omnibox_set_suspended(LbOmnibox* omnibox, bool suspended);
+// The user changed the text of the field. `deleted` is true when they deleted a part of it.
+LB_API void lb_omnibox_text_edited(LbOmnibox* omnibox, char const* text, size_t text_length, bool deleted, bool caret_at_end);
+// The user moved the caret. A selection that reaches the end of the text counts as at the end.
+LB_API void lb_omnibox_caret_moved(LbOmnibox* omnibox, bool at_end);
+// The completion becomes the user's own text. It does nothing without a completion.
+LB_API void lb_omnibox_accept_completion(LbOmnibox* omnibox);
+LB_API void lb_omnibox_return_pressed(LbOmnibox* omnibox);
+// Returns whether Escape closed the suggestions. Otherwise it ends the editing, which is up to the shell.
+LB_API bool lb_omnibox_escape_pressed(LbOmnibox* omnibox);
+LB_API void lb_omnibox_select_next(LbOmnibox* omnibox);
+LB_API void lb_omnibox_select_previous(LbOmnibox* omnibox);
+// `index` is that of a row of the last `popup_changed`.
+LB_API void lb_omnibox_suggestion_clicked(LbOmnibox* omnibox, size_t index);
+LB_API void lb_omnibox_suggestions_arrived(LbOmnibox* omnibox, uint64_t query_id, LbSuggestion const* suggestions, size_t suggestion_count, bool final);
+
 // Asks for the sites that the user visits most, with one page for each site. The answer comes through `top_sites` with
 // the same ID.
 LB_API void lb_engine_query_top_sites(uint64_t request_id, size_t limit);

@@ -26,6 +26,7 @@
 
 #include "LbString.h"
 #include "Places.h"
+#include "Suggestions.h"
 
 namespace Lazybird {
 
@@ -225,50 +226,10 @@ void Places::record_location_bar_use(WebView::OmniboxEngagement engagement)
     m_autocomplete->record_engagement(move(engagement));
 }
 
-static u32 suggestion_kind(WebView::AutocompleteSuggestionSource source)
-{
-    switch (source) {
-    case WebView::AutocompleteSuggestionSource::LiteralURL:
-    case WebView::AutocompleteSuggestionSource::RemoteURL:
-        return LB_SUGGESTION_URL;
-    case WebView::AutocompleteSuggestionSource::WebUI:
-        return LB_SUGGESTION_BROWSER_PAGE;
-    case WebView::AutocompleteSuggestionSource::History:
-    case WebView::AutocompleteSuggestionSource::Adaptive:
-        return LB_SUGGESTION_HISTORY;
-    case WebView::AutocompleteSuggestionSource::Bookmark:
-        return LB_SUGGESTION_BOOKMARK;
-    case WebView::AutocompleteSuggestionSource::Search:
-        return LB_SUGGESTION_SEARCH;
-    case WebView::AutocompleteSuggestionSource::ChooseSearchEngine:
-        return LB_SUGGESTION_CHOOSE_SEARCH_ENGINE;
-    }
-    VERIFY_NOT_REACHED();
-}
-
 void Places::send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const& suggestions, WebView::AutocompleteResultKind kind)
 {
-    // The shell reads the strings in this vector until the call returns. So the vector must not grow meanwhile.
-    Vector<ByteString> strings;
-    strings.ensure_capacity(suggestions.size() * 4);
-    auto keep = [&](String const& string) {
-        strings.unchecked_append(string.to_byte_string());
-        return lb_string(strings.last());
-    };
-    Vector<LbSuggestion> shell_suggestions;
-    for (auto const& suggestion : suggestions) {
-        shell_suggestions.append({
-            .kind = suggestion_kind(suggestion.source),
-            .text = keep(suggestion.text),
-            .display_text = keep(WebView::autocomplete_suggestion_display_text(suggestion)),
-            .title = keep(suggestion.title.value_or(String {})),
-            .subtitle = keep(suggestion.subtitle.value_or(String {})),
-            .can_be_inline_completed = suggestion.can_be_inline_completed,
-            .favicon_png = suggestion.favicon_png.has_value() ? suggestion.favicon_png->data() : nullptr,
-            .favicon_png_length = suggestion.favicon_png.has_value() ? suggestion.favicon_png->size() : 0,
-        });
-    }
-    m_callbacks.suggestions(m_callbacks.context, query_id, shell_suggestions.data(), shell_suggestions.size(), kind == WebView::AutocompleteResultKind::Final);
+    ShellSuggestions rows { suggestions };
+    m_callbacks.suggestions(m_callbacks.context, query_id, rows.data(), rows.size(), kind == WebView::AutocompleteResultKind::Final);
 }
 
 static Optional<String> site_key_for_entry(WebView::HistoryEntry const& entry);

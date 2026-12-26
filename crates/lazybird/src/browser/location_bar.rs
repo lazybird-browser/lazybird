@@ -12,19 +12,18 @@ use gpui_kit_assets::IconName;
 
 use crate::{
     engine::{
-        EditCommand, Engine, LocationBarDestination, LocationBarUse, PageAddress, Suggestion,
-        SuggestionKind,
+        EditCommand, Engine, LocationBarDestination, LocationBarUse, Omnibox, OmniboxEvent,
+        PageAddress, Suggestion, SuggestionKind,
     },
     theme::Theme,
 };
 
-const MAX_SUGGESTIONS: usize = 8;
-
 pub enum LocationBarEvent {
-    /// `used` is `None` when the user did not type the text, for example when they pressed Enter on the URL that the
+    /// `used` is `None` when there is nothing to learn, for example when the user pressed Enter on the URL that the
     /// field showed.
     Submit {
         text: String,
+        destination_kind: LocationBarDestination,
         used: Option<LocationBarUse>,
     },
     Cancel,
@@ -60,34 +59,38 @@ pub struct LocationBar {
     zoom: f64,
     theme: Theme,
     engine: Option<Engine>,
-    /// The ID of the newest query. Only the answer to this query shows.
-    query: u64,
+    /// Decides what completes, which rows show and where Enter goes.
+    omnibox: Omnibox,
+    /// The rows under the field.
     suggestions: Vec<Suggestion>,
-    /// Enter loads this suggestion instead of the typed text. `None` means that Enter loads the typed text.
     selected: Option<usize>,
     /// The field has the keyboard, or had it when its window became inactive. So it shows the user's text, not the URL.
     is_editing: bool,
-    /// The field shows a selected suggestion in place of the typed text. So the field shows this text again when the
-    /// selection moves off the suggestions.
-    typed: String,
-    /// The field shows the typed text completed to the selected suggestion, with the completion selected. So the next
-    /// key replaces it, and Enter loads the suggestion.
-    is_completed: bool,
-    /// The user deleted text. Completing the rest again would bring back what they deleted, so the field waits for the
-    /// next text they type.
-    completion_suppressed: bool,
-    /// The length of the text when the user pressed a key that deletes. The field changes its text after the key.
+    /// The window is inactive while the user edits. The field keeps its text and hides the rows until they come back.
+    is_suspended: bool,
+    /// The user changed the text since they started to edit.
+    is_edited: bool,
+    /// The text that the omnibox knows the field to show. The field differs from it only until its `Change` comes.
+    shown: String,
+    /// The length of the text when the user pressed a key that deletes. The field changes its text after the key, and
+    /// not at all when there is nothing to delete.
     length_before_deleting: Option<usize>,
     /// The bounds of the site settings button at the last paint. The site settings hang from these bounds.
     site_settings_button: Rc<Cell<Bounds<Pixels>>>,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 impl LocationBar {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Search or enter an address"));
-        let subscription = cx.subscribe_in(&input, window, Self::handle_input_event);
+        let subscriptions = [
+            cx.subscribe_in(&input, window, Self::handle_input_event),
+            // The field reports a move of the caret only as a change of itself.
+            cx.observe_in(&input, window, |this, _, window, cx| {
+                this.caret_may_have_moved(window, cx)
+            }),
+        ];
         Self {
             input,
             url: String::new(),
@@ -97,16 +100,16 @@ impl LocationBar {
             zoom: 1.,
             theme: Theme::default(),
             engine: None,
-            query: 0,
+            omnibox: Omnibox::new(),
             suggestions: Vec::new(),
             selected: None,
             is_editing: false,
-            typed: String::new(),
-            is_completed: false,
-            completion_suppressed: false,
+            is_suspended: false,
+            is_edited: false,
+            shown: String::new(),
             length_before_deleting: None,
             site_settings_button: Rc::default(),
-            _subscription: subscription,
+            _subscriptions: subscriptions,
         }
     }
 
@@ -114,133 +117,107 @@ impl LocationBar {
         self.engine = engine;
     }
 
-    /// Drops the answer to an old query, and an answer that arrives after the user cleared the field.
-    pub fn set_suggestions(
+    pub fn suggestions_arrived(
         &mut self,
         query: u64,
-        suggestions: Vec<Suggestion>,
+        suggestions: &[Suggestion],
+        is_final: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if query != self.query || self.typed.trim().is_empty() {
-            return;
-        }
-        self.suggestions = suggestions;
-        self.suggestions.truncate(MAX_SUGGESTIONS);
-        self.selected = None;
-        if self.is_completed {
-            let shown = self.input.read(cx).value().to_string();
-            // A new suggestion that completes the text the same way keeps the completion. Then the text does not
-            // change under the user, who may have accepted it already.
-            let same = self.suggestions.iter().position(|suggestion| {
-                completion(&self.typed, suggestion)
-                    .is_some_and(|rest| shown.get(self.typed.len()..) == Some(rest))
-            });
-            if same.is_some() {
-                self.selected = same;
-                cx.notify();
-                return;
+        self.omnibox
+            .suggestions_arrived(query, suggestions, is_final);
+        self.follow_omnibox(window, cx);
+    }
+
+    /// Does what the omnibox decided in the calls since the last time.
+    fn follow_omnibox(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for event in self.omnibox.take_events() {
+            match event {
+                OmniboxEvent::Query { id, text } if text.trim().is_empty() => {
+                    if let Some(engine) = &self.engine {
+                        engine.cancel_suggestions();
+                    }
+                    self.suggestions_arrived(id, &[], true, window, cx);
+                }
+                OmniboxEvent::Query { id, text } => {
+                    if let Some(engine) = &self.engine {
+                        engine.query_suggestions(id, &text);
+                    }
+                }
+                OmniboxEvent::CancelQuery => {
+                    if let Some(engine) = &self.engine {
+                        engine.cancel_suggestions();
+                    }
+                }
+                OmniboxEvent::Display {
+                    text,
+                    selection_start,
+                } => {
+                    let selection = selection_start..text.len();
+                    self.show_text(text, window, cx);
+                    self.input
+                        .update(cx, |input, cx| input.set_selected_range(selection, cx));
+                }
+                OmniboxEvent::Popup {
+                    suggestions,
+                    selected,
+                } => {
+                    self.suggestions = suggestions;
+                    self.selected = selected;
+                    cx.notify();
+                }
+                OmniboxEvent::Commit {
+                    text,
+                    destination_kind,
+                    used,
+                } => self.submit(text, destination_kind, used, cx),
             }
-            self.is_completed = false;
-            // The user accepted the completion, so it is their text now.
-            let untouched = self.input.read(cx).selected_range() == (self.typed.len()..shown.len());
-            if !untouched {
-                cx.notify();
-                return;
-            }
-            let typed = self.typed.clone();
-            self.set_value(typed, window, cx);
         }
-        self.complete(window, cx);
-        cx.notify();
     }
 
-    /// Completes the typed text to the first suggestion, as Ladybird's location bar does.
-    fn complete(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.completion_suppressed || self.selected.is_some() {
+    fn submit(
+        &mut self,
+        text: String,
+        destination_kind: LocationBarDestination,
+        used: Option<LocationBarUse>,
+        cx: &mut Context<Self>,
+    ) {
+        let text = text.trim();
+        if text.is_empty() {
             return;
         }
-        // Text completes only at its end. The user may have moved the caret back to edit.
-        let at_end = self.input.read(cx).cursor() == self.typed.len();
-        if !at_end {
-            return;
-        }
-        // The row that offers a search engine stands first only while no engine is set. It is not where the user goes.
-        let Some((index, suggestion)) = self
-            .suggestions
-            .iter()
-            .enumerate()
-            .find(|(_, suggestion)| suggestion.kind != SuggestionKind::ChooseSearchEngine)
-        else {
-            return;
+        // The field shows the URL decoded, and that text could read as another address or as a search.
+        let (text, destination_kind, used) = if self.is_edited {
+            (text.to_owned(), destination_kind, used)
+        } else {
+            (self.url.clone(), LocationBarDestination::Url, None)
         };
-        if !suggestion.can_be_inline_completed {
-            return;
-        }
-        let Some(rest) = completion(&self.typed, suggestion) else {
-            return;
-        };
-        let start = self.typed.len();
-        let text = format!("{}{rest}", self.typed);
-        let end = text.len();
-        self.set_value(text, window, cx);
-        self.input
-            .update(cx, |input, cx| input.set_selected_range(start..end, cx));
-        self.selected = Some(index);
-        self.is_completed = true;
+        cx.emit(LocationBarEvent::Submit {
+            text,
+            destination_kind,
+            used,
+        });
     }
 
-    fn close_suggestions(&mut self, cx: &mut Context<Self>) {
-        // The answers that are still on their way are for text that is gone. A new query ID makes `set_suggestions`
-        // drop them.
-        self.query += 1;
-        if let Some(engine) = &self.engine {
-            engine.cancel_suggestions();
-        }
-        self.suggestions.clear();
-        self.selected = None;
-        self.is_completed = false;
-        cx.notify();
-    }
-
-    fn move_selection(&mut self, offset: isize, window: &mut Window, cx: &mut Context<Self>) {
-        if self.suggestions.is_empty() {
+    fn caret_may_have_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.input.read(cx);
+        if !self.is_editing || self.is_suspended || input.value() != self.shown {
             return;
         }
-        // The position off the list counts as one more place, past either end. So the selection goes through the typed
-        // text when it wraps.
-        let count = self.suggestions.len() as isize + 1;
-        let current = self.selected.map_or(-1, |selected| selected as isize);
-        let next = (current + 1 + offset).rem_euclid(count) - 1;
-        self.selected = usize::try_from(next).ok();
-        self.is_completed = false;
-        let text = match self.selected {
-            Some(index) => self.suggestions[index].display_text.clone(),
-            None => self.typed.clone(),
-        };
-        self.set_value(text, window, cx);
-        cx.notify();
-    }
-
-    /// `was_explicit` is true when the user chose the suggestion with a click or the arrow keys.
-    fn pick_suggestion(&mut self, index: usize, was_explicit: bool, cx: &mut Context<Self>) {
-        let Some(suggestion) = self.suggestions.get(index) else {
-            return;
-        };
-        let text = suggestion.text.clone();
-        // Choosing a search engine is not where the typed text leads. So Ladybird does not learn from it.
-        let used =
-            (suggestion.kind != SuggestionKind::ChooseSearchEngine).then(|| LocationBarUse {
-                input: self.typed.clone(),
-                destination: text.clone(),
-                destination_kind: match suggestion.kind {
-                    SuggestionKind::Search => LocationBarDestination::Search,
-                    _ => LocationBarDestination::Url,
-                },
-                was_explicit,
-            });
-        self.close_suggestions(cx);
-        cx.emit(LocationBarEvent::Submit { text, used });
+        let selection = input.selected_range();
+        self.omnibox.caret_moved(selection.end == self.shown.len());
+        // The caret left the selected completion at its end, as with the right arrow key.
+        if selection == (self.shown.len()..self.shown.len()) {
+            self.omnibox.accept_completion();
+        }
+        let shown = self.shown.clone();
+        self.follow_omnibox(window, cx);
+        // Without its completion, the text ends earlier. The caret stays where the user put it.
+        if self.shown != shown && selection.end <= self.shown.len() {
+            self.input
+                .update(cx, |input, cx| input.set_selected_range(selection, cx));
+        }
     }
 
     fn handle_input_event(
@@ -252,60 +229,52 @@ impl LocationBar {
     ) {
         match event {
             // GPUI also sends this when the window becomes active again. The user goes on with the text they left.
-            InputEvent::Focus => self.start_editing(window, cx),
+            InputEvent::Focus => {
+                self.start_editing(window, cx);
+                self.set_suspended(false, window, cx);
+            }
             InputEvent::Blur => {
-                self.close_suggestions(cx);
                 // GPUI also sends this when the window becomes inactive, and the field still has the keyboard then.
-                if !self.is_focused(window, cx) {
+                if self.is_focused(window, cx) {
+                    self.set_suspended(true, window, cx);
+                } else {
                     self.show_url(window, cx);
                 }
                 cx.notify();
             }
             InputEvent::PressEnter { .. } => {
-                if let Some(selected) = self.selected {
-                    // A completion selects its suggestion without the user choosing it.
-                    let was_explicit = !self.is_completed;
-                    self.pick_suggestion(selected, was_explicit, cx);
-                    return;
-                }
-                let text = input.read(cx).value().trim().to_owned();
-                // The user typed the text if it is not the URL that the field shows when it gets the focus.
-                let used = (!self.typed.trim().is_empty()).then(|| LocationBarUse {
-                    input: self.typed.clone(),
-                    destination: text.clone(),
-                    destination_kind: LocationBarDestination::TypedText,
-                    was_explicit: false,
-                });
-                self.close_suggestions(cx);
-                if !text.is_empty() {
-                    cx.emit(LocationBarEvent::Submit { text, used });
-                }
+                self.omnibox.return_pressed();
+                self.follow_omnibox(window, cx);
             }
-            // gpui-component sends `Change` only for edits by the user, not for `set_value`. So `typed` stays the text
-            // that the user typed.
+            // gpui-component sends `Change` only for edits by the user, not for `set_value`.
             InputEvent::Change => {
                 let text = input.read(cx).value().to_string();
-                self.is_editing = true;
-                self.typed = text.clone();
-                self.selected = None;
-                self.is_completed = false;
-                self.completion_suppressed = self
+                let caret = input.read(cx).selected_range();
+                let deleted = self
                     .length_before_deleting
                     .take()
                     .is_some_and(|length| text.len() < length);
-                if text.trim().is_empty() {
-                    self.close_suggestions(cx);
-                    return;
+                if !self.is_editing {
+                    self.is_editing = true;
+                    self.omnibox.begin_editing(&text);
                 }
-                // While the user types into a completion, the suggestions for the shorter text still complete it. So
-                // the completion does not flicker away until the new suggestions come.
-                self.complete(window, cx);
-                self.query += 1;
-                if let Some(engine) = &self.engine {
-                    engine.query_suggestions(self.query, &text);
-                }
+                self.is_edited = true;
+                self.shown = text;
+                self.omnibox.text_edited(
+                    &self.shown,
+                    deleted,
+                    caret == (self.shown.len()..self.shown.len()),
+                );
+                self.follow_omnibox(window, cx);
             }
         }
+    }
+
+    fn set_suspended(&mut self, suspended: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.is_suspended = suspended;
+        self.omnibox.set_suspended(suspended);
+        self.follow_omnibox(window, cx);
+        cx.notify();
     }
 
     pub fn text(&self, cx: &App) -> String {
@@ -317,17 +286,27 @@ impl LocationBar {
         input.value()[input.selected_range()].to_owned()
     }
 
+    /// The rows that show under the field.
     pub fn suggestions(&self) -> &[Suggestion] {
-        &self.suggestions
+        if self.is_suspended {
+            &[]
+        } else {
+            &self.suggestions
+        }
+    }
+
+    pub fn selected_suggestion(&self) -> Option<usize> {
+        self.selected.filter(|_| !self.is_suspended)
     }
 
     fn will_delete(&mut self, cx: &mut Context<Self>) {
         self.length_before_deleting = Some(self.input.read(cx).value().len());
     }
 
-    fn set_value(&mut self, value: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn show_text(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.shown.clone_from(&text);
         self.input
-            .update(cx, |input, cx| input.set_value(value, window, cx));
+            .update(cx, |input, cx| input.set_value(text, window, cx));
     }
 
     /// An `address` that the engine did not report yet shows the URL itself.
@@ -377,9 +356,12 @@ impl LocationBar {
     }
 
     fn show_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.omnibox.end_editing();
+        self.follow_omnibox(window, cx);
         self.is_editing = false;
+        self.is_suspended = false;
         let text = self.text_for_url(&self.address.display_text);
-        self.set_value(text, window, cx);
+        self.show_text(text, window, cx);
     }
 
     fn text_for_url(&self, reported: &str) -> String {
@@ -414,9 +396,11 @@ impl LocationBar {
             return;
         }
         self.is_editing = true;
+        self.is_edited = false;
         let text = self.text_for_url(&self.address.address_text);
-        self.set_value(text, window, cx);
-        self.typed.clear();
+        self.omnibox.begin_editing(&text);
+        self.follow_omnibox(window, cx);
+        self.show_text(text, window, cx);
         self.select_all(window, cx);
         cx.notify();
     }
@@ -652,10 +636,9 @@ impl Render for LocationBar {
             // The input lets Escape through when it has nothing of its own to dismiss. The first Escape then closes the
             // suggestions. The next Escape gives up the keyboard focus.
             .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
-                if !this.suggestions.is_empty() {
-                    let typed = this.typed.clone();
-                    this.close_suggestions(cx);
-                    this.set_value(typed, window, cx);
+                let closed_suggestions = this.omnibox.escape_pressed();
+                this.follow_omnibox(window, cx);
+                if closed_suggestions {
                     return;
                 }
                 this.show_url(window, cx);
@@ -679,10 +662,12 @@ impl Render for LocationBar {
             )
             .capture_action(cx.listener(|this, _: &input::Cut, _, cx| this.will_delete(cx)))
             .on_action(cx.listener(|this, _: &input::MoveUp, window, cx| {
-                this.move_selection(-1, window, cx)
+                this.omnibox.select_previous();
+                this.follow_omnibox(window, cx)
             }))
             .on_action(cx.listener(|this, _: &input::MoveDown, window, cx| {
-                this.move_selection(1, window, cx)
+                this.omnibox.select_next();
+                this.follow_omnibox(window, cx)
             }))
             // A press on the rest of the toolbar moves the window. A press in the field must not move it.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -711,18 +696,18 @@ impl Render for LocationBar {
 
 impl LocationBar {
     fn render_suggestions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if self.suggestions.is_empty() {
+        if self.suggestions().is_empty() {
             return None;
         }
         let theme = self.theme;
         let rows = self
-            .suggestions
+            .suggestions()
             .iter()
             .enumerate()
             .map(|(index, suggestion)| {
                 let is_selected = self.selected == Some(index);
                 let icon = match suggestion.kind {
-                    SuggestionKind::Url => IconName::Globe,
+                    SuggestionKind::Url | SuggestionKind::RemoteUrl => IconName::Globe,
                     SuggestionKind::BrowserPage => IconName::AppWindow,
                     SuggestionKind::History => IconName::Clock,
                     SuggestionKind::Bookmark => IconName::Star,
@@ -751,6 +736,7 @@ impl LocationBar {
                     };
                 div()
                     .id(("suggestion", index))
+                    .debug_selector(move || format!("suggestion-{index}"))
                     .h(px(30.))
                     .px_2()
                     .flex()
@@ -805,9 +791,10 @@ impl LocationBar {
                         window.prevent_default();
                         cx.stop_propagation();
                     })
-                    .on_click(
-                        cx.listener(move |this, _, _, cx| this.pick_suggestion(index, true, cx)),
-                    )
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.omnibox.suggestion_clicked(index);
+                        this.follow_omnibox(window, cx)
+                    }))
             });
         Some(
             deferred(
@@ -855,30 +842,6 @@ pub fn edit_focused_input(command: EditCommand, window: &mut Window, cx: &mut Ap
         EditCommand::Redo => Box::new(input::Redo),
     };
     window.dispatch_action(action, cx);
-}
-
-/// The rest of the suggestion after the typed text, in the first form of the suggestion that starts with the typed text:
-/// as the location bar shows it, or without its scheme or `www.`.
-fn completion<'a>(typed: &str, suggestion: &'a Suggestion) -> Option<&'a str> {
-    let without_scheme = suggestion
-        .text
-        .split_once("://")
-        .map_or(suggestion.text.as_str(), |(_, rest)| rest);
-    let without_www = without_scheme
-        .strip_prefix("www.")
-        .unwrap_or(without_scheme);
-    [
-        suggestion.display_text.as_str(),
-        without_www,
-        without_scheme,
-        suggestion.text.as_str(),
-    ]
-    .into_iter()
-    .find_map(|form| {
-        let start = form.get(..typed.len())?;
-        let rest = &form[typed.len()..];
-        (start.eq_ignore_ascii_case(typed) && !rest.is_empty()).then_some(rest)
-    })
 }
 
 pub fn zoom_percent(zoom: f64) -> String {

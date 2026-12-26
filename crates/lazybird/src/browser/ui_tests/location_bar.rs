@@ -11,14 +11,19 @@ use crate::{
     },
 };
 
-fn reddit(can_be_inline_completed: bool) -> Suggestion {
+/// Ladybird lets Enter go to a site without the user choosing it only when the user goes there often.
+fn reddit(goes_there_often: bool) -> Suggestion {
     Suggestion {
         kind: SuggestionKind::History,
         text: "https://www.reddit.com/".into(),
         display_text: "reddit.com".into(),
         title: Some("Reddit".into()),
         subtitle: None,
-        can_be_inline_completed,
+        can_be_inline_completed: goes_there_often,
+        can_be_automatically_selected: goes_there_often,
+        is_verbatim: false,
+        is_visited_host: false,
+        relevance: 1000,
         favicon: None,
     }
 }
@@ -31,6 +36,10 @@ fn search(text: &str) -> Suggestion {
         title: None,
         subtitle: None,
         can_be_inline_completed: false,
+        can_be_automatically_selected: true,
+        is_verbatim: false,
+        is_visited_host: false,
+        relevance: 900,
         favicon: None,
     }
 }
@@ -54,8 +63,25 @@ impl BrowserTest {
             })
             .next_back()
             .expect("the location bar asked for suggestions");
-        self.send(EngineEvent::Suggestions { query, suggestions });
+        self.send(EngineEvent::Suggestions {
+            query,
+            suggestions,
+            is_final: true,
+        });
         query
+    }
+
+    /// The texts of the rows under the field, and the index of the highlighted one.
+    fn rows(&mut self) -> (Vec<String>, Option<usize>) {
+        self.read(|browser, cx| {
+            let location_bar = browser.location_bar.read(cx);
+            let texts = location_bar
+                .suggestions()
+                .iter()
+                .map(|suggestion| suggestion.text.clone())
+                .collect();
+            (texts, location_bar.selected_suggestion())
+        })
     }
 
     /// What the engine learned from the location bar since the last call.
@@ -103,6 +129,14 @@ fn a_suggestion_that_ladybird_does_not_complete_leaves_the_text_as_typed(cx: &mu
     test.type_text("redd");
     test.answer_suggestions(vec![reddit(false), search("redd")]);
     assert_eq!(test.location_text(), ("redd".into(), "".into()));
+    assert_eq!(
+        test.rows(),
+        (
+            vec!["redd".into(), "https://www.reddit.com/".into()],
+            Some(0)
+        ),
+        "the row that Enter goes to leads"
+    );
 
     test.keys("enter");
     assert_eq!(test.loads(), [("redd".into(), true)]);
@@ -135,6 +169,7 @@ fn deleting_the_completion_keeps_it_away_until_the_user_types_again(cx: &mut Tes
     assert_eq!(test.location_text(), ("redd".into(), "".into()));
 
     test.type_text("i");
+    test.answer_suggestions(vec![reddit(true)]);
     assert_eq!(test.location_text(), ("reddit.com".into(), "t.com".into()));
 }
 
@@ -150,6 +185,7 @@ fn new_suggestions_keep_a_completion_the_user_accepted(cx: &mut TestAppContext) 
     test.send(EngineEvent::Suggestions {
         query,
         suggestions: vec![search("redd")],
+        is_final: true,
     });
     assert_eq!(test.location_text(), ("reddit.com".into(), "".into()));
 }
@@ -163,6 +199,78 @@ fn escape_takes_the_completion_back(cx: &mut TestAppContext) {
 
     test.keys("escape");
     assert_eq!(test.location_text(), ("redd".into(), "".into()));
+    assert_eq!(test.rows(), (Vec::new(), None));
+}
+
+#[gpui::test]
+fn moving_the_caret_back_takes_the_completion_back(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("redd");
+    test.answer_suggestions(vec![reddit(true)]);
+
+    test.keys("left");
+    assert_eq!(test.location_text(), ("redd".into(), "".into()));
+    test.type_text("y");
+    assert_eq!(test.location_text(), ("reddy".into(), "".into()));
+}
+
+#[gpui::test]
+fn the_rows_change_only_when_the_last_suggestions_come(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("red");
+    test.answer_suggestions(vec![reddit(true), search("red")]);
+    let shown = vec!["https://www.reddit.com/".to_owned(), "red".to_owned()];
+    assert_eq!(test.rows(), (shown.clone(), Some(0)));
+
+    test.type_text("d");
+    let query = test
+        .commands()
+        .into_iter()
+        .find_map(|command| match command {
+            Command::QuerySuggestions { query, .. } => Some(query),
+            _ => None,
+        })
+        .expect("the location bar asked for suggestions");
+    test.send(EngineEvent::Suggestions {
+        query,
+        suggestions: vec![reddit(true)],
+        is_final: false,
+    });
+    assert_eq!(test.rows().0, shown);
+
+    test.send(EngineEvent::Suggestions {
+        query,
+        suggestions: vec![reddit(true), search("redd"), search("reddit")],
+        is_final: true,
+    });
+    assert_eq!(test.rows().0, ["https://www.reddit.com/", "redd", "reddit"]);
+}
+
+#[gpui::test]
+fn clearing_the_field_closes_the_rows(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("r");
+    test.answer_suggestions(vec![search("r")]);
+    assert_eq!(test.rows().0, ["r"]);
+
+    test.keys("backspace");
+    assert_eq!(test.location_text(), ("".into(), "".into()));
+    assert_eq!(test.rows().0, Vec::<String>::new());
+}
+
+#[gpui::test]
+fn deleting_nothing_does_not_hold_back_the_next_completion(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l backspace backspace");
+    test.type_text("r");
+    test.answer_suggestions(vec![reddit(true)]);
+    assert_eq!(
+        test.location_text(),
+        ("reddit.com".into(), "eddit.com".into())
+    );
 }
 
 /// The end-to-end test `the_location_bar_shows_the_address_decoded` checks that the field shows the whole address while
@@ -240,11 +348,24 @@ fn a_suggestion_the_user_chooses_teaches_the_engine(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.keys("secondary-l");
     test.type_text("redd");
-    test.answer_suggestions(vec![reddit(false), search("redd")]);
-    test.keys("down down enter");
+    test.answer_suggestions(vec![reddit(true), search("redd")]);
+    test.keys("down enter");
     assert_eq!(
         test.uses(),
         [used("redd", "redd", LocationBarDestination::Search, true)]
+    );
+}
+
+#[gpui::test]
+fn a_click_on_a_suggestion_goes_there(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("redd");
+    test.answer_suggestions(vec![reddit(true), search("redd")]);
+    test.click("suggestion-1");
+    assert_eq!(
+        loads_with_kind(&test),
+        [("redd".into(), LocationBarDestination::Search)]
     );
 }
 
@@ -261,7 +382,7 @@ fn typed_text_teaches_the_engine(cx: &mut TestAppContext) {
         [used(
             "reddit.com",
             "reddit.com",
-            LocationBarDestination::TypedText,
+            LocationBarDestination::Url,
             false
         )]
     );
@@ -287,6 +408,28 @@ fn typed_text_teaches_the_engine(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn enter_on_the_unchanged_address_loads_the_url_itself(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.update(|_, window, _| window.activate_window());
+    let tab = test.active_tab();
+    let url = "https://example.com/a%20b";
+    test.send(EngineEvent::UrlChanged {
+        tab,
+        url: url.into(),
+        address: PageAddress {
+            address_text: "a page of two words".into(),
+            display_text: "example.com/a b".into(),
+            ..Default::default()
+        },
+    });
+    test.keys("secondary-l right enter");
+    assert_eq!(
+        loads_with_kind(&test),
+        [(url.into(), LocationBarDestination::Url)]
+    );
+}
+
+#[gpui::test]
 fn a_private_window_teaches_the_engine_nothing(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
     test.keys("secondary-l");
@@ -300,7 +443,10 @@ fn a_suggestion_shows_its_page_s_favicon(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.keys("secondary-l");
     test.type_text("redd");
-    let favicon = Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::PNG, Vec::new()));
+    let favicon = Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::PNG,
+        b"png".to_vec(),
+    ));
     test.answer_suggestions(vec![
         Suggestion {
             favicon: Some(favicon),
@@ -345,11 +491,15 @@ fn a_typed_address_stays_while_the_window_is_inactive(cx: &mut TestAppContext) {
     test.keys("secondary-l");
     test.type_text("ladybird.o");
 
+    test.answer_suggestions(vec![search("ladybird.o")]);
+
     test.deactivate_window();
     assert_eq!(test.location_text().0, "ladybird.o");
+    assert_eq!(test.rows().0, Vec::<String>::new());
 
     test.update(|_, window, _| window.activate_window());
     assert_eq!(test.location_text().0, "ladybird.o");
+    assert_eq!(test.rows().0, ["ladybird.o"]);
     test.type_text("rg");
     assert_eq!(test.location_text().0, "ladybird.org");
 }
@@ -429,14 +579,14 @@ fn a_chosen_search_loads_as_a_search_in_a_private_window(cx: &mut TestAppContext
 }
 
 #[gpui::test]
-fn typed_text_loads_as_typed(cx: &mut TestAppContext) {
+fn a_typed_address_loads_as_an_address(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.keys("secondary-l");
     test.type_text("setup.py");
     test.keys("enter");
     assert_eq!(
         loads_with_kind(&test),
-        [("setup.py".into(), LocationBarDestination::TypedText)]
+        [("setup.py".into(), LocationBarDestination::Url)]
     );
 }
 

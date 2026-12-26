@@ -2,6 +2,7 @@ use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SuggestionKind {
+    /// The address that the user typed.
     Url,
     /// A page of the browser itself, such as `about:settings`.
     BrowserPage,
@@ -10,6 +11,34 @@ pub enum SuggestionKind {
     Search,
     /// No search engine is set. So the suggestion offers to choose one.
     ChooseSearchEngine,
+    /// An address that the search engine suggests.
+    RemoteUrl,
+}
+
+impl SuggestionKind {
+    pub(in crate::engine) fn from_code(code: u32) -> Self {
+        match code {
+            sys::LB_SUGGESTION_BROWSER_PAGE => Self::BrowserPage,
+            sys::LB_SUGGESTION_HISTORY => Self::History,
+            sys::LB_SUGGESTION_BOOKMARK => Self::Bookmark,
+            sys::LB_SUGGESTION_SEARCH => Self::Search,
+            sys::LB_SUGGESTION_CHOOSE_SEARCH_ENGINE => Self::ChooseSearchEngine,
+            sys::LB_SUGGESTION_REMOTE_URL => Self::RemoteUrl,
+            _ => Self::Url,
+        }
+    }
+
+    pub(in crate::engine) fn code(self) -> u32 {
+        match self {
+            Self::Url => sys::LB_SUGGESTION_URL,
+            Self::BrowserPage => sys::LB_SUGGESTION_BROWSER_PAGE,
+            Self::History => sys::LB_SUGGESTION_HISTORY,
+            Self::Bookmark => sys::LB_SUGGESTION_BOOKMARK,
+            Self::Search => sys::LB_SUGGESTION_SEARCH,
+            Self::ChooseSearchEngine => sys::LB_SUGGESTION_CHOOSE_SEARCH_ENGINE,
+            Self::RemoteUrl => sys::LB_SUGGESTION_REMOTE_URL,
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -23,16 +52,21 @@ pub struct Suggestion {
     pub subtitle: Option<String>,
     /// Ladybird lets the location bar complete the typed text to this suggestion, as to a site the user visits often.
     pub can_be_inline_completed: bool,
+    /// Ladybird lets Enter go to this suggestion without the user choosing it.
+    pub can_be_automatically_selected: bool,
+    /// The suggestion is for the text as typed.
+    pub is_verbatim: bool,
+    pub is_visited_host: bool,
+    pub relevance: i32,
     pub favicon: Option<Arc<gpui::Image>>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum LocationBarDestination {
+    /// The engine reads the text as an address if it can, and searches for it otherwise.
+    #[default]
     Url,
     Search,
-    /// The text as the user typed it. The engine decides whether it is a URL or a search.
-    #[default]
-    TypedText,
 }
 
 /// The user typed `input` in the location bar and went to `destination`. The engine learns from this what to complete

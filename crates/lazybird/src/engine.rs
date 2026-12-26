@@ -21,9 +21,11 @@ use parking_lot::Mutex;
 mod callbacks;
 mod command;
 mod events;
+mod omnibox;
 
 pub use command::Command;
 pub use events::*;
+pub use omnibox::{Omnibox, OmniboxEvent};
 
 use crate::{bookmarks::BookmarkId, profile::profile_directory};
 use callbacks::callbacks;
@@ -394,7 +396,7 @@ impl Engine {
         self.send(Command::Load {
             tab,
             text: text.to_owned(),
-            destination_kind: LocationBarDestination::TypedText,
+            destination_kind: LocationBarDestination::Url,
             from_location_bar: false,
         });
     }

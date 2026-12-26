@@ -230,7 +230,12 @@ fn a_chosen_search_for_text_that_is_also_an_address_searches() {
         search_row(state).is_some()
     });
     let row = search_row(&state).expect("the row of the search");
-    browser.request(json!({ "op": "key", "keys": vec!["down"; row + 1].join(" ") }));
+    // The arrow keys start from the highlighted row, which is the address.
+    let highlighted = state["location_bar"]["selected_suggestion"]
+        .as_u64()
+        .expect("a highlighted row") as usize;
+    assert!(highlighted < row, "{:#}", state["location_bar"]);
+    browser.request(json!({ "op": "key", "keys": vec!["down"; row - highlighted].join(" ") }));
     browser.request(json!({ "op": "key", "keys": "enter" }));
     let results = pages.url("/search?q=setup.py");
     browser.wait_for("the search to open", |state| {

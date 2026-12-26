@@ -24,6 +24,8 @@ use prompts::*;
 use settings::*;
 use windows::*;
 
+pub(super) use location_bar::suggestions_from_bridge;
+
 use super::*;
 
 pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
@@ -239,7 +241,7 @@ unsafe extern "C" fn on_write_clipboard(
 /// # Safety
 ///
 /// The characters of the string must be `length` valid bytes, or null.
-unsafe fn lb_string(string: sys::LbString) -> Option<String> {
+pub(super) unsafe fn lb_string(string: sys::LbString) -> Option<String> {
     // SAFETY: The caller passes a valid string.
     unsafe { self::string(string.characters, string.length) }
 }

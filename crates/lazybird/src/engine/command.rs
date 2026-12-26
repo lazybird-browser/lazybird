@@ -9,7 +9,6 @@ fn destination_kind_code(kind: LocationBarDestination) -> u32 {
     match kind {
         LocationBarDestination::Url => sys::LB_LOCATION_BAR_DESTINATION_URL,
         LocationBarDestination::Search => sys::LB_LOCATION_BAR_DESTINATION_SEARCH,
-        LocationBarDestination::TypedText => sys::LB_LOCATION_BAR_DESTINATION_TYPED_TEXT,
     }
 }
 

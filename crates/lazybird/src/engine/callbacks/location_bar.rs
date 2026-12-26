@@ -38,38 +38,54 @@ pub(super) unsafe extern "C" fn on_suggestions(
     query: u64,
     suggestions: *const sys::LbSuggestion,
     suggestion_count: usize,
-    _is_final: bool,
+    is_final: bool,
 ) {
     // SAFETY: The engine calls back with its context and `suggestion_count` suggestions that are valid for the call.
     let (shared, suggestions) = unsafe {
         (
             shared(context),
-            if suggestions.is_null() {
-                &[][..]
-            } else {
-                slice::from_raw_parts(suggestions, suggestion_count)
-            },
+            suggestions_from_bridge(suggestions, suggestion_count, |png| {
+                crate::favicon::shrink_favicon_png(png.to_vec(), crate::favicon::SMALL_FAVICON)
+            }),
         )
     };
-    let suggestions = suggestions
+    shared.send(EngineEvent::Suggestions {
+        query,
+        suggestions,
+        is_final,
+    });
+}
+
+/// # Safety
+///
+/// `suggestions` are `suggestion_count` suggestions that are valid for the call, or null.
+pub(in crate::engine) unsafe fn suggestions_from_bridge(
+    suggestions: *const sys::LbSuggestion,
+    suggestion_count: usize,
+    favicon_from_png: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<Suggestion> {
+    let suggestions = if suggestions.is_null() {
+        &[][..]
+    } else {
+        // SAFETY: The caller passes `suggestion_count` suggestions.
+        unsafe { slice::from_raw_parts(suggestions, suggestion_count) }
+    };
+    suggestions
         .iter()
         .map(|suggestion| {
             // SAFETY: The strings of the suggestion are valid for the call.
             let string = |string| unsafe { lb_string(string) }.filter(|string| !string.is_empty());
             Suggestion {
-                kind: match suggestion.kind {
-                    sys::LB_SUGGESTION_BROWSER_PAGE => SuggestionKind::BrowserPage,
-                    sys::LB_SUGGESTION_HISTORY => SuggestionKind::History,
-                    sys::LB_SUGGESTION_BOOKMARK => SuggestionKind::Bookmark,
-                    sys::LB_SUGGESTION_SEARCH => SuggestionKind::Search,
-                    sys::LB_SUGGESTION_CHOOSE_SEARCH_ENGINE => SuggestionKind::ChooseSearchEngine,
-                    _ => SuggestionKind::Url,
-                },
+                kind: SuggestionKind::from_code(suggestion.kind),
                 text: string(suggestion.text).unwrap_or_default(),
                 display_text: string(suggestion.display_text).unwrap_or_default(),
                 title: string(suggestion.title),
                 subtitle: string(suggestion.subtitle),
                 can_be_inline_completed: suggestion.can_be_inline_completed,
+                can_be_automatically_selected: suggestion.can_be_automatically_selected,
+                is_verbatim: suggestion.is_verbatim,
+                is_visited_host: suggestion.is_visited_host,
+                relevance: suggestion.relevance,
                 favicon: (!suggestion.favicon_png.is_null() && suggestion.favicon_png_length > 0)
                     .then(|| {
                         // SAFETY: The favicon is `favicon_png_length` bytes, valid for the call.
@@ -81,14 +97,10 @@ pub(super) unsafe extern "C" fn on_suggestions(
                         };
                         Arc::new(gpui::Image::from_bytes(
                             gpui::ImageFormat::PNG,
-                            crate::favicon::shrink_favicon_png(
-                                png.to_vec(),
-                                crate::favicon::SMALL_FAVICON,
-                            ),
+                            favicon_from_png(png),
                         ))
                     }),
             }
         })
-        .collect();
-    shared.send(EngineEvent::Suggestions { query, suggestions });
+        .collect()
 }

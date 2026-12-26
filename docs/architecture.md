@@ -63,6 +63,9 @@ Ladybird leaves several things to its UI. Lazybird does them as Ladybird's Qt UI
 the same Ladybird classes:
 
 - **History and location bar suggestions**: `bridge/Places.cpp`, in Ladybird's `History` database.
+- **Location bar**: Ladybird's `Omnibox` decides what completes, which rows show and where Enter goes.
+  `bridge/Omnibox.cpp` runs it on the main thread, without the engine, and `browser/location_bar.rs` tells it what the
+  user does and draws the result.
 - **Tab histories** (back and forward across restarts): `bridge/TabHistories.cpp`.
 - **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, with the toolbar buttons and
   the windows that extensions open in `browser/extensions/`. An extension's sidebar shows beside the pages
