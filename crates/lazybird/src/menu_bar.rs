@@ -114,7 +114,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
                 ),
             ])),
             MenuItem::separator(),
-            MenuItem::action("Show All Bookmarks", ShowBookmarks),
+            MenuItem::action("Manage Bookmarks", ShowBookmarks),
         ]),
         Menu::new("History").items([
             MenuItem::action("Back", GoBack),
