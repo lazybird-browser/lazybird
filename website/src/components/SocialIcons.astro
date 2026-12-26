@@ -1,0 +1,32 @@
+---
+import { Icon } from '@astrojs/starlight/components';
+import Default from '@astrojs/starlight/components/SocialIcons.astro';
+
+const current = Astro.url.pathname.replace(/\/$/, '') === '/about';
+---
+
+<a href="/about/" class="nav-link" aria-current={current ? 'page' : undefined}>
+	About
+</a>
+<a href="https://github.com/lazybird-browser/lazybird/issues/new/choose" class="nav-link">
+	Report an issue
+	<Icon name="external" />
+</a>
+<Default />
+
+<style>
+	.nav-link {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		color: var(--sl-color-gray-2);
+		font-weight: 600;
+		text-decoration: none;
+		white-space: nowrap;
+	}
+
+	.nav-link:hover,
+	.nav-link[aria-current='page'] {
+		color: var(--sl-color-white);
+	}
+</style>

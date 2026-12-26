@@ -28,6 +28,7 @@ export default defineConfig({
 				Hero: './src/components/Hero.astro',
 				SiteTitle: './src/components/SiteTitle.astro',
 				MarkdownContent: './src/components/MarkdownContent.astro',
+				SocialIcons: './src/components/SocialIcons.astro',
 			},
 			pagefind: false,
 			customCss: ['./src/styles/release-notes.css'],

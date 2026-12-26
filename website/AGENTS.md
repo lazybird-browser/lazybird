@@ -2,7 +2,10 @@
 
 This is the public website of Lazybird, made with Astro and Starlight. The landing page is
 `src/content/docs/index.mdx`, and `src/components/` overrides Starlight's hero and site title, which also
-holds the top bar's Download and Release notes links. `src/pages/downloads.astro` lists the files of the newest
+holds the top bar's Download and Release notes links. The About page is
+`src/content/docs/about.md`, and `src/components/SocialIcons.astro` adds its link and Report an issue to the right
+of the top bar.
+`src/pages/downloads.astro` lists the files of the newest
 GitHub release, which `src/releases.ts` reads when the site is built: a new release shows after the next build.
 The release notes pages at `/release-notes/` are made from the GitHub releases' notes by the `starlight-changelogs`
 plugin, set up in `src/content.config.ts`, also when the site is built.
