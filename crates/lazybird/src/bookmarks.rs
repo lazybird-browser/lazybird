@@ -1,7 +1,4 @@
 //! The items at the top level are the items of the bookmarks bar.
-//!
-//! Older versions kept one bookmark on each line of a file: the URL, a tab, and the title. When the JSON file does not
-//! exist, the browser moves those bookmarks into it.
 
 use std::path::{Path, PathBuf};
 
@@ -91,31 +88,11 @@ impl Bookmarks {
             items: Vec::new(),
             next_id: 1,
         };
-        match file {
-            Some(file) => {
-                bookmarks.items = file.items;
-                bookmarks.next_id = file.next_id.max(1);
-            }
-            None => {
-                if let Some(directory) = directory {
-                    bookmarks.migrate_lines(&directory.join("lazybird-bookmarks.tsv"));
-                }
-            }
+        if let Some(file) = file {
+            bookmarks.items = file.items;
+            bookmarks.next_id = file.next_id.max(1);
         }
         bookmarks
-    }
-
-    fn migrate_lines(&mut self, path: &Path) {
-        let Ok(contents) = std::fs::read_to_string(path) else {
-            return;
-        };
-        for line in contents.lines() {
-            let (url, title) = line.split_once('\t').unwrap_or((line, ""));
-            if !url.is_empty() {
-                self.add_bookmark(None, url, title);
-            }
-        }
-        log::info!("Moved the bookmarks of {} into JSON", path.display());
     }
 
     fn allocate_id(&mut self) -> BookmarkId {

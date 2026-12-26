@@ -3,7 +3,7 @@ use gpui::TestAppContext;
 use super::BrowserTest;
 use crate::{
     browser::{Privacy, WindowContents},
-    engine::{Command, EngineEvent, TabId},
+    engine::{Command, EngineEvent, TabId, TabSettings},
     hub::Hub,
     session::{Session, SessionGroup, SessionTab, SessionWindow},
 };
@@ -323,25 +323,35 @@ fn urls_that_come_before_the_engine_is_ready_join_the_restored_tabs(cx: &mut Tes
 }
 
 #[gpui::test]
-fn a_profile_from_before_the_setting_restores_its_session(cx: &mut TestAppContext) {
+fn a_new_profile_gets_the_tab_defaults_only_once(cx: &mut TestAppContext) {
     let session = Session {
         windows: vec![window(vec![tab("https://a.example/", 1)], 0)],
     };
     let mut test = starting(cx, Some(session), &[]);
     let settings = test.read(|browser, _| browser.tab_settings);
     assert!(!settings.restore_previous_session);
-    test.send(EngineEvent::TabSettings(settings));
+    test.commands();
+    let ladybirds = TabSettings {
+        vertical_tabs: false,
+        ..settings
+    };
+    test.send(EngineEvent::TabSettings(ladybirds));
+    let commands = test.commands();
+    assert!(
+        matches!(&commands[..], [Command::SetTabSettings(settings)]
+            if settings.vertical_tabs && settings.restore_previous_session),
+        "{commands:?}"
+    );
     test.send(EngineEvent::Ready(Ok(())));
     assert_eq!(test.urls(), ["https://a.example/"]);
-}
+    test.commands();
 
-#[gpui::test]
-fn the_pinned_tabs_of_a_profile_from_before_sessions_come_back(cx: &mut TestAppContext) {
-    let mut test = starting(cx, None, &[]);
-    test.read(|browser, _| {
-        browser.ui_state.borrow_mut().pinned_tabs = vec!["https://mail.example/".into()]
-    });
-    test.send(EngineEvent::Ready(Ok(())));
-    assert_eq!(test.urls(), ["https://mail.example/", "about:newtab"]);
-    assert!(test.read(|browser, _| browser.tabs[0].pinned));
+    test.send(EngineEvent::TabSettings(ladybirds));
+    assert!(
+        !test
+            .commands()
+            .iter()
+            .any(|command| matches!(command, Command::SetTabSettings(_)))
+    );
+    assert!(!test.read(|browser, _| browser.tab_settings.vertical_tabs));
 }

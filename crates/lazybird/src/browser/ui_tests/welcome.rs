@@ -4,7 +4,6 @@ use super::{super::TabLayout, BrowserTest};
 use crate::{
     browser::Privacy,
     engine::{Command, EngineEvent, FilterList, SearchEngine, WelcomeSettings},
-    hub::Hub,
 };
 
 fn new_profile() -> WelcomeSettings {
@@ -172,15 +171,6 @@ fn a_finished_first_run_shows_no_welcome(cx: &mut TestAppContext) {
     }));
     assert!(!test.shows("welcome"));
     assert!(test.commands().is_empty());
-}
-
-#[gpui::test]
-fn a_profile_from_before_the_welcome_screen_skips_it(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.update(|_, _, cx| Hub::global(cx).ui_state().borrow_mut().predates_welcome = true);
-    test.send(EngineEvent::WelcomeSettings(new_profile()));
-    assert!(!test.shows("welcome"));
-    assert_eq!(test.commands(), vec![Command::CompleteFirstRun]);
 }
 
 #[gpui::test]

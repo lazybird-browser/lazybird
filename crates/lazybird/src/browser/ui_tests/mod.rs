@@ -399,12 +399,10 @@ impl BrowserTest {
         self.cx.run_until_parked_with_frame();
     }
 
-    /// The user changes the settings of the tabs, in a profile that already moved its own state into the settings.
+    /// The user changes the settings of the tabs, in a profile that has its defaults.
     pub fn change_tab_settings(&mut self, change: impl FnOnce(&mut TabSettings)) {
         let mut settings = self.read(|browser, _| {
-            let mut ui_state = browser.ui_state.borrow_mut();
-            ui_state.tab_settings_migrated = true;
-            ui_state.session_restore_migrated = true;
+            browser.ui_state.borrow_mut().tab_defaults_applied = true;
             browser.tab_settings
         });
         change(&mut settings);

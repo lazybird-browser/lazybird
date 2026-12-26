@@ -564,19 +564,7 @@ impl Hub {
                     (first, session.windows)
                 }
                 Some(session) => (SessionWindow::of_tabs(session.pinned_tabs()), Vec::new()),
-                // Before the browser kept sessions, it kept only the pages of its pinned tabs.
-                None => {
-                    let pinned = hub.ui_state.borrow().pinned_tabs.clone();
-                    let tabs = pinned
-                        .into_iter()
-                        .map(|url| SessionTab {
-                            url,
-                            pinned: true,
-                            ..Default::default()
-                        })
-                        .collect();
-                    (SessionWindow::of_tabs(tabs), Vec::new())
-                }
+                None => Default::default(),
             };
             let restored_unpinned = first.tabs.iter().any(|tab| !tab.pinned);
             if urls.is_empty() && !restored_unpinned {
@@ -851,18 +839,11 @@ impl Hub {
                 Self::send_to_focused(event, cx);
             }
             EngineEvent::WelcomeSettings(settings) => {
-                let hub = Self::global(cx);
-                if !settings.first_run_complete && hub.ui_state.borrow().predates_welcome {
-                    if let Some(engine) = &hub.engine {
-                        engine.complete_first_run();
-                    }
-                    return;
-                }
                 cx.update_global(|hub: &mut Self, _| hub.welcome_settings = Some(settings.clone()));
                 Self::broadcast(|| EngineEvent::WelcomeSettings(settings.clone()), cx);
             }
             EngineEvent::TabSettings(settings) => {
-                let settings = Self::migrate_tab_settings(settings, cx);
+                let settings = Self::with_tab_defaults(settings, cx);
                 cx.update_global(|hub: &mut Self, _| hub.tab_settings = Some(settings));
                 Self::broadcast(|| EngineEvent::TabSettings(settings), cx);
             }
@@ -986,19 +967,20 @@ impl Hub {
         }
     }
 
-    /// Ladybird restores the previous session only when its settings say so. Lazybird restored the session before the
-    /// settings had this option. So Lazybird turns the setting on once.
-    fn migrate_tab_settings(mut settings: TabSettings, cx: &mut App) -> TabSettings {
+    fn with_tab_defaults(mut settings: TabSettings, cx: &mut App) -> TabSettings {
         let hub = Self::global(cx);
-        if hub.ui_state.borrow().session_restore_migrated {
+        if hub.ui_state.borrow().tab_defaults_applied {
             return settings;
         }
-        let ui_state = hub.ui_state.clone();
-        ui_state.borrow_mut().session_restore_migrated = true;
+        settings.vertical_tabs = true;
+        settings.vertical_tabs_expanded = true;
+        settings.vertical_tabs_expand_on_hover = true;
         settings.restore_previous_session = true;
         if let Some(engine) = &hub.engine {
             engine.set_tab_settings(settings);
         }
+        let ui_state = hub.ui_state.clone();
+        ui_state.borrow_mut().tab_defaults_applied = true;
         let state = ui_state.borrow().clone();
         cx.background_spawn(async move { state.save() }).detach();
         settings

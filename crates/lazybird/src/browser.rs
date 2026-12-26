@@ -672,25 +672,6 @@ impl Browser {
     }
 
     fn tab_settings_changed(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
-        // Before the settings kept the sidebar's state, Lazybird kept it and always showed the tabs in the sidebar. So
-        // copy that state into the settings once.
-        let migrated =
-            std::mem::replace(&mut self.ui_state.borrow_mut().tab_settings_migrated, true);
-        if !migrated {
-            let settings = TabSettings {
-                vertical_tabs: true,
-                vertical_tabs_expanded: self.sidebar.expanded,
-                vertical_tabs_expand_on_hover: true,
-                vertical_tabs_width: Some(self.sidebar.width as u32),
-                ..settings
-            };
-            self.tab_settings = settings;
-            if let Some(engine) = &self.engine {
-                engine.set_tab_settings(settings);
-            }
-            self.save_ui_state(cx);
-            return;
-        }
         self.tab_settings = settings;
         if settings.vertical_tabs_expanded != self.sidebar.expanded {
             self.sidebar.expanded = settings.vertical_tabs_expanded;
@@ -793,14 +774,14 @@ impl Browser {
                 .timer(Duration::from_millis(500))
                 .await;
             // The settings also keep the sidebar's state. The engine then sends the changed settings back.
-            this.update(cx, |this, _| {
+            this.update(cx, |this, cx| {
                 let settings = TabSettings {
                     vertical_tabs_expanded: this.sidebar.expanded,
                     vertical_tabs_width: Some(this.sidebar.width as u32),
                     ..this.tab_settings
                 };
                 if settings != this.tab_settings
-                    && this.ui_state.borrow().tab_settings_migrated
+                    && Hub::global(cx).tab_settings().is_some()
                     && let Some(engine) = &this.engine
                 {
                     this.tab_settings = settings;
