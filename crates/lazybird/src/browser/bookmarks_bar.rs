@@ -390,7 +390,7 @@ impl Browser {
 
     fn all_bookmarks_entry(&self, cx: &mut Context<Self>) -> Entry {
         Entry::item(
-            "Show All Bookmarks",
+            "Manage Bookmarks",
             on_browser(&cx.entity().downgrade(), |this, window, cx| {
                 this.show_bookmarks(&ShowBookmarks, window, cx)
             }),
