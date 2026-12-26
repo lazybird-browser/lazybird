@@ -60,6 +60,10 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
   `UI/Qt/SessionStore.cpp` create. When `git diff OLD NEW -- UI/Qt/SessionStore.cpp` adds a required column to one of
   them, or changes one that is there, change the inserts to match. The bridge still builds without that, and then tabs
   come back without their histories.
+- `history_page_received_message` and its helpers in `bridge/Places.cpp`, and `bridge/DownloadsPage.cpp`, repeat
+  Ladybird's Qt pages, which the bridge can't compile. Run
+  `git diff OLD NEW -- UI/Qt/HistoryPage.cpp UI/Qt/DownloadsPage.cpp`, and make the same changes in ours. The bridge
+  still builds without them, and then `about:history` or `about:downloads` falls behind.
 - `script/build-ladybird` calls Ladybird's build tooling in `Meta/ladybird.py`: `find_main_ladybird_source_dir`,
   `configure_build_env`, `validate_cmake_version` and `build_main`, and the platform, vcpkg and dependency helpers.
   A change to their names or arguments breaks `mise run ladybird` before any compiling.
