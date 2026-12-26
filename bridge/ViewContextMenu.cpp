@@ -133,6 +133,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         .x = static_cast<float>(request.widget_position.x()),
         .y = static_cast<float>(request.widget_position.y()),
         .is_editable = request.is_editable,
+        .has_selection = request.has_selection,
         .selected_text = lb_string(selected_text),
         .selected_url = lb_string(selected_url),
         .search_label = lb_string(search_label),

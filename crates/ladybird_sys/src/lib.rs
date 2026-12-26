@@ -155,6 +155,7 @@ pub struct LbContextMenu {
     pub x: f32,
     pub y: f32,
     pub is_editable: bool,
+    pub has_selection: bool,
     pub selected_text: LbString,
     pub selected_url: LbString,
     pub search_label: LbString,

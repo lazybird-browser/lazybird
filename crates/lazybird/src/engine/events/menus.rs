@@ -15,7 +15,8 @@ pub struct ContextMenu {
     /// In device pixels of the page.
     pub position: (f32, f32),
     pub is_editable: bool,
-    pub selected_text: Option<String>,
+    /// The selected text can be only white space. Then there is nothing to search for.
+    pub has_selection: bool,
     /// The selected text as a URL. `None` when the text is not a URL.
     pub selected_url: Option<String>,
     /// The label of a search for the selected text. `None` when there is no search engine.

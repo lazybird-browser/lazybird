@@ -86,7 +86,7 @@ fn selected_text_can_be_copied_as_a_link_to_its_highlight(cx: &mut TestAppContex
     test.send(EngineEvent::ContextMenu(
         tab,
         ContextMenu {
-            selected_text: Some("words".into()),
+            has_selection: true,
             makes_link_to_highlight: true,
             ..Default::default()
         },
@@ -99,6 +99,20 @@ fn selected_text_can_be_copied_as_a_link_to_its_highlight(cx: &mut TestAppContex
             action: ContextMenuAction::CopyLinkToHighlight
         }
     ));
+}
+
+#[gpui::test]
+fn selected_white_space_can_be_copied(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(
+        tab,
+        ContextMenu {
+            has_selection: true,
+            ..Default::default()
+        },
+    ));
+    assert_eq!(test.menu_labels(), ["Copy"]);
 }
 
 fn link_menu() -> ContextMenu {
@@ -122,7 +136,7 @@ fn the_link_menu_copies_and_searches_for_the_selected_text(cx: &mut TestAppConte
     );
 
     let menu = ContextMenu {
-        selected_text: Some("words".into()),
+        has_selection: true,
         search_label: Some("Search for “words”".into()),
         ..link_menu()
     };

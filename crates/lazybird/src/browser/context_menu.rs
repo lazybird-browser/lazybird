@@ -117,12 +117,11 @@ pub(super) fn context_menu_entries(
             act(ContextMenuAction::SaveLinkAs),
         ));
     };
-    let has_selection = menu.selected_text.is_some();
     let text_edit_entries = |entries: &mut Vec<Entry>| {
         if menu.is_editable {
             entries.push(Entry::item("Cut", edit(EditCommand::Cut)));
         }
-        if menu.is_editable || has_selection {
+        if menu.is_editable || menu.has_selection {
             entries.push(Entry::item("Copy", edit(EditCommand::Copy)));
         }
         if menu.is_editable {
@@ -191,7 +190,7 @@ pub(super) fn context_menu_entries(
             }
             look_up_entry(&mut entries);
             // When the menu is about editable or selected text, it leaves out the items for the page.
-            if !menu.is_editable && !has_selection {
+            if !menu.is_editable && !menu.has_selection {
                 entries.push(Entry::item("Back", run(Engine::go_back)).enabled(can_go_back));
                 entries
                     .push(Entry::item("Forward", run(Engine::go_forward)).enabled(can_go_forward));

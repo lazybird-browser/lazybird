@@ -201,6 +201,9 @@ typedef struct {
     float x;
     float y;
     bool is_editable;
+    // Text is selected, which can be only white space. `selected_text` has its white space collapsed, and is none when
+    // nothing is left.
+    bool has_selection;
     LbString selected_text;
     // The selected text as a URL, or none when the text is not a URL.
     LbString selected_url;

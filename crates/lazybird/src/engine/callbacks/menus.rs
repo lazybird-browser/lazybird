@@ -30,7 +30,7 @@ pub(super) unsafe extern "C" fn on_context_menu(
             },
             position: (menu.x, menu.y),
             is_editable: menu.is_editable,
-            selected_text: lb_string(menu.selected_text),
+            has_selection: menu.has_selection,
             selected_url: lb_string(menu.selected_url),
             search_label: lb_string(menu.search_label),
             misspelled_word: lb_string(menu.misspelled_word),

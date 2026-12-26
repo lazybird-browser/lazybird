@@ -50,7 +50,7 @@ fn the_menu_shortens_long_text_to_look_up(cx: &mut TestAppContext) {
     test.send(EngineEvent::ContextMenu(
         tab,
         ContextMenu {
-            selected_text: Some(text.into()),
+            has_selection: true,
             look_up_text: Some(text.into()),
             ..Default::default()
         },
