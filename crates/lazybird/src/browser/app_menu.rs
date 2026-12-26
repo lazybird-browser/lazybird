@@ -65,8 +65,8 @@ impl Browser {
                     .child("Private")
                     .tooltip(|window, cx| {
                         gpui_component::tooltip::Tooltip::new(
-                            "Pages in this window keep no history, and their cookies and data are gone once the last \
-                             private window closes.",
+                            "Pages in this window keep no history and their cookies and data are gone once the last \
+                             private window is closed.",
                         )
                         .build(window, cx)
                     })

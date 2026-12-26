@@ -1077,7 +1077,7 @@ impl Browser {
                         .debug_selector(|| "bookmarks-bar-hint".into())
                         .px_1()
                         .text_color(theme.muted_text)
-                        .child("Bookmarks you add with \u{2606} in the location bar show here"),
+                        .child("Bookmarks added with \u{2606} will show here"),
                 )
             })
             .child(

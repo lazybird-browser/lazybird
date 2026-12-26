@@ -307,7 +307,7 @@ impl Browser {
             .child(
                 div()
                     .text_color(theme.muted_text)
-                    .child("You can change any of this later in Settings."),
+                    .child("Any of this can be changed later in the Settings menu."),
             );
         let footer = div().flex().justify_end().child(
             Button::new("welcome-start-browsing")
@@ -518,7 +518,7 @@ impl Browser {
     ) -> Div {
         let mut section = section("Content blocking").child(setting_row(
             "Block ads, trackers and more",
-            Some("If a site breaks, turn it off for that site in its settings.".into()),
+            Some("If a site breaks, turn this off for that site in its settings.".into()),
             div()
                 .debug_selector(|| "welcome-content-blocking".into())
                 .child(
