@@ -25,7 +25,7 @@ void read_item_from_system_clipboard(LbCallbacks const& callbacks, Function<void
     callbacks.read_clipboard(callbacks.context, request_id);
 }
 
-void system_clipboard_was_read(u64 request_id, ByteString text)
+void system_clipboard_was_read(u64 request_id, ByteString text, ByteString web_custom_data)
 {
     auto on_read = pending_reads().take(request_id);
     if (!on_read.has_value())
@@ -33,6 +33,8 @@ void system_clipboard_was_read(u64 request_id, ByteString text)
     Web::Clipboard::SystemClipboardItem item;
     if (!text.is_empty())
         item.system_clipboard_representations.append({ .name = "text/plain"_string, .data = move(text) });
+    if (!web_custom_data.is_empty())
+        item.system_clipboard_representations.append({ .name = MUST(String::from_utf8(Web::Clipboard::web_custom_data_format)), .data = move(web_custom_data) });
     (*on_read)(move(item));
 }
 
@@ -45,12 +47,16 @@ void write_item_to_system_clipboard(LbCallbacks const& callbacks, Web::Clipboard
         }
         return nullptr;
     };
-    if (auto const* text = data_of("text/plain"sv)) {
-        callbacks.write_clipboard(callbacks.context, reinterpret_cast<uint8_t const*>(text->characters()), text->length(), false);
+    auto const* text = data_of("text/plain"sv);
+    auto const* web_custom_data = data_of(Web::Clipboard::web_custom_data_format);
+    if (text || web_custom_data) {
+        auto text_bytes = text ? text->bytes() : ReadonlyBytes {};
+        auto web_custom_bytes = web_custom_data ? web_custom_data->bytes() : ReadonlyBytes {};
+        callbacks.write_clipboard(callbacks.context, text_bytes.data(), text_bytes.size(), false, web_custom_bytes.data(), web_custom_bytes.size());
         return;
     }
     if (auto const* png = data_of("image/png"sv))
-        callbacks.write_clipboard(callbacks.context, reinterpret_cast<uint8_t const*>(png->characters()), png->length(), true);
+        callbacks.write_clipboard(callbacks.context, reinterpret_cast<uint8_t const*>(png->characters()), png->length(), true, nullptr, 0);
 }
 
 }

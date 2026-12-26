@@ -224,6 +224,8 @@ unsafe extern "C" fn on_write_clipboard(
     data: *const u8,
     length: usize,
     is_png: bool,
+    web_custom_data: *const u8,
+    web_custom_data_length: usize,
 ) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
@@ -236,7 +238,13 @@ unsafe extern "C" fn on_write_clipboard(
     shared.send(EngineEvent::WriteClipboard(if is_png {
         ClipboardContent::Png(data.to_vec())
     } else {
-        ClipboardContent::Text(String::from_utf8_lossy(data).into_owned())
+        ClipboardContent::Text {
+            text: String::from_utf8_lossy(data).into_owned(),
+            web_custom_data: (!web_custom_data.is_null()).then(|| {
+                // SAFETY: The engine passes this many bytes, valid for the call.
+                unsafe { slice::from_raw_parts(web_custom_data, web_custom_data_length) }.to_vec()
+            }),
+        }
     }));
 }
 

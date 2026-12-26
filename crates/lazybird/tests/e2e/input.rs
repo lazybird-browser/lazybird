@@ -463,6 +463,52 @@ fn copied_styled_text_pastes_with_its_style() {
     );
 }
 
+/// The editor of pdf.js copies annotations this way, without any text.
+#[test]
+#[ignore = "needs the Ladybird build and a window session, and replaces the clipboard"]
+fn data_of_a_pages_own_type_pastes() {
+    let pages = Pages::serve(&[(
+        "/custom.html",
+        r#"<!doctype html><title>custom</title><div id=field contenteditable>words</div>
+<script>
+let text = null;
+let copied = 'no';
+let pasted = 'none';
+addEventListener('copy', event => {
+  if (text) event.clipboardData.setData('text/plain', text);
+  event.clipboardData.setData('application/x-annotation', 'circle é');
+  event.preventDefault();
+  copied = 'yes';
+});
+addEventListener('paste', event => {
+  const data = event.clipboardData;
+  pasted = `${data.getData('text/plain')}|${data.getData('application/x-annotation')}`;
+  event.preventDefault();
+});
+function prepare(copiedText) {
+  text = copiedText;
+  copied = 'no';
+  pasted = 'none';
+  document.getElementById('field').focus();
+  getSelection().selectAllChildren(document.getElementById('field'));
+  return 'ready';
+}
+</script>"#,
+    )]);
+    let mut browser = Browser::start(&[pages.url("/custom.html")]);
+    for (prepare, pasted) in [
+        ("prepare(null)", "|circle é"),
+        ("prepare('words')", "words|circle é"),
+    ] {
+        browser.wait_for_eval(prepare, json!("ready"));
+        browser.action("lazybird::Copy");
+        // A paste reads the clipboard at once, so the copy has to reach it first.
+        browser.wait_for_eval("copied", json!("yes"));
+        browser.action("lazybird::Paste");
+        browser.wait_for_eval("pasted", json!(pasted));
+    }
+}
+
 /// Applications such as TextEdit put rich text on the clipboard only as RTF.
 #[cfg(target_os = "macos")]
 #[test]

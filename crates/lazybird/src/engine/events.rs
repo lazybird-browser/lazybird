@@ -321,6 +321,10 @@ pub enum EngineEvent {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClipboardContent {
-    Text(String),
+    Text {
+        text: String,
+        /// What the page copied under types of its own, as Ladybird packs it. Other applications must not see it.
+        web_custom_data: Option<Vec<u8>>,
+    },
     Png(Vec<u8>),
 }

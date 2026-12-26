@@ -2,9 +2,9 @@ use std::{cell::RefCell, path::PathBuf, rc::Rc, sync::Arc, time::Duration};
 
 use futures::StreamExt as _;
 use gpui::{
-    App, AppContext as _, BorrowAppContext as _, Bounds, ClipboardItem, ClipboardKind, Entity,
-    Global, Image, ImageFormat, SharedString, Task, TitlebarOptions, WindowBounds, WindowHandle,
-    WindowOptions, point, px, size,
+    App, AppContext as _, BorrowAppContext as _, Bounds, ClipboardEntry, ClipboardItem,
+    ClipboardKind, Entity, Global, Image, ImageFormat, SharedString, Task, TitlebarOptions,
+    WindowBounds, WindowHandle, WindowOptions, point, px, size,
 };
 
 use crate::{
@@ -971,17 +971,27 @@ impl Hub {
                 }
             }
             EngineEvent::ReadClipboard(request) => {
-                let text = cx
-                    .read_clipboard(ClipboardKind::Standard)
-                    .and_then(|item| item.text());
+                let item = cx.read_clipboard(ClipboardKind::Standard);
+                let text = item.as_ref().and_then(|item| item.text());
+                let web_custom_data = item.as_ref().and_then(web_custom_data_of);
                 if let Some(engine) = &Self::global(cx).engine {
-                    engine.clipboard_read(request, text.as_deref());
+                    engine.clipboard_read(request, text, web_custom_data);
                 }
             }
             EngineEvent::WriteClipboard(content) => cx.write_clipboard(
                 ClipboardKind::Standard,
                 match content {
-                    ClipboardContent::Text(text) => ClipboardItem::new_string(text),
+                    ClipboardContent::Text {
+                        text,
+                        web_custom_data: None,
+                    } => ClipboardItem::new_string(text),
+                    ClipboardContent::Text {
+                        text,
+                        web_custom_data: Some(web_custom_data),
+                    } => ClipboardItem::new_string_with_json_metadata(
+                        text,
+                        CopiedTextMetadata { web_custom_data },
+                    ),
                     ClipboardContent::Png(png) => {
                         ClipboardItem::new_image(&Image::from_bytes(ImageFormat::PNG, png))
                     }
@@ -1135,6 +1145,21 @@ fn window_options(bounds: Bounds<gpui::Pixels>) -> WindowOptions {
         app_id: Some(crate::APP_ID.into()),
         ..Default::default()
     }
+}
+
+/// GPUI keeps the metadata of copied text to this app, so other applications see only the text.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CopiedTextMetadata {
+    web_custom_data: Vec<u8>,
+}
+
+fn web_custom_data_of(item: &ClipboardItem) -> Option<Vec<u8>> {
+    item.entries().iter().find_map(|entry| match entry {
+        ClipboardEntry::String(text) => text
+            .metadata_json::<CopiedTextMetadata>()
+            .map(|metadata| metadata.web_custom_data),
+        _ => None,
+    })
 }
 
 /// Ladybird finds the downloads folder the same way.

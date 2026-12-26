@@ -733,10 +733,16 @@ impl Engine {
     }
 
     /// The answer to [`EngineEvent::ReadClipboard`]. `None` when the clipboard holds no text.
-    pub fn clipboard_read(&self, request: u64, text: Option<&str>) {
+    pub fn clipboard_read(
+        &self,
+        request: u64,
+        text: Option<String>,
+        web_custom_data: Option<Vec<u8>>,
+    ) {
         self.send(Command::ClipboardRead {
             request,
-            text: text.map(str::to_owned),
+            text,
+            web_custom_data,
         });
     }
 

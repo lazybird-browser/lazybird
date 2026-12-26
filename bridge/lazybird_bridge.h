@@ -1092,11 +1092,13 @@ typedef struct {
     // The user asked about:downloads to open a downloaded file, or with `reveal`, to show it in the file manager.
     void (*open_downloaded_file)(void* context, LbString path, bool reveal);
     // Outside macOS, the clipboard belongs to the shell's connection to the display, so the engine asks the shell to
-    // read and write it. The engine wants the text on the clipboard. The shell answers with lb_engine_clipboard_read()
-    // and the same ID.
+    // read and write it. The engine wants the text on the clipboard, and what write_clipboard() put there with it. The
+    // shell answers with lb_engine_clipboard_read() and the same ID.
     void (*read_clipboard)(void* context, uint64_t request_id);
     // The shell puts `data` on the clipboard: a PNG image when `is_png` is true, and UTF-8 text otherwise.
-    void (*write_clipboard)(void* context, uint8_t const* data, size_t length, bool is_png);
+    // `web_custom_data` is what the page copied with the text under types of its own, or null. Only the shell may read
+    // it back: other applications must not see it.
+    void (*write_clipboard)(void* context, uint8_t const* data, size_t length, bool is_png, uint8_t const* web_custom_data, size_t web_custom_data_length);
     // The page shows an image as the cursor over it, in place of the one `cursor_changed` gave: BGRA rows of
     // `width * 4` bytes, not premultiplied, one pixel to a point. The hot spot is in the same pixels.
     void (*image_cursor_changed)(void* context, LbTabId tab, uint32_t width, uint32_t height, uint8_t const* bgra, int32_t hotspot_x, int32_t hotspot_y);
@@ -1437,8 +1439,8 @@ LB_API void lb_tab_color_picker_update(LbTabId tab, bool has_color, uint32_t col
 LB_API void lb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);
 
 // The text on the clipboard, for the `read_clipboard` request with this ID. `text` is null when the clipboard holds no
-// text.
-LB_API void lb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length);
+// text. `web_custom_data` is what `write_clipboard` gave with that text, or null.
+LB_API void lb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length, uint8_t const* web_custom_data, size_t web_custom_data_length);
 
 // Asks for suggestions for the text that the user typed in the location bar. The suggestions come from the history,
 // the pages of the browser, and the search engine. The answer comes through `suggestions` with the same ID. A new

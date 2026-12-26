@@ -234,6 +234,7 @@ pub enum Command {
     ClipboardRead {
         request: u64,
         text: Option<String>,
+        web_custom_data: Option<Vec<u8>>,
     },
     DialogClosed {
         tab: TabId,
@@ -787,12 +788,27 @@ pub(super) fn run(shared: &Shared, command: Command) {
             item.is_some(),
             item.unwrap_or_default(),
         ),
-        Command::ClipboardRead { request, text } => {
+        Command::ClipboardRead {
+            request,
+            text,
+            web_custom_data,
+        } => {
             let (characters, length) = text.as_ref().map_or((std::ptr::null(), 0), |text| {
                 (text.as_ptr().cast::<c_char>(), text.len())
             });
-            // SAFETY: The text is valid for the call. The call copies it.
-            unsafe { sys::lb_engine_clipboard_read(request, characters, length) };
+            let (web_custom_bytes, web_custom_length) = web_custom_data
+                .as_ref()
+                .map_or((std::ptr::null(), 0), |data| (data.as_ptr(), data.len()));
+            // SAFETY: The text and the data are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_engine_clipboard_read(
+                    request,
+                    characters,
+                    length,
+                    web_custom_bytes,
+                    web_custom_length,
+                )
+            };
         }
         Command::SavePathChosen { request, path } => {
             let path = path

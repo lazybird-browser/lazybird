@@ -7,17 +7,41 @@ use ladybird_sys as sys;
 #[gpui::test]
 fn the_engine_reads_what_it_wrote_to_the_clipboard(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    test.send(EngineEvent::WriteClipboard(ClipboardContent::Text(
-        "copied text".into(),
-    )));
+    test.send(EngineEvent::WriteClipboard(ClipboardContent::Text {
+        text: "copied text".into(),
+        web_custom_data: None,
+    }));
     test.send(EngineEvent::ReadClipboard(7));
     assert_eq!(
         test.commands(),
         [Command::ClipboardRead {
             request: 7,
             text: Some("copied text".into()),
+            web_custom_data: None,
         }]
     );
+}
+
+#[gpui::test]
+fn the_engine_reads_the_data_of_a_pages_own_types(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    // The bytes are not UTF-8. A page can also copy data of its own types without any text.
+    let web_custom_data = vec![0, 0xff, b'a'];
+    for (text, text_read) in [("copied text", Some("copied text")), ("", None)] {
+        test.send(EngineEvent::WriteClipboard(ClipboardContent::Text {
+            text: text.into(),
+            web_custom_data: Some(web_custom_data.clone()),
+        }));
+        test.send(EngineEvent::ReadClipboard(9));
+        assert_eq!(
+            test.commands(),
+            [Command::ClipboardRead {
+                request: 9,
+                text: text_read.map(str::to_owned),
+                web_custom_data: Some(web_custom_data.clone()),
+            }]
+        );
+    }
 }
 
 #[gpui::test]
@@ -32,6 +56,7 @@ fn the_engine_reads_no_text_from_an_image_on_the_clipboard(cx: &mut TestAppConte
         [Command::ClipboardRead {
             request: 8,
             text: None,
+            web_custom_data: None,
         }]
     );
 }

@@ -17,13 +17,18 @@ struct PasteboardType {
     NSPasteboardType type;
 };
 
+// The data that a page copied under types of its own, as Ladybird packs it. Other applications don't know this type, so
+// a page can't pass them data under a type that they trust.
+static NSPasteboardType const web_custom_data_type = @"com.lazybirdbrowser.web-custom-data";
+
 // The types that a page can write. Ladybird drops any other type that a page writes.
-static Array<PasteboardType, 3> pasteboard_types()
+static Array<PasteboardType, 4> pasteboard_types()
 {
     return { {
         { "text/plain"sv, NSPasteboardTypeString },
         { "text/html"sv, NSPasteboardTypeHTML },
         { "image/png"sv, NSPasteboardTypePNG },
+        { Web::Clipboard::web_custom_data_format, web_custom_data_type },
     } };
 }
 
@@ -83,6 +88,8 @@ void read_item_from_system_clipboard(LbCallbacks const&, Function<void(Web::Clip
             append(item, "image/png"sv, byte_string_of(png));
         else if (NSData* tiff = [pasteboard dataForType:NSPasteboardTypeTIFF])
             append(item, "image/png"sv, png_of_tiff(tiff));
+        if (NSData* web_custom_data = [pasteboard dataForType:web_custom_data_type])
+            append(item, Web::Clipboard::web_custom_data_format, byte_string_of(web_custom_data));
     }
     on_read(move(item));
 }
@@ -113,7 +120,7 @@ void write_item_to_system_clipboard(LbCallbacks const&, Web::Clipboard::SystemCl
     }
 }
 
-void system_clipboard_was_read(u64, ByteString)
+void system_clipboard_was_read(u64, ByteString, ByteString)
 {
 }
 

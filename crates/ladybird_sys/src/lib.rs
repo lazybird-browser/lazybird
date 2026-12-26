@@ -572,8 +572,14 @@ pub struct LbCallbacks {
     pub open_downloaded_file:
         unsafe extern "C" fn(context: *mut c_void, path: LbString, reveal: bool),
     pub read_clipboard: unsafe extern "C" fn(context: *mut c_void, request_id: u64),
-    pub write_clipboard:
-        unsafe extern "C" fn(context: *mut c_void, data: *const u8, length: usize, is_png: bool),
+    pub write_clipboard: unsafe extern "C" fn(
+        context: *mut c_void,
+        data: *const u8,
+        length: usize,
+        is_png: bool,
+        web_custom_data: *const u8,
+        web_custom_data_length: usize,
+    ),
     pub image_cursor_changed: unsafe extern "C" fn(
         context: *mut c_void,
         tab: LbTabId,
@@ -1293,7 +1299,13 @@ unsafe extern "C" {
         item_id: u32,
     );
     pub fn lb_engine_save_path_chosen(request_id: u64, path: *const c_char, path_length: usize);
-    pub fn lb_engine_clipboard_read(request_id: u64, text: *const c_char, text_length: usize);
+    pub fn lb_engine_clipboard_read(
+        request_id: u64,
+        text: *const c_char,
+        text_length: usize,
+        web_custom_data: *const u8,
+        web_custom_data_length: usize,
+    );
     pub fn lb_tab_dialog_closed(
         tab: LbTabId,
         accepted: bool,

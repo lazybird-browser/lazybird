@@ -1150,13 +1150,16 @@ char const* lb_ladybird_commit(void)
     return WebView::LADYBIRD_COMMIT.characters_without_null_termination();
 }
 
-void lb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length)
+void lb_engine_clipboard_read(uint64_t request_id, char const* text, size_t text_length, uint8_t const* web_custom_data, size_t web_custom_data_length)
 {
     ByteString clipboard_text;
     if (text)
         clipboard_text = ByteString { StringView { text, text_length } };
-    run_on_engine([request_id, clipboard_text = move(clipboard_text)](Lazybird::Engine&) mutable {
-        Lazybird::system_clipboard_was_read(request_id, move(clipboard_text));
+    ByteString clipboard_web_custom_data;
+    if (web_custom_data)
+        clipboard_web_custom_data = ByteString { ReadonlyBytes { web_custom_data, web_custom_data_length } };
+    run_on_engine([request_id, clipboard_text = move(clipboard_text), clipboard_web_custom_data = move(clipboard_web_custom_data)](Lazybird::Engine&) mutable {
+        Lazybird::system_clipboard_was_read(request_id, move(clipboard_text), move(clipboard_web_custom_data));
     });
 }
 
