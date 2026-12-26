@@ -951,6 +951,7 @@ impl Hub {
             | EngineEvent::Dialog(tab, _)
             | EngineEvent::FilePicker { tab, .. }
             | EngineEvent::DatePicker(tab, _)
+            | EngineEvent::QuestionWithdrawn(tab, _)
             | EngineEvent::ColorPicker(tab, _)
             | EngineEvent::PermissionPrompt(tab, _)
             | EngineEvent::PermissionPromptCancelled { tab, .. }

@@ -430,6 +430,9 @@ void View::install_picker_hooks()
         callbacks.date_picker(callbacks.context, m_tab_id, lb(type), lb(current), lb(min), lb(max));
     };
 
+    on_withdraw_file_picker = [this] { send_question_withdrawn(LB_PAGE_QUESTION_FILE_PICKER); };
+    on_withdraw_date_picker = [this] { send_question_withdrawn(LB_PAGE_QUESTION_DATE_PICKER); };
+
     on_request_color_picker = [this, &callbacks](Color current_color) {
         callbacks.color_picker(callbacks.context, m_tab_id, color_of(current_color));
     };
@@ -561,6 +564,18 @@ void View::install_dialog_hooks()
         m_before_unload_callback = move(on_complete);
         send_dialog({ LB_DIALOG_BEFORE_UNLOAD, {}, {}, {} });
     };
+    on_withdraw_dialog = [this] {
+        m_pending_dialog.clear();
+        m_held_dialog.clear();
+        m_before_unload_callback = nullptr;
+        send_question_withdrawn(LB_PAGE_QUESTION_DIALOG);
+    };
+}
+
+void View::send_question_withdrawn(LbPageQuestion kind)
+{
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.question_withdrawn(callbacks.context, m_tab_id, kind);
 }
 
 void View::dialog_closed(bool accepted, Optional<ByteString> text)

@@ -663,6 +663,7 @@ pub struct LbCallbacks {
     ),
     pub bookmarks_page_message:
         unsafe extern "C" fn(context: *mut c_void, page_id: u64, name: LbString, data: LbString),
+    pub question_withdrawn: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, kind: u32),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1028,6 +1029,10 @@ pub const LB_DIALOG_ALERT: u32 = 0;
 pub const LB_DIALOG_CONFIRM: u32 = 1;
 pub const LB_DIALOG_PROMPT: u32 = 2;
 pub const LB_DIALOG_BEFORE_UNLOAD: u32 = 3;
+
+pub const LB_PAGE_QUESTION_DIALOG: u32 = 0;
+pub const LB_PAGE_QUESTION_DATE_PICKER: u32 = 1;
+pub const LB_PAGE_QUESTION_FILE_PICKER: u32 = 2;
 
 pub const LB_THEME_PREFERENCE_SYSTEM: u32 = 0;
 pub const LB_THEME_PREFERENCE_LIGHT: u32 = 1;

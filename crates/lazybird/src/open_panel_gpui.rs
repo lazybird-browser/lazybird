@@ -5,7 +5,8 @@ use std::path::PathBuf;
 
 use gpui::{AsyncWindowContext, PathPromptOptions};
 
-/// `prompt` labels the dialog's default button. Returns no files when the user cancels.
+/// `prompt` labels the dialog's default button. Returns no files when the user cancels. The dialog stays open when the
+/// future drops, as GPUI cannot close it, and its files then go nowhere.
 pub async fn choose_files(
     allow_multiple: bool,
     _accept: Vec<String>,

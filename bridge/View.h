@@ -173,6 +173,7 @@ private:
         ByteString default_text;
     };
     void send_dialog(Dialog);
+    void send_question_withdrawn(LbPageQuestion);
     Optional<ByteString> frame_origin_for_dialog(URL::Origin const&) const;
     void send_dictionary_lookup(WebView::DictionaryLookup const&, Gfx::IntPoint position);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);

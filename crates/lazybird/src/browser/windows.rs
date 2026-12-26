@@ -337,6 +337,7 @@ impl Browser {
         if let Some((image, _)) = frame {
             cx.drop_image(image, Some(window));
         }
+        self.file_pickers.remove(&tab);
         // The user came back to the tab while the engine discarded it.
         if is_active {
             self.load_tab(tab, true, window);
@@ -352,7 +353,8 @@ impl Browser {
     ) -> Option<MovedTab> {
         let index = self.tab_index(tab)?;
         let source = &mut self.tabs[index];
-        // A page dialog does not move with the tab. So this window cancels the dialog, and the engine gets an answer.
+        // A page dialog or a file picker does not move with the tab. So this window cancels it, and the engine gets an
+        // answer.
         let had_dialog = source.dialog.take().is_some();
         let favicon = source.favicon.take();
         let mut moved = Tab::new(tab);
@@ -371,6 +373,11 @@ impl Browser {
         moved.favicon = favicon.clone();
         if had_dialog && let Some(engine) = &self.engine {
             engine.dialog_closed(tab, false, None);
+        }
+        if self.file_pickers.remove(&tab).is_some()
+            && let Some(engine) = &self.engine
+        {
+            engine.file_picker_closed(tab, &[]);
         }
         // The icon is a texture of this window. The other window makes its own texture, so this window drops its own.
         if let Some(favicon) = favicon {

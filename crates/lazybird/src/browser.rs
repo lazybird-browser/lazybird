@@ -41,12 +41,14 @@ pub use windows::{Privacy, WindowContents};
 
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     num::NonZeroU32,
     rc::Rc,
     sync::Arc,
     time::Duration,
 };
 
+use futures::channel::oneshot;
 use gpui::{
     AnyElement, Bounds, Context, Entity, FocusHandle, ImageFrame, Pixels, RenderImage,
     SharedString, Subscription, Task, Window, WindowBackgroundAppearance, actions, div, prelude::*,
@@ -298,6 +300,8 @@ pub struct Browser {
     engine_state: EngineState,
     tabs: Vec<Tab>,
     active_tab: Option<TabId>,
+    /// The pages that wait for the user to choose files. The open panel of a page closes when its sender drops.
+    file_pickers: HashMap<TabId, oneshot::Sender<()>>,
     /// The groups are in no particular order. The tabs of a group are next to each other in `tabs`.
     groups: Vec<TabGroup>,
     next_group_id: u64,
@@ -508,6 +512,7 @@ impl Browser {
             engine_state,
             tabs: Vec::new(),
             active_tab: None,
+            file_pickers: HashMap::new(),
             groups: Vec::new(),
             next_group_id: 1,
             group_editor: None,

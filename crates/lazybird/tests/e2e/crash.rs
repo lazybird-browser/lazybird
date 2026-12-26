@@ -8,8 +8,8 @@ const PAGE: &str = "<!doctype html><title>page</title><h1>Hello</h1>
 <button id=ask onclick=\"confirm('Sure?')\">Ask</button>
 <button id=notify onclick='Notification.requestPermission()'>Notify</button>";
 
-/// Kills the processes that show pages. Only the browser of the test is their ancestor.
-fn crash_pages(browser: &Browser) {
+/// The processes that show pages. Only the browser of the test is their ancestor.
+fn page_processes(browser: &Browser) -> Vec<u32> {
     let output = Command::new("ps")
         .args(["-axo", "pid=,ppid=,comm="])
         .output()
@@ -33,18 +33,27 @@ fn crash_pages(browser: &Browser) {
         }
         false
     };
-    let pages: Vec<String> = processes
+    let pages: Vec<u32> = processes
         .iter()
         .filter(|(pid, _, line)| line.contains("ladybird-render") && is_descendant(*pid))
-        .map(|(pid, _, _)| pid.to_string())
+        .map(|(pid, _, _)| *pid)
         .collect();
     assert!(!pages.is_empty(), "no process shows a page:\n{listing}");
+    pages
+}
+
+fn crash_process(pid: u32) {
     let status = Command::new("kill")
-        .arg("-SEGV")
-        .args(&pages)
+        .args(["-SEGV", &pid.to_string()])
         .status()
         .expect("kill runs");
-    assert!(status.success(), "the processes {pages:?} are killed");
+    assert!(status.success(), "the process {pid} is killed");
+}
+
+fn crash_pages(browser: &Browser) {
+    for pid in page_processes(browser) {
+        crash_process(pid);
+    }
 }
 
 fn a_crashed_page_comes_back(frames: Frames) {
@@ -98,4 +107,49 @@ fn a_crash_takes_the_questions_of_the_page_along() {
     browser.wait_for("the crash without the permission prompt", |state| {
         state["tabs"][0]["crash"] == "Crashed" && state["permission"].is_null()
     });
+}
+
+/// Serves the frame and the page that shows it, and opens the page.
+fn browser_with_frame() -> Browser {
+    // `localhost` and `127.0.0.1` are two sites, so the frame has a process of its own.
+    let frames = Pages::serve(&[(
+        "/frame.html",
+        "<!doctype html><button onclick='alert(1)'>Ask</button>
+<input type=date style='position: absolute; left: 0; top: 60px; width: 200px'>",
+    )]);
+    let page = format!(
+        "<!doctype html><title>page</title><iframe src='{}'></iframe>",
+        frames.url("/frame.html").replace("localhost", "127.0.0.1")
+    );
+    let pages = Pages::serve(&[("/page.html", &page)]);
+    Browser::start(&[pages.url("/page.html")])
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_dialog_goes_away_with_the_process_of_its_frame() {
+    let mut browser = browser_with_frame();
+    browser.click_in_frame("iframe");
+    browser.wait_for("the dialog", |state| !state["dialog"].is_null());
+    // The process of the page started before the one of its frame.
+    let mut processes = page_processes(&browser);
+    processes.sort_unstable();
+    for pid in &processes[1..] {
+        crash_process(*pid);
+    }
+    let state = browser.wait_for("the dialog to go", |state| state["dialog"].is_null());
+    assert!(state["tabs"][0]["crash"].is_null(), "the page still shows");
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_date_picker_goes_away_with_its_frame() {
+    let mut browser = browser_with_frame();
+    let frame = browser.page_rect("iframe");
+    // The icon that opens the picker is at the end of the input.
+    let icon = (frame.x + 190., frame.y + 72.);
+    browser.mouse("click", icon, json!({}));
+    browser.wait_for("the date picker", |state| state["dialog"]["type"] == "date");
+    browser.eval("document.querySelector('iframe').remove()");
+    browser.wait_for("the date picker to go", |state| state["dialog"].is_null());
 }

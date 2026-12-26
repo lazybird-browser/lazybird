@@ -113,6 +113,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         bookmarks_changed: on_bookmarks_changed,
         bookmark_icon: on_bookmark_icon,
         bookmarks_page_message: on_bookmarks_page_message,
+        question_withdrawn: on_question_withdrawn,
     }
 }
 

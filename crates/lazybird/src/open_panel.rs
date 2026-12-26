@@ -18,7 +18,7 @@ const RESPONSE_OK: isize = 1;
 
 /// `accept` holds MIME types such as `image/*` or `application/pdf`, or extensions such as `.png`. If `accept` is empty
 /// or names a type that the system does not know, the panel allows any file. `prompt` labels the panel's default
-/// button. Returns no files when the user cancels.
+/// button. Returns no files when the user cancels. The panel closes when the future drops.
 pub async fn choose_files(
     allow_multiple: bool,
     accept: Vec<String>,
@@ -26,6 +26,7 @@ pub async fn choose_files(
     _: &mut gpui::AsyncWindowContext,
 ) -> Vec<PathBuf> {
     let (sender, receiver) = oneshot::channel();
+    let mut open_panel: OpenPanel;
     // SAFETY: This task runs on the main thread. So the code makes and shows the panel on the main thread. AppKit
     // copies the completion handler and calls it once, on the main thread.
     unsafe {
@@ -57,8 +58,38 @@ pub async fn choose_files(
             }
         });
         let _: () = msg_send![&*panel, beginWithCompletionHandler: &*handler];
+        open_panel = OpenPanel {
+            panel,
+            is_answered: false,
+        };
     }
-    receiver.await.unwrap_or_default()
+    let paths = receiver.await.unwrap_or_default();
+    open_panel.user_answered();
+    paths
+}
+
+/// Closes the panel when it drops before the user answered it.
+struct OpenPanel {
+    panel: Retained<AnyObject>,
+    is_answered: bool,
+}
+
+impl OpenPanel {
+    fn user_answered(&mut self) {
+        self.is_answered = true;
+    }
+}
+
+impl Drop for OpenPanel {
+    fn drop(&mut self) {
+        if self.is_answered {
+            return;
+        }
+        // SAFETY: The task that holds this runs, and drops it, on the main thread.
+        unsafe {
+            let _: () = msg_send![&*self.panel, cancel: None::<&AnyObject>];
+        }
+    }
 }
 
 /// Returns `None` when `accept` is empty or names a type that the system does not know.

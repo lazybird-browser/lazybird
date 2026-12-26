@@ -226,6 +226,7 @@ impl Browser {
             self.close_site_settings(cx);
         }
         self.close_screenshot_of(tab, window, cx);
+        self.file_pickers.remove(&tab);
         let removed = self.tabs.remove(index);
         self.prune_groups();
         self.previous_active_tabs.retain(|other| *other != tab);

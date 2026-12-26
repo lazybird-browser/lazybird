@@ -326,6 +326,9 @@ impl Browser {
             EngineEvent::DatePicker(tab, request) => {
                 self.show_date_picker(tab, request, window, cx)
             }
+            EngineEvent::QuestionWithdrawn(tab, question) => {
+                self.withdraw_page_question(tab, question, window, cx)
+            }
             EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
             EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
             EngineEvent::SessionHistory { tab, back, entries } => {

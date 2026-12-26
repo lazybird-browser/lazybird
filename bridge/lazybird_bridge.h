@@ -303,6 +303,12 @@ typedef enum {
 } LbDialogKind;
 
 typedef enum {
+    LB_PAGE_QUESTION_DIALOG = 0,
+    LB_PAGE_QUESTION_DATE_PICKER = 1,
+    LB_PAGE_QUESTION_FILE_PICKER = 2,
+} LbPageQuestion;
+
+typedef enum {
     // A web address, as the user typed it.
     LB_SUGGESTION_URL = 0,
     // One of the browser's own pages, such as about:settings.
@@ -1160,6 +1166,8 @@ typedef struct {
     // An open about:bookmarks page asks for something that needs a window: `newFolder`, `showContextMenu` or
     // `exportBookmarks`. `data` is the JSON of the message of Ladybird's page.
     void (*bookmarks_page_message)(void* context, uint64_t page_id, LbString name, LbString data);
+    // The page or the frame that asked is gone. The shell closes the question of this kind, and gives no answer.
+    void (*question_withdrawn)(void* context, LbTabId tab, uint32_t kind); // LbPageQuestion
 } LbCallbacks;
 
 typedef struct {

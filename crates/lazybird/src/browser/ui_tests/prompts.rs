@@ -5,8 +5,9 @@ use gpui::TestAppContext;
 use super::BrowserTest;
 use crate::engine::{
     AuthenticationRequest, Command, Dialog, DialogKind, DialogSpeaker, EngineEvent,
-    ExternalUrlRequest, PasskeyAnswer, PasskeyChoiceKind, PasskeyMessage, PasskeyPrompt,
-    PasskeyStep, Permission, PermissionOutcome, PermissionPrompt, PinReason, QrCode, TabId,
+    ExternalUrlRequest, PageQuestion, PasskeyAnswer, PasskeyChoiceKind, PasskeyMessage,
+    PasskeyPrompt, PasskeyStep, Permission, PermissionOutcome, PermissionPrompt, PinReason, QrCode,
+    TabId,
 };
 
 fn passkey(tab: TabId, request: u64, step: PasskeyStep) -> EngineEvent {
@@ -407,6 +408,29 @@ fn a_sign_in_waits_for_the_dialog_of_the_page(cx: &mut TestAppContext) {
     test.click("dialog-accept");
     assert!(test.shows("authentication-sign-in"));
     assert_eq!(authentication_answers(test.commands()), vec![]);
+}
+
+#[gpui::test]
+fn a_dialog_goes_away_with_the_frame_that_asked(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(alert(tab));
+    test.send(authentication(tab, 1));
+    test.send(EngineEvent::QuestionWithdrawn(tab, PageQuestion::Dialog));
+    assert!(!test.shows("dialog-accept"));
+    assert!(
+        test.shows("authentication-sign-in"),
+        "the sign-in that waited for the dialog shows"
+    );
+    // The sign-in comes from the network, not from the frame.
+    test.send(EngineEvent::QuestionWithdrawn(tab, PageQuestion::Dialog));
+    assert!(test.shows("authentication-sign-in"));
+    assert!(
+        !test
+            .commands()
+            .iter()
+            .any(|command| matches!(command, Command::DialogClosed { .. }))
+    );
 }
 
 #[gpui::test]

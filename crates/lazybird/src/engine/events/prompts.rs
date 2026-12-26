@@ -86,6 +86,13 @@ pub struct Dialog {
     pub default_text: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageQuestion {
+    Dialog,
+    DatePicker,
+    FilePicker,
+}
+
 /// `input_type` is `date`, `time`, `datetime-local`, `month` or `week`. The values have the format that the `<input>`
 /// uses.
 #[derive(Clone, Debug)]

@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use gpui::{Modifiers, TestAppContext, point, px};
 
 use super::BrowserTest;
-use crate::engine::{Command, DatePickerRequest, EngineEvent, SelectDropdown, SelectItem, TabId};
+use crate::engine::{
+    Command, DatePickerRequest, EngineEvent, PageQuestion, SelectDropdown, SelectItem, TabId,
+};
 
 fn option(id: u32, label: &str) -> SelectItem {
     SelectItem::Option {
@@ -334,5 +336,40 @@ fn the_page_sees_a_color_before_the_user_accepts_it(cx: &mut TestAppContext) {
         colors(test.commands()),
         [(initial, true)],
         "cancelling gives the page its color back"
+    );
+}
+
+#[gpui::test]
+fn a_date_picker_goes_away_with_the_frame_that_asked(cx: &mut TestAppContext) {
+    let (mut test, tab) = BrowserTest::with_page(cx);
+    test.pick_date(tab, "date", "2026-12-01");
+    test.send(EngineEvent::QuestionWithdrawn(tab, PageQuestion::Dialog));
+    assert!(test.shows("page-dialog"), "only the dialog was withdrawn");
+    test.send(EngineEvent::QuestionWithdrawn(
+        tab,
+        PageQuestion::DatePicker,
+    ));
+    assert!(!test.shows("page-dialog"));
+    assert_eq!(dates(test.commands()), []);
+}
+
+#[gpui::test]
+fn files_chosen_for_a_frame_that_is_gone_go_nowhere(cx: &mut TestAppContext) {
+    let (mut test, tab) = BrowserTest::with_page(cx);
+    test.send(EngineEvent::FilePicker {
+        tab,
+        allow_multiple: false,
+        accept: vec![],
+    });
+    test.send(EngineEvent::QuestionWithdrawn(
+        tab,
+        PageQuestion::FilePicker,
+    ));
+    test.choose_files(Some(&["/tmp/a.png"]));
+    assert!(
+        !test
+            .commands()
+            .iter()
+            .any(|command| matches!(command, Command::FilePickerClosed { .. }))
     );
 }

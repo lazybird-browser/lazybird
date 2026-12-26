@@ -174,6 +174,17 @@ pub(super) unsafe extern "C" fn on_date_picker(
     shared.send(EngineEvent::DatePicker(tab, request));
 }
 
+pub(super) unsafe extern "C" fn on_question_withdrawn(context: *mut c_void, tab: TabId, kind: u32) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    let question = match kind {
+        sys::LB_PAGE_QUESTION_DATE_PICKER => PageQuestion::DatePicker,
+        sys::LB_PAGE_QUESTION_FILE_PICKER => PageQuestion::FilePicker,
+        _ => PageQuestion::Dialog,
+    };
+    shared.send(EngineEvent::QuestionWithdrawn(tab, question));
+}
+
 pub(super) unsafe extern "C" fn on_color_picker(context: *mut c_void, tab: TabId, color: u32) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };

@@ -1,5 +1,11 @@
 //! Each dialog belongs to its tab, and shows only while its tab shows. The file picker is the open panel of the system.
 
+use std::pin::pin;
+
+use futures::{
+    channel::oneshot,
+    future::{Either, select},
+};
 use gpui::{
     AnyElement, App, Context, Entity, FocusHandle, Focusable as _, KeyDownEvent, MouseButton, Rgba,
     SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
@@ -15,7 +21,7 @@ use crate::browser::Browser;
 use crate::{
     engine::{
         AuthenticationRequest, DatePickerRequest, Dialog, DialogKind, DialogSpeaker,
-        ExternalUrlRequest, TabId,
+        ExternalUrlRequest, PageQuestion, TabId,
     },
     theme::Theme,
 };
@@ -297,13 +303,52 @@ impl Browser {
         let Some(engine) = self.engine.clone() else {
             return;
         };
-        // AppKit runs the events of the app while the panel shows. So the panel opens from its own task, outside of any
-        // update.
-        cx.spawn_in(window, async move |_, cx| {
-            let paths = crate::open_panel::choose_files(allow_multiple, accept, "Choose", cx).await;
+        let (picker, withdrawn) = oneshot::channel();
+        self.file_pickers.insert(tab, picker);
+        // AppKit runs the events of the app while the panel shows, and as it closes. So the panel opens and closes from
+        // its own task, outside of any update.
+        cx.spawn_in(window, async move |this, cx| {
+            let paths = {
+                let choice = pin!(crate::open_panel::choose_files(
+                    allow_multiple,
+                    accept,
+                    "Choose",
+                    cx
+                ));
+                match select(choice, withdrawn).await {
+                    Either::Left((paths, _)) => paths,
+                    Either::Right(_) => return,
+                }
+            };
             engine.file_picker_closed(tab, &paths);
+            this.update(cx, |this, _| this.file_pickers.remove(&tab))
+                .ok();
         })
         .detach();
+    }
+
+    pub(in crate::browser) fn withdraw_page_question(
+        &mut self,
+        tab: TabId,
+        question: PageQuestion,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if question == PageQuestion::FilePicker {
+            self.file_pickers.remove(&tab);
+            return;
+        }
+        let withdrawn = self.dialog_slot(tab).and_then(|slot| {
+            slot.take_if(|dialog| match question {
+                PageQuestion::Dialog => matches!(dialog, PageDialog::Message { .. }),
+                PageQuestion::DatePicker => matches!(dialog, PageDialog::Date { .. }),
+                PageQuestion::FilePicker => false,
+            })
+        });
+        if withdrawn.is_some() {
+            self.page_dialog_closed(tab, window, cx);
+            cx.notify();
+        }
     }
 
     pub(in crate::browser) fn show_date_picker(
