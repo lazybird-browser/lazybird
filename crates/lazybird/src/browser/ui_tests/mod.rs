@@ -305,6 +305,12 @@ impl BrowserTest {
     }
 
     pub fn drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
+        self.start_drag(from, to);
+        self.end_drag(to);
+    }
+
+    /// Presses at `from` and moves to `to`, without a release.
+    pub fn start_drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
         self.cx.simulate_mouse_move(from, None, Modifiers::none());
         self.cx
             .simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
@@ -317,12 +323,19 @@ impl BrowserTest {
             Modifiers::none(),
         );
         self.cx.run_until_parked_with_frame();
+        self.continue_drag(from, to);
+    }
+
+    pub fn continue_drag(&mut self, from: gpui::Point<Pixels>, to: gpui::Point<Pixels>) {
         for step in 1..=4 {
             let position = from + (to - from) * (step as f32 / 4.);
             self.cx
                 .simulate_mouse_move(position, Some(MouseButton::Left), Modifiers::none());
             self.cx.run_until_parked_with_frame();
         }
+    }
+
+    pub fn end_drag(&mut self, to: gpui::Point<Pixels>) {
         self.cx
             .simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
         self.cx.run_until_parked_with_frame();
@@ -459,6 +472,9 @@ impl BrowserTest {
                     Entry::Submenu(label, entries) => {
                         collect(entries, &format!("{prefix}{label} > "), items)
                     }
+                    Entry::Decorated(entry, _) => {
+                        collect(std::slice::from_ref(&**entry), prefix, items)
+                    }
                     Entry::Label(_) | Entry::Custom(_) | Entry::Separator => {}
                 }
             }
@@ -487,6 +503,7 @@ impl BrowserTest {
                 Entry::Item { label, .. } if format!("{prefix}{label}") == path => {
                     Some(entry.clone())
                 }
+                Entry::Decorated(entry, _) => find(std::slice::from_ref(&**entry), prefix, path),
                 Entry::Submenu(label, entries) => {
                     find(entries, &format!("{prefix}{label} > "), path)
                 }

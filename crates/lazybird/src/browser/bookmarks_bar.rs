@@ -1,9 +1,13 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+    time::Duration,
+};
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Bounds, Context, Entity, Focusable as _, MouseButton,
-    MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task, Window, div, ease_out_quint,
-    img, point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, Bounds, Context, Div, DragMoveEvent, Entity,
+    Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Stateful,
+    Subscription, Task, Window, div, ease_out_quint, img, point, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -47,6 +51,7 @@ pub(super) struct BookmarkEditor {
     _subscriptions: Vec<Subscription>,
 }
 
+#[derive(Clone)]
 pub struct DraggedBookmark {
     id: BookmarkId,
     title: SharedString,
@@ -74,6 +79,21 @@ impl Render for DraggedBookmark {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum DragSource {
+    Bar,
+    /// The way from a folder's menu to the bar goes over the page.
+    Menu,
+}
+
+/// Where a dragged item of the bar goes when it is dropped.
+#[derive(Clone, Debug, PartialEq)]
+enum BookmarkDrop {
+    /// Before the item that has this index in the bar now. The number of items is the end of the bar.
+    At(usize),
+    IntoFolder(BookmarkId),
+}
+
 #[derive(Default)]
 pub(super) struct BookmarksBar {
     /// The pointer is over the toolbar or the bookmarks bar. With the on-hover setting, this shows the bookmarks bar.
@@ -84,6 +104,12 @@ pub(super) struct BookmarksBar {
     _slide_end: Option<Task<()>>,
     /// The bounds of the last paint, in window coordinates. The menus of the bar's folders open below these bounds.
     pub(super) bounds: Rc<Cell<Bounds<Pixels>>>,
+    /// The bounds of the items in the last paint, in the order of the bar.
+    item_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
+    /// Where the item that is dragged over the bar would go.
+    drop_hint: Option<BookmarkDrop>,
+    /// Where the bookmark that is being dragged comes from. `None` once the mouse button is up.
+    drag_source: Option<DragSource>,
     editor: Option<BookmarkEditor>,
 }
 
@@ -118,11 +144,106 @@ impl Browser {
         cx.notify();
     }
 
-    fn move_bookmark_before(&self, id: &BookmarkId, target: &BookmarkId) {
-        let place = self.bookmarks.borrow().place(target);
-        if let (Some(engine), Some((folder, index))) = (&self.engine, place) {
-            engine.move_bookmark(id.clone(), folder, index);
+    /// `None` when a drop at the position would leave the dragged item where it is.
+    fn bookmark_drop_at(
+        &self,
+        position: Point<Pixels>,
+        dragged: &BookmarkId,
+    ) -> Option<BookmarkDrop> {
+        if !self.bookmarks_bar.bounds.get().contains(&position) {
+            return None;
         }
+        let bookmarks = self.bookmarks.borrow();
+        let items = bookmarks.items();
+        let item_bounds = self.bookmarks_bar.item_bounds.borrow();
+        let under_pointer = items
+            .iter()
+            .zip(item_bounds.iter())
+            .enumerate()
+            .find(|(_, (_, bounds))| position.x < bounds.right());
+        let index = match under_pointer {
+            None => items.len(),
+            Some((index, (item, bounds))) => {
+                let fraction = (position.x - bounds.left()) / bounds.size.width;
+                if item.is_folder() && (0.3..=0.7).contains(&fraction) {
+                    let is_in_folder = matches!(item, BookmarkNode::Folder { children, .. }
+                        if children.iter().any(|child| child.id() == dragged));
+                    return (item.id() != dragged && !is_in_folder)
+                        .then(|| BookmarkDrop::IntoFolder(item.id().clone()));
+                }
+                if fraction < 0.5 { index } else { index + 1 }
+            }
+        };
+        let stays = items
+            .iter()
+            .position(|item| item.id() == dragged)
+            .is_some_and(|current| index == current || index == current + 1);
+        (!stays).then_some(BookmarkDrop::At(index))
+    }
+
+    /// Esc cancels the drag of a bookmark before anything else takes the key, wherever the keyboard is.
+    pub(super) fn cancel_bookmark_drag_on_escape(
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Subscription {
+        let browser = cx.entity().downgrade();
+        let own_window = window.window_handle();
+        cx.intercept_keystrokes(move |event, window, cx| {
+            if event.keystroke.key != "escape" || window.window_handle() != own_window {
+                return;
+            }
+            let was_dragged = browser
+                .update(cx, |this, _| {
+                    this.bookmarks_bar.drop_hint = None;
+                    this.bookmarks_bar.drag_source.take().is_some()
+                })
+                .unwrap_or(false);
+            if was_dragged && cx.stop_active_drag(window) {
+                cx.stop_propagation();
+            }
+        })
+    }
+
+    pub(super) fn bookmark_drag_ended(&mut self) {
+        self.bookmarks_bar.drag_source = None;
+    }
+
+    fn bookmark_dragged(&mut self, event: &DragMoveEvent<DraggedBookmark>, cx: &mut Context<Self>) {
+        let hint = self.bookmark_drop_at(event.event.position, &event.drag(cx).id);
+        if self.bookmarks_bar.drop_hint != hint {
+            self.bookmarks_bar.drop_hint = hint;
+            cx.notify();
+        }
+    }
+
+    fn drop_bookmark(&mut self, id: &BookmarkId, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.bookmarks_bar.drop_hint = None;
+        cx.notify();
+        match self.bookmark_drop_at(position, id) {
+            Some(BookmarkDrop::At(index)) => {
+                if let Some(engine) = &self.engine {
+                    engine.move_bookmark(id.clone(), None, index);
+                }
+            }
+            Some(BookmarkDrop::IntoFolder(folder)) => self.move_bookmark_into(id, Some(&folder)),
+            None => {}
+        }
+    }
+
+    /// The line in the gap before the item `index`, where the dragged item would go.
+    fn render_bookmark_drop_line(&self, index: usize, theme: Theme) -> Option<AnyElement> {
+        (self.bookmarks_bar.drop_hint == Some(BookmarkDrop::At(index))).then(|| {
+            div()
+                .debug_selector(move || format!("bookmark-drop-line-{index}"))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-3.))
+                .w(px(2.))
+                .rounded_full()
+                .bg(theme.accent)
+                .into_any_element()
+        })
     }
 
     fn move_bookmark_into(&self, id: &BookmarkId, folder: Option<&BookmarkId>) {
@@ -397,23 +518,55 @@ impl Browser {
         )
     }
 
+    /// The menu closes when the drag starts, as it can cover the bar's place for the drop.
+    fn draggable_entry(&self, node: &BookmarkNode, entry: Entry, cx: &mut Context<Self>) -> Entry {
+        let browser = cx.entity().downgrade();
+        let dragged = DraggedBookmark {
+            id: node.id().clone(),
+            title: node.label(),
+            theme: self.theme,
+        };
+        let decorator = move |row: Stateful<Div>| {
+            let browser = browser.clone();
+            let id = dragged.id.clone();
+            row.debug_selector(move || format!("bookmark-row-{}", id.0))
+                .on_drag(dragged.clone(), move |dragged, _, window, cx| {
+                    let browser = browser.clone();
+                    window.defer(cx, move |window, cx| {
+                        browser
+                            .update(cx, |this, cx| {
+                                this.bookmarks_bar.drag_source = Some(DragSource::Menu);
+                                this.close_page_popup(cx);
+                                window.focus(&this.page_focus, cx);
+                            })
+                            .ok();
+                    });
+                    cx.new(|_| dragged.clone())
+                })
+        };
+        Entry::Decorated(Box::new(entry), Rc::new(decorator))
+    }
+
     fn folder_entries(&self, children: &[BookmarkNode], cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let mut entries: Vec<Entry> = children
             .iter()
-            .map(|child| match child {
-                BookmarkNode::Bookmark { url, .. } => {
-                    let url = url.to_string();
-                    Entry::item(
-                        child.label(),
-                        on_browser(&browser, move |this, window, cx| {
-                            this.open_bookmark(&url, false, window, cx)
-                        }),
-                    )
-                }
-                BookmarkNode::Folder { children, .. } => {
-                    Entry::Submenu(child.label(), self.folder_entries(children, cx))
-                }
+            .map(|child| {
+                let entry = match child {
+                    BookmarkNode::Bookmark { url, .. } => {
+                        let url = url.to_string();
+                        Entry::item(
+                            child.label(),
+                            on_browser(&browser, move |this, window, cx| {
+                                this.open_bookmark(&url, false, window, cx)
+                            }),
+                        )
+                    }
+                    BookmarkNode::Folder { children, .. } => {
+                        Entry::Submenu(child.label(), self.folder_entries(children, cx))
+                    }
+                };
+                self.draggable_entry(child, entry, cx)
             })
             .collect();
         if entries.is_empty() {
@@ -584,6 +737,9 @@ impl Browser {
         if !self.bookmarks_bar.hovered || self.page_popup_is_open() {
             return;
         }
+        if self.bookmarks_bar.drag_source == Some(DragSource::Menu) && cx.has_active_drag() {
+            return;
+        }
         self.bookmarks_bar.hovered = false;
         self.slide_bookmarks_bar(true, cx);
         cx.notify();
@@ -726,7 +882,7 @@ impl Browser {
                 }
             },
         };
-        let is_folder = node.is_folder();
+        let takes_drop = self.bookmarks_bar.drop_hint == Some(BookmarkDrop::IntoFolder(id.clone()));
         let url = match node {
             BookmarkNode::Bookmark { url, .. } => Some(url.to_string()),
             BookmarkNode::Folder { .. } => None,
@@ -740,6 +896,7 @@ impl Browser {
         div()
             .id(("bookmark", index))
             .debug_selector(move || format!("bookmark-{index}"))
+            .relative()
             .flex_none()
             .max_w(px(180.))
             .h(px(24.))
@@ -750,6 +907,8 @@ impl Browser {
             .rounded_md()
             .text_color(theme.text)
             .hover(|this| this.bg(theme.hover))
+            .when(takes_drop, |this| this.bg(theme.accent.opacity(0.25)))
+            .children(self.render_bookmark_drop_line(index, theme))
             .child(icon)
             .child(
                 div()
@@ -759,31 +918,17 @@ impl Browser {
                     .text_ellipsis()
                     .child(title),
             )
-            .on_drag(dragged, |dragged, _, _, cx| {
-                cx.new(|_| DraggedBookmark {
-                    id: dragged.id.clone(),
-                    title: dragged.title.clone(),
-                    theme: dragged.theme,
-                })
-            })
-            .drag_over::<DraggedBookmark>(move |style, _, _, _| {
-                if is_folder {
-                    style.bg(theme.accent.opacity(0.25))
-                } else {
-                    style.border_l_2().border_color(theme.accent)
+            .on_drag(dragged, {
+                let browser = cx.entity().downgrade();
+                move |dragged, _, _, cx| {
+                    browser
+                        .update(cx, |this, _| {
+                            this.bookmarks_bar.drag_source = Some(DragSource::Bar)
+                        })
+                        .ok();
+                    cx.new(|_| dragged.clone())
                 }
             })
-            .on_drop(cx.listener({
-                let id = id.clone();
-                move |this, dragged: &DraggedBookmark, _, cx| {
-                    cx.stop_propagation();
-                    if is_folder {
-                        this.move_bookmark_into(&dragged.id, Some(&id));
-                    } else {
-                        this.move_bookmark_before(&dragged.id, &id);
-                    }
-                }
-            }))
             .on_click(cx.listener({
                 let (id, url) = (id.clone(), url.clone());
                 move |this, event: &gpui::ClickEvent, window, cx| match &url {
@@ -828,6 +973,7 @@ impl Browser {
             return None;
         }
         let nodes = self.bookmarks.borrow().items().to_vec();
+        let item_count = nodes.len();
         let items: Vec<AnyElement> = nodes
             .iter()
             .enumerate()
@@ -835,6 +981,13 @@ impl Browser {
             .collect();
         let shows_hint = self.bookmarks.borrow().are_known_to_be_empty();
         let bar = div()
+            // The items must stay the first children, as `item_bounds` pairs the children with them by index.
+            .on_children_prepainted({
+                let item_bounds = self.bookmarks_bar.item_bounds.clone();
+                move |children, _, _| {
+                    *item_bounds.borrow_mut() = children.into_iter().take(item_count).collect()
+                }
+            })
             .id("bookmarks-bar")
             .debug_selector(move || {
                 if shows {
@@ -855,6 +1008,15 @@ impl Browser {
             .border_b_1()
             .border_color(theme.border)
             .text_size(px(12.))
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<DraggedBookmark>, _, cx| {
+                    this.bookmark_dragged(event, cx)
+                }),
+            )
+            .on_drop(cx.listener(|this, dragged: &DraggedBookmark, window, cx| {
+                this.drop_bookmark(&dragged.id, window.mouse_position(), cx)
+            }))
+            .children(items)
             .child(
                 gpui::canvas(
                     {
@@ -864,9 +1026,10 @@ impl Browser {
                     |_, _, _, _| {},
                 )
                 .absolute()
+                .top_0()
+                .left_0()
                 .size_full(),
             )
-            .children(items)
             .when(shows_hint, |this| {
                 this.child(
                     div()
@@ -876,18 +1039,12 @@ impl Browser {
                         .child("Bookmarks you add with \u{2606} in the location bar show here"),
                 )
             })
-            // A drop on the empty rest of the bar moves the bookmark to the end of the bar.
             .child(
                 div()
-                    .id("bookmarks-bar-end")
+                    .relative()
                     .flex_1()
-                    .h_full()
-                    .drag_over::<DraggedBookmark>(move |style, _, _, _| {
-                        style.border_l_2().border_color(theme.accent)
-                    })
-                    .on_drop(cx.listener(|this, dragged: &DraggedBookmark, _, _| {
-                        this.move_bookmark_into(&dragged.id, None)
-                    })),
+                    .h(px(24.))
+                    .children(self.render_bookmark_drop_line(item_count, theme)),
             )
             .on_mouse_down(
                 MouseButton::Right,

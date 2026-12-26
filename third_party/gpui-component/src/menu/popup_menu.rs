@@ -2,7 +2,7 @@ use crate::ThemeStyled as _;
 use crate::actions::{Cancel, Confirm, SelectDown, SelectUp};
 use crate::actions::{SelectLeft, SelectRight};
 use crate::beyond_window::ExtendBeyondWindow as _;
-use crate::menu::menu_item::MenuItemElement;
+use crate::menu::menu_item::{MenuItemElement, RowDecorator};
 use crate::scroll::ScrollableElement;
 use crate::styled::concentric_radius;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
@@ -17,7 +17,7 @@ use gpui::{
 use gpui::{ClickEvent, MouseDownEvent, OwnedMenuItem, Point, Subscription};
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, TestSupportExt as _};
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 const CONTEXT: &str = "PopupMenu";
@@ -369,6 +369,8 @@ pub struct PopupMenu {
     /// Indexes of the items added as options that can be checked, so an
     /// unchecked one reports its state rather than reading as a command.
     checkable: HashSet<usize>,
+    // LAZYBIRD: See `decorate_last_item`.
+    row_decorators: HashMap<usize, RowDecorator>,
 
     /// The parent menu of this menu, if this is a submenu
     parent_menu: Option<WeakEntity<Self>>,
@@ -429,6 +431,7 @@ impl PopupMenu {
             max_height: None,
             check_side: Side::Left,
             checkable: HashSet::new(),
+            row_decorators: HashMap::new(),
             bounds: Bounds::default(),
             scrollable: false,
             opens_on_checked_item: true,
@@ -835,6 +838,15 @@ impl PopupMenu {
         self
     }
 
+    // LAZYBIRD: The bookmarks in a folder's menu can be dragged to the bookmarks bar, and a menu item takes no `on_drag`.
+    /// Change the element of the whole row of the item added last, for example to make the row draggable.
+    pub fn decorate_last_item(mut self, decorator: RowDecorator) -> Self {
+        if let Some(ix) = self.menu_items.len().checked_sub(1) {
+            self.row_decorators.insert(ix, decorator);
+        }
+        self
+    }
+
     // LAZYBIRD: A native picker opens with the checked item highlighted. So the arrow keys move from the current value.
     /// Highlight the checked item, if any, so keyboard navigation starts there.
     pub fn select_checked_item(mut self) -> Self {
@@ -912,6 +924,7 @@ impl PopupMenu {
         menu.menu_items.clear();
         menu.selected_index = None;
         menu.checkable.clear();
+        menu.row_decorators.clear();
         // The measurements went with the items: let a checked item in the new
         // content be scrolled to, even if the old content spent the frames.
         menu.scroll_to_checked_frames = SCROLL_TO_CHECKED_FRAMES;
@@ -1449,6 +1462,7 @@ impl PopupMenu {
         };
 
         let this = MenuItemElement::new(ix)
+            .decorator(self.row_decorators.get(&ix).cloned())
             .relative()
             .text_sm()
             .py_0()

@@ -159,28 +159,6 @@ impl Bookmarks {
         find(self.items(), id)
     }
 
-    /// The folder that holds the item, and the item's index in it. `None` for the folder is the bar.
-    pub fn place(&self, id: &BookmarkId) -> Option<(Option<BookmarkId>, usize)> {
-        fn find(
-            items: &[BookmarkNode],
-            folder: Option<&BookmarkId>,
-            id: &BookmarkId,
-        ) -> Option<(Option<BookmarkId>, usize)> {
-            if let Some(index) = items.iter().position(|item| item.id() == id) {
-                return Some((folder.cloned(), index));
-            }
-            items.iter().find_map(|item| match item {
-                BookmarkNode::Folder {
-                    id: folder,
-                    children,
-                    ..
-                } => find(children, Some(folder), id),
-                BookmarkNode::Bookmark { .. } => None,
-            })
-        }
-        find(self.items(), None, id)
-    }
-
     /// Depth first, in the order that a menu shows them.
     pub fn folders(&self) -> Vec<FolderEntry> {
         fn walk(items: &[BookmarkNode], depth: usize, folders: &mut Vec<FolderEntry>) {
@@ -228,9 +206,6 @@ mod tests {
         bookmarks.set_items(items);
         let inner = bookmarks.get(&"b".into()).unwrap();
         assert_eq!(inner.label(), "https://b.example/");
-        assert_eq!(bookmarks.place(&"b".into()), Some((Some("f".into()), 0)));
-        assert_eq!(bookmarks.place(&"f".into()), Some((None, 1)));
-        assert_eq!(bookmarks.place(&"gone".into()), None);
         assert_eq!(
             bookmarks.ids_for_url("https://b.example/"),
             [BookmarkId::from("b")]

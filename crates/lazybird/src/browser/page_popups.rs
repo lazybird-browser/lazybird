@@ -6,8 +6,9 @@ use std::{
 };
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels,
-    Point, SharedString, Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
+    Anchor, AnyElement, App, Context, DismissEvent, Div, Entity, Focusable as _, KeyDownEvent,
+    Pixels, Point, SharedString, Stateful, Subscription, Task, Window, anchored, deferred, div,
+    prelude::*, px,
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
@@ -75,6 +76,7 @@ pub(super) struct Notice {
 }
 
 pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(super) type RowDecorator = Rc<dyn Fn(Stateful<Div>) -> Stateful<Div>>;
 pub(super) type RenderRow = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// Callers can add separators freely. `build_menu` leaves out the separators at either end and the separators next to
@@ -92,6 +94,8 @@ pub(super) enum Entry {
     Label(SharedString),
 
     Custom(RenderRow),
+    /// The entry, with changes to the element of its row. The system's menu shows the entry without them.
+    Decorated(Box<Entry>, RowDecorator),
     Separator,
 }
 
@@ -114,6 +118,7 @@ impl Clone for Entry {
             Self::Submenu(label, entries) => Self::Submenu(label.clone(), entries.clone()),
             Self::Label(label) => Self::Label(label.clone()),
             Self::Custom(render) => Self::Custom(render.clone()),
+            Self::Decorated(entry, decorator) => Self::Decorated(entry.clone(), decorator.clone()),
             Self::Separator => Self::Separator,
         }
     }
@@ -709,6 +714,9 @@ fn build_menu(
             Entry::Custom(render) => {
                 menu = menu.item(PopupMenuItem::element(move |window, cx| render(window, cx)));
             }
+            Entry::Decorated(entry, decorator) => {
+                menu = build_menu(menu, vec![*entry], window, cx).decorate_last_item(decorator);
+            }
             Entry::Submenu(label, entries) => {
                 menu = menu.submenu(label, window, cx, move |menu, window, cx| {
                     build_menu(menu, entries.clone(), window, cx)
@@ -748,6 +756,10 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
             },
             Entry::Label(label) => MenuItem::Header(label.clone()),
             Entry::Custom(_) => return None,
+            Entry::Decorated(entry, _) => {
+                items.extend(native_items(std::slice::from_ref(&**entry), handlers)?);
+                continue;
+            }
             Entry::Submenu(label, entries) => MenuItem::Submenu {
                 title: label.clone(),
                 items: native_items(entries, handlers)?,

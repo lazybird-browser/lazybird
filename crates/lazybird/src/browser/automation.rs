@@ -1094,6 +1094,9 @@ fn menu_labels(entries: &[Entry], prefix: &str) -> Vec<String> {
             Entry::Submenu(label, entries) => {
                 labels.extend(menu_labels(entries, &format!("{prefix}{label} > ")))
             }
+            Entry::Decorated(entry, _) => {
+                labels.extend(menu_labels(std::slice::from_ref(&**entry), prefix))
+            }
             Entry::Label(_) | Entry::Custom(_) | Entry::Separator => {}
         }
     }
@@ -1131,6 +1134,7 @@ fn automation_dialog(dialog: &PageDialog, speaker: &str) -> Value {
 fn find_item(entries: &[Entry], prefix: &str, path: &str) -> Option<Entry> {
     entries.iter().find_map(|entry| match entry {
         Entry::Item { label, .. } if format!("{prefix}{label}") == path => Some(entry.clone()),
+        Entry::Decorated(entry, _) => find_item(std::slice::from_ref(&**entry), prefix, path),
         Entry::Submenu(label, entries) => find_item(entries, &format!("{prefix}{label} > "), path),
         _ => None,
     })

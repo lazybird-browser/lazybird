@@ -447,6 +447,7 @@ impl Browser {
 
         let mut subscriptions = vec![
             cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
+            Self::cancel_bookmark_drag_on_escape(window, cx),
             cx.on_focus(&page_focus, window, |this, window, cx| {
                 // The page focus belongs to the left pane of a split. So a click into the left pane makes the left tab
                 // active.
@@ -965,6 +966,7 @@ impl Render for Browser {
             .text_size(px(13.))
             .capture_key_down(cx.listener(Self::escape_pointer_lock))
             .on_key_down(cx.listener(Self::handle_popup_typeahead))
+            .capture_any_mouse_up(cx.listener(|this, _, _, _| this.bookmark_drag_ended()))
             .map(|this| self.follow_tab_drags(this, cx))
             // The welcome screen keeps the user until they start browsing.
             .when(!self.shows_welcome(), |this| {

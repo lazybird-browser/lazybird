@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use gpui::{Image, ImageFormat, TestAppContext, px};
+use gpui::{Image, ImageFormat, Modifiers, TestAppContext, point, px};
 
 use super::BrowserTest;
 use crate::{
@@ -263,22 +263,153 @@ fn a_folder_needs_a_name(cx: &mut TestAppContext) {
     );
 }
 
+/// Drags the bookmark to the place that is `fraction` of the width of `target` from its left edge.
+fn drag_across(test: &mut BrowserTest, bookmark: &str, target: &str, fraction: f32) {
+    let from = test.find(bookmark).unwrap().center();
+    let target = test.find(target).unwrap();
+    let x = target.left() + target.size.width * fraction;
+    test.drag(from, point(x, target.center().y));
+}
+
+fn moved(id: &'static str, folder: Option<&'static str>, index: usize) -> [Command; 1] {
+    [Command::MoveBookmark {
+        id: id.into(),
+        folder: folder.map(Into::into),
+        index,
+    }]
+}
+
 #[gpui::test]
-fn a_drag_moves_a_bookmark_into_a_folder_or_before_an_item(cx: &mut TestAppContext) {
+fn a_drag_moves_a_bookmark_beside_an_item_or_into_a_folder(cx: &mut TestAppContext) {
     let mut test = with_bookmarks(cx);
-    let first = test.find("bookmark-0").unwrap().center();
-    let folder = test.find("bookmark-1").unwrap().center();
-    test.drag(first, folder);
-    let moved = |id: &'static str, folder: Option<&'static str>, index| {
-        [Command::MoveBookmark {
-            id: id.into(),
-            folder: folder.map(Into::into),
-            index,
-        }]
-    };
+    drag_across(&mut test, "bookmark-0", "bookmark-1", 0.5);
     assert_eq!(test.bookmark_commands(), moved("a", Some("f"), usize::MAX));
-    test.drag(folder, first);
+    drag_across(&mut test, "bookmark-0", "bookmark-1", 0.9);
+    assert_eq!(test.bookmark_commands(), moved("a", None, 2));
+    drag_across(&mut test, "bookmark-1", "bookmark-0", 0.1);
     assert_eq!(test.bookmark_commands(), moved("f", None, 0));
+    // The empty rest of the bar is its end.
+    drag_across(&mut test, "bookmark-0", "bookmarks-bar", 0.9);
+    assert_eq!(test.bookmark_commands(), moved("a", None, 2));
+}
+
+#[gpui::test]
+fn a_drag_that_changes_nothing_moves_nothing(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    drag_across(&mut test, "bookmark-0", "bookmark-1", 0.1);
+    drag_across(&mut test, "bookmark-1", "bookmark-0", 0.9);
+    drag_across(&mut test, "bookmark-1", "bookmark-1", 0.6);
+    drag_across(&mut test, "bookmark-1", "bookmarks-bar", 0.9);
+    drag_across(&mut test, "bookmark-0", "page-area", 0.5);
+    assert_eq!(test.bookmark_commands(), []);
+}
+
+#[gpui::test]
+fn a_drag_takes_a_bookmark_out_of_its_folder(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.click("bookmark-1");
+    let row = test.find("bookmark-row-b").unwrap().center();
+    let first = test.find("bookmark-0").unwrap();
+    let start = point(first.left() + px(1.), first.center().y);
+    test.start_drag(row, start);
+    assert!(!test.shows("page-popup"), "the menu closes");
+    assert!(test.shows("bookmark-drop-line-0"));
+    test.end_drag(start);
+    assert_eq!(test.bookmark_commands(), moved("b", None, 0));
+
+    // A folder in the folder comes out too.
+    test.click("bookmark-1");
+    drag_across(&mut test, "bookmark-row-g", "bookmarks-bar", 0.9);
+    assert_eq!(test.bookmark_commands(), moved("g", None, 2));
+
+    test.click("bookmark-1");
+    drag_across(&mut test, "bookmark-row-b", "bookmark-1", 0.5);
+    assert_eq!(test.bookmark_commands(), [], "the folder has it already");
+}
+
+#[gpui::test]
+fn a_hovered_bar_stays_for_a_drag_out_of_a_folder(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.set_show_bookmarks_bar(ShowBookmarksBar::OnHover);
+    test.wait(Duration::from_millis(400));
+    test.hover("page-area");
+    // A button keeps the hover from the toolbar, so the pointer goes beside it.
+    let button = test.find("app-menu-button").unwrap();
+    let toolbar = point(button.right() + px(4.), button.center().y);
+    test.cx
+        .simulate_mouse_move(toolbar, None, Modifiers::none());
+    test.wait(Duration::from_millis(400));
+    test.click("bookmark-1");
+    let row = test.find("bookmark-row-b").unwrap().center();
+    let page = test.find("page-area").unwrap().center();
+    test.start_drag(row, page);
+    assert!(test.shows("bookmarks-bar"));
+    let end = test.find("bookmarks-bar").unwrap();
+    let end = point(end.right() - px(20.), end.center().y);
+    test.continue_drag(page, end);
+    test.end_drag(end);
+    assert_eq!(test.bookmark_commands(), moved("b", None, 2));
+
+    test.hover("page-area");
+    assert!(!test.shows("bookmarks-bar"));
+}
+
+#[gpui::test]
+fn escape_cancels_the_drag_of_a_bookmark(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let bar = test.find("bookmarks-bar").unwrap();
+    let end = point(bar.right() - px(20.), bar.center().y);
+    let escape_reached_the_page = |commands: &[Command]| {
+        commands
+            .iter()
+            .any(|command| matches!(command, Command::KeyEvent { key, .. } if key == "escape"))
+    };
+    for source in ["bookmark-0", "bookmark-row-b"] {
+        if source == "bookmark-row-b" {
+            test.click("bookmark-1");
+        }
+        let from = test.find(source).unwrap().center();
+        test.start_drag(from, end);
+        assert!(test.shows("bookmark-drop-line-2"), "{source}");
+        test.commands();
+        test.keys("escape");
+        assert!(!test.shows("bookmark-drop-line-2"), "{source}");
+        test.continue_drag(end, from);
+        test.continue_drag(from, end);
+        assert!(!test.shows("bookmark-drop-line-2"), "{source}");
+        test.end_drag(end);
+        let commands = test.commands();
+        assert!(!escape_reached_the_page(&commands), "{source}");
+        assert!(
+            !commands
+                .iter()
+                .any(|command| matches!(command, Command::MoveBookmark { .. })),
+            "{source}"
+        );
+    }
+
+    // The page has the keyboard since the last drag, and gets the key when nothing is dragged.
+    test.keys("escape");
+    assert!(escape_reached_the_page(&test.commands()));
+}
+
+#[gpui::test]
+fn a_line_shows_where_the_dragged_bookmark_goes(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let from = test.find("bookmark-0").unwrap().center();
+    let folder = test.find("bookmark-1").unwrap();
+    let after_folder = point(folder.right() + px(1.), folder.center().y);
+    let page = test.find("page-area").unwrap().center();
+
+    test.start_drag(from, after_folder);
+    let line = test.find("bookmark-drop-line-2").expect("the line shows");
+    assert!(line.left() >= folder.right());
+    test.continue_drag(after_folder, page);
+    assert!(!test.shows("bookmark-drop-line-2"));
+    test.continue_drag(page, after_folder);
+    test.end_drag(after_folder);
+    assert!(!test.shows("bookmark-drop-line-2"));
+    assert_eq!(test.bookmark_commands(), moved("a", None, 2));
 }
 
 #[gpui::test]
