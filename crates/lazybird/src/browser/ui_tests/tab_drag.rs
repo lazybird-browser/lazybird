@@ -306,3 +306,42 @@ fn the_ghost_moves_with_the_pointer(cx: &mut TestAppContext) {
     };
     assert_eq!(moved.origin - first.origin, point(px(300.), px(200.)));
 }
+
+#[gpui::test]
+fn escape_cancels_the_drag_of_a_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let window = test.window_id();
+    let tabs = test.tabs();
+    let [first, second] = tabs[..] else {
+        panic!("two tabs opened");
+    };
+    let size = test.window_bounds_of(window).size;
+    let from = test.find(&format!("tab-{second}")).unwrap().center();
+    let other = test.find(&format!("tab-{first}")).unwrap();
+    let started = from + point(px(8.), px(0.));
+    let before_first = point(other.center().x, other.top() + px(3.));
+    let outside = point(size.width + px(200.), from.y);
+
+    for at in [before_first, outside] {
+        test.press_and_move(from, &[started, at]);
+        assert_eq!(test.ghosts().len(), 1, "{at:?}");
+        test.commands();
+        test.keys("escape");
+        assert_eq!(test.ghosts(), [], "{at:?}");
+        test.press_and_move_on(&[started, at]);
+        assert_eq!(test.ghosts(), [], "the drag doesn't start again: {at:?}");
+        test.release(at);
+        assert_eq!(test.tabs(), tabs, "{at:?}");
+        assert_eq!(test.windows().len(), 1, "{at:?}");
+        assert!(
+            !test
+                .commands()
+                .iter()
+                .any(|command| matches!(command, Command::KeyEvent { key, .. } if key == "escape")),
+            "the page doesn't get the key: {at:?}"
+        );
+    }
+
+    test.drag(from, before_first);
+    assert_eq!(test.tabs(), [second, first], "the next drag works");
+}

@@ -3,6 +3,7 @@ mod app_menu;
 mod automation;
 mod bookmarks_bar;
 mod bookmarks_page;
+mod cancel_drag;
 mod context_menu;
 mod crash_screen;
 mod downloads_panel;
@@ -447,7 +448,7 @@ impl Browser {
 
         let mut subscriptions = vec![
             cx.subscribe_in(&location_bar, window, Self::handle_location_bar_event),
-            Self::cancel_bookmark_drag_on_escape(window, cx),
+            Self::cancel_drag_on_escape(window, cx),
             cx.on_focus(&page_focus, window, |this, window, cx| {
                 // The page focus belongs to the left pane of a split. So a click into the left pane makes the left tab
                 // active.

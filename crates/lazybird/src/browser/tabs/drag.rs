@@ -90,6 +90,13 @@ impl Browser {
         )
     }
 
+    /// Returns whether a tab was being dragged. The caller ends GPUI's drag.
+    pub(in crate::browser) fn forget_tab_drag(&mut self, cx: &mut Context<Self>) -> bool {
+        self.hide_tab_ghost(cx);
+        self.tab_drop_hint = None;
+        self.tab_drag.dragged.take().is_some()
+    }
+
     /// Fills the tab's element, to record where the tab shows.
     pub(in crate::browser) fn tab_bounds_recorder(&self, tab: TabId) -> impl IntoElement {
         let tab_bounds = self.tab_drag.tab_bounds.clone();

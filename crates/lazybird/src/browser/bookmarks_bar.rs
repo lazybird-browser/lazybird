@@ -181,27 +181,10 @@ impl Browser {
         (!stays).then_some(BookmarkDrop::At(index))
     }
 
-    /// Esc cancels the drag of a bookmark before anything else takes the key, wherever the keyboard is.
-    pub(super) fn cancel_bookmark_drag_on_escape(
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Subscription {
-        let browser = cx.entity().downgrade();
-        let own_window = window.window_handle();
-        cx.intercept_keystrokes(move |event, window, cx| {
-            if event.keystroke.key != "escape" || window.window_handle() != own_window {
-                return;
-            }
-            let was_dragged = browser
-                .update(cx, |this, _| {
-                    this.bookmarks_bar.drop_hint = None;
-                    this.bookmarks_bar.drag_source.take().is_some()
-                })
-                .unwrap_or(false);
-            if was_dragged && cx.stop_active_drag(window) {
-                cx.stop_propagation();
-            }
-        })
+    /// Returns whether a bookmark was being dragged. The caller ends GPUI's drag.
+    pub(super) fn forget_bookmark_drag(&mut self) -> bool {
+        self.bookmarks_bar.drop_hint = None;
+        self.bookmarks_bar.drag_source.take().is_some()
     }
 
     pub(super) fn bookmark_drag_ended(&mut self) {
