@@ -130,14 +130,6 @@ pub(super) fn context_menu_entries(
             entries.push(Entry::item("Select All", edit(EditCommand::SelectAll)));
         }
     };
-    let highlight_entry = |entries: &mut Vec<Entry>| {
-        if menu.makes_link_to_highlight {
-            entries.push(Entry::item(
-                "Copy Link to Highlight",
-                act(ContextMenuAction::CopyLinkToHighlight),
-            ));
-        }
-    };
     let look_up_entry = |entries: &mut Vec<Entry>| {
         if let Some(text) = &menu.look_up_text {
             entries.push(Entry::item(
@@ -154,7 +146,12 @@ pub(super) fn context_menu_entries(
                 act(ContextMenuAction::SearchSelection),
             ));
         }
-        highlight_entry(entries);
+        if menu.makes_link_to_highlight {
+            entries.push(Entry::item(
+                "Copy Link to Highlight",
+                act(ContextMenuAction::CopyLinkToHighlight),
+            ));
+        }
     };
 
     match menu.kind {
@@ -212,7 +209,10 @@ pub(super) fn context_menu_entries(
         }
         ContextMenuKind::Link => {
             link_entries(&mut entries);
-            highlight_entry(&mut entries);
+            entries.push(Entry::Separator);
+            text_edit_entries(&mut entries);
+            entries.push(Entry::Separator);
+            search_entry(&mut entries);
         }
         ContextMenuKind::Image => {
             if menu.link.is_some() {

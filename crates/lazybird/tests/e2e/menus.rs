@@ -81,6 +81,23 @@ fn selected_text_copies_as_a_link_to_its_highlight() {
     }
 }
 
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_menu_of_a_link_has_items_for_its_selected_text() {
+    let page = TEXT.replace(
+        "some words to link to",
+        "<a href='#there'>some words to link to</a>",
+    );
+    let pages = Pages::serve(&[("/text.html", &page)]);
+    let mut browser = Browser::start(&[pages.url("/text.html")]);
+    let words = browser.page_rect("#words").center();
+    browser.wait_for_eval("selectWords()", json!("selected"));
+    browser.mouse("click", words, json!({ "button": "right" }));
+    let state = browser.wait_for("the menu", |state| state["menu"].is_array());
+    assert!(menu_has(&state, "Copy Link"), "{:#}", state["menu"]);
+    assert!(menu_has(&state, "Copy"), "{:#}", state["menu"]);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]

@@ -4,8 +4,8 @@ use super::BrowserTest;
 use crate::{
     browser::Privacy,
     engine::{
-        Command, ContextMenu, ContextMenuAction, ContextMenuKind, EngineEvent, ExtensionMenuItem,
-        ExtensionMenuItemKind, Link, MediaState,
+        Command, ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, EngineEvent,
+        ExtensionMenuItem, ExtensionMenuItemKind, Link, MediaState,
     },
 };
 
@@ -109,6 +109,42 @@ fn link_menu() -> ContextMenu {
         }),
         ..Default::default()
     }
+}
+
+#[gpui::test]
+fn the_link_menu_copies_and_searches_for_the_selected_text(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(tab, link_menu()));
+    assert!(
+        !test.menu_labels().contains(&"Copy".to_owned()),
+        "no text is selected"
+    );
+
+    let menu = ContextMenu {
+        selected_text: Some("words".into()),
+        search_label: Some("Search for “words”".into()),
+        ..link_menu()
+    };
+    test.send(EngineEvent::ContextMenu(tab, menu.clone()));
+    test.choose_menu_item("Copy");
+    assert!(has(
+        &test.commands(),
+        &Command::Edit {
+            tab,
+            command: EditCommand::Copy
+        }
+    ));
+
+    test.send(EngineEvent::ContextMenu(tab, menu));
+    test.choose_menu_item("Search for “words”");
+    assert!(has(
+        &test.commands(),
+        &Command::ContextMenuAction {
+            tab,
+            action: ContextMenuAction::SearchSelection
+        }
+    ));
 }
 
 #[gpui::test]
