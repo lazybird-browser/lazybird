@@ -1,0 +1,12 @@
+version: 2
+updates:
+  # Keeps the actions, which are pinned to commits, up to date. "/" stands for .github/workflows.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
