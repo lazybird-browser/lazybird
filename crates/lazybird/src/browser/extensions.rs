@@ -193,7 +193,12 @@ impl Browser {
                                             .primary()
                                             .disabled(!state.click_delay.is_over())
                                             .on_click(cx.listener(|this, _, window, cx| {
-                                                this.answer_extension_prompt(true, window, cx)
+                                                // The prompt can be a newer one than the button was drawn for.
+                                                if this.extension_prompt.as_ref().is_some_and(
+                                                    |state| state.click_delay.is_over(),
+                                                ) {
+                                                    this.answer_extension_prompt(true, window, cx)
+                                                }
                                             })),
                                     ),
                             ),

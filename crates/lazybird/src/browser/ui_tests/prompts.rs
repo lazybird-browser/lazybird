@@ -246,8 +246,27 @@ fn a_link_to_another_application_asks_first(cx: &mut TestAppContext) {
     assert!(!test.shows("page-dialog"));
 
     test.send(external_url(tab, 2));
+    test.wait(Duration::from_secs(1));
     test.click("external-url-open");
     assert_eq!(external_url_answers(test.commands()), vec![(2, true)]);
+}
+
+#[gpui::test]
+fn a_click_meant_for_the_page_does_not_open_another_application(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let first = test.tabs()[0];
+    test.send(external_url(first, 1));
+    test.wait(Duration::from_secs(1));
+    test.update(|browser, window, cx| browser.activate_tab(first, window, cx));
+    test.click("external-url-open");
+    test.wait(Duration::from_millis(400));
+    test.click("external-url-open");
+    assert_eq!(external_url_answers(test.commands()), vec![]);
+    assert!(test.shows("page-dialog"));
+
+    test.wait(Duration::from_millis(200));
+    test.click("external-url-open");
+    assert_eq!(external_url_answers(test.commands()), vec![(1, true)]);
 }
 
 #[gpui::test]

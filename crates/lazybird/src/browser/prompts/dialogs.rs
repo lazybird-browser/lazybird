@@ -11,12 +11,14 @@ use gpui::{
     SharedString, Subscription, Window, anchored, deferred, div, point, prelude::*, px,
 };
 use gpui_component::{
+    Disableable as _,
     button::{Button, ButtonVariants as _},
     calendar::{Calendar, CalendarEvent, CalendarState, Date, Matcher},
     input::{self, Input, InputEvent, InputState},
 };
 use jiff::civil;
 
+use super::click_delay::ClickDelay;
 use crate::browser::Browser;
 use crate::{
     engine::{
@@ -65,6 +67,7 @@ pub(in crate::browser) enum PageDialog {
         initiator: Option<SharedString>,
         application: Option<SharedString>,
         focus: FocusHandle,
+        click_delay: ClickDelay,
     },
     Authentication {
         request: u64,
@@ -195,10 +198,30 @@ impl Browser {
                 initiator: initiator.map(Into::into),
                 application: application.map(Into::into),
                 focus: cx.focus_handle(),
+                click_delay: ClickDelay::start(cx),
             },
             window,
             cx,
         );
+    }
+
+    /// The question whether to open another application shows again, with the tab.
+    pub(in crate::browser) fn external_url_confirmation_shown(
+        &mut self,
+        tab: TabId,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(Some(PageDialog::ExternalUrl { click_delay, .. })) = self.dialog_slot(tab) {
+            *click_delay = ClickDelay::start(cx);
+        }
+    }
+
+    fn click_open_external_url(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(Some(PageDialog::ExternalUrl { click_delay, .. })) = self.dialog_slot(tab)
+            && click_delay.is_over()
+        {
+            self.close_page_dialog(tab, true, window, cx);
+        }
     }
 
     pub(in crate::browser) fn show_authentication(
@@ -955,6 +978,7 @@ impl Browser {
                     url,
                     initiator,
                     application,
+                    click_delay,
                     ..
                 } => {
                     let scheme = url.split(':').next().unwrap_or_default().to_owned();
@@ -1002,8 +1026,9 @@ impl Browser {
                             .debug_selector(|| "external-url-open".into())
                             .label(open)
                             .primary()
+                            .disabled(!click_delay.is_over())
                             .on_click(cx.listener(move |this, _, window, cx| {
-                                this.close_page_dialog(tab_id, true, window, cx)
+                                this.click_open_external_url(tab_id, window, cx)
                             }))
                             .into_any_element(),
                     ];
