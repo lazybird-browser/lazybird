@@ -1,7 +1,24 @@
 use gpui::{Window, prelude::*};
 
-use super::{Browser, EngineState, PICTURE_IN_PICTURE_BUTTON, Tab, render_image, window_is_dark};
+use super::{
+    Browser, EngineState, PICTURE_IN_PICTURE_BUTTON, Privacy, Tab, render_image, window_is_dark,
+};
 use crate::engine::EngineEvent;
+
+/// What the debug log says of the event. People attach these logs to bug reports, so the log has only the name of an event
+/// of a private window, which can hold URLs, titles and what the user typed.
+fn log_line(event: &EngineEvent, privacy: Privacy) -> Option<String> {
+    match event {
+        // Frames come too often, and script results can be long.
+        EngineEvent::FrameReady(_) | EngineEvent::ScriptResult { .. } => None,
+        // The focused window gets these, also when they come from a private window behind it.
+        EngineEvent::ChooseSavePath { .. }
+        | EngineEvent::DownloadFinished { .. }
+        | EngineEvent::OpenDownloadedFile { .. } => Some(event.name()),
+        _ if privacy.is_private() => Some(event.name()),
+        _ => Some(format!("{event:?}")),
+    }
+}
 
 impl Browser {
     pub fn handle_engine_event(
@@ -10,12 +27,10 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Do not log frames or script results. Frames come too often, and script results can be long.
-        if !matches!(
-            event,
-            EngineEvent::FrameReady(_) | EngineEvent::ScriptResult { .. }
-        ) {
-            log::debug!("{event:?}");
+        if log::log_enabled!(log::Level::Debug)
+            && let Some(line) = log_line(&event, self.privacy)
+        {
+            log::debug!("{line}");
         }
         match event {
             EngineEvent::Ready(Ok(())) => {
@@ -524,5 +539,21 @@ impl Browser {
         }
         self.sync_location_bar(cx);
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_log_has_only_the_names_of_a_private_windows_events() {
+        let event = EngineEvent::TitleChanged(7, "Secret".into());
+        assert_eq!(
+            log_line(&event, Privacy::Private).as_deref(),
+            Some("TitleChanged")
+        );
+        assert!(log_line(&event, Privacy::Normal).is_some_and(|line| line.contains("Secret")));
+        assert_eq!(log_line(&EngineEvent::FrameReady(7), Privacy::Normal), None);
     }
 }

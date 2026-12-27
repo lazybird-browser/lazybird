@@ -319,6 +319,18 @@ pub enum EngineEvent {
     WindowRequest(WindowRequest),
 }
 
+impl EngineEvent {
+    /// The name of the event, without what it holds.
+    pub fn name(&self) -> String {
+        let event = format!("{self:?}");
+        event
+            .split(['(', ' ', '{'])
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClipboardContent {
     Text {

@@ -104,7 +104,8 @@ impl EntityInputHandler for Browser {
         window: &mut Window,
         _: &mut Context<Self>,
     ) {
-        log::debug!("The input method commits {text:?}");
+        // The text can be a password, so the log has only its length.
+        log::debug!("The input method commits {} bytes", text.len());
         let marked = self.marked_text.take().map(|(tab, _)| tab);
         let Some(tab) = marked.or_else(|| self.input_method_tab(window)) else {
             return;
@@ -122,7 +123,7 @@ impl EntityInputHandler for Browser {
         window: &mut Window,
         _: &mut Context<Self>,
     ) {
-        log::debug!("The input method marks {text:?}");
+        log::debug!("The input method marks {} bytes", text.len());
         let marked = self.marked_text.as_ref().map(|(tab, _)| *tab);
         let Some(tab) = marked.or_else(|| self.input_method_tab(window)) else {
             return;

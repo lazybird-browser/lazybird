@@ -155,13 +155,7 @@ impl EventLog {
         if matches!(event, EngineEvent::FrameReady(_)) {
             return;
         }
-        let name = format!("{event:?}");
-        let name = name
-            .split(['(', ' ', '{'])
-            .next()
-            .unwrap_or_default()
-            .to_owned();
-        self.0.lock().push(name);
+        self.0.lock().push(event.name());
     }
 }
 

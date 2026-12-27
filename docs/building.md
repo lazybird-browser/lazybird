@@ -111,7 +111,7 @@ release uses none of them, so that nothing an earlier build left behind can end 
 | `LAZYBIRD_CONTAINER_ENGINE`   | `podman` or `docker`, for `mise run test:linux`                  |
 | `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing); not in release builds |
 | `LAZYBIRD_RESTORE_SESSION=1`  | Reopens the last session, as after an update, whatever the settings say |
-| `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
+| `RUST_LOG=lazybird=debug`     | Logs every event the engine reports, of private windows only the names |
 | `LAZYBIRD_COMMIT`             | The commit in Copy System Info, which the bundle scripts set     |
 | `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
 | `LAZYBIRD_NOTARY_PROFILE`     | The notarization credentials in the Keychain for it; CI sets `LAZYBIRD_NOTARY_APPLE_ID` and `LAZYBIRD_NOTARY_PASSWORD` |
