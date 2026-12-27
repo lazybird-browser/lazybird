@@ -64,7 +64,7 @@ pub(super) unsafe extern "C" fn on_context_menu(
                     extension_name: lb_string(item.extension_name).unwrap_or_default(),
                     id: item.id,
                     parent: item.has_parent.then_some(item.parent_id),
-                    kind: match item.kind {
+                    kind: match item.r#type {
                         sys::LB_EXTENSION_MENU_ITEM_CHECKBOX => ExtensionMenuItemKind::Checkbox,
                         sys::LB_EXTENSION_MENU_ITEM_RADIO => ExtensionMenuItemKind::Radio,
                         sys::LB_EXTENSION_MENU_ITEM_SEPARATOR => ExtensionMenuItemKind::Separator,

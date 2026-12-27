@@ -39,7 +39,9 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 
 - `bridge/lazybird_bridge.h` is the C interface. `crates/ladybird_sys/src/lib.rs` declares it by
   hand, and the two must match exactly: the order and types of every struct field and function
-  parameter.
+  parameter. `crates/ladybird_sys/tests/header.rs`, which `mise run test` runs, compares them.
+- An enum that the bridge casts to or from Ladybird's has a check for each value in
+  `bridge/EnumChecks.cpp`.
 - A new callback goes at the end of `LbCallbacks`, in the header and in `lib.rs`, and is filled in by
   `callbacks()` in `crates/lazybird/src/engine/callbacks.rs`. Its function goes in the file of its
   area in `engine/callbacks/`, and turns it into an `EngineEvent` (declared in `engine/events.rs`,

@@ -10,3 +10,9 @@ build = "build.rs"
 
 [lib]
 path = "src/lib.rs"
+
+[dev-dependencies]
+# These read the header and `lib.rs` for the test that compares them.
+bindgen.workspace = true
+quote.workspace = true
+syn.workspace = true

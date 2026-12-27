@@ -36,7 +36,7 @@ update, with `mise run ladybird`.
 | `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux); `--appimage`, `--deb`, `--rpm` and `--tarball` also package it |
 | `fmt`            | Formats the Rust and the bridge's C++                               |
 | `lint`           | Checks formatting and runs Clippy                                   |
-| `test`           | Runs the unit tests and the UI tests                                |
+| `test`           | Runs the unit tests, the UI tests and the check of the bridge's bindings, which needs libclang (Xcode's, or Fedora's `clang`) |
 | `test:e2e`       | Runs the end-to-end tests, which show the real browser's windows    |
 | `test:linux`     | Builds and tests for Linux in a Fedora container                    |
 | `deny`           | Checks the dependencies' advisories, sources and licenses (`deny.toml`) |

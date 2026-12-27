@@ -195,7 +195,7 @@ pub struct LbExtensionMenuItem {
     pub id: u64,
     pub has_parent: bool,
     pub parent_id: u64,
-    pub kind: u32,
+    pub r#type: u32,
     pub title: LbString,
     pub enabled: bool,
     pub checked: bool,
@@ -1008,7 +1008,7 @@ pub const LB_LOCATION_BAR_DESTINATION_SEARCH: u32 = 1;
 
 #[repr(C)]
 pub struct LbOmnibox {
-    _opaque: [u8; 0],
+    _unused: [u8; 0],
 }
 
 #[repr(C)]

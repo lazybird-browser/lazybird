@@ -124,9 +124,9 @@ description = "Check formatting, run Clippy, check the dependencies and run the 
 run = [{ task = "lint" }, { task = "deny" }, { task = "test" }]
 
 [tasks.test]
-description = "Run the unit tests and the tests of the browser window's interface"
+description = "Run the unit tests, the tests of the browser window's interface and the check of the bridge's bindings"
 depends = ["ladybird:first"]
-run = "cargo test -p lazybird --bins"
+run = ["cargo test -p ladybird_sys --test header", "cargo test -p lazybird --bins"]
 
 [tasks."test:linux"]
 description = "Build and test Lazybird for Linux in a Fedora container (Podman or Docker)"
