@@ -320,6 +320,62 @@ fn an_extension_closes_a_tab() {
     });
 }
 
+/// A click on the button unloads the other tabs, and then the badge says how many tabs the extension sees unloaded.
+const DISCARDING_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Discarding Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "discarding-test@lazybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Discarding Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const count = async () => browser.browserAction.setBadgeText({
+  text: "off:" + (await browser.tabs.query({ discarded: true })).length,
+});
+browser.tabs.onUpdated.addListener((id, change) => "discarded" in change && count());
+browser.browserAction.onClicked.addListener(async () => {
+  try {
+    const tabs = await browser.tabs.query({ active: false });
+    await browser.tabs.discard(tabs.map(tab => tab.id));
+    count();
+  } catch (error) {
+    browser.browserAction.setBadgeText({ text: "!" + error });
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_tab_that_an_extension_unloads_loads_again_when_it_shows() {
+    let extension = extension_directory(DISCARDING_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(
+        &[pages.url("/one.html"), pages.url("/two.html")],
+        extension.path(),
+    );
+    // Only the last page loads at the start, and a tab that never loaded has nothing to unload.
+    browser.wait_for("the last page", |state| {
+        state["extensions"][0]["id"] == "discarding-test@lazybird.org"
+            && state["tabs"][1]["title"] == "two"
+    });
+    browser.action("lazybird::NextTab");
+    browser.wait_for("the first page", |state| state["tabs"][0]["title"] == "one");
+    browser
+        .request(json!({ "op": "extension_button", "extension": "discarding-test@lazybird.org" }));
+    browser.wait_for("the other tab to unload", |state| badge(state) == "off:1");
+    browser.action("lazybird::NextTab");
+    browser.wait_for("the tab to load again", |state| badge(state) == "off:0");
+    browser.wait_for_eval("document.title", json!("two"));
+}
+
 const DARK_POPUP_EXTENSION: &[(&str, &str)] = &[
     (
         "manifest.json",
