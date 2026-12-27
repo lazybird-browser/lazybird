@@ -115,7 +115,7 @@ fn main() {
             }
         })
         .detach();
-        // When the engine stops, its helper processes also stop.
+        // This waits for the engine here, not in the future: GPUI gives the futures only 200 ms.
         cx.on_app_quit(|cx| {
             hub::Hub::quit(cx);
             engine::quit();

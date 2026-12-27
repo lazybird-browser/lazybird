@@ -1193,7 +1193,8 @@ typedef struct {
 
 // Runs the engine on the calling thread until a call to lb_engine_quit(). Returns the exit code of the engine.
 LB_API int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks);
-LB_API void lb_engine_quit(void);
+// Returns whether the engine runs. If so, lb_engine_run() returns once the engine saved its data.
+LB_API bool lb_engine_quit(void);
 
 // Returns a new tab ID for lb_tab_create().
 LB_API LbTabId lb_allocate_tab_id(void);

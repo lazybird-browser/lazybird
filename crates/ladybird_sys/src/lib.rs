@@ -1119,7 +1119,7 @@ pub struct LbConfig {
 
 unsafe extern "C" {
     pub fn lb_engine_run(config: *const LbConfig, callbacks: *const LbCallbacks) -> c_int;
-    pub safe fn lb_engine_quit();
+    pub safe fn lb_engine_quit() -> bool;
     pub safe fn lb_allocate_tab_id() -> LbTabId;
 
     pub safe fn lb_window_open(window: LbWindowId, is_private: bool);

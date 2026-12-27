@@ -10,13 +10,14 @@ use std::{
     path::{Path, PathBuf},
     slice,
     sync::Arc,
+    time::Duration,
 };
 
 use anyhow::{Context as _, Result};
 use futures::channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 use gpui::{App, CursorStyle};
 use ladybird_sys as sys;
-use parking_lot::Mutex;
+use parking_lot::{Condvar, Mutex};
 
 mod callbacks;
 mod command;
@@ -56,6 +57,13 @@ pub enum ClosedTabHistory {
     Keep,
     Forget,
 }
+
+/// The app ends after this time even when the engine still saves its data.
+const QUIT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Whether `lb_engine_run` returned.
+static STOPPED: Mutex<bool> = Mutex::new(false);
+static STOPPED_CHANGED: Condvar = Condvar::new();
 
 /// The shell waits this long for the engine's answer while it opens a menu.
 const UNLOAD_CHECK_TIMEOUT_MS: u32 = 100;
@@ -230,6 +238,8 @@ impl Engine {
                 let exit_code = unsafe { sys::lb_engine_run(&config, &callbacks) };
                 // SAFETY: The context came from `Arc::into_raw` above. The engine no longer uses it.
                 let shared = unsafe { Arc::from_raw(context as *const Shared) };
+                *STOPPED.lock() = true;
+                STOPPED_CHANGED.notify_all();
                 shared.send(EngineEvent::Stopped(exit_code));
             })
             .detach();
@@ -1089,9 +1099,19 @@ pub enum KeyEventKind {
     Up,
 }
 
-/// Also ends the helper processes of the engine. Does nothing when the engine does not run.
+/// Also ends the helper processes of the engine, and waits until the engine saved its data, such as the cookies of the
+/// last seconds. Does nothing when the engine does not run.
 pub fn quit() {
-    sys::lb_engine_quit();
+    if !sys::lb_engine_quit() {
+        return;
+    }
+    let mut stopped = STOPPED.lock();
+    let timed_out = STOPPED_CHANGED
+        .wait_while_for(&mut stopped, |stopped| !*stopped, QUIT_TIMEOUT)
+        .timed_out();
+    if timed_out {
+        log::error!("The engine did not stop in time, so it may have lost its latest changes");
+    }
 }
 
 pub fn ladybird_commit() -> String {

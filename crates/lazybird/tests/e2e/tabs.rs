@@ -273,6 +273,21 @@ fn a_link_from_another_app_opens_a_window_when_only_a_private_one_is_left() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_cookie_set_just_before_quitting_is_kept() {
+    let pages = Pages::serve(&[("/first.html", PAGE)]);
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let url = pages.url("/first.html");
+    let mut browser = Browser::start_in_profile(std::slice::from_ref(&url), profile.path());
+    browser.eval("document.cookie = 'login=kept; max-age=86400; path=/'; 'ok'");
+    browser.wait_for_eval("document.cookie", json!("login=kept"));
+    browser.quit();
+
+    let mut browser = Browser::start_in_profile(&[url], profile.path());
+    browser.wait_for_eval("document.cookie", json!("login=kept"));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn every_window_comes_back_with_its_tabs() {
     let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
     let (first, second) = (pages.url("/first.html"), pages.url("/second.html"));

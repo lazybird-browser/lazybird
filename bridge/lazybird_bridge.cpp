@@ -235,9 +235,9 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
     return result.value();
 }
 
-void lb_engine_quit(void)
+bool lb_engine_quit(void)
 {
-    run_on_engine([](Lazybird::Engine& engine) {
+    return run_on_engine([](Lazybird::Engine& engine) {
         engine.save_tab_histories();
         Core::EventLoop::current().quit(0);
     });
