@@ -16,6 +16,9 @@ const MAX_SCHEMA_VERSION: &str = "1";
 /// An extension's archive holds its themes and little else. A bigger one is not a theme extension.
 const MAX_ARCHIVE_SIZE: u64 = 32 * 1024 * 1024;
 const MAX_THEME_FILE_SIZE: u64 = 4 * 1024 * 1024;
+/// Gzip can make repetitive data about 1000 times smaller, so a small archive could unpack to more than the memory holds.
+const MAX_UNPACKED_SIZE: u64 = 64 * 1024 * 1024;
+const MAX_THEME_FILES: usize = 100;
 
 /// An extension that provides themes, as Zed's extension API describes it.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -109,7 +112,17 @@ impl ThemeSource for ZedExtensionApi {
 
 /// Reads the theme files out of an extension's archive, a gzipped tar archive with the themes in `themes/`.
 pub fn theme_files_of_archive(archive: impl Read) -> Result<Vec<ThemeFile>> {
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(archive));
+    let mut unpacked = flate2::read::GzDecoder::new(archive).take(MAX_UNPACKED_SIZE);
+    let files = theme_files_of_tar(&mut unpacked);
+    // At the limit, the archive seems to end, which can look like an error or like an archive with fewer files.
+    if unpacked.limit() == 0 {
+        bail!("The extension unpacks to more than {MAX_UNPACKED_SIZE} bytes");
+    }
+    files
+}
+
+fn theme_files_of_tar(archive: impl Read) -> Result<Vec<ThemeFile>> {
+    let mut archive = tar::Archive::new(archive);
     let mut files = Vec::new();
     for entry in archive
         .entries()
@@ -132,6 +145,9 @@ pub fn theme_files_of_archive(archive: impl Read) -> Result<Vec<ThemeFile>> {
         };
         if directory != "themes" {
             continue;
+        }
+        if files.len() == MAX_THEME_FILES {
+            bail!("The extension has more than {MAX_THEME_FILES} theme files");
         }
         let mut contents = String::new();
         entry.read_to_string(&mut contents)?;
@@ -351,6 +367,37 @@ mod tests {
     fn an_archive_without_themes_is_refused() {
         assert!(theme_files_of_archive(&archive(&[("extension.toml", "")])[..]).is_err());
         assert!(theme_files_of_archive(&b"not an archive"[..]).is_err());
+    }
+
+    fn archive_of_copies(count: usize, directory: &str, contents: &str) -> Vec<u8> {
+        let paths: Vec<String> = (0..count)
+            .map(|number| format!("{directory}/{number}.json"))
+            .collect();
+        let files: Vec<(&str, &str)> = paths.iter().map(|path| (&**path, contents)).collect();
+        archive(&files)
+    }
+
+    #[test]
+    fn an_archive_that_unpacks_to_too_much_is_refused() {
+        let large = " ".repeat(MAX_THEME_FILE_SIZE as usize);
+        // The files that are not themes count too, since skipping them takes time.
+        for directory in ["themes", "languages"] {
+            let archive = archive_of_copies(17, directory, &large);
+            assert!(archive.len() < 1024 * 1024, "{} bytes", archive.len());
+            let error = theme_files_of_archive(&archive[..]).unwrap_err();
+            assert!(error.to_string().contains("unpacks to more"), "{error}");
+        }
+    }
+
+    #[test]
+    fn an_archive_with_too_many_themes_is_refused() {
+        let most = archive_of_copies(MAX_THEME_FILES, "themes", "{}");
+        assert_eq!(
+            theme_files_of_archive(&most[..]).unwrap().len(),
+            MAX_THEME_FILES
+        );
+        let too_many = archive_of_copies(MAX_THEME_FILES + 1, "themes", "{}");
+        assert!(theme_files_of_archive(&too_many[..]).is_err());
     }
 
     #[test]
