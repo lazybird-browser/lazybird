@@ -7,9 +7,10 @@
 //! Ladybird's own macOS window uses the same method.
 //!
 //! The commit waits for one display frame at most, for all the panes that resized together, such as both panes of a
-//! split whose divider moves. A longer wait would let the window resize only as fast as the page lays out. When a page
-//! misses that frame, the commit does not wait for the pages again until the resize pauses. Until then, the pages lag
-//! behind the window, as they do without the wait.
+//! split whose divider moves. A longer wait would let the window resize only as fast as the page lays out. When the pages
+//! miss several of those frames in a row, the commit does not wait for them again until the resize pauses. Until then,
+//! the pages lag behind the window, as they do without the wait. One late frame says little about the page: the first
+//! frame of a resize is often late, as nothing was drawing before it.
 
 use std::{
     cell::RefCell,
@@ -29,6 +30,9 @@ const RELEASE_WAIT: Duration = Duration::from_millis(50);
 /// A resize ends after this long without a new size. Then the commit waits again for a page that lagged.
 const RESIZE_PAUSE: Duration = Duration::from_millis(67);
 
+/// After this many resizes in a row whose frames came late, the commit stops waiting.
+const MISSES_THAT_END_THE_WAITING: u32 = 3;
+
 /// The numbers that `+[CATransaction addCommitHandler:forPhase:]` uses for the phases of a transaction.
 const PHASE_PRE_COMMIT: i32 = 1;
 const PHASE_POST_COMMIT: i32 = 2;
@@ -40,13 +44,43 @@ struct HeldPane {
     size: DeviceSize,
 }
 
+/// Whether the pages keep up with the resize, so that the commit still waits for them.
+#[derive(Default)]
+struct Pace {
+    last_resize: Option<Instant>,
+    misses_in_a_row: u32,
+}
+
+impl Pace {
+    fn resize_starts(&mut self, now: Instant) {
+        if self
+            .last_resize
+            .is_none_or(|last| now.duration_since(last) >= RESIZE_PAUSE)
+        {
+            self.misses_in_a_row = 0;
+        }
+        self.last_resize = Some(now);
+    }
+
+    fn frames_awaited(&mut self, arrived: bool) {
+        self.misses_in_a_row = if arrived { 0 } else { self.misses_in_a_row + 1 };
+    }
+
+    /// The waits of a resize can take longer than a pause, and must not count as one.
+    fn resize_ended(&mut self, now: Instant) {
+        self.last_resize = Some(now);
+    }
+
+    fn keeps_up(&self) -> bool {
+        self.misses_in_a_row < MISSES_THAT_END_THE_WAITING
+    }
+}
+
 #[derive(Default)]
 struct State {
     /// The panes whose frames the Compositor holds until the open transaction commits.
     held: Vec<HeldPane>,
-    last_resize: Option<Instant>,
-    /// A page missed the last frame that the commit waited for.
-    lags: bool,
+    pace: Pace,
 }
 
 pub struct ResizeSync {
@@ -86,15 +120,8 @@ impl ResizeSync {
             }
             let first_in_transaction = state.held.is_empty();
             if first_in_transaction {
-                let now = Instant::now();
-                if state
-                    .last_resize
-                    .is_none_or(|last| now.duration_since(last) >= RESIZE_PAUSE)
-                {
-                    state.lags = false;
-                }
-                state.last_resize = Some(now);
-                if state.lags {
+                state.pace.resize_starts(Instant::now());
+                if !state.pace.keeps_up() {
                     return;
                 }
             }
@@ -150,6 +177,7 @@ impl ResizeSync {
     fn await_frames(&self) {
         let held = self.state.borrow().held.clone();
         let deadline = Instant::now() + FRAME_WAIT;
+        let mut all_arrived = true;
         for HeldPane { pane, token, size } in held {
             let arrived = sys::lb_window_await_synchronized_resize_frame(
                 self.window,
@@ -162,10 +190,9 @@ impl ResizeSync {
             log::trace!(
                 "The {pane:?} pane's frame at {size:?} came in time for the window's: {arrived}"
             );
-            if !arrived {
-                self.state.borrow_mut().lags = true;
-            }
+            all_arrived &= arrived;
         }
+        self.state.borrow_mut().pace.frames_awaited(all_arrived);
     }
 
     fn release(&self) {
@@ -180,5 +207,60 @@ impl ResizeSync {
                 milliseconds_until(deadline),
             );
         }
+        self.state.borrow_mut().pace.resize_ended(Instant::now());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FRAME: Duration = Duration::from_millis(16);
+
+    /// Resizes a frame after the last resize, and says whether the commit waited for the page.
+    fn resize(pace: &mut Pace, now: &mut Instant, arrives: bool) -> bool {
+        *now += FRAME;
+        pace.resize_starts(*now);
+        let waits = pace.keeps_up();
+        if waits {
+            pace.frames_awaited(arrives);
+            pace.resize_ended(*now);
+        }
+        waits
+    }
+
+    #[test]
+    fn a_late_frame_does_not_end_the_waiting() {
+        let (mut pace, mut now) = (Pace::default(), Instant::now());
+        for arrives in [false, false, true, false, false, true] {
+            assert!(resize(&mut pace, &mut now, arrives));
+        }
+        assert!(resize(&mut pace, &mut now, true));
+    }
+
+    #[test]
+    fn a_slow_page_is_not_waited_for_until_the_resize_pauses() {
+        let (mut pace, mut now) = (Pace::default(), Instant::now());
+        for _ in 0..MISSES_THAT_END_THE_WAITING {
+            assert!(resize(&mut pace, &mut now, false));
+        }
+        assert!(!resize(&mut pace, &mut now, false));
+        assert!(!resize(&mut pace, &mut now, false));
+        now += RESIZE_PAUSE;
+        assert!(resize(&mut pace, &mut now, true));
+    }
+
+    #[test]
+    fn a_long_wait_is_not_a_pause() {
+        let (mut pace, mut now) = (Pace::default(), Instant::now());
+        for _ in 0..MISSES_THAT_END_THE_WAITING {
+            now += FRAME;
+            pace.resize_starts(now);
+            assert!(pace.keeps_up());
+            pace.frames_awaited(false);
+            now += RESIZE_PAUSE;
+            pace.resize_ended(now);
+        }
+        assert!(!resize(&mut pace, &mut now, true));
     }
 }

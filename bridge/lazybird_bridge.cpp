@@ -9,6 +9,7 @@
 #include <AK/Mutex.h>
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
+#include <LibCore/Platform/ThreadQoS.h>
 #include <LibMain/Main.h>
 #include <LibWebCommon/HTML/ColorPickerUpdateState.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
@@ -170,6 +171,10 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
 {
     // A write to the socket of a helper process that exited fails with SIGPIPE. That signal must not stop this process.
     signal(SIGPIPE, SIG_IGN);
+
+    // The main thread waits for this one while a window resizes, and each frame passes through it.
+    if (auto result = Core::Platform::set_current_thread_qos(Core::Platform::ThreadQoS::UserInteractive); result.is_error())
+        warnln("Lazybird: Unable to raise the priority of the engine's thread: {}", result.error());
 
     auto report_failure = [&](StringView message) {
         callbacks->ready(callbacks->context, false, message.characters_without_null_termination(), message.length());
