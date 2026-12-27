@@ -1,4 +1,9 @@
+use gpui_component::{Icon, Sizable as _, spinner::Spinner};
+
 use super::*;
+
+/// `IconName::LoaderCircle` with a thicker line, since its own is too thin at a tab icon's size.
+const THICK_SPINNER_ARC: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>"#;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::browser) enum TabIconLook {
@@ -27,14 +32,20 @@ pub(in crate::browser) fn tab_icon(
 ) -> AnyElement {
     let icon: AnyElement = match favicon {
         Some(favicon) => img(favicon).size(px(16.)).into_any_element(),
+        None if look == TabIconLook::Loading => div()
+            .debug_selector(|| "tab-spinner".into())
+            .child(
+                Spinner::new()
+                    .icon(Icon::empty().data(THICK_SPINNER_ARC))
+                    .with_size(px(14.))
+                    .ease(gpui::linear)
+                    .color(theme.accent),
+            )
+            .into_any_element(),
         None => div()
             .size(px(8.))
             .rounded_full()
-            .bg(if look == TabIconLook::Loading {
-                theme.accent
-            } else {
-                theme.muted_text
-            })
+            .bg(theme.muted_text)
             .into_any_element(),
     };
     let unloaded = look == TabIconLook::Unloaded;

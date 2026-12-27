@@ -254,6 +254,31 @@ fn a_reopened_tab_keeps_the_key_of_its_history(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_new_tab_shows_a_spinner_until_it_has_an_icon_or_has_loaded(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    assert!(!test.shows("tab-spinner"), "the page has loaded");
+
+    test.keys("secondary-t");
+    let tab = test.active_tab();
+    assert!(test.shows("tab-spinner"));
+    test.send(EngineEvent::LoadingChanged(tab, false));
+    assert!(!test.shows("tab-spinner"));
+
+    test.send(EngineEvent::LoadingChanged(tab, true));
+    assert!(test.shows("tab-spinner"));
+    test.send(EngineEvent::FaviconChanged(
+        tab,
+        Some(crate::engine::Frame {
+            width: 16,
+            height: 16,
+            device_pixel_ratio: 1.,
+            bgra: vec![0xff; 16 * 16 * 4],
+        }),
+    ));
+    assert!(!test.shows("tab-spinner"));
+}
+
+#[gpui::test]
 fn a_large_favicon_is_shrunk_to_the_size_it_shows_at(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     let tab = test.active_tab();
