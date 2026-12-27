@@ -39,7 +39,8 @@ update, with `mise run ladybird`.
 | `test`           | Runs the unit tests and the UI tests                                |
 | `test:e2e`       | Runs the end-to-end tests, which show the real browser's windows    |
 | `test:linux`     | Builds and tests for Linux in a Fedora container                    |
-| `check`          | `lint` and `test`, as before a commit                               |
+| `deny`           | Checks the dependencies' advisories, sources and licenses (`deny.toml`) |
+| `check`          | `lint`, `deny` and `test`, as before a commit                       |
 | `website:dev`    | Runs the dev server of the website in `website/` (Astro, with pnpm) |
 | `website:fmt`    | Formats the website with Prettier                                   |
 | `website:check`  | Checks the website's formatting and types                           |
@@ -72,6 +73,8 @@ the .deb and .rpm depend on it.
 Both builds run Clippy and the tests of `mise run test` before they package the app, and the Linux one checks the
 formatting. A failure stops that platform's package. The end-to-end tests don't run there.
 
+- `dependencies.yml` runs `cargo deny` each week, and when the dependencies change. The builds don't, so that a new
+  advisory doesn't stop them.
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   `mise run nightly` to build what is pushed to `main` now. It needs the GitHub CLI, `gh`, signed in.
 - `release.yml` runs when a tag such as `v2026.12.0` is pushed: the year, the month and the number of the release in
