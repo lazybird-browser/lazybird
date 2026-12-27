@@ -36,6 +36,7 @@ if (APPLE)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsMacOS.mm"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeMacOS.mm"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesMacOS.mm"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/DictionaryLookup.mm"
     )
@@ -48,6 +49,7 @@ else()
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsFreedesktop.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeLinux.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesNone.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLActivationToken.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLHandler.cpp"

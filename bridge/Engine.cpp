@@ -17,6 +17,7 @@
 #include <LibGfx/SystemTheme.h>
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/CanonicalTraversable.h>
+#include <LibWebView/ExtensionIdle.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/Omnibox.h>
@@ -39,6 +40,7 @@
 #include "Notifications.h"
 #include "PictureInPicture.h"
 #include "SpellChecking.h"
+#include "SystemIdleTime.h"
 #include "View.h"
 
 #include <stdlib.h>
@@ -123,6 +125,7 @@ Engine::~Engine()
 {
     WebView::ExtensionTabs::set_ui_window_request_handler({});
     WebView::ExtensionTabs::set_ui_tab_successor_handler({});
+    WebView::ExtensionIdle::set_ui({});
     // The application ends the windows only after the engine's own members are gone, which the windows use.
     WebView::PictureInPictureManager::the().destroy_all_windows();
     save_tab_histories();
@@ -1207,6 +1210,9 @@ void Engine::did_start()
             return;
         auto successor = successor_view_id.has_value() ? tab_of_view(*successor_view_id) : Optional<LbTabId> {};
         m_callbacks.tab_successor_changed(m_callbacks.context, *tab, successor.value_or(0));
+    });
+    WebView::ExtensionIdle::set_ui([](Function<void(IPC::ReplyOr<u64>)> on_reply) {
+        query_system_idle_seconds([on_reply = move(on_reply)](u64 seconds) { on_reply(seconds); });
     });
 }
 

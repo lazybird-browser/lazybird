@@ -378,6 +378,58 @@ fn the_tab_that_an_extension_chose_shows_when_the_active_tab_closes() {
     assert_eq!(state["active_tab"], last);
 }
 
+/// The badge always says whether the user was idle in the last 15 seconds, the shortest time that the API takes.
+#[cfg(target_os = "macos")]
+const IDLE_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Idle Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "idle-test@lazybird.org" } },
+  "permissions": ["idle"],
+  "browser_action": { "default_title": "Idle Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"setInterval(async () => {
+  let text;
+  try {
+    text = await browser.idle.queryState(15);
+  } catch (error) {
+    text = "!" + error;
+  }
+  browser.browserAction.setBadgeText({ text });
+}, 200);"#,
+    ),
+];
+
+/// While someone uses the computer, this only checks that the extension sees them as active.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_hears_that_the_user_is_idle() {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
+    }
+    // SAFETY: The function takes plain numbers: the state of the login session, and any input event.
+    let idle_seconds = || unsafe { CGEventSourceSecondsSinceLastEventType(0, u32::MAX) };
+
+    let extension = extension_directory(IDLE_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    // The input can come at any time. So the state must agree with what the system says at that moment.
+    browser.wait_for("the state of the user", |state| {
+        let text = badge(state);
+        let idle = idle_seconds();
+        (text == "idle" && idle >= 15.) || (text == "active" && idle < 5.)
+    });
+}
+
 /// A click on the button unloads the other tabs, and then the badge says how many tabs the extension sees unloaded.
 const DISCARDING_EXTENSION: &[(&str, &str)] = &[
     (
