@@ -32,10 +32,26 @@ jobs:
     needs: check
     if: ${{ needs.check.outputs.changed == 'true' }}
     uses: ./.github/workflows/build-macos.yml
-    secrets: inherit
     with:
-      dmg_name: Lazybird-nightly-macos-arm64.dmg
       save_caches: true
+
+  sign-macos:
+    needs: macos
+    runs-on: macos-26
+    environment: nightly
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - id: sign
+        uses: ./.github/actions/sign-macos
+        with:
+          dmg_name: Lazybird-nightly-macos-arm64.dmg
+          certificate_p12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          certificate_password: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          notary_apple_id: ${{ secrets.NOTARY_APPLE_ID }}
+          notary_password: ${{ secrets.NOTARY_PASSWORD }}
 
   linux:
     needs: check
@@ -47,8 +63,8 @@ jobs:
 
   # A failed Linux build leaves the macOS one to publish, and the other way round.
   publish:
-    needs: [macos, linux]
-    if: ${{ !cancelled() && (needs.macos.result == 'success' || needs.linux.result == 'success') }}
+    needs: [sign-macos, linux]
+    if: ${{ !cancelled() && (needs.sign-macos.result == 'success' || needs.linux.result == 'success') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -64,7 +80,7 @@ jobs:
       - name: Replace the nightly release
         env:
           GH_TOKEN: ${{ github.token }}
-          SIGNED: ${{ needs.macos.outputs.signed }}
+          SIGNED: ${{ needs.sign-macos.outputs.signed }}
           GLIBC: ${{ needs.linux.outputs.glibc }}
         run: |
           notes="Built from ${GITHUB_SHA::10} on $(date -u '+%Y-%m-%d %H:%M UTC')."

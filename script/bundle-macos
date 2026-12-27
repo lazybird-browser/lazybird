@@ -5,6 +5,8 @@ Puts Lazybird.app together: the release build of Lazybird, with Ladybird's helpe
 from the Ladybird build, so that the app runs on its own, wherever it is copied.
 
 Usage: script/bundle-macos [--sign IDENTITY] [--output DIR] [--dmg] [--updates REPOSITORY] [--appcast URL]
+       script/bundle-macos --unsigned [--output DIR] [--updates REPOSITORY]
+       script/bundle-macos --from ARCHIVE [--sign IDENTITY] [--output DIR] [--dmg] [--updates REPOSITORY] [--appcast URL]
 
 Without --sign or LAZYBIRD_SIGN_IDENTITY, the app is signed ad hoc, which runs on this Mac. To give the app to others,
 sign it with a Developer ID ("Developer ID Application: …"). With a Developer ID, the app is also notarized and the
@@ -22,6 +24,9 @@ Sparkle checks the updates with. Sparkle is downloaded, at a pinned version, int
 the address of the disk image in the release. The feed and the disk image are signed with the EdDSA secret key in
 LAZYBIRD_SPARKLE_PRIVATE_KEY, as in CI, or else with the one that `generate_keys --account lazybird` keeps in the
 Keychain.
+
+--unsigned stops before signing, and makes Lazybird-unsigned.tar in place of the app. --from signs the app in such an
+archive and builds nothing. CI does the two in separate jobs, so that no code of a dependency runs where the keys are.
 """
 
 import argparse
@@ -117,10 +122,25 @@ def entitlements_for_ad_hoc_signing(path, directory):
     return result
 
 
-def find_entitlements(name, release):
+def find_entitlements(name, release, directory):
+    """The entitlements of the executable, in a Ladybird build or in the folder that --unsigned saves them in."""
     suffix = ".release.entitlements" if release else ".entitlements"
-    matches = [path for path in LADYBIRD_BUILD.glob(f"*/*/{name}{suffix}")] + list(LADYBIRD_BUILD.glob(f"*/{name}{suffix}"))
-    return matches[0] if matches else None
+    for pattern in ["*/*/", "*/", ""]:
+        for path in directory.glob(f"{pattern}{name}{suffix}"):
+            return path
+    return None
+
+
+def save_unsigned(app, archive):
+    """Puts the app in a tar archive, which keeps its modes and links, with the entitlements that signing it needs."""
+    with tempfile.TemporaryDirectory() as directory:
+        entitlements = Path(directory) / "entitlements"
+        entitlements.mkdir()
+        for name in ["ladybird", *(path.name for path in (app / "Contents/MacOS").iterdir())]:
+            for release in [False, True]:
+                if source := find_entitlements(name, release, LADYBIRD_BUILD):
+                    shutil.copy2(source, entitlements / source.name)
+        run("tar", "-cf", archive, "-C", app.parent, app.name, "-C", directory, entitlements.name)
 
 
 def notary_credentials(identity):
@@ -279,36 +299,14 @@ def info_plist(version, repository, public_key):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        "--sign", default=os.environ.get("LAZYBIRD_SIGN_IDENTITY") or "-", help="the signing identity; - signs ad hoc"
-    )
-    parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
-    parser.add_argument("--dmg", action="store_true", help="also make Lazybird.dmg, to give out")
-    parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
-    parser.add_argument(
-        "--sparkle-public-key",
-        default=os.environ.get("LAZYBIRD_SPARKLE_PUBLIC_KEY"),
-        help="the EdDSA public key that Sparkle checks updates with",
-    )
-    parser.add_argument("--appcast", metavar="URL", help="also make appcast.xml, for the disk image at URL")
-    args = parser.parse_args()
-    release_signing = args.sign != "-"
-    if args.updates and not args.sparkle_public_key:
-        sys.exit("--updates needs Sparkle's public key, in --sparkle-public-key or LAZYBIRD_SPARKLE_PUBLIC_KEY.")
-    private_key = os.environ.get("LAZYBIRD_SPARKLE_PRIVATE_KEY")
-    if args.appcast and not (args.updates and args.dmg):
-        sys.exit("--appcast needs --updates and --dmg.")
-
+def assemble(app, version, repository, public_key):
+    """Builds Lazybird, and puts the app together without signing it."""
     if not (LADYBIRD_CONTENTS / "MacOS/ladybird-render").exists():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
     print("Building Lazybird...")
     run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment())
-    version = re.search(r'^version = "(.+)"', (LAZYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
 
-    app = args.output / "Lazybird.app"
     contents = app / "Contents"
     print(f"Putting {app} together...")
     shutil.rmtree(app, ignore_errors=True)
@@ -366,37 +364,93 @@ def main():
         shutil.copy2(Path(catalog) / "lazybird.icns", resources / "lazybird.icns")
     shutil.copy2(LAZYBIRD_ROOT / "LICENSE.md", resources / "LICENSE.md")
 
-    framework = add_sparkle(contents) if args.updates else None
+    if repository:
+        add_sparkle(contents)
 
     with open(contents / "Info.plist", "wb") as file:
-        plistlib.dump(info_plist(version, args.updates, args.sparkle_public_key), file)
+        plistlib.dump(info_plist(version, repository, public_key), file)
     (contents / "PkgInfo").write_text("APPL????")
 
+
+def sign_app(app, identity, entitlements_directory):
     print("Signing...")
-    sign = ["codesign", "--force", "--sign", args.sign]
+    contents = app / "Contents"
+    framework = contents / "Frameworks/Sparkle.framework"
+    release_signing = identity != "-"
+    sign = ["codesign", "--force", "--sign", identity]
     if release_signing:
         sign += ["--timestamp"]
-    for library in libraries.values():
+    for library in sorted((contents / "lib").iterdir()):
         run(*sign, library)
-    if framework:
+    if framework.exists():
         # Inside out, as Sparkle's documentation says: its helpers first, then the framework.
         for part in [framework / "Versions/B/Autoupdate", framework / "Versions/B/Updater.app", framework]:
             run(*sign, "-o", "runtime", part)
     with tempfile.TemporaryDirectory() as directory:
-        for executable in executables[1:]:
-            entitlements = find_entitlements(executable.name, release_signing)
+        for executable in sorted((contents / "MacOS").iterdir()):
+            if executable.name == "lazybird":
+                continue
+            entitlements = find_entitlements(executable.name, release_signing, entitlements_directory)
             if entitlements and not release_signing:
                 entitlements = entitlements_for_ad_hoc_signing(entitlements, Path(directory))
             run(*sign, "-o", "runtime", *(["--entitlements", entitlements] if entitlements else []), executable)
         # The app gets the entitlements of Ladybird's UI and Hub, which it runs in place of: the devices that pages ask
         # for, and passkeys. Under the hardened runtime, which notarization needs, a process loads only libraries of its
         # own team, and libraries signed ad hoc have none. So an app signed ad hoc goes without it, as Ladybird.app does.
-        entitlements = find_entitlements("ladybird", release_signing)
+        entitlements = find_entitlements("ladybird", release_signing, entitlements_directory)
         if entitlements and not release_signing:
             entitlements = entitlements_for_ad_hoc_signing(entitlements, Path(directory))
         runtime = ["-o", "runtime"] if release_signing else []
         run(*sign, *runtime, *(["--entitlements", entitlements] if entitlements else []), app)
     run("codesign", "--verify", "--deep", "--strict", app)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--sign", default=os.environ.get("LAZYBIRD_SIGN_IDENTITY") or "-", help="the signing identity; - signs ad hoc"
+    )
+    parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
+    parser.add_argument("--dmg", action="store_true", help="also make Lazybird.dmg, to give out")
+    parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
+    parser.add_argument(
+        "--sparkle-public-key",
+        default=os.environ.get("LAZYBIRD_SPARKLE_PUBLIC_KEY"),
+        help="the EdDSA public key that Sparkle checks updates with",
+    )
+    parser.add_argument("--appcast", metavar="URL", help="also make appcast.xml, for the disk image at URL")
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument("--unsigned", action="store_true", help="make Lazybird-unsigned.tar, to sign with --from")
+    stages.add_argument("--from", dest="archive", metavar="ARCHIVE", type=Path, help="sign the app in this archive")
+    args = parser.parse_args()
+    release_signing = args.sign != "-"
+    if args.updates and not args.sparkle_public_key:
+        sys.exit("--updates needs Sparkle's public key, in --sparkle-public-key or LAZYBIRD_SPARKLE_PUBLIC_KEY.")
+    private_key = os.environ.get("LAZYBIRD_SPARKLE_PRIVATE_KEY")
+    if args.appcast and not (args.updates and args.dmg):
+        sys.exit("--appcast needs --updates and --dmg.")
+    if args.unsigned and (args.dmg or args.appcast):
+        sys.exit("--unsigned makes no disk image; make it with --from.")
+
+    version = re.search(r'^version = "(.+)"', (LAZYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
+    app = args.output / "Lazybird.app"
+    if args.unsigned:
+        assemble(app, version, args.updates, args.sparkle_public_key)
+        archive = args.output / "Lazybird-unsigned.tar"
+        save_unsigned(app, archive)
+        shutil.rmtree(app)
+        print(f"Made {archive}.")
+        return
+    if args.archive:
+        with tempfile.TemporaryDirectory() as directory:
+            run("tar", "-xf", args.archive, "-C", directory)
+            args.output.mkdir(parents=True, exist_ok=True)
+            shutil.rmtree(app, ignore_errors=True)
+            shutil.move(Path(directory) / app.name, app)
+            sign_app(app, args.sign, Path(directory) / "entitlements")
+    else:
+        assemble(app, version, args.updates, args.sparkle_public_key)
+        sign_app(app, args.sign, LADYBIRD_BUILD)
 
     credentials = notary_credentials(args.sign) if release_signing else None
     if credentials:

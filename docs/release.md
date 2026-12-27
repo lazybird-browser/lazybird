@@ -16,6 +16,27 @@ or standard input, so it is not in the shell's history.
 repo=lazybird-browser/lazybird
 ```
 
+The secrets are in two [environments](https://github.com/lazybird-browser/lazybird/settings/environments), which only
+the signing jobs use. No secret belongs to the whole repository, where any workflow on any branch could read it.
+
+- `nightly` has the four Apple secrets, and only workflows on `main` can use it.
+- `release` has all six, and only workflows on a `v*` tag can use it, after you approve the run.
+
+```sh
+gh api -X PUT repos/$repo/environments/nightly --input - <<'EOF'
+{ "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+EOF
+gh api -X POST repos/$repo/environments/nightly/deployment-branch-policies -f name=main -f type=branch
+
+gh api -X PUT repos/$repo/environments/release --input - <<EOF
+{
+  "reviewers": [{ "type": "User", "id": $(gh api user -q .id) }],
+  "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true }
+}
+EOF
+gh api -X POST repos/$repo/environments/release/deployment-branch-policies -f name='v*' -f type=tag
+```
+
 | Name                          | Kind     | What it is for                                                        |
 | ----------------------------- | -------- | --------------------------------------------------------------------- |
 | `MACOS_CERTIFICATE_P12`       | Secret   | The Developer ID Application certificate and its key, as base64       |
@@ -42,8 +63,10 @@ update anymore: their users must download the next release by hand.
 3. Give both to GitHub:
 
    ```sh
-   base64 -i developer-id.p12 | gh secret set MACOS_CERTIFICATE_P12 --repo $repo
-   gh secret set MACOS_CERTIFICATE_PASSWORD --repo $repo   # Asks for the password.
+   for env in nightly release; do
+     base64 -i developer-id.p12 | gh secret set MACOS_CERTIFICATE_P12 --repo $repo --env $env
+     gh secret set MACOS_CERTIFICATE_PASSWORD --repo $repo --env $env   # Asks for the password.
+   done
    rm developer-id.p12
    ```
 
@@ -53,8 +76,10 @@ update anymore: their users must download the next release by hand.
 2. Give GitHub the Apple ID and the password:
 
    ```sh
-   gh secret set NOTARY_APPLE_ID --repo $repo    # Asks for the Apple ID.
-   gh secret set NOTARY_PASSWORD --repo $repo    # Asks for the app-specific password.
+   for env in nightly release; do
+     gh secret set NOTARY_APPLE_ID --repo $repo --env $env    # Asks for the Apple ID.
+     gh secret set NOTARY_PASSWORD --repo $repo --env $env    # Asks for the app-specific password.
+   done
    ```
 
 ### Sparkle's keys (macOS updates)
@@ -71,7 +96,7 @@ curl -fsSL https://github.com/sparkle-project/Sparkle/releases/download/2.10.1/S
 gh variable set LAZYBIRD_SPARKLE_PUBLIC_KEY --repo $repo --body "$("$sparkle/bin/generate_keys" --account lazybird -p)"
 
 "$sparkle/bin/generate_keys" --account lazybird -x "$sparkle/private-key"
-gh secret set SPARKLE_PRIVATE_KEY --repo $repo < "$sparkle/private-key"
+gh secret set SPARKLE_PRIVATE_KEY --repo $repo --env release < "$sparkle/private-key"
 rm -r "$sparkle"
 ```
 
@@ -87,7 +112,7 @@ keys=$(mktemp -d)
 minisign -G -W -p "$keys/lazybird-update.pub" -s "$keys/lazybird-update.key"
 
 gh variable set LAZYBIRD_UPDATE_PUBLIC_KEY --repo $repo --body "$(sed -n 2p "$keys/lazybird-update.pub")"
-gh secret set LAZYBIRD_UPDATE_SECRET_KEY --repo $repo < "$keys/lazybird-update.key"
+gh secret set LAZYBIRD_UPDATE_SECRET_KEY --repo $repo --env release < "$keys/lazybird-update.key"
 ```
 
 Save `lazybird-update.key` in the password manager, or in `~/.minisign/` to sign AppImages on this machine, and remove
@@ -97,7 +122,9 @@ the folder: `rm -r "$keys"`.
 
 ```sh
 gh variable list --repo $repo
-gh secret list --repo $repo
+gh secret list --repo $repo --env nightly
+gh secret list --repo $repo --env release
+gh secret list --repo $repo                  # Should list none.
 ```
 
 ### For builds on a Mac
@@ -129,7 +156,10 @@ LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>
    gh run watch --repo $repo "$(gh run list --repo $repo --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
    ```
 
-3. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages and the AppImage's
+3. When both builds are done, the run waits for you to approve its signing jobs: open it with
+   `gh run view --repo $repo --web`, and choose **Review deployments**.
+
+4. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages and the AppImage's
    `.minisig`. Check it, then publish it:
 
    ```sh

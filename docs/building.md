@@ -58,8 +58,10 @@ at it with `LAZYBIRD_LADYBIRD_BUILD_DIR`.
 ## Nightly and release builds
 
 GitHub Actions builds `Lazybird.app` with `script/build-ladybird --portable`, which compiles for every Apple Silicon
-Mac and not only the runner's CPU, and then `script/bundle-macos --dmg`, and gives out the disk image. With the
-repository's Apple secrets, the app is signed with a Developer ID and notarized; without them, it is signed ad hoc.
+Mac and not only the runner's CPU, and then `script/bundle-macos --unsigned`. A job of its own signs the app and makes
+the disk image, with `script/bundle-macos --from` (`.github/actions/sign-macos`), so that the code of the dependencies
+never runs where the keys are. With the Apple secrets, the app is signed with a Developer ID and notarized; without them,
+it is signed ad hoc.
 [release.md](release.md) has how to make the secrets and the update keys, and how to make a release.
 
 For Linux, `build-linux.yml` builds in the Fedora container of `script/linux/Containerfile`, as `mise run test:linux`

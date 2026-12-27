@@ -1,22 +1,15 @@
 name: Build for macOS
 
-# Builds Lazybird.app and uploads it, in a disk image, as the artifact `lazybird-macos`. The nightly and release workflows call
-# this one. With the secrets MACOS_CERTIFICATE_P12 (the Developer ID certificate and key, as base64) and
-# MACOS_CERTIFICATE_PASSWORD, the app is signed with that certificate, and notarized with NOTARY_APPLE_ID and
-# NOTARY_PASSWORD (an app-specific password). Without a certificate, it is signed ad hoc.
+# Builds Lazybird.app and uploads it, not signed, in the artifact `unsigned-lazybird-macos`. The nightly and release
+# workflows call this one, and then sign the app in a job of their own with .github/actions/sign-macos. This one runs the
+# code of every dependency, so it gets no secrets.
 #
-# With `updates`, the app has Sparkle, which updates it from this repository's latest release, and the artifact also
-# holds appcast.xml, the feed for the release of the tag being built. That needs the repository variable
-# LAZYBIRD_SPARKLE_PUBLIC_KEY and the secret SPARKLE_PRIVATE_KEY, Sparkle's EdDSA key pair; without the variable, the
-# app has no updates.
+# With `updates`, the app has Sparkle, which updates it from this repository's latest release. That needs the repository
+# variable LAZYBIRD_SPARKLE_PUBLIC_KEY; without it, the app has no updates.
 
 on:
   workflow_call:
     inputs:
-      dmg_name:
-        description: The name of the disk image in the artifact
-        required: true
-        type: string
       updates:
         description: Whether the app updates itself from this repository's releases
         required: false
@@ -27,28 +20,11 @@ on:
         required: false
         type: boolean
         default: false
-    outputs:
-      signed:
-        description: Whether the app is signed with a Developer ID, not ad hoc
-        value: ${{ jobs.build.outputs.signed }}
-    secrets:
-      MACOS_CERTIFICATE_P12:
-        required: false
-      MACOS_CERTIFICATE_PASSWORD:
-        required: false
-      NOTARY_APPLE_ID:
-        required: false
-      NOTARY_PASSWORD:
-        required: false
-      SPARKLE_PRIVATE_KEY:
-        required: false
 
 jobs:
   build:
     runs-on: macos-26
     timeout-minutes: 360
-    outputs:
-      signed: ${{ steps.signing.outputs.signed }}
     env:
       # Formatting and the website need these; the build does not.
       MISE_DISABLE_TOOLS: pipx:clang-format,node,pnpm
@@ -131,80 +107,26 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           mise run test
 
-      - name: Set up signing
-        id: signing
-        env:
-          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
-          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
-          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
-        run: |
-          if [ -z "$CERTIFICATE_P12" ]; then
-            echo "No certificate is set, so the app is signed ad hoc."
-            echo "signed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          keychain_password=$(openssl rand -hex 24)
-          security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
-          security unlock-keychain -p "$keychain_password" "$keychain"
-          echo "$CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
-          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -f pkcs12 \
-            -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/certificate.p12"
-          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
-
-          identity=$(security find-identity -v -p codesigning "$keychain" | grep -o '"Developer ID Application: .*"' | head -1 | tr -d '"')
-          if [ -z "$identity" ]; then
-            echo "::error::The certificate has no Developer ID Application identity."
-            exit 1
-          fi
-          echo "LAZYBIRD_SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
-          echo "signed=true" >> "$GITHUB_OUTPUT"
-
-          if [ -n "$NOTARY_APPLE_ID" ]; then
-            {
-              echo "LAZYBIRD_NOTARY_APPLE_ID=$NOTARY_APPLE_ID"
-              echo "LAZYBIRD_NOTARY_PASSWORD=$NOTARY_PASSWORD"
-            } >> "$GITHUB_ENV"
-          else
-            echo "::warning::No notarization credentials are set, so the app is signed but not notarized."
-          fi
-
-      - name: Put Lazybird.app and its disk image together
+      - name: Put Lazybird.app together
         env:
           UPDATES: ${{ inputs.updates }}
           LAZYBIRD_SPARKLE_PUBLIC_KEY: ${{ vars.LAZYBIRD_SPARKLE_PUBLIC_KEY }}
-          LAZYBIRD_SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
-          APPCAST_URL: https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ inputs.dmg_name }}
         run: |
           options=()
           if [ "$UPDATES" = true ] && [ -z "$LAZYBIRD_SPARKLE_PUBLIC_KEY" ]; then
             echo "::warning::The variable LAZYBIRD_SPARKLE_PUBLIC_KEY is not set, so the app doesn't update itself."
           elif [ "$UPDATES" = true ]; then
-            options=(--updates "$GITHUB_REPOSITORY" --appcast "$APPCAST_URL")
+            options=(--updates "$GITHUB_REPOSITORY")
           fi
-          script/bundle-macos --dmg "${options[@]}"
+          script/bundle-macos --unsigned "${options[@]}"
 
-      - name: Remove the signing keychain
-        if: ${{ always() && steps.signing.outputs.signed == 'true' }}
-        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
-
-      - name: Name the disk image
-        run: |
-          mkdir dist
-          mv target/release/Lazybird.dmg "dist/${{ inputs.dmg_name }}"
-          if [ -f target/release/appcast.xml ]; then
-            mv target/release/appcast.xml dist/
-          fi
-
+      # The name keeps it out of `lazybird-*`, which the workflows publish.
       - uses: actions/upload-artifact@v7.0.2
         with:
-          name: lazybird-macos
-          path: dist/
+          name: unsigned-lazybird-macos
+          path: target/release/Lazybird-unsigned.tar
           if-no-files-found: error
+          retention-days: 7
 
       - name: Prune old ccache entries
         if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
