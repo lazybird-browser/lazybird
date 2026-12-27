@@ -852,11 +852,13 @@ void Engine::tab_did_close(View& view)
 {
     auto tab_id = view.tab_id();
     if (auto window_id = window_of(tab_id); window_id.has_value()) {
-        auto& window = m_windows.ensure(*window_id);
-        if (window.active_tab == tab_id)
-            window.active_tab.clear();
-        if (window.split_tab == tab_id) {
-            window.split_tab.clear();
+        // A tab ends only after its page does, so its window can be gone by now. The window must not come back here:
+        // window_for_opened_tab() would choose it for tabs that the shell then has no window for.
+        auto window = m_windows.get(*window_id);
+        if (window.has_value() && window->active_tab == tab_id)
+            window->active_tab.clear();
+        if (window.has_value() && window->split_tab == tab_id) {
+            window->split_tab.clear();
             if (auto* page_host = WebView::PageHost::find(page_host_id(*window_id, LB_PANE_SPLIT)))
                 page_host->show_view(nullptr);
         }

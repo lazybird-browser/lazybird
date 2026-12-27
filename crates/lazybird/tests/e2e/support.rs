@@ -396,6 +396,28 @@ impl Browser {
         }
     }
 
+    /// Starts a second browser with the profile of this one, as the system does for a link from another app. The second
+    /// browser gives this one the URL and ends.
+    pub fn open_from_another_process(&self, url: &str, profile: &Path) {
+        let mut other = Command::new(env!("CARGO_BIN_EXE_lazybird"))
+            .arg(url)
+            .env("LAZYBIRD_PROFILE_DIR", profile)
+            .env("HOME", self.home())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the second browser starts");
+        let started = Instant::now();
+        while !matches!(other.try_wait(), Ok(Some(_))) {
+            if started.elapsed() > TIMEOUT {
+                other.kill().ok();
+                other.wait().ok();
+                panic!("the second browser didn't end\n{}", self.log_tail());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
     pub fn pid(&self) -> u32 {
         self.child.id()
     }

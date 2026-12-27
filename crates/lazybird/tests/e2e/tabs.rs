@@ -236,6 +236,43 @@ fn a_restored_tab_comes_back_with_its_history() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_link_from_another_app_opens_a_window_when_only_a_private_one_is_left() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let mut browser = Browser::start_in_profile(&[pages.url("/first.html")], profile.path());
+    let normal = browser.state()["window"].clone();
+    browser.action("lazybird::NewPrivateWindow");
+    let state = browser.wait_for("the private window", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let private = state["windows"]
+        .as_array()
+        .and_then(|windows| windows.iter().find(|window| **window != normal))
+        .expect("the private window")
+        .clone();
+    browser.request(json!({ "op": "action", "name": "lazybird::CloseTab", "window": normal }));
+    browser.wait_for_in(&private, "the normal window to close", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(1)
+    });
+
+    let second = pages.url("/second.html");
+    browser.open_from_another_process(&second, profile.path());
+    let state = browser.wait_for_in(&private, "a window for the link", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let opened = state["windows"]
+        .as_array()
+        .and_then(|windows| windows.iter().find(|window| **window != private))
+        .expect("the new window")
+        .clone();
+    let state = browser.wait_for_in(&opened, "the page of the link", |state| {
+        state["tabs"][0]["title"] == "second"
+    });
+    assert_eq!(state["private"], false);
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn every_window_comes_back_with_its_tabs() {
     let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
     let (first, second) = (pages.url("/first.html"), pages.url("/second.html"));
