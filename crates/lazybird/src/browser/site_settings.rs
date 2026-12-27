@@ -121,17 +121,19 @@ impl Browser {
             return;
         };
         let browser = cx.entity().downgrade();
+        let origin = settings.origin.clone();
         let site_choice = settings
             .autoplay_is_site_choice
             .then_some(settings.autoplay);
         let mut entries: Vec<Entry> = AutoplayPolicy::ALL
             .into_iter()
             .map(|policy| {
+                let origin = origin.clone();
                 Entry::item(
                     policy.label(),
                     on_browser(&browser, move |this, _, _| {
                         if let Some(engine) = &this.engine {
-                            engine.set_site_autoplay(tab, Some(policy));
+                            engine.set_site_autoplay(tab, origin.clone(), Some(policy));
                         }
                     }),
                 )
@@ -143,7 +145,7 @@ impl Browser {
                 format!("Default ({})", settings.default_autoplay.label()),
                 on_browser(&browser, move |this, _, _| {
                     if let Some(engine) = &this.engine {
-                        engine.set_site_autoplay(tab, None);
+                        engine.set_site_autoplay(tab, origin.clone(), None);
                     }
                 }),
             )
@@ -169,6 +171,7 @@ impl Browser {
             return;
         };
         let browser = cx.entity().downgrade();
+        let origin = settings.origin.clone();
         let decision = row.decision;
         let mut choices = vec![Some(PermissionDecision::Allow)];
         // The user can keep a one-time grant while it lasts. The user cannot give a one-time grant from this menu.
@@ -179,11 +182,12 @@ impl Browser {
         let entries = choices
             .into_iter()
             .map(|choice| {
+                let origin = origin.clone();
                 Entry::item(
                     decision_label(choice),
                     on_browser(&browser, move |this, _, _| {
                         if let Some(engine) = &this.engine {
-                            engine.set_site_permission(tab, permission, choice);
+                            engine.set_site_permission(tab, origin.clone(), permission, choice);
                         }
                     }),
                 )
@@ -291,6 +295,7 @@ impl Browser {
                     decision_label(row.decision),
                     theme,
                 )
+                .debug_selector(move || format!("site-settings-permission-{index}"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     this.show_permission_menu(permission, window, cx)
                 }))
@@ -319,9 +324,12 @@ impl Browser {
                         .checked(settings.force_dark)
                         .disabled(!settings.can_force_dark)
                         .accessibility_label("Force dark mode on this site")
-                        .on_click(cx.listener(move |this, checked: &bool, _, _| {
-                            if let Some(engine) = &this.engine {
-                                engine.set_site_force_dark(tab, *checked);
+                        .on_click(cx.listener({
+                            let origin = settings.origin.clone();
+                            move |this, checked: &bool, _, _| {
+                                if let Some(engine) = &this.engine {
+                                    engine.set_site_force_dark(tab, origin.clone(), *checked);
+                                }
                             }
                         })),
                 )
@@ -338,9 +346,12 @@ impl Browser {
                         .checked(settings.content_blocking)
                         .disabled(!settings.can_toggle_content_blocking)
                         .accessibility_label("Content blocking on this site")
-                        .on_click(cx.listener(move |this, checked: &bool, _, _| {
-                            if let Some(engine) = &this.engine {
-                                engine.set_site_content_blocking(tab, *checked);
+                        .on_click(cx.listener({
+                            let origin = settings.origin.clone();
+                            move |this, checked: &bool, _, _| {
+                                if let Some(engine) = &this.engine {
+                                    engine.set_site_content_blocking(tab, origin.clone(), *checked);
+                                }
                             }
                         })),
                 )
@@ -391,9 +402,12 @@ impl Browser {
                 .px_1()
                 .child(
                     link("site-settings-reset", "Reset permissions", can_reset, theme).on_click(
-                        cx.listener(move |this, _, _, _| {
-                            if let Some(engine) = &this.engine {
-                                engine.reset_site_settings(tab);
+                        cx.listener({
+                            let origin = settings.origin.clone();
+                            move |this, _, _, _| {
+                                if let Some(engine) = &this.engine {
+                                    engine.reset_site_settings(tab, origin.clone());
+                                }
                             }
                         }),
                     ),

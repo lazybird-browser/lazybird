@@ -109,11 +109,11 @@ public:
     void answer_passkey_prompt(u64 request_id, bool answered, u32 choice, Optional<String> pin);
 
     void watch_site_settings(bool);
-    void set_site_autoplay(Optional<Web::HTML::AutoplayPolicy>);
-    void set_site_force_dark(bool);
-    void set_site_content_blocking(bool);
-    void set_site_permission(Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>);
-    void reset_site_settings();
+    void set_site_autoplay(ByteString const& origin, Optional<Web::HTML::AutoplayPolicy>);
+    void set_site_force_dark(ByteString const& origin, bool);
+    void set_site_content_blocking(ByteString const& origin, bool);
+    void set_site_permission(ByteString const& origin, Web::Permissions::PermissionName, Optional<WebView::PermissionDecision>);
+    void reset_site_settings(ByteString const& origin);
 
     void permission_prompt_shown(u64 request_id);
     void ignore_permission_prompts();
@@ -155,6 +155,7 @@ private:
     void send_tab_indicators();
     void send_shared_displays();
     void send_site_settings();
+    bool is_still_at_site(ByteString const& origin);
     void install_navigation_hooks();
     void install_pointer_hooks();
     void install_window_hooks();

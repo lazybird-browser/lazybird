@@ -668,27 +668,27 @@ void lb_tab_watch_site_settings(LbTabId tab_id, bool watch)
     run_on_tab(tab_id, [watch](Lazybird::View& view) { view.watch_site_settings(watch); });
 }
 
-void lb_tab_set_site_autoplay(LbTabId tab_id, bool has_policy, uint32_t policy)
+void lb_tab_set_site_autoplay(LbTabId tab_id, char const* origin, size_t origin_length, bool has_policy, uint32_t policy)
 {
     if (has_policy && policy > LB_AUTOPLAY_BLOCK)
         return;
     Optional<Web::HTML::AutoplayPolicy> autoplay;
     if (has_policy)
         autoplay = static_cast<Web::HTML::AutoplayPolicy>(policy);
-    run_on_tab(tab_id, [autoplay](Lazybird::View& view) { view.set_site_autoplay(autoplay); });
+    run_on_tab(tab_id, [origin = copy_string(origin, origin_length), autoplay](Lazybird::View& view) { view.set_site_autoplay(origin, autoplay); });
 }
 
-void lb_tab_set_site_force_dark(LbTabId tab_id, bool enabled)
+void lb_tab_set_site_force_dark(LbTabId tab_id, char const* origin, size_t origin_length, bool enabled)
 {
-    run_on_tab(tab_id, [enabled](Lazybird::View& view) { view.set_site_force_dark(enabled); });
+    run_on_tab(tab_id, [origin = copy_string(origin, origin_length), enabled](Lazybird::View& view) { view.set_site_force_dark(origin, enabled); });
 }
 
-void lb_tab_set_site_content_blocking(LbTabId tab_id, bool enabled)
+void lb_tab_set_site_content_blocking(LbTabId tab_id, char const* origin, size_t origin_length, bool enabled)
 {
-    run_on_tab(tab_id, [enabled](Lazybird::View& view) { view.set_site_content_blocking(enabled); });
+    run_on_tab(tab_id, [origin = copy_string(origin, origin_length), enabled](Lazybird::View& view) { view.set_site_content_blocking(origin, enabled); });
 }
 
-void lb_tab_set_site_permission(LbTabId tab_id, uint32_t permission, uint32_t decision)
+void lb_tab_set_site_permission(LbTabId tab_id, char const* origin, size_t origin_length, uint32_t permission, uint32_t decision)
 {
     if (permission > LB_PERMISSION_NOTIFICATIONS || decision > LB_PERMISSION_DECISION_ASK)
         return;
@@ -707,12 +707,12 @@ void lb_tab_set_site_permission(LbTabId tab_id, uint32_t permission, uint32_t de
     default:
         break;
     }
-    run_on_tab(tab_id, [name, choice](Lazybird::View& view) { view.set_site_permission(name, choice); });
+    run_on_tab(tab_id, [origin = copy_string(origin, origin_length), name, choice](Lazybird::View& view) { view.set_site_permission(origin, name, choice); });
 }
 
-void lb_tab_reset_site_settings(LbTabId tab_id)
+void lb_tab_reset_site_settings(LbTabId tab_id, char const* origin, size_t origin_length)
 {
-    run_on_tab(tab_id, [](Lazybird::View& view) { view.reset_site_settings(); });
+    run_on_tab(tab_id, [origin = copy_string(origin, origin_length)](Lazybird::View& view) { view.reset_site_settings(origin); });
 }
 
 void lb_tab_zoom(LbTabId tab_id, uint32_t zoom)

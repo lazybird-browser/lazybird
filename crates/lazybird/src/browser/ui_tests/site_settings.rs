@@ -6,9 +6,12 @@ use crate::engine::{
     SitePermission, SiteSettings,
 };
 
+const ORIGIN: &str = "https://www.example.com";
+
 fn settings() -> SiteSettings {
     SiteSettings {
         host: "www.example.com".into(),
+        origin: ORIGIN.into(),
         insecure: false,
         autoplay: AutoplayPolicy::BlockAudio,
         default_autoplay: AutoplayPolicy::BlockAudio,
@@ -52,10 +55,11 @@ fn the_panel_shows_the_sites_settings_and_changes_them(cx: &mut TestAppContext) 
     assert!(test.shows("site-settings-host"));
 
     test.click("site-settings-force-dark");
-    assert!(
-        test.commands()
-            .contains(&Command::SetSiteForceDark { tab, enabled: true })
-    );
+    assert!(test.commands().contains(&Command::SetSiteForceDark {
+        tab,
+        origin: ORIGIN.into(),
+        enabled: true
+    }));
 
     test.click("site-settings-autoplay");
     assert_eq!(
@@ -73,17 +77,61 @@ fn the_panel_shows_the_sites_settings_and_changes_them(cx: &mut TestAppContext) 
     test.choose_menu_item("Block");
     assert!(test.commands().contains(&Command::SetSiteAutoplay {
         tab,
+        origin: ORIGIN.into(),
         policy: Some(AutoplayPolicy::Block)
     }));
 
     test.click("site-settings-content-blocking");
     assert!(test.commands().contains(&Command::SetSiteContentBlocking {
         tab,
+        origin: ORIGIN.into(),
         enabled: false
     }));
 
     test.click("site-settings-reset");
-    assert!(test.commands().contains(&Command::ResetSiteSettings(tab)));
+    assert!(test.commands().contains(&Command::ResetSiteSettings {
+        tab,
+        origin: ORIGIN.into()
+    }));
+}
+
+#[gpui::test]
+fn a_menu_changes_the_site_that_it_opened_for(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
+    let tab = test.active_tab();
+    let other_site = SiteSettings {
+        host: "other.example".into(),
+        origin: "https://other.example".into(),
+        ..settings()
+    };
+    for (menu, choice, command) in [
+        (
+            "site-settings-autoplay",
+            "Allow",
+            Command::SetSiteAutoplay {
+                tab,
+                origin: ORIGIN.into(),
+                policy: Some(AutoplayPolicy::Allow),
+            },
+        ),
+        (
+            "site-settings-permission-0",
+            "Allow",
+            Command::SetSitePermission {
+                tab,
+                origin: ORIGIN.into(),
+                permission: Permission::Camera,
+                decision: Some(PermissionDecision::Allow),
+            },
+        ),
+    ] {
+        test.open_site_settings(Some(settings()));
+        test.click(menu);
+        test.send(EngineEvent::SiteSettings(tab, Some(other_site.clone())));
+        test.choose_menu_item(choice);
+        assert!(test.commands().contains(&command), "{command:?}");
+        test.keys("escape");
+    }
 }
 
 #[gpui::test]

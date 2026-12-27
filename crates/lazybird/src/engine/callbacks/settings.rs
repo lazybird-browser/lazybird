@@ -87,6 +87,8 @@ pub(super) unsafe extern "C" fn on_site_settings(
     let site_settings = SiteSettings {
         // SAFETY: The string is valid for the call.
         host: unsafe { lb_string(settings.host) }.unwrap_or_default(),
+        // SAFETY: The string is valid for the call.
+        origin: unsafe { lb_string(settings.origin) }.unwrap_or_default(),
         insecure: settings.insecure,
         autoplay: AutoplayPolicy::from_code(settings.autoplay),
         default_autoplay: AutoplayPolicy::from_code(settings.default_autoplay),

@@ -589,6 +589,9 @@ typedef struct {
     bool has_site;
     // The host of the site, for example www.example.com.
     LbString host;
+    // The serialized origin of the site, for example https://www.example.com. The functions that change a setting take
+    // it back.
+    LbString origin;
     // The page came over a connection that others on the network can read.
     bool insecure;
     uint32_t autoplay;         // LbAutoplayPolicy that applies to the site
@@ -1356,14 +1359,16 @@ LB_API void lb_tab_set_muted(LbTabId tab, bool muted);
 LB_API void lb_tab_stop_sharing_display(LbTabId tab);
 // Starts or stops the `site_settings` callbacks for the tab.
 LB_API void lb_tab_watch_site_settings(LbTabId tab, bool watch);
-// These change a setting of the site of the tab's page. Without `has_policy`, autoplay goes back to the default. A
-// change to content blocking reloads the page, because content blocking applies while the page loads.
-LB_API void lb_tab_set_site_autoplay(LbTabId tab, bool has_policy, uint32_t policy);
-LB_API void lb_tab_set_site_force_dark(LbTabId tab, bool enabled);
-LB_API void lb_tab_set_site_content_blocking(LbTabId tab, bool enabled);
-LB_API void lb_tab_set_site_permission(LbTabId tab, uint32_t permission, uint32_t decision);
+// These change a setting of the site of the tab's page. `origin` is the one that the `site_settings` callback gave. The
+// page can go to another site before the call arrives. Then the call changes nothing. Without `has_policy`, autoplay goes
+// back to the default. A change to content blocking reloads the page, because content blocking applies while the page
+// loads.
+LB_API void lb_tab_set_site_autoplay(LbTabId tab, char const* origin, size_t origin_length, bool has_policy, uint32_t policy);
+LB_API void lb_tab_set_site_force_dark(LbTabId tab, char const* origin, size_t origin_length, bool enabled);
+LB_API void lb_tab_set_site_content_blocking(LbTabId tab, char const* origin, size_t origin_length, bool enabled);
+LB_API void lb_tab_set_site_permission(LbTabId tab, char const* origin, size_t origin_length, uint32_t permission, uint32_t decision);
 // Forgets the site's own choices of autoplay, dark mode and permissions.
-LB_API void lb_tab_reset_site_settings(LbTabId tab);
+LB_API void lb_tab_reset_site_settings(LbTabId tab, char const* origin, size_t origin_length);
 LB_API void lb_tab_zoom(LbTabId tab, uint32_t zoom);
 LB_API void lb_tab_edit(LbTabId tab, uint32_t command);
 LB_API void lb_tab_mouse_event(LbTabId tab, LbMouseEvent const* event);

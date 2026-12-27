@@ -882,6 +882,7 @@ pub struct LbBlockedResource {
 pub struct LbSiteSettings {
     pub has_site: bool,
     pub host: LbString,
+    pub origin: LbString,
     pub insecure: bool,
     pub autoplay: u32,
     pub default_autoplay: u32,
@@ -1239,11 +1240,37 @@ unsafe extern "C" {
     pub safe fn lb_tab_set_muted(tab: LbTabId, muted: bool);
     pub safe fn lb_tab_stop_sharing_display(tab: LbTabId);
     pub safe fn lb_tab_watch_site_settings(tab: LbTabId, watch: bool);
-    pub safe fn lb_tab_set_site_autoplay(tab: LbTabId, has_policy: bool, policy: u32);
-    pub safe fn lb_tab_set_site_force_dark(tab: LbTabId, enabled: bool);
-    pub safe fn lb_tab_set_site_content_blocking(tab: LbTabId, enabled: bool);
-    pub safe fn lb_tab_set_site_permission(tab: LbTabId, permission: u32, decision: u32);
-    pub safe fn lb_tab_reset_site_settings(tab: LbTabId);
+    pub unsafe fn lb_tab_set_site_autoplay(
+        tab: LbTabId,
+        origin: *const c_char,
+        origin_length: usize,
+        has_policy: bool,
+        policy: u32,
+    );
+    pub unsafe fn lb_tab_set_site_force_dark(
+        tab: LbTabId,
+        origin: *const c_char,
+        origin_length: usize,
+        enabled: bool,
+    );
+    pub unsafe fn lb_tab_set_site_content_blocking(
+        tab: LbTabId,
+        origin: *const c_char,
+        origin_length: usize,
+        enabled: bool,
+    );
+    pub unsafe fn lb_tab_set_site_permission(
+        tab: LbTabId,
+        origin: *const c_char,
+        origin_length: usize,
+        permission: u32,
+        decision: u32,
+    );
+    pub unsafe fn lb_tab_reset_site_settings(
+        tab: LbTabId,
+        origin: *const c_char,
+        origin_length: usize,
+    );
     pub safe fn lb_tab_answer_external_url(tab: LbTabId, request_id: u64, accepted: bool);
     pub safe fn lb_tab_answer_paste(tab: LbTabId, request_id: u64, accepted: bool);
     pub fn lb_tab_answer_authentication(

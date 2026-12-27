@@ -164,22 +164,29 @@ pub enum Command {
     },
     SetSiteAutoplay {
         tab: TabId,
+        origin: String,
         policy: Option<AutoplayPolicy>,
     },
     SetSiteForceDark {
         tab: TabId,
+        origin: String,
         enabled: bool,
     },
     SetSiteContentBlocking {
         tab: TabId,
+        origin: String,
         enabled: bool,
     },
     SetSitePermission {
         tab: TabId,
+        origin: String,
         permission: Permission,
         decision: Option<PermissionDecision>,
     },
-    ResetSiteSettings(TabId),
+    ResetSiteSettings {
+        tab: TabId,
+        origin: String,
+    },
     Zoom {
         tab: TabId,
         zoom: Zoom,
@@ -623,35 +630,80 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::ExitPointerLock(tab) => sys::lb_tab_exit_pointer_lock(tab),
         Command::StopSharingDisplay(tab) => sys::lb_tab_stop_sharing_display(tab),
         Command::WatchSiteSettings { tab, watch } => sys::lb_tab_watch_site_settings(tab, watch),
-        Command::SetSiteAutoplay { tab, policy } => sys::lb_tab_set_site_autoplay(
+        Command::SetSiteAutoplay {
             tab,
-            policy.is_some(),
-            policy.map_or(0, AutoplayPolicy::code),
-        ),
-        Command::SetSiteForceDark { tab, enabled } => sys::lb_tab_set_site_force_dark(tab, enabled),
-        Command::SetSiteContentBlocking { tab, enabled } => {
-            sys::lb_tab_set_site_content_blocking(tab, enabled)
+            origin,
+            policy,
+        } => {
+            // SAFETY: The origin is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_set_site_autoplay(
+                    tab,
+                    origin.as_ptr().cast(),
+                    origin.len(),
+                    policy.is_some(),
+                    policy.map_or(0, AutoplayPolicy::code),
+                )
+            }
+        }
+        Command::SetSiteForceDark {
+            tab,
+            origin,
+            enabled,
+        } => {
+            // SAFETY: The origin is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_set_site_force_dark(tab, origin.as_ptr().cast(), origin.len(), enabled)
+            }
+        }
+        Command::SetSiteContentBlocking {
+            tab,
+            origin,
+            enabled,
+        } => {
+            // SAFETY: The origin is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_set_site_content_blocking(
+                    tab,
+                    origin.as_ptr().cast(),
+                    origin.len(),
+                    enabled,
+                )
+            }
         }
         Command::SetSitePermission {
             tab,
+            origin,
             permission,
             decision,
-        } => sys::lb_tab_set_site_permission(
-            tab,
-            match permission {
-                Permission::Camera => sys::LB_PERMISSION_CAMERA,
-                Permission::Geolocation => sys::LB_PERMISSION_GEOLOCATION,
-                Permission::Microphone => sys::LB_PERMISSION_MICROPHONE,
-                Permission::Notifications => sys::LB_PERMISSION_NOTIFICATIONS,
-            },
-            match decision {
-                Some(PermissionDecision::Allow) => sys::LB_PERMISSION_DECISION_ALLOW,
-                Some(PermissionDecision::AllowOnce) => sys::LB_PERMISSION_DECISION_ALLOW_ONCE,
-                Some(PermissionDecision::Block) => sys::LB_PERMISSION_DECISION_BLOCK,
-                None => sys::LB_PERMISSION_DECISION_ASK,
-            },
-        ),
-        Command::ResetSiteSettings(tab) => sys::lb_tab_reset_site_settings(tab),
+        } => {
+            // SAFETY: The origin is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_set_site_permission(
+                    tab,
+                    origin.as_ptr().cast(),
+                    origin.len(),
+                    match permission {
+                        Permission::Camera => sys::LB_PERMISSION_CAMERA,
+                        Permission::Geolocation => sys::LB_PERMISSION_GEOLOCATION,
+                        Permission::Microphone => sys::LB_PERMISSION_MICROPHONE,
+                        Permission::Notifications => sys::LB_PERMISSION_NOTIFICATIONS,
+                    },
+                    match decision {
+                        Some(PermissionDecision::Allow) => sys::LB_PERMISSION_DECISION_ALLOW,
+                        Some(PermissionDecision::AllowOnce) => {
+                            sys::LB_PERMISSION_DECISION_ALLOW_ONCE
+                        }
+                        Some(PermissionDecision::Block) => sys::LB_PERMISSION_DECISION_BLOCK,
+                        None => sys::LB_PERMISSION_DECISION_ASK,
+                    },
+                )
+            }
+        }
+        Command::ResetSiteSettings { tab, origin } => {
+            // SAFETY: The origin is valid for the call. The call copies it.
+            unsafe { sys::lb_tab_reset_site_settings(tab, origin.as_ptr().cast(), origin.len()) }
+        }
         Command::Zoom { tab, zoom } => sys::lb_tab_zoom(
             tab,
             match zoom {

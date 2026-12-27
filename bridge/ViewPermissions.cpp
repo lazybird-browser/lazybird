@@ -220,6 +220,7 @@ void View::send_site_settings()
     LbSiteSettings settings {
         .has_site = true,
         .host = { host.characters(), host.length() },
+        .origin = lb_string(serialized_origin),
         // A loopback host is potentially trustworthy also over plain HTTP. The location bar does the same.
         .insecure = origin.scheme() != "https"sv && !origin.host().is_loopback_or_localhost(),
         .autoplay = static_cast<uint32_t>(site_autoplay.value_or(autoplay.policy)),
@@ -238,25 +239,41 @@ void View::send_site_settings()
     callbacks.site_settings(callbacks.context, m_tab_id, &settings);
 }
 
-void View::set_site_autoplay(Optional<Web::HTML::AutoplayPolicy> policy)
+// The page can go to another site between the user's choice and the call that carries it out.
+bool View::is_still_at_site(ByteString const& origin)
 {
-    auto origin = permission_origin();
-    if (origin.is_opaque())
+    auto current = permission_origin();
+    if (!current.is_opaque() && current.serialize() == origin.view())
+        return true;
+    // The shell still shows the settings of the other site.
+    if (m_watches_site_settings)
+        send_site_settings();
+    return false;
+}
+
+void View::set_site_autoplay(ByteString const& origin, Optional<Web::HTML::AutoplayPolicy> policy)
+{
+    if (!is_still_at_site(origin))
         return;
+    auto site = permission_origin().serialize();
     auto& settings = WebView::Application::settings();
     if (policy.has_value())
-        settings.add_autoplay_site_filter(origin.serialize(), *policy);
+        settings.add_autoplay_site_filter(site, *policy);
     else
-        settings.remove_autoplay_site_filter(origin.serialize());
+        settings.remove_autoplay_site_filter(site);
 }
 
-void View::set_site_force_dark(bool enabled)
+void View::set_site_force_dark(ByteString const& origin, bool enabled)
 {
-    set_force_dark_enabled(enabled);
+    // Ladybird keeps dark mode by the host of the view's URL, which can already be that of the next page.
+    if (is_still_at_site(origin) && url().origin().serialize() == origin.view())
+        set_force_dark_enabled(enabled);
 }
 
-void View::set_site_content_blocking(bool enabled)
+void View::set_site_content_blocking(ByteString const& origin, bool enabled)
 {
+    if (!is_still_at_site(origin))
+        return;
     auto snapshot = content_blocking_snapshot();
     if (!snapshot.site.has_value() || !snapshot.can_toggle())
         return;
@@ -267,26 +284,26 @@ void View::set_site_content_blocking(bool enabled)
     reload();
 }
 
-void View::set_site_permission(Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision)
+void View::set_site_permission(ByteString const& origin, Web::Permissions::PermissionName name, Optional<WebView::PermissionDecision> decision)
 {
-    auto origin = permission_origin();
-    if (origin.is_opaque())
+    if (!is_still_at_site(origin))
         return;
-    ViewImplementation::set_site_permission(origin, name, decision);
+    ViewImplementation::set_site_permission(permission_origin(), name, decision);
     // Ladybird keeps permissions apart from the settings. The settings do not report a change to a permission.
     if (m_watches_site_settings)
         send_site_settings();
 }
 
-void View::reset_site_settings()
+void View::reset_site_settings(ByteString const& origin)
 {
-    auto origin = permission_origin();
-    if (origin.is_opaque())
+    if (!is_still_at_site(origin))
         return;
+    auto site = permission_origin();
     auto& settings = WebView::Application::settings();
-    settings.remove_autoplay_site_filter(origin.serialize());
-    settings.reset_force_dark_for_host(current_host_for_settings(), is_private());
-    reset_site_permissions(origin);
+    settings.remove_autoplay_site_filter(site.serialize());
+    if (url().origin().serialize() == origin.view())
+        settings.reset_force_dark_for_host(current_host_for_settings(), is_private());
+    reset_site_permissions(site);
     if (m_watches_site_settings)
         send_site_settings();
 }

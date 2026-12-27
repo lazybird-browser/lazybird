@@ -62,6 +62,8 @@ pub struct BlockedResource {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SiteSettings {
     pub host: String,
+    /// Goes back with each change, so that a change made for this site can't reach another one.
+    pub origin: String,
     /// Others on the network can read the connection that the page came over.
     pub insecure: bool,
     pub autoplay: AutoplayPolicy,

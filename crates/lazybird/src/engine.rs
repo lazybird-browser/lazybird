@@ -628,35 +628,52 @@ impl Engine {
     }
 
     /// `None` puts the site back to the default policy.
-    pub fn set_site_autoplay(&self, tab: TabId, policy: Option<AutoplayPolicy>) {
-        self.send(Command::SetSiteAutoplay { tab, policy });
+    ///
+    /// This and the next methods take the [`SiteSettings::origin`] that the user saw. If the tab went to another site,
+    /// they change nothing.
+    pub fn set_site_autoplay(&self, tab: TabId, origin: String, policy: Option<AutoplayPolicy>) {
+        self.send(Command::SetSiteAutoplay {
+            tab,
+            origin,
+            policy,
+        });
     }
 
-    pub fn set_site_force_dark(&self, tab: TabId, enabled: bool) {
-        self.send(Command::SetSiteForceDark { tab, enabled });
+    pub fn set_site_force_dark(&self, tab: TabId, origin: String, enabled: bool) {
+        self.send(Command::SetSiteForceDark {
+            tab,
+            origin,
+            enabled,
+        });
     }
 
     /// The engine also reloads the page.
-    pub fn set_site_content_blocking(&self, tab: TabId, enabled: bool) {
-        self.send(Command::SetSiteContentBlocking { tab, enabled });
+    pub fn set_site_content_blocking(&self, tab: TabId, origin: String, enabled: bool) {
+        self.send(Command::SetSiteContentBlocking {
+            tab,
+            origin,
+            enabled,
+        });
     }
 
     /// `None` makes the browser ask the user again.
     pub fn set_site_permission(
         &self,
         tab: TabId,
+        origin: String,
         permission: Permission,
         decision: Option<PermissionDecision>,
     ) {
         self.send(Command::SetSitePermission {
             tab,
+            origin,
             permission,
             decision,
         });
     }
 
-    pub fn reset_site_settings(&self, tab: TabId) {
-        self.send(Command::ResetSiteSettings(tab));
+    pub fn reset_site_settings(&self, tab: TabId, origin: String) {
+        self.send(Command::ResetSiteSettings { tab, origin });
     }
 
     pub fn zoom(&self, tab: TabId, zoom: Zoom) {
