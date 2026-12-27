@@ -71,10 +71,15 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
         m_autocomplete_service = make<WebView::AutocompleteService>(Core::EventLoop::current(), Optional<ByteString> {});
     }
 
-    m_autocomplete = make<WebView::Autocomplete>(*this, WebView::IsPrivate::No);
-    m_autocomplete->on_autocomplete_query_complete = [this](auto query_id, auto suggestions, auto kind) {
-        send_suggestions(query_id, suggestions, kind);
+    auto create_autocomplete = [this](WebView::IsPrivate is_private) {
+        auto autocomplete = make<WebView::Autocomplete>(*this, is_private);
+        autocomplete->on_autocomplete_query_complete = [this](auto query_id, auto suggestions, auto kind) {
+            send_suggestions(query_id, suggestions, kind);
+        };
+        return autocomplete;
     };
+    m_autocomplete = create_autocomplete(WebView::IsPrivate::No);
+    m_private_autocomplete = create_autocomplete(WebView::IsPrivate::Yes);
 
     auto bookmarks_path = LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string();
     m_bookmark_store = make<Ladybird::BookmarkStore>(Ladybird::BookmarkStore::create(move(bookmarks_path), *m_favicon_store));
@@ -209,16 +214,20 @@ void Places::clear_history_since(UnixDateTime since)
     m_history_store->remove_entries_accessed_since(since);
 }
 
-void Places::query_suggestions(u64 query_id, String text)
+void Places::query_suggestions(u64 query_id, String text, WebView::IsPrivate is_private)
 {
+    auto& autocomplete = is_private == WebView::IsPrivate::Yes ? *m_private_autocomplete : *m_autocomplete;
+    auto& other = is_private == WebView::IsPrivate::Yes ? *m_autocomplete : *m_private_autocomplete;
+    other.cancel_pending_query();
     auto max_suggestions = WebView::default_autocomplete_suggestion_limit;
     auto bookmarks = m_bookmarks->suggestions_for(text, max_suggestions);
-    m_autocomplete->query_autocomplete_engine(query_id, move(text), max_suggestions, move(bookmarks));
+    autocomplete.query_autocomplete_engine(query_id, move(text), max_suggestions, move(bookmarks));
 }
 
 void Places::cancel_suggestions()
 {
     m_autocomplete->cancel_pending_query();
+    m_private_autocomplete->cancel_pending_query();
 }
 
 void Places::record_location_bar_use(WebView::OmniboxEngagement engagement)

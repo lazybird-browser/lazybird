@@ -277,6 +277,7 @@ pub enum Command {
     QuerySuggestions {
         query: u64,
         text: String,
+        is_private: bool,
     },
     CancelSuggestions,
     RecordLocationBarUse(LocationBarUse),
@@ -891,9 +892,20 @@ pub(super) fn run(shared: &Shared, command: Command) {
             });
             sys::lb_tab_color_picker_update(tab, color.is_some(), packed, closed);
         }
-        Command::QuerySuggestions { query, text } => {
+        Command::QuerySuggestions {
+            query,
+            text,
+            is_private,
+        } => {
             // SAFETY: The text is valid for the call. The call copies it.
-            unsafe { sys::lb_engine_query_suggestions(query, text.as_ptr().cast(), text.len()) };
+            unsafe {
+                sys::lb_engine_query_suggestions(
+                    query,
+                    text.as_ptr().cast(),
+                    text.len(),
+                    is_private,
+                )
+            };
         }
         Command::CancelSuggestions => sys::lb_engine_cancel_suggestions(),
         Command::RecordLocationBarUse(used) => {

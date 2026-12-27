@@ -924,10 +924,10 @@ void lb_tab_color_picker_update(LbTabId tab_id, bool has_color, uint32_t color, 
     });
 }
 
-void lb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length)
+void lb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length, bool is_private)
 {
-    run_on_engine([query_id, text = copy_string(text, text_length)](Lazybird::Engine& engine) {
-        engine.places().query_suggestions(query_id, String::from_utf8_with_replacement_character(text));
+    run_on_engine([query_id, is_private, text = copy_string(text, text_length)](Lazybird::Engine& engine) {
+        engine.places().query_suggestions(query_id, String::from_utf8_with_replacement_character(text), is_private ? WebView::IsPrivate::Yes : WebView::IsPrivate::No);
     });
 }
 

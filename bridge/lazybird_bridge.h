@@ -1445,8 +1445,8 @@ LB_API void lb_engine_clipboard_read(uint64_t request_id, char const* text, size
 
 // Asks for suggestions for the text that the user typed in the location bar. The suggestions come from the history,
 // the pages of the browser, and the search engine. The answer comes through `suggestions` with the same ID. A new
-// query replaces the last one.
-LB_API void lb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length);
+// query replaces the last one. With `is_private`, the search engine gets the cookies of the private windows.
+LB_API void lb_engine_query_suggestions(uint64_t query_id, char const* text, size_t text_length, bool is_private);
 LB_API void lb_engine_cancel_suggestions(void);
 // The user typed `input` in the location bar and went to `destination`. The engine learns from this what to suggest
 // and complete for that input next time, as Ladybird's location bar does. `was_explicit` is true when the user chose

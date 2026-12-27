@@ -11,6 +11,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use crate::{
+    browser::Privacy,
     engine::{
         EditCommand, Engine, LocationBarDestination, LocationBarUse, Omnibox, OmniboxEvent,
         PageAddress, Suggestion, SuggestionKind,
@@ -59,6 +60,7 @@ pub struct LocationBar {
     zoom: f64,
     theme: Theme,
     engine: Option<Engine>,
+    privacy: Privacy,
     /// Decides what completes, which rows show and where Enter goes.
     omnibox: Omnibox,
     /// The rows under the field.
@@ -81,7 +83,7 @@ pub struct LocationBar {
 }
 
 impl LocationBar {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(privacy: Privacy, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input =
             cx.new(|cx| InputState::new(window, cx).placeholder("Search or enter an address"));
         let subscriptions = [
@@ -100,6 +102,7 @@ impl LocationBar {
             zoom: 1.,
             theme: Theme::default(),
             engine: None,
+            privacy,
             omnibox: Omnibox::new(),
             suggestions: Vec::new(),
             selected: None,
@@ -142,7 +145,7 @@ impl LocationBar {
                 }
                 OmniboxEvent::Query { id, text } => {
                     if let Some(engine) = &self.engine {
-                        engine.query_suggestions(id, &text);
+                        engine.query_suggestions(id, &text, self.privacy.is_private());
                     }
                 }
                 OmniboxEvent::CancelQuery => {

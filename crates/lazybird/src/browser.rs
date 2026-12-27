@@ -411,7 +411,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let location_bar = cx.new(|cx| LocationBar::new(window, cx));
+        let location_bar = cx.new(|cx| LocationBar::new(privacy, window, cx));
 
         let hub = Hub::global(cx);
         let engine = hub.engine();

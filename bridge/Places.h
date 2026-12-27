@@ -46,7 +46,7 @@ public:
     PageFavicon record_favicon(URL::URL const& page_url, Gfx::Bitmap const&, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources);
     void clear_history_since(UnixDateTime);
 
-    void query_suggestions(u64 query_id, String text);
+    void query_suggestions(u64 query_id, String text, WebView::IsPrivate);
     void cancel_suggestions();
     void record_location_bar_use(WebView::OmniboxEngagement);
     void send_top_sites(u64 request_id, size_t limit);
@@ -67,6 +67,8 @@ private:
     OwnPtr<WebView::HistoryStore> m_history_store;
     OwnPtr<WebView::AutocompleteService> m_autocomplete_service;
     OwnPtr<WebView::Autocomplete> m_autocomplete;
+    // Asks the search engine with the cookies of the private session, not the profile's.
+    OwnPtr<WebView::Autocomplete> m_private_autocomplete;
     HashMap<u64, NonnullRefPtr<Requests::Request>> m_suggestion_requests;
     // The open about:downloads pages, by the ID of their WebUI.
     HashMap<u64, NonnullOwnPtr<DownloadsPage>> m_downloads_pages;

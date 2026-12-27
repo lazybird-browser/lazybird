@@ -430,6 +430,24 @@ fn enter_on_the_unchanged_address_loads_the_url_itself(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_private_window_asks_for_private_suggestions(cx: &mut TestAppContext) {
+    for privacy in [Privacy::Normal, Privacy::Private] {
+        let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], privacy);
+        test.keys("secondary-l");
+        test.type_text("r");
+        let queries: Vec<bool> = test
+            .commands()
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::QuerySuggestions { is_private, .. } => Some(is_private),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(queries, [privacy.is_private()]);
+    }
+}
+
+#[gpui::test]
 fn a_private_window_teaches_the_engine_nothing(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
     test.keys("secondary-l");

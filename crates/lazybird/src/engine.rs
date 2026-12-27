@@ -844,10 +844,11 @@ impl Engine {
         self.send(Command::RecordLocationBarUse(used));
     }
 
-    pub fn query_suggestions(&self, query: u64, text: &str) {
+    pub fn query_suggestions(&self, query: u64, text: &str, is_private: bool) {
         self.send(Command::QuerySuggestions {
             query,
             text: text.to_owned(),
+            is_private,
         });
     }
 

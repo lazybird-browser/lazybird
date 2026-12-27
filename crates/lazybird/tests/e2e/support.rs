@@ -5,7 +5,7 @@ use std::{
     os::unix::net::UnixStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{Duration, Instant},
 };
 
@@ -20,6 +20,15 @@ const PRIVATE_AUTHORIZATION: &str = "basic YWxpY2U6c2VjcmV0";
 
 pub struct Pages {
     port: u16,
+    requests: Arc<Mutex<Vec<PageRequest>>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PageRequest {
+    /// The path with its query string.
+    pub target: String,
+    /// The `Cookie` header, or an empty string.
+    pub cookies: String,
 }
 
 impl Pages {
@@ -51,9 +60,12 @@ impl Pages {
         );
         let listener = TcpListener::bind("127.0.0.1:0").expect("a port for the pages");
         let port = listener.local_addr().expect("the port").port();
+        let requests: Arc<Mutex<Vec<PageRequest>>> = Arc::default();
+        let log = requests.clone();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let pages = pages.clone();
+                let log = log.clone();
                 std::thread::spawn(move || {
                     let mut stream = stream;
                     let mut reader = BufReader::new(stream.try_clone().expect("the connection"));
@@ -64,17 +76,25 @@ impl Pages {
                     // The server reads all the headers before it replies. Then the browser sees that the server took
                     // the whole request.
                     let mut signed_in = false;
+                    let mut cookies = String::new();
                     loop {
                         let mut header = String::new();
                         if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
                             break;
                         }
                         let header = header.trim().to_ascii_lowercase();
+                        if let Some(value) = header.strip_prefix("cookie:") {
+                            cookies = value.trim().to_owned();
+                        }
                         signed_in |= header.strip_prefix("authorization:").is_some_and(|value| {
                             value.trim() == PRIVATE_AUTHORIZATION.to_ascii_lowercase()
                         });
                     }
                     let path = request_line.split_whitespace().nth(1).unwrap_or("/");
+                    log.lock().expect("the requests").push(PageRequest {
+                        target: path.to_owned(),
+                        cookies,
+                    });
                     let path = path.split('?').next().unwrap_or(path);
                     let (status, content_type, body) = match pages.get(path) {
                         Some(_) if path.starts_with("/private/") && !signed_in => {
@@ -99,7 +119,16 @@ impl Pages {
                 });
             }
         });
-        Self { port }
+        Self { port, requests }
+    }
+
+    /// The first request for this path and query string, if the browser made one.
+    pub fn request_for(&self, target: &str) -> Option<PageRequest> {
+        let requests = self.requests.lock().expect("the requests");
+        requests
+            .iter()
+            .find(|request| request.target == target)
+            .cloned()
     }
 
     pub fn url(&self, path: &str) -> String {

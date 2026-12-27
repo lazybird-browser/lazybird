@@ -30,6 +30,7 @@ mod reader_view;
 mod screenshot;
 mod scripts;
 mod site_settings;
+mod suggestions;
 mod support;
 // The test reads the settings of macOS.
 #[cfg(target_os = "macos")]

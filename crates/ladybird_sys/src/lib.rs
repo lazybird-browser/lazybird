@@ -1332,7 +1332,12 @@ unsafe extern "C" {
         value_length: usize,
     );
     pub safe fn lb_tab_color_picker_update(tab: LbTabId, has_color: bool, color: u32, closed: bool);
-    pub fn lb_engine_query_suggestions(query_id: u64, text: *const c_char, text_length: usize);
+    pub fn lb_engine_query_suggestions(
+        query_id: u64,
+        text: *const c_char,
+        text_length: usize,
+        is_private: bool,
+    );
     pub safe fn lb_engine_cancel_suggestions();
     pub fn lb_engine_record_location_bar_use(
         input: *const c_char,
