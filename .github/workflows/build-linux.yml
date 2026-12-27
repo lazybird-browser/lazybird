@@ -51,7 +51,7 @@ jobs:
           sudo docker image prune --all --force >/dev/null
           df -h /
 
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
 
@@ -64,7 +64,7 @@ jobs:
 
       - name: Restore ccache
         if: ${{ inputs.caches }}
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-linux-${{ steps.stamp.outputs.value }}
@@ -73,7 +73,7 @@ jobs:
       - name: Restore vcpkg's binary cache
         id: vcpkg
         if: ${{ inputs.caches }}
-        uses: actions/cache/restore@v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
           key: vcpkg-linux-${{ hashFiles('mise.toml', 'script/linux/Containerfile', 'third_party/ladybird/vcpkg.json', 'third_party/ladybird/Meta/CMake/vcpkg/**') }}
@@ -160,7 +160,7 @@ jobs:
           mv target/release/lazybird.deb "dist/$NAME.deb"
           mv target/release/lazybird.rpm "dist/$NAME.rpm"
 
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lazybird-linux
           path: dist/
@@ -174,14 +174,14 @@ jobs:
 
       - name: Save ccache
         if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-linux-${{ steps.stamp.outputs.value }}
 
       - name: Save vcpkg's binary cache
         if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@v6.1.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
           key: ${{ steps.vcpkg.outputs.cache-primary-key }}
