@@ -92,7 +92,8 @@ Release builds update from the latest release on GitHub, which a pre-release nev
 They need the update keys of [release.md](release.md); without them, the release builds have no updates, and the
 workflows warn.
 
-The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it.
+The nightly builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it. A
+release uses none of them, so that nothing an earlier build left behind can end up in it, and takes hours.
 
 ## Environment variables
 

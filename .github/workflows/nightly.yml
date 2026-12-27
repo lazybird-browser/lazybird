@@ -33,7 +33,7 @@ jobs:
     if: ${{ needs.check.outputs.changed == 'true' }}
     uses: ./.github/workflows/build-macos.yml
     with:
-      save_caches: true
+      caches: true
 
   sign-macos:
     needs: macos
@@ -59,7 +59,7 @@ jobs:
     uses: ./.github/workflows/build-linux.yml
     with:
       name: Lazybird-nightly-linux-x86_64
-      save_caches: true
+      caches: true
 
   # A failed Linux build leaves the macOS one to publish, and the other way round.
   publish:

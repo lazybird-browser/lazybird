@@ -15,8 +15,10 @@ on:
         required: false
         type: boolean
         default: false
-      save_caches:
-        description: Whether to save the compiler caches for later builds
+      caches:
+        description: >-
+          Whether to start from the caches of earlier builds, and save them for later ones. A release goes without, so
+          that nothing an earlier build left behind can end up in it.
         required: false
         type: boolean
         default: false
@@ -36,7 +38,7 @@ jobs:
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
       SCCACHE_CACHE_SIZE: 2G
       SCCACHE_IDLE_TIMEOUT: "0"
-      RUSTC_WRAPPER: sccache
+      RUSTC_WRAPPER: ${{ inputs.caches && 'sccache' || '' }}
       VCPKG_CACHE_DIR: ${{ github.workspace }}/third_party/ladybird/Build/caches/vcpkg-binary-cache
 
     steps:
@@ -60,8 +62,11 @@ jobs:
           df -h /
 
       - uses: jdx/mise-action@v5.6.2
+        with:
+          cache: ${{ inputs.caches }}
 
       - name: Install sccache
+        if: ${{ inputs.caches }}
         run: brew install sccache
 
       - name: Date stamp
@@ -69,6 +74,7 @@ jobs:
         run: echo "value=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       - name: Restore ccache
+        if: ${{ inputs.caches }}
         uses: actions/cache/restore@v6.1.0
         with:
           path: .ccache
@@ -76,6 +82,7 @@ jobs:
           restore-keys: ccache-macos-
 
       - name: Restore sccache
+        if: ${{ inputs.caches }}
         uses: actions/cache/restore@v6.1.0
         with:
           path: .sccache
@@ -84,6 +91,7 @@ jobs:
 
       - name: Restore vcpkg's binary cache
         id: vcpkg
+        if: ${{ inputs.caches }}
         uses: actions/cache/restore@v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
@@ -129,29 +137,29 @@ jobs:
           retention-days: 7
 
       - name: Prune old ccache entries
-        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
         run: ccache --evict-older-than=7d
 
       - name: Stop sccache
-        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
         run: sccache --stop-server || true
 
       - name: Save ccache
-        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .ccache
           key: ccache-macos-${{ steps.stamp.outputs.value }}
 
       - name: Save sccache
-        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: .sccache
           key: sccache-macos-${{ steps.stamp.outputs.value }}
 
       - name: Save vcpkg's binary cache
-        if: ${{ !cancelled() && inputs.save_caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
