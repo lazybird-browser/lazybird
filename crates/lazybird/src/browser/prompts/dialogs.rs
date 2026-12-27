@@ -1,4 +1,4 @@
-//! Each dialog belongs to its tab, and shows only while its tab shows. The file picker is the open panel of the system.
+//! Each dialog belongs to its tab, and shows only while its tab shows. The file picker is the open dialog of the system.
 
 use std::pin::pin;
 
@@ -305,8 +305,8 @@ impl Browser {
         };
         let (picker, withdrawn) = oneshot::channel();
         self.file_pickers.insert(tab, picker);
-        // AppKit runs the events of the app while the panel shows, and as it closes. So the panel opens and closes from
-        // its own task, outside of any update.
+        // AppKit runs the events of the app while the panel shows. So the panel opens from its own task, outside of any
+        // update.
         cx.spawn_in(window, async move |this, cx| {
             let paths = {
                 let choice = pin!(crate::open_panel::choose_files(

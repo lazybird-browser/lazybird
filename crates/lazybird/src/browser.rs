@@ -301,7 +301,7 @@ pub struct Browser {
     engine_state: EngineState,
     tabs: Vec<Tab>,
     active_tab: Option<TabId>,
-    /// The pages that wait for the user to choose files. The open panel of a page closes when its sender drops.
+    /// The pages that wait for the user to choose files. When a page's sender drops, the files chosen for it go nowhere.
     file_pickers: HashMap<TabId, oneshot::Sender<()>>,
     close_queue: tabs::closing::CloseQueue,
     /// The groups are in no particular order. The tabs of a group are next to each other in `tabs`.

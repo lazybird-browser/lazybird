@@ -6,6 +6,7 @@ mod favicon;
 mod hub;
 mod key_bindings;
 mod menu_bar;
+mod open_panel;
 mod page;
 mod page_accessibility;
 mod picture_in_picture;
@@ -19,18 +20,15 @@ mod ui_state;
 mod updates;
 mod zed_themes;
 
-// The native page view, its synchronized resizes, the open panel, the About panel, the menus at the pointer, the
-// definition popover, the picture-in-picture window's settings and Sparkle's updates use AppKit. Elsewhere, pages show
-// copies of their frames, and modules with the same interface stand in.
+// The native page view, its synchronized resizes, the About panel, the menus at the pointer, the definition popover, the
+// picture-in-picture window's settings and Sparkle's updates use AppKit. Elsewhere, pages show copies of their frames,
+// and modules with the same interface stand in.
 std::cfg_select! {
     target_os = "macos" => {
         mod about_panel;
         mod definition_popover;
         mod floating_window;
         mod native_menu;
-        // A test answers GPUI's open dialog.
-        #[cfg_attr(test, path = "open_panel_gpui.rs")]
-        mod open_panel;
         mod page_view;
         mod quit_requests;
         mod resize_sync;
@@ -45,8 +43,6 @@ std::cfg_select! {
         mod floating_window;
         #[path = "native_menu_unavailable.rs"]
         mod native_menu;
-        #[path = "open_panel_gpui.rs"]
-        mod open_panel;
         #[path = "page_view_unavailable.rs"]
         mod page_view;
         #[path = "quit_requests_unavailable.rs"]

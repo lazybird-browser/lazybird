@@ -123,8 +123,14 @@ Private windows leave nothing in the profile.
 - Pages can't lock the pointer where they are copies of their frames, as on Linux: GPUI reports
   only where the pointer is, not how far the mouse moved. A lock there would need the Wayland
   pointer-constraints and relative-pointer protocols, or an X11 pointer grab.
-- On Linux, the file picker doesn't filter by the page's `accept`, the system colors are the
-  defaults, swipes between pages don't exist, and hidden and image cursors show as the arrow.
+- On Linux, the system colors are the defaults, swipes between pages don't exist, and hidden and
+  image cursors show as the arrow.
+- The file picker is the system's, as GPUI opens it, and waits on GPUI for three things. It offers
+  every file, whatever the page's `accept` or an extension's installation asks for
+  ([GPUI discussion #939](https://github.com/zed-industries/gpui/discussions/939)). It stays open
+  when its page or tab closes, and the files chosen then go nowhere, since GPUI can't close it. On
+  macOS, choosing a Finder alias gives the page the alias file, not the file it points to, since
+  GPUI turns off `resolvesAliases`. Nobody has asked GPUI for the last two yet.
 - Find doesn't reach frames of other sites.
 - Clearing the download history in about:settings leaves the downloads of earlier runs: Ladybird
   doesn't tell its UI that it cleared it.
