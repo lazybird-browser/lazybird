@@ -1,10 +1,8 @@
 //! The card shows one request at a time. Each request belongs to its tab and shows only while the tab shows. Ladybird's
 //! own prompt does the same.
 
-use std::time::Duration;
-
 use gpui::{
-    AnyElement, Context, SharedString, Task, Window, anchored, deferred, div, point, prelude::*, px,
+    AnyElement, Context, SharedString, Window, anchored, deferred, div, point, prelude::*, px,
 };
 use gpui_component::{
     Disableable as _, Icon,
@@ -12,6 +10,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
+use super::click_delay::ClickDelay;
 use crate::browser::Browser;
 use crate::{
     engine::{Permission, PermissionOutcome, PermissionPrompt, TabId},
@@ -19,18 +18,19 @@ use crate::{
 };
 
 const CARD_WIDTH: f32 = 340.;
-/// A prompt ignores clicks for this time after it shows. So a click meant for the page, or for the prompt before it,
-/// cannot answer it.
-const CLICK_DELAY: Duration = Duration::from_millis(500);
 
 pub(in crate::browser) struct PendingPermission {
     prompt: PermissionPrompt,
     device: Option<String>,
-    takes_clicks: bool,
-    _click_delay: Option<Task<()>>,
+    /// `None` until the prompt shows.
+    click_delay: Option<ClickDelay>,
 }
 
 impl PendingPermission {
+    fn takes_clicks(&self) -> bool {
+        self.click_delay.as_ref().is_some_and(ClickDelay::is_over)
+    }
+
     pub(in crate::browser) fn prompt(&self) -> &PermissionPrompt {
         &self.prompt
     }
@@ -73,8 +73,7 @@ impl Browser {
         pending.push(PendingPermission {
             prompt,
             device,
-            takes_clicks: false,
-            _click_delay: None,
+            click_delay: None,
         });
         if pending.len() == 1 {
             self.permission_prompt_shown(tab, cx);
@@ -116,17 +115,7 @@ impl Browser {
             return;
         };
         let request = pending.prompt.request;
-        pending.takes_clicks = false;
-        pending._click_delay = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(CLICK_DELAY).await;
-            this.update(cx, |this, cx| {
-                if let Some(pending) = this.shown_permission_prompt(tab, request) {
-                    pending.takes_clicks = true;
-                }
-                cx.notify();
-            })
-            .ok();
-        }));
+        pending.click_delay = Some(ClickDelay::start(cx));
         if let Some(engine) = &self.engine {
             engine.permission_prompt_shown(tab, request);
         }
@@ -154,7 +143,7 @@ impl Browser {
     ) {
         if self
             .shown_permission_prompt(tab, request)
-            .is_some_and(|pending| pending.takes_clicks)
+            .is_some_and(|pending| pending.takes_clicks())
         {
             self.answer_permission_prompt(tab, outcome, open_system_settings, cx);
         }
@@ -212,7 +201,7 @@ impl Browser {
         let tab_id = tab.id;
         let prompt = &pending.prompt;
         let request = prompt.request;
-        let takes_clicks = pending.takes_clicks;
+        let takes_clicks = pending.takes_clicks();
         let feature = feature_text(prompt.permission);
         let origin = self.page_state.borrow().origin()?;
 

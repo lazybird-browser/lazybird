@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use gpui::TestAppContext;
 
@@ -42,10 +42,13 @@ fn the_prompt_answers_with_its_buttons_and_keys(cx: &mut TestAppContext) {
         ExtensionPromptKind::Install,
         ExtensionPromptKind::Permissions,
     ] {
-        let ways: [(&str, Answer, bool); 4] = [
+        let ways: [(&str, Answer, bool); 3] = [
             (
                 "the accept button",
-                |test| test.click("extension-accept"),
+                |test| {
+                    test.wait(Duration::from_secs(1));
+                    test.click("extension-accept")
+                },
                 true,
             ),
             (
@@ -53,7 +56,6 @@ fn the_prompt_answers_with_its_buttons_and_keys(cx: &mut TestAppContext) {
                 |test| test.click("extension-cancel"),
                 false,
             ),
-            ("enter", |test| test.keys("enter"), true),
             ("escape", |test| test.keys("escape"), false),
         ];
         for (request, (way, answer, accepted)) in ways.into_iter().enumerate() {
@@ -85,10 +87,30 @@ fn a_new_prompt_declines_the_one_before(cx: &mut TestAppContext) {
         answers(test.commands()),
         [(ExtensionPromptKind::Install, 1, false)]
     );
+    test.wait(Duration::from_secs(1));
     test.click("extension-accept");
     assert_eq!(
         answers(test.commands()),
         [(ExtensionPromptKind::Permissions, 2, true)]
+    );
+}
+
+#[gpui::test]
+fn input_meant_for_the_page_does_not_accept_the_prompt(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(prompt(ExtensionPromptKind::Permissions, 1));
+    test.keys("enter");
+    test.wait(Duration::from_millis(400));
+    test.click("extension-accept");
+    assert_eq!(answers(test.commands()), []);
+
+    test.wait(Duration::from_millis(200));
+    test.keys("enter");
+    assert_eq!(answers(test.commands()), []);
+    test.click("extension-accept");
+    assert_eq!(
+        answers(test.commands()),
+        [(ExtensionPromptKind::Permissions, 1, true)]
     );
 }
 

@@ -9,14 +9,18 @@ use gpui::{
     AnyElement, Context, FocusHandle, KeyDownEvent, MouseButton, Window, deferred, div, prelude::*,
     px,
 };
-use gpui_component::button::{Button, ButtonVariants as _};
+use gpui_component::{
+    Disableable as _,
+    button::{Button, ButtonVariants as _},
+};
 
-use super::Browser;
+use super::{Browser, prompts::click_delay::ClickDelay};
 use crate::{engine::ExtensionPrompt, theme::Theme};
 
 pub(super) struct ExtensionPromptState {
     prompt: ExtensionPrompt,
     focus: FocusHandle,
+    click_delay: ClickDelay,
 }
 
 impl Browser {
@@ -51,7 +55,11 @@ impl Browser {
         }
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        self.extension_prompt = Some(ExtensionPromptState { prompt, focus });
+        self.extension_prompt = Some(ExtensionPromptState {
+            prompt,
+            focus,
+            click_delay: ClickDelay::start(cx),
+        });
         cx.notify();
     }
 
@@ -121,13 +129,13 @@ impl Browser {
                             .shadow_2xl()
                             .text_color(theme.text)
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            // Enter does not accept the prompt. A key press that the user meant for the page could
+                            // otherwise give the extension its permissions.
                             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                                match event.keystroke.key.as_str() {
-                                    "escape" => this.answer_extension_prompt(false, window, cx),
-                                    "enter" => this.answer_extension_prompt(true, window, cx),
-                                    _ => return,
+                                if event.keystroke.key == "escape" {
+                                    this.answer_extension_prompt(false, window, cx);
+                                    cx.stop_propagation();
                                 }
-                                cx.stop_propagation();
                             }))
                             .child(
                                 div()
@@ -183,6 +191,7 @@ impl Browser {
                                             .debug_selector(|| "extension-accept".into())
                                             .label(prompt.accept_label.clone())
                                             .primary()
+                                            .disabled(!state.click_delay.is_over())
                                             .on_click(cx.listener(|this, _, window, cx| {
                                                 this.answer_extension_prompt(true, window, cx)
                                             })),
