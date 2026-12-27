@@ -104,12 +104,13 @@ The Keychain keeps the private key; `generate_keys --account lazybird -x <file>`
 
 ### minisign keys (AppImage updates)
 
-The key has no password, so that the workflow can sign with it.
+The key has no password, so that the workflow can sign with it. `-E` makes an Ed25519 key: the minisign that the workflow
+installs can't sign with the kind that minisign 2 makes by default.
 
 ```sh
 brew install minisign
 keys=$(mktemp -d)
-minisign -G -W -p "$keys/lazybird-update.pub" -s "$keys/lazybird-update.key"
+minisign -G -E -W -p "$keys/lazybird-update.pub" -s "$keys/lazybird-update.key"
 
 gh variable set LAZYBIRD_UPDATE_PUBLIC_KEY --repo $repo --body "$(sed -n 2p "$keys/lazybird-update.pub")"
 gh secret set LAZYBIRD_UPDATE_SECRET_KEY --repo $repo --env release < "$keys/lazybird-update.key"
