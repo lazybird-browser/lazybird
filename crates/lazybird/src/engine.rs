@@ -29,7 +29,10 @@ pub use command::Command;
 pub use events::*;
 pub use omnibox::{Omnibox, OmniboxEvent};
 
-use crate::{bookmarks::BookmarkId, profile::profile_directory};
+use crate::{
+    bookmarks::BookmarkId,
+    profile::{create_profile_directory, profile_directory},
+};
 use callbacks::callbacks;
 use command::run;
 use held_keys::HeldKeys;
@@ -181,7 +184,7 @@ impl Engine {
     /// asked to open. If another Lazybird already uses the profile, that Lazybird opens them instead.
     pub fn start(urls: &[String], cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
         let profile_directory = profile_directory()?;
-        std::fs::create_dir_all(&profile_directory).with_context(|| {
+        create_profile_directory(&profile_directory).with_context(|| {
             format!(
                 "creating the profile directory {}",
                 profile_directory.display()

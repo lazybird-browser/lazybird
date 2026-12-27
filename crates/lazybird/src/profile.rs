@@ -1,7 +1,8 @@
 use std::{
     ffi::OsString,
-    fs::{self, File},
+    fs::{self, DirBuilder, OpenOptions, Permissions},
     io::{self, ErrorKind, Write as _},
+    os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _},
     path::{Path, PathBuf},
 };
 
@@ -14,6 +15,14 @@ pub fn profile_directory() -> Result<PathBuf> {
         return Ok(PathBuf::from(directory));
     }
     Ok(application_data_directory()?.join("Lazybird/Profile"))
+}
+
+/// Only the user can open the directory. A directory that exists keeps its mode.
+pub fn create_profile_directory(directory: &Path) -> io::Result<()> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
 }
 
 /// The system's directory for the data of applications.
@@ -58,7 +67,8 @@ pub fn save_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
     replace_file(path, &serde_json::to_vec_pretty(value)?)
 }
 
-/// A crash leaves either the old file or the new one, never a part of one.
+/// A crash leaves either the old file or the new one, never a part of one. Only the user can read the new file: the
+/// session has every open URL.
 pub fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     // The session saves from a background thread and, at quit, from the main one. Both use the same partial file.
     static SAVING: Mutex<()> = Mutex::new(());
@@ -67,7 +77,14 @@ pub fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     // Renaming onto a symbolic link would replace the link, not the file that the user keeps elsewhere.
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let partial = with_suffix(&path, ".partial");
-    let mut file = File::create(&partial)?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&partial)?;
+    // A partial file that a crash left keeps the mode it has.
+    file.set_permissions(Permissions::from_mode(0o600))?;
     file.write_all(contents)?;
     // Without this, a power failure after the rename can leave an empty file.
     file.sync_all()?;
@@ -103,6 +120,28 @@ mod tests {
         save_json(&path, &["b"]).unwrap();
         assert_eq!(load_json::<Vec<String>>(&path), Some(vec!["b".into()]));
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
+    }
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn only_the_user_can_read_the_profile() {
+        let directory = tempfile::tempdir().unwrap();
+        let profile = directory.path().join("Lazybird/Profile");
+        create_profile_directory(&profile).unwrap();
+        assert_eq!(mode(&profile), 0o700);
+
+        let path = profile.join("state.json");
+        save_json(&path, &["new"]).unwrap();
+        assert_eq!(mode(&path), 0o600);
+
+        let partial = with_suffix(&path, ".partial");
+        fs::write(&partial, "[").unwrap();
+        fs::set_permissions(&partial, Permissions::from_mode(0o644)).unwrap();
+        save_json(&path, &["over a partial file"]).unwrap();
+        assert_eq!(mode(&path), 0o600);
     }
 
     #[test]

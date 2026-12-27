@@ -1,13 +1,13 @@
 //! The engine keeps the bookmarks, in Ladybird's `BookmarkStore`. This is the browser's copy of them, to show. The
 //! engine sends them again after each change. The items at the top level are the items of the bookmarks bar.
 
-use std::{collections::HashMap, fs, os::unix::fs::DirBuilderExt as _, path::Path, sync::Arc};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use gpui::{Image, SharedString};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
-use crate::profile::{load_json, save_json};
+use crate::profile::{create_profile_directory, load_json, save_json};
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 pub struct BookmarkId(pub SharedString);
@@ -93,11 +93,7 @@ pub fn prepare_file(profile: &Path) {
     if load_json::<Value>(&path).is_some() {
         return;
     }
-    // Only the user can read the directories that Ladybird makes for the profile.
-    let saved = fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(profile.join("config"))
+    let saved = create_profile_directory(&profile.join("config"))
         .and_then(|()| save_json(&path, &json!({ "version": 2, "items": [] })));
     if let Err(error) = saved {
         log::error!("Unable to write {}: {error}", path.display());
