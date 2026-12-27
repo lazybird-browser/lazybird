@@ -185,7 +185,7 @@ impl Browser {
         if self.active_pane_focus().is_focused(window) {
             engine.set_tab_focused(tab, true);
         }
-        self.permission_prompt_shown(tab);
+        self.permission_prompt_shown(tab, cx);
 
         self.show_active_tab_address(window, cx);
         self.sync_location_bar(cx);

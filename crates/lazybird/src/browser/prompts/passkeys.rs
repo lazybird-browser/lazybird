@@ -87,6 +87,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let request = prompt.request;
         let mut subscriptions = Vec::new();
         let mut pin_field = |placeholder: &'static str, cx: &mut Context<Self>| {
             let field = cx.new(|cx| {
@@ -98,7 +99,9 @@ impl Browser {
                 &field,
                 window,
                 move |this, _, event: &InputEvent, window, cx| match event {
-                    InputEvent::PressEnter { .. } => this.submit_passkey_pin(tab, window, cx),
+                    InputEvent::PressEnter { .. } => {
+                        this.submit_passkey_pin(tab, request, window, cx)
+                    }
                     InputEvent::Change => cx.notify(),
                     InputEvent::Focus | InputEvent::Blur => {}
                 },
@@ -168,25 +171,36 @@ impl Browser {
     pub(in crate::browser) fn answer_passkey_prompt(
         &mut self,
         tab: TabId,
+        request: u64,
         answer: PasskeyAnswer,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(state) = self.tab_mut(tab).and_then(|tab| tab.passkey.take()) else {
+        // The user can answer a step just as the next one replaces it.
+        let Some(state) = self
+            .tab_mut(tab)
+            .and_then(|tab| tab.passkey.take_if(|state| state.prompt.request == request))
+        else {
             return;
         };
         if let Some(engine) = &self.engine {
-            engine.answer_passkey_prompt(tab, state.prompt.request, answer);
+            engine.answer_passkey_prompt(tab, request, answer);
         }
         self.focus_page_after_passkey(tab, Some(state), window, cx);
         cx.notify();
     }
 
-    fn submit_passkey_pin(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
+    fn submit_passkey_pin(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(state) = self.tab_mut(tab).and_then(|tab| tab.passkey.as_ref()) else {
             return;
         };
-        if !state.can_submit_pin(cx) {
+        if state.prompt.request != request || !state.can_submit_pin(cx) {
             return;
         }
         let pin = state
@@ -194,7 +208,7 @@ impl Browser {
             .as_ref()
             .map(|pin| pin.read(cx).value().to_string())
             .unwrap_or_default();
-        self.answer_passkey_prompt(tab, PasskeyAnswer::Pin(pin), window, cx);
+        self.answer_passkey_prompt(tab, request, PasskeyAnswer::Pin(pin), window, cx);
     }
 
     fn focus_page_after_passkey(
@@ -226,6 +240,7 @@ impl Browser {
         let tab = self.active_tab()?;
         let state = tab.passkey.as_ref()?;
         let tab_id = tab.id;
+        let request = state.prompt.request;
         let origin = self.page_state.borrow().origin()?;
         let site = state.prompt.site.clone();
 
@@ -236,7 +251,7 @@ impl Browser {
                 .ghost()
                 .w_full()
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx)
+                    this.answer_passkey_prompt(tab_id, request, PasskeyAnswer::Nothing, window, cx)
                 }))
                 .into_any_element()
         };
@@ -319,7 +334,7 @@ impl Browser {
                                     .child(div().flex_1().min_w_0().truncate().child(option.clone()))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.answer_passkey_prompt(
-                                            tab_id,
+                                            tab_id, request,
                                             PasskeyAnswer::Choice(index as u32),
                                             window,
                                             cx,
@@ -459,7 +474,7 @@ impl Browser {
                                         .w_full()
                                         .disabled(!can_submit)
                                         .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.submit_passkey_pin(tab_id, window, cx)
+                                            this.submit_passkey_pin(tab_id, request, window, cx)
                                         })),
                                 ),
                             )
@@ -506,7 +521,8 @@ impl Browser {
 
         let leaves_keyboard_to_page = state.leaves_keyboard_to_page();
         let card = div()
-            .id("passkey-prompt")
+            // A press on one step and a release on the next is no click, since their buttons have different IDs.
+            .id(("passkey-prompt", request))
             .debug_selector(|| "passkey-prompt".into())
             .track_focus(&state.focus)
             .key_context("PasskeyPrompt")
@@ -527,11 +543,11 @@ impl Browser {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .when(leaves_keyboard_to_page, |this| {
                 this.on_mouse_down_out(cx.listener(move |this, _, window, cx| {
-                    this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx)
+                    this.answer_passkey_prompt(tab_id, request, PasskeyAnswer::Nothing, window, cx)
                 }))
             })
             .on_action(cx.listener(move |this, _: &input::Escape, window, cx| {
-                this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx)
+                this.answer_passkey_prompt(tab_id, request, PasskeyAnswer::Nothing, window, cx)
             }))
             // Nothing else moves the keyboard between the two fields of a new PIN. So Tab moves it here.
             .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
@@ -554,7 +570,7 @@ impl Browser {
             }))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
-                    this.answer_passkey_prompt(tab_id, PasskeyAnswer::Nothing, window, cx);
+                    this.answer_passkey_prompt(tab_id, request, PasskeyAnswer::Nothing, window, cx);
                     cx.stop_propagation();
                 }
             }))

@@ -499,24 +499,22 @@ fn the_page_can_stop_asking_to_paste(cx: &mut TestAppContext) {
     assert_eq!(paste_answers(test.commands()), vec![]);
 }
 
-#[gpui::test]
-fn a_permission_prompt_answers_with_the_users_choice(cx: &mut TestAppContext) {
-    let mut test = BrowserTest::new(cx, &["https://example.com"]);
-    let tab = test.active_tab();
-    test.send(EngineEvent::PermissionPrompt(
+fn permission(tab: TabId, request: u64, permission: Permission) -> EngineEvent {
+    EngineEvent::PermissionPrompt(
         tab,
         PermissionPrompt {
-            request: 9,
-            permission: Permission::Camera,
+            request,
+            permission,
             requester: "example.com".into(),
             system_denied_notice: false,
             show_os_hint: false,
             devices: Vec::new(),
         },
-    ));
-    test.click("permission-allow-once");
-    let answers: Vec<_> = test
-        .commands()
+    )
+}
+
+fn permission_answers(commands: Vec<Command>) -> Vec<(u64, PermissionOutcome)> {
+    commands
         .into_iter()
         .filter_map(|command| match command {
             Command::AnswerPermissionPrompt {
@@ -524,7 +522,100 @@ fn a_permission_prompt_answers_with_the_users_choice(cx: &mut TestAppContext) {
             } => Some((request, outcome)),
             _ => None,
         })
-        .collect();
-    assert_eq!(answers, vec![(9, PermissionOutcome::AllowOnce)]);
+        .collect()
+}
+
+#[gpui::test]
+fn a_permission_prompt_answers_with_the_users_choice(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(permission(tab, 9, Permission::Camera));
+    test.wait(Duration::from_secs(1));
+    test.click("permission-allow-once");
+    assert_eq!(
+        permission_answers(test.commands()),
+        vec![(9, PermissionOutcome::AllowOnce)]
+    );
     assert!(!test.shows("permission-prompt"));
+}
+
+#[gpui::test]
+fn a_double_click_answers_only_the_first_permission_prompt(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(permission(tab, 1, Permission::Geolocation));
+    test.send(permission(tab, 2, Permission::Camera));
+    test.wait(Duration::from_secs(1));
+
+    test.click("permission-allow");
+    test.click("permission-allow");
+    assert_eq!(
+        permission_answers(test.commands()),
+        vec![(1, PermissionOutcome::AllowAlways)]
+    );
+
+    test.wait(Duration::from_secs(1));
+    test.click("permission-allow");
+    assert_eq!(
+        permission_answers(test.commands()),
+        vec![(2, PermissionOutcome::AllowAlways)]
+    );
+}
+
+#[gpui::test]
+fn a_press_on_a_withdrawn_permission_prompt_does_not_answer_the_next(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(permission(tab, 1, Permission::Geolocation));
+    test.send(permission(tab, 2, Permission::Camera));
+    test.wait(Duration::from_secs(1));
+
+    let allow = test
+        .find("permission-allow")
+        .expect("the Allow button")
+        .center();
+    test.start_drag(allow, allow);
+    test.send(EngineEvent::PermissionPromptCancelled { tab, request: 1 });
+    // The user can hold the button down for longer than the next prompt ignores clicks.
+    test.wait(Duration::from_secs(1));
+    test.end_drag(allow);
+    assert_eq!(permission_answers(test.commands()), vec![]);
+    assert!(test.shows("permission-prompt"), "the next prompt waits");
+}
+
+#[gpui::test]
+fn a_permission_prompt_ignores_clicks_just_after_its_tab_shows(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let first = test.tabs()[0];
+    test.send(permission(first, 1, Permission::Camera));
+    test.wait(Duration::from_secs(1));
+    test.update(|browser, window, cx| browser.activate_tab(first, window, cx));
+    test.click("permission-allow");
+    assert_eq!(permission_answers(test.commands()), vec![]);
+
+    test.wait(Duration::from_secs(1));
+    test.click("permission-allow");
+    assert_eq!(
+        permission_answers(test.commands()),
+        vec![(1, PermissionOutcome::AllowAlways)]
+    );
+}
+
+#[gpui::test]
+fn a_press_on_a_passkey_step_does_not_answer_the_next_step(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let accounts = || PasskeyStep::Choice {
+        kind: PasskeyChoiceKind::AccountOrSecurityKey,
+        options: vec!["one@example.com".into(), "Security key".into()],
+    };
+    test.send(passkey(tab, 1, accounts()));
+    let option = test
+        .find("passkey-option-0")
+        .expect("the first account")
+        .center();
+    test.start_drag(option, option);
+    test.send(passkey(tab, 2, accounts()));
+    test.end_drag(option);
+    assert_eq!(passkey_answers(test.commands()), vec![]);
 }

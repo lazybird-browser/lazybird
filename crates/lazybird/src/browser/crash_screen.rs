@@ -31,8 +31,11 @@ impl Browser {
         }
         // The bridge withdraws the permission prompts.
         state.hovered_link = None;
+        let passkey_request = state.passkey.as_ref().map(|state| state.prompt().request);
         self.drop_dialog_of_crashed_page(tab, window, cx);
-        self.answer_passkey_prompt(tab, PasskeyAnswer::Nothing, window, cx);
+        if let Some(request) = passkey_request {
+            self.answer_passkey_prompt(tab, request, PasskeyAnswer::Nothing, window, cx);
+        }
         self.page_closed_select_dropdown(tab, cx);
         self.dismiss_page_bubbles_of(tab);
         self.close_screenshot_of(tab, window, cx);

@@ -1,11 +1,13 @@
 //! The card shows one request at a time. Each request belongs to its tab and shows only while the tab shows. Ladybird's
 //! own prompt does the same.
 
+use std::time::Duration;
+
 use gpui::{
-    AnyElement, Context, SharedString, Window, anchored, deferred, div, point, prelude::*, px,
+    AnyElement, Context, SharedString, Task, Window, anchored, deferred, div, point, prelude::*, px,
 };
 use gpui_component::{
-    Icon,
+    Disableable as _, Icon,
     button::{Button, ButtonVariants as _},
 };
 use gpui_kit_assets::IconName;
@@ -17,10 +19,15 @@ use crate::{
 };
 
 const CARD_WIDTH: f32 = 340.;
+/// A prompt ignores clicks for this time after it shows. So a click meant for the page, or for the prompt before it,
+/// cannot answer it.
+const CLICK_DELAY: Duration = Duration::from_millis(500);
 
 pub(in crate::browser) struct PendingPermission {
     prompt: PermissionPrompt,
     device: Option<String>,
+    takes_clicks: bool,
+    _click_delay: Option<Task<()>>,
 }
 
 impl PendingPermission {
@@ -63,9 +70,14 @@ impl Browser {
         let Some(pending) = self.tab_mut(tab).map(|tab| &mut tab.permission_prompts) else {
             return;
         };
-        pending.push(PendingPermission { prompt, device });
+        pending.push(PendingPermission {
+            prompt,
+            device,
+            takes_clicks: false,
+            _click_delay: None,
+        });
         if pending.len() == 1 {
-            self.permission_prompt_shown(tab);
+            self.permission_prompt_shown(tab, cx);
         }
         cx.notify();
     }
@@ -84,26 +96,71 @@ impl Browser {
             .is_some_and(|first| first.prompt.request == request);
         pending.retain(|pending| pending.prompt.request != request);
         if was_first {
-            self.permission_prompt_shown(tab);
+            self.permission_prompt_shown(tab, cx);
         }
         cx.notify();
     }
 
-    pub(in crate::browser) fn permission_prompt_shown(&self, tab: TabId) {
+    pub(in crate::browser) fn permission_prompt_shown(
+        &mut self,
+        tab: TabId,
+        cx: &mut Context<Self>,
+    ) {
         if self.active_tab != Some(tab) {
             return;
         }
-        let request = self
-            .tabs
-            .iter()
-            .find(|candidate| candidate.id == tab)
-            .and_then(|tab| tab.permission_prompts.first())
-            .map(|pending| pending.prompt.request);
-        if let (Some(engine), Some(request)) = (&self.engine, request) {
+        let Some(pending) = self
+            .tab_mut(tab)
+            .and_then(|tab| tab.permission_prompts.first_mut())
+        else {
+            return;
+        };
+        let request = pending.prompt.request;
+        pending.takes_clicks = false;
+        pending._click_delay = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(CLICK_DELAY).await;
+            this.update(cx, |this, cx| {
+                if let Some(pending) = this.shown_permission_prompt(tab, request) {
+                    pending.takes_clicks = true;
+                }
+                cx.notify();
+            })
+            .ok();
+        }));
+        if let Some(engine) = &self.engine {
             engine.permission_prompt_shown(tab, request);
         }
     }
 
+    /// Returns `None` when another request shows in the tab, or none.
+    fn shown_permission_prompt(
+        &mut self,
+        tab: TabId,
+        request: u64,
+    ) -> Option<&mut PendingPermission> {
+        self.tab_mut(tab)?
+            .permission_prompts
+            .first_mut()
+            .filter(|pending| pending.prompt.request == request)
+    }
+
+    fn click_permission_prompt(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        outcome: PermissionOutcome,
+        open_system_settings: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .shown_permission_prompt(tab, request)
+            .is_some_and(|pending| pending.takes_clicks)
+        {
+            self.answer_permission_prompt(tab, outcome, open_system_settings, cx);
+        }
+    }
+
+    /// Answers the prompt that shows in the tab.
     pub(in crate::browser) fn answer_permission_prompt(
         &mut self,
         tab: TabId,
@@ -127,15 +184,18 @@ impl Browser {
                 open_system_settings,
             );
         }
-        self.permission_prompt_shown(tab);
+        self.permission_prompt_shown(tab, cx);
         cx.notify();
     }
 
-    fn choose_permission_device(&mut self, tab: TabId, device: String, cx: &mut Context<Self>) {
-        if let Some(pending) = self
-            .tab_mut(tab)
-            .and_then(|tab| tab.permission_prompts.first_mut())
-        {
+    fn choose_permission_device(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        device: String,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(pending) = self.shown_permission_prompt(tab, request) {
             pending.device = Some(device);
         }
         cx.notify();
@@ -151,6 +211,8 @@ impl Browser {
         let pending = tab.permission_prompts.first()?;
         let tab_id = tab.id;
         let prompt = &pending.prompt;
+        let request = prompt.request;
+        let takes_clicks = pending.takes_clicks;
         let feature = feature_text(prompt.permission);
         let origin = self.page_state.borrow().origin()?;
 
@@ -205,7 +267,7 @@ impl Browser {
                     }))
                     .child(div().truncate().child(label))
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.choose_permission_device(tab_id, id.clone(), cx)
+                        this.choose_permission_device(tab_id, request, id.clone(), cx)
                     }))
             });
             body.push(
@@ -222,6 +284,7 @@ impl Browser {
             let button = Button::new(id)
                 .debug_selector(move || id.into())
                 .label(label)
+                .disabled(!takes_clicks)
                 .w_full();
             if primary {
                 button.primary()
@@ -234,8 +297,9 @@ impl Browser {
             buttons.push(
                 button("permission-settings", "Open Settings", true)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.answer_permission_prompt(
+                        this.click_permission_prompt(
                             tab_id,
+                            request,
                             PermissionOutcome::Dismissed,
                             true,
                             cx,
@@ -246,8 +310,9 @@ impl Browser {
             buttons.push(
                 button("permission-not-now", "Not now", false)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.answer_permission_prompt(
+                        this.click_permission_prompt(
                             tab_id,
+                            request,
                             PermissionOutcome::Dismissed,
                             false,
                             cx,
@@ -270,7 +335,13 @@ impl Browser {
                     true,
                 )
                 .on_click(cx.listener(move |this, _, _, cx| {
-                    this.answer_permission_prompt(tab_id, PermissionOutcome::AllowAlways, false, cx)
+                    this.click_permission_prompt(
+                        tab_id,
+                        request,
+                        PermissionOutcome::AllowAlways,
+                        false,
+                        cx,
+                    )
                 }))
                 .into_any_element(),
             );
@@ -278,8 +349,9 @@ impl Browser {
                 buttons.push(
                     button("permission-allow-once", "Allow this time", false)
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.answer_permission_prompt(
+                            this.click_permission_prompt(
                                 tab_id,
+                                request,
                                 PermissionOutcome::AllowOnce,
                                 false,
                                 cx,
@@ -291,14 +363,21 @@ impl Browser {
             buttons.push(
                 button("permission-block", "Never allow", false)
                     .on_click(cx.listener(move |this, _, _, cx| {
-                        this.answer_permission_prompt(tab_id, PermissionOutcome::Block, false, cx)
+                        this.click_permission_prompt(
+                            tab_id,
+                            request,
+                            PermissionOutcome::Block,
+                            false,
+                            cx,
+                        )
                     }))
                     .into_any_element(),
             );
         }
 
         let card = div()
-            .id("permission-prompt")
+            // A press on one request and a release on the next is no click, since their buttons have different IDs.
+            .id(("permission-prompt", request))
             .debug_selector(|| "permission-prompt".into())
             .occlude()
             .w(px(CARD_WIDTH))
@@ -353,8 +432,9 @@ impl Browser {
                             .hover(|this| this.bg(theme.hover))
                             .child(Icon::new(IconName::X).size(px(14.)))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.answer_permission_prompt(
+                                this.click_permission_prompt(
                                     tab_id,
+                                    request,
                                     PermissionOutcome::Dismissed,
                                     false,
                                     cx,

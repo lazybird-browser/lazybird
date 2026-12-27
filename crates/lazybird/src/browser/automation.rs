@@ -1066,7 +1066,12 @@ impl Browser {
                     (None, Some(pin)) => PasskeyAnswer::Pin(pin.to_owned()),
                     (None, None) => PasskeyAnswer::Nothing,
                 };
-                self.answer_passkey_prompt(tab, answer, window, cx);
+                let request = self
+                    .active_tab()
+                    .and_then(|tab| tab.passkey.as_ref())
+                    .map(|state| state.prompt().request)
+                    .ok_or("no passkey step shows")?;
+                self.answer_passkey_prompt(tab, request, answer, window, cx);
             }
             "permission" => {
                 let outcome = if accept {
