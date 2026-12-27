@@ -7,6 +7,7 @@ set(lazybird_bridge_sources
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DownloadHistory.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/DownloadsPage.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Engine.cpp"
+    "${LAZYBIRD_BRIDGE_SOURCE_DIR}/EnumChecks.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Extensions.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/Omnibox.cpp"
     "${LAZYBIRD_BRIDGE_SOURCE_DIR}/PictureInPicture.cpp"
