@@ -3,13 +3,14 @@
 //! The other tabs close at once.
 //!
 //! Before a window closes or the app quits, the pages ask in the same way, but every tab stays until all of them agree.
+//! While the user answers one page, a page that agreed can load another document. Then it is asked again.
 
 use std::collections::VecDeque;
 
 use gpui::{Context, Window};
 
 use crate::{
-    browser::{Browser, prompts::dialogs::PageDialog},
+    browser::{Browser, Tab, prompts::dialogs::PageDialog},
     engine::{DialogKind, TabId},
     hub::Hub,
 };
@@ -33,6 +34,12 @@ pub(in crate::browser) struct CloseQueue {
     return_to: Option<TabId>,
     /// While this is set, a page that agrees does not close its tab, since a later page can still keep the window.
     leaving: Option<Leaving>,
+}
+
+impl Tab {
+    fn may_have_a_question(&self) -> bool {
+        !self.unloaded && self.crash.is_none()
+    }
 }
 
 impl Browser {
@@ -89,6 +96,39 @@ impl Browser {
         self.ask_next_tab_to_close(window, cx);
     }
 
+    /// The pages of this window agreed that the app quits, but some changed while other windows asked. Those ask again.
+    /// Returns `false` when there are none.
+    pub fn ask_changed_pages_to_quit(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let changed = self.pages_that_changed();
+        if changed.is_empty() {
+            return false;
+        }
+        self.close_queue.leaving = Some(Leaving::Quit);
+        self.close_queue.return_to = self.close_queue.return_to.or(self.active_tab);
+        self.close_queue.waiting = changed;
+        self.ask_next_tab_to_close(window, cx);
+        true
+    }
+
+    pub fn waits_for_a_page_to_agree(&self) -> bool {
+        self.close_queue.asking.is_some()
+    }
+
+    fn pages_that_changed(&self) -> VecDeque<TabId> {
+        let Some(engine) = &self.engine else {
+            return VecDeque::new();
+        };
+        self.tabs
+            .iter()
+            .filter(|tab| tab.may_have_a_question() && !engine.still_agrees_to_close(tab.id))
+            .map(|tab| tab.id)
+            .collect()
+    }
+
     /// The user can quit from another window or another app, and then has to see the question.
     pub(in crate::browser) fn show_window_that_asks(
         &self,
@@ -112,7 +152,7 @@ impl Browser {
         self.tabs
             .iter()
             .find(|candidate| candidate.id == tab)
-            .is_some_and(|tab| !tab.unloaded && tab.crash.is_none())
+            .is_some_and(Tab::may_have_a_question)
             && self
                 .engine
                 .as_ref()
@@ -154,6 +194,13 @@ impl Browser {
             }
         }
         if self.close_queue.asking.is_none() {
+            // The first check of the pages was just now, unless the user had to answer one since.
+            if self.close_queue.leaving.is_some() && self.close_queue.asked.is_some() {
+                self.close_queue.waiting = self.pages_that_changed();
+                if !self.close_queue.waiting.is_empty() {
+                    return self.ask_next_tab_to_close(window, cx);
+                }
+            }
             let done = std::mem::take(&mut self.close_queue);
             if let Some(leaving) = done.leaving {
                 self.leave(leaving, done.return_to, window, cx);

@@ -1288,6 +1288,10 @@ LB_API bool lb_tab_may_ask_before_closing(LbTabId tab, uint32_t timeout_ms);
 // Lets the page ask the user to stay, through `dialog`. The engine answers with `close_answered`. The page's other
 // dialogs do not show until then.
 LB_API void lb_tab_ask_to_close(LbTabId tab);
+// Whether the tab can close without a question to the user: the page has none, or it has the same documents as when it let
+// the user leave. A frame that came later agreed to nothing. Waits up to `timeout_ms` for the engine, and returns true
+// when it does not answer, since the user already chose to leave.
+LB_API bool lb_tab_still_agrees_to_close(LbTabId tab, uint32_t timeout_ms);
 // The engine keeps the back and forward history of a tab of a normal window in the profile under `key`, which is below
 // 2^63, from now on. When lb_tab_create() opens a tab whose key has a kept history, the tab comes back with it. So the
 // shell keeps the key with the tab in its session, and gives it to the tab again before it opens the tab.

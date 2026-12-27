@@ -58,6 +58,7 @@ public:
     void close_to_discard();
     // Lets the page ask the user to stay, and tells the shell whether the tab may close.
     void ask_to_close();
+    bool still_agrees_to_close();
     bool is_discarding() const { return m_discarding; }
     // Whether the tab closes already, or its page asks the user whether to leave it.
     bool has_pending_close() const { return m_closing || m_asking_to_close; }
@@ -199,7 +200,8 @@ private:
     PageFavicon m_favicon;
     bool m_closing { false };
     bool m_asking_to_close { false };
-    bool m_may_close { false };
+    // The documents of the page and its frames when the page let the user close the tab.
+    Vector<Web::HTML::CrossProcessId> m_documents_that_agreed_to_close;
     bool m_is_picture_in_picture { false };
     bool m_discarding { false };
     bool m_has_presented_in_remote_layer { false };

@@ -108,6 +108,8 @@ pub struct Recorder {
     unload_checks: Mutex<HashMap<TabId, UnloadCheck>>,
     /// The tabs whose pages may ask the user to stay.
     tabs_that_ask: Mutex<std::collections::HashSet<TabId>>,
+    /// The tabs whose pages changed after they let the user leave.
+    changed_tabs: Mutex<std::collections::HashSet<TabId>>,
 }
 
 #[cfg(test)]
@@ -127,6 +129,15 @@ impl Recorder {
 
     pub fn set_asks_before_closing(&self, tab: TabId) {
         self.tabs_that_ask.lock().insert(tab);
+    }
+
+    pub fn set_still_agrees_to_close(&self, tab: TabId, agrees: bool) {
+        let mut changed_tabs = self.changed_tabs.lock();
+        if agrees {
+            changed_tabs.remove(&tab);
+        } else {
+            changed_tabs.insert(tab);
+        }
     }
 }
 
@@ -272,6 +283,7 @@ impl Engine {
             frames: Mutex::default(),
             unload_checks: Mutex::default(),
             tabs_that_ask: Mutex::default(),
+            changed_tabs: Default::default(),
         });
         (
             Self {
@@ -405,6 +417,16 @@ impl Engine {
             Backend::Ladybird(_) => sys::lb_tab_may_ask_before_closing(tab, CLOSE_CHECK_TIMEOUT_MS),
             #[cfg(test)]
             Backend::Recorder(recorder) => recorder.tabs_that_ask.lock().contains(&tab),
+        }
+    }
+
+    /// Waits briefly for the engine to say whether the page of the tab let the user leave and did not change since, or has
+    /// nothing to ask. Without an answer, it did.
+    pub fn still_agrees_to_close(&self, tab: TabId) -> bool {
+        match &self.backend {
+            Backend::Ladybird(_) => sys::lb_tab_still_agrees_to_close(tab, CLOSE_CHECK_TIMEOUT_MS),
+            #[cfg(test)]
+            Backend::Recorder(recorder) => !recorder.changed_tabs.lock().contains(&tab),
         }
     }
 

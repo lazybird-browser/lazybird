@@ -47,6 +47,8 @@ struct BrowserWindow {
 struct QuitRequest {
     asked: Vec<WindowId>,
     asking: Option<WindowId>,
+    /// A page asked the user, so the pages that agreed before had the time to change.
+    user_was_asked: bool,
     quit: Box<dyn FnOnce(&mut App)>,
 }
 
@@ -639,6 +641,7 @@ impl Hub {
                 let request = hub.quit_request.get_or_insert_with(|| QuitRequest {
                     asked: Vec::new(),
                     asking: None,
+                    user_was_asked: false,
                     quit: Box::new(|_| {}),
                 });
                 request.quit = Box::new(quit);
@@ -665,21 +668,53 @@ impl Hub {
         });
         if let Some(window) = next {
             Self::ask_window_to_quit(window, cx);
-        } else if let Some(request) = cx.global_mut::<Self>().quit_request.take() {
+        } else if !Self::ask_changed_pages_to_quit(cx)
+            && let Some(request) = cx.global_mut::<Self>().quit_request.take()
+        {
             (request.quit)(cx);
         }
     }
 
+    /// Returns whether a window asks again, which then answers with [`Hub::window_answered_quit`].
+    fn ask_changed_pages_to_quit(cx: &mut App) -> bool {
+        let hub = Self::global(cx);
+        if !hub
+            .quit_request
+            .as_ref()
+            .is_some_and(|request| request.user_was_asked)
+        {
+            return false;
+        }
+        for window in hub.window_ids() {
+            let asks = Self::global(cx).handle_of(window).is_some_and(|handle| {
+                handle
+                    .update(cx, |browser, window, cx| {
+                        browser.ask_changed_pages_to_quit(window, cx)
+                    })
+                    .unwrap_or(false)
+            });
+            if asks {
+                if let Some(request) = &mut cx.global_mut::<Self>().quit_request {
+                    request.asking = Some(window);
+                }
+                return true;
+            }
+        }
+        false
+    }
+
     fn ask_window_to_quit(window: WindowId, cx: &mut App) {
-        let asked = Self::global(cx).handle_of(window).is_some_and(|handle| {
+        let asked = Self::global(cx).handle_of(window).and_then(|handle| {
             handle
                 .update(cx, |browser, window, cx| {
-                    browser.ask_to_leave(Leaving::Quit, window, cx)
+                    browser.ask_to_leave(Leaving::Quit, window, cx);
+                    browser.waits_for_a_page_to_agree()
                 })
-                .is_ok()
+                .ok()
         });
-        if !asked {
-            Self::window_answered_quit(window, true, cx);
+        match (asked, &mut cx.global_mut::<Self>().quit_request) {
+            (Some(waits), Some(request)) => request.user_was_asked |= waits,
+            _ => Self::window_answered_quit(window, true, cx),
         }
     }
 

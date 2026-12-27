@@ -430,6 +430,14 @@ void lb_tab_ask_to_close(LbTabId tab_id)
     });
 }
 
+bool lb_tab_still_agrees_to_close(LbTabId tab_id, uint32_t timeout_ms)
+{
+    return ask_engine<bool>(timeout_ms, [tab_id](Lazybird::Engine& engine) {
+        auto* view = engine.find_tab(tab_id);
+        return !view || !view->needs_beforeunload_check() || view->still_agrees_to_close();
+    }).value_or(true);
+}
+
 void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length)
 {
     run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Lazybird::Engine& engine) {

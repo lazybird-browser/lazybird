@@ -642,7 +642,7 @@ void View::close()
         return;
     m_closing = true;
     // The page already had its beforeunload event when it let the user close the tab.
-    if (m_may_close)
+    if (still_agrees_to_close())
         force_close();
     else
         request_close();
@@ -653,12 +653,17 @@ void View::close()
 void View::ask_to_close()
 {
     m_asking_to_close = true;
-    request_close_preflight([this](bool may_close) {
+    request_close_preflight([this, documents = traversable().active_document_ids()](bool may_close) mutable {
         m_asking_to_close = false;
-        m_may_close = may_close;
+        m_documents_that_agreed_to_close = may_close ? move(documents) : Vector<Web::HTML::CrossProcessId> {};
         auto const& callbacks = m_engine.callbacks();
         callbacks.close_answered(callbacks.context, m_tab_id, may_close);
     });
+}
+
+bool View::still_agrees_to_close()
+{
+    return !m_documents_that_agreed_to_close.is_empty() && m_documents_that_agreed_to_close == traversable().active_document_ids();
 }
 
 void View::close_to_discard()

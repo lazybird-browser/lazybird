@@ -478,12 +478,46 @@ fn a_page_with_a_draft_asks_before_its_tab_closes() {
 /// Opens a page with typed text, which asks the user to stay, after another page.
 fn browser_with_a_draft(pages: &Pages) -> Browser {
     let mut browser = Browser::start(&[pages.url("/other.html"), pages.url("/draft.html")]);
+    write_a_draft(&mut browser);
+    browser
+}
+
+fn write_a_draft(browser: &mut Browser) {
+    browser.wait_for_eval("document.querySelector('#field')?.id", json!("field"));
     let field = browser.page_rect("#field").center();
     browser.mouse("click", field, json!({}));
     browser.wait_for_eval("document.activeElement.id", json!("field"));
     browser.request(json!({ "op": "type", "text": "Dear" }));
     browser.wait_for_eval("document.querySelector('#field').value", json!("Dear"));
-    browser
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_with_a_new_frame_asks_again_before_the_browser_quits() {
+    let pages = Pages::serve(&[("/draft.html", DRAFT)]);
+    let mut browser = Browser::start(&[pages.url("/draft.html"), pages.url("/draft.html?2")]);
+    write_a_draft(&mut browser);
+    browser.action("lazybird::NextTab");
+    write_a_draft(&mut browser);
+
+    let asks = |state: &serde_json::Value| state["dialog"]["kind"] == "BeforeUnload";
+    browser.action("lazybird::Quit");
+    let first = browser.wait_for("the first question", asks)["active_tab"].clone();
+    browser.answer("dialog", json!({ "accept": true }));
+    browser.wait_for("the second question", |state| {
+        asks(state) && state["active_tab"] != first
+    });
+    browser.request(json!({
+        "op": "eval",
+        "tab": first,
+        "script": "document.body.append(document.createElement('iframe')), frames.length",
+    }));
+    browser.answer("dialog", json!({ "accept": true }));
+    browser.wait_for("the page with the new frame to ask again", |state| {
+        asks(state) && state["active_tab"] == first
+    });
+    browser.answer("dialog", json!({ "accept": true }));
+    browser.wait_for_end();
 }
 
 #[test]

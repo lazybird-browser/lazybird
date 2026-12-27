@@ -1186,6 +1186,7 @@ unsafe extern "C" {
     pub safe fn lb_tab_unload(tab: LbTabId);
     pub safe fn lb_tab_may_ask_before_closing(tab: LbTabId, timeout_ms: u32) -> bool;
     pub safe fn lb_tab_ask_to_close(tab: LbTabId);
+    pub safe fn lb_tab_still_agrees_to_close(tab: LbTabId, timeout_ms: u32) -> bool;
     pub safe fn lb_tab_unload_check(tab: LbTabId, timeout_ms: u32) -> i64;
     pub safe fn lb_tab_set_focused(tab: LbTabId, focused: bool);
     pub safe fn lb_engine_set_split_tab(window: LbWindowId, tab: LbTabId);

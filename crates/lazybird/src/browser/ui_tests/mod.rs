@@ -195,6 +195,11 @@ impl BrowserTest {
         self.recorder.set_asks_before_closing(tab);
     }
 
+    /// Whether the page of the tab is as it was when it let the user leave, which it is without this call.
+    pub fn set_still_agrees_to_close(&self, tab: TabId, agrees: bool) {
+        self.recorder.set_still_agrees_to_close(tab, agrees);
+    }
+
     /// The user presses the close button of the window.
     pub fn press_close_button(&mut self) {
         if self.cx.simulate_close() {

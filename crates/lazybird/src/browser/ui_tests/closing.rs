@@ -183,6 +183,66 @@ fn a_window_closes_after_every_page_agreed(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_page_that_changed_after_it_agreed_asks_again_before_the_window_closes(
+    cx: &mut TestAppContext,
+) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    test.open_other_window("https://example.com/other", Privacy::Normal);
+    let tabs = test.tabs();
+    test.set_asks_before_closing(tabs[0]);
+    test.set_asks_before_closing(tabs[1]);
+    test.commands();
+
+    test.press_close_button();
+    test.send(answer(tabs[0], true));
+    assert_eq!(asked_and_closed(&mut test), (tabs.clone(), vec![]));
+    test.set_still_agrees_to_close(tabs[0], false);
+    test.send(answer(tabs[1], true));
+    assert_eq!(asked_and_closed(&mut test), (vec![tabs[0]], vec![]));
+    assert_eq!(test.active_tab(), tabs[0]);
+
+    test.set_still_agrees_to_close(tabs[0], true);
+    test.send(answer(tabs[0], true));
+    assert_eq!(asked_and_closed(&mut test), (vec![], tabs));
+    assert_eq!(test.windows().len(), 1);
+}
+
+#[gpui::test]
+fn a_page_that_changed_after_it_agreed_asks_again_before_the_app_quits(cx: &mut TestAppContext) {
+    let quit = watch_quit(cx);
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let other_window = test.open_other_window("https://example.com/other", Privacy::Normal);
+    let tab = test.active_tab();
+    let other = test.tabs_of(other_window)[0];
+    test.set_asks_before_closing(tab);
+    test.set_asks_before_closing(other);
+    test.commands();
+
+    test.keys("secondary-q");
+    let first = asked_and_closed(&mut test).0[0];
+    let second = if first == tab { other } else { tab };
+    test.send(answer(first, true));
+    test.set_still_agrees_to_close(first, false);
+    test.send(answer(second, true));
+    assert!(!quit.get());
+    assert_eq!(
+        asked_and_closed(&mut test),
+        (vec![second, first], vec![]),
+        "only the page that changed asks again"
+    );
+
+    test.send(answer(first, false));
+    assert!(!quit.get());
+    assert_eq!(asked_and_closed(&mut test), (vec![], vec![]));
+
+    test.set_still_agrees_to_close(first, true);
+    test.keys("secondary-q");
+    test.send(answer(first, true));
+    test.send(answer(second, true));
+    assert!(quit.get());
+}
+
+#[gpui::test]
 fn a_window_without_drafts_closes_at_once(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.open_other_window("https://example.com/other", Privacy::Normal);
