@@ -6,6 +6,7 @@
  */
 
 #include <AK/Utf8View.h>
+#include <LibIPC/Limits.h>
 #include <LibWebCommon/Page/DragEvent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
@@ -89,6 +90,10 @@ void View::handle_mouse_event(LbMouseEvent const& shell_event)
 
 void View::handle_drag_event(LbDragEventType type, float x, float y, u32 modifiers, Vector<ByteString> const& paths)
 {
+    // The page gets every file as an attachment of one message. A message with more of them ends the page's process.
+    if (paths.size() > IPC::MAX_MESSAGE_FD_COUNT)
+        return;
+
     Web::DragEvent event {};
     switch (type) {
     case LB_DRAG_ENTER:

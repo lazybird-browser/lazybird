@@ -129,6 +129,27 @@ fn files_dropped_over_the_native_page_view_reach_the_page() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_drop_of_too_many_files_leaves_the_page_running() {
+    let files = tempfile::tempdir().expect("a directory for the dropped file");
+    let file = files.path().join("first.txt");
+    std::fs::write(&file, "hello").expect("the file is written");
+    let pages = Pages::serve(&[("/drop.html", DROP_ZONE)]);
+    let mut browser = Browser::start(&[pages.url("/drop.html")]);
+    let zone = browser.page_rect("#zone").center();
+    // One message carries up to 16,000 files.
+    for count in [16_001, 1] {
+        browser.request(json!({
+            "op": "drop_files", "x": zone.0, "y": zone.1, "paths": vec![&file; count],
+        }));
+    }
+    let state = browser.wait_for("the page to read the one file, or to crash", |state| {
+        state["tabs"][0]["title"] == "first.txt: hello" || !state["tabs"][0]["crash"].is_null()
+    });
+    assert!(state["tabs"][0]["crash"].is_null());
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn a_file_dropped_on_the_new_tab_page_opens_in_its_tab() {
     let files = tempfile::tempdir().expect("a directory for the dropped file");
     let file = files.path().join("dropped.html");
