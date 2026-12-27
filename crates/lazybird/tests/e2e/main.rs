@@ -18,6 +18,8 @@ mod input;
 // Only macOS has a dictionary to look words up in.
 #[cfg(target_os = "macos")]
 mod look_up;
+// Only macOS has the Now Playing controls that the test reads.
+#[cfg(target_os = "macos")]
 mod media;
 mod menus;
 mod notifications;

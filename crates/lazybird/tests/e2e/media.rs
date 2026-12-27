@@ -22,7 +22,6 @@ document.getElementById('play').onclick = () => audio.play().then(() => document
 </script>"#;
 
 #[test]
-#[cfg(target_os = "macos")]
 #[ignore = "needs the Ladybird build and a window session"]
 fn playing_media_shows_in_the_systems_media_controls() {
     let pages = Pages::serve(&[("/song.html", SONG)]);

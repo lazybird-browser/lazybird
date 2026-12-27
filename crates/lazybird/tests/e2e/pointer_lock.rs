@@ -1,6 +1,6 @@
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::support::{Browser, Frames, Pages};
+use crate::support::{Browser, Pages};
 
 const GAME: &str = r#"<!doctype html><title>game</title>
 <canvas id=canvas width=300 height=200 style="background: teal"></canvas>
@@ -21,14 +21,16 @@ document.addEventListener('keydown', event => {
 function locked() { return document.pointerLockElement ? document.pointerLockElement.id : null; }
 </script>"#;
 
-fn notice(state: &Value) -> Option<&str> {
-    state["pointer_lock"]["notice"].as_str()
-}
-
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs the Ladybird build and a window session, and hides the cursor while the page holds it"]
 fn a_click_locks_the_pointer_and_escape_gives_it_back() {
+    use crate::support::Frames;
+
+    fn notice(state: &serde_json::Value) -> Option<&str> {
+        state["pointer_lock"]["notice"].as_str()
+    }
+
     let pages = Pages::serve(&[("/game.html", GAME)]);
     let mut browser = Browser::start_with(&[pages.url("/game.html")], Frames::Remote);
     browser.request(json!({ "op": "activate" }));
