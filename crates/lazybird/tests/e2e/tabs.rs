@@ -274,13 +274,41 @@ fn a_link_from_another_app_opens_a_window_when_only_a_private_one_is_left() {
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn a_cookie_set_just_before_quitting_is_kept() {
+    keeps_a_cookie_set_just_before(Browser::quit);
+}
+
+/// Quits the browser as the Dock and a logout do.
+#[cfg(target_os = "macos")]
+fn quit_as_macos_does(browser: Browser) {
+    let script = format!(
+        "ObjC.import('AppKit');
+         $.NSRunningApplication.runningApplicationWithProcessIdentifier({}).terminate",
+        browser.pid()
+    );
+    let status = std::process::Command::new("osascript")
+        .args(["-l", "JavaScript", "-e", &script])
+        .stdout(std::process::Stdio::null())
+        .status()
+        .expect("osascript runs");
+    assert!(status.success());
+    browser.wait_for_end();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_cookie_set_just_before_macos_quits_the_browser_is_kept() {
+    keeps_a_cookie_set_just_before(quit_as_macos_does);
+}
+
+fn keeps_a_cookie_set_just_before(quit: impl Fn(Browser)) {
     let pages = Pages::serve(&[("/first.html", PAGE)]);
     let profile = tempfile::tempdir().expect("a directory for the profile");
     let url = pages.url("/first.html");
     let mut browser = Browser::start_in_profile(std::slice::from_ref(&url), profile.path());
     browser.eval("document.cookie = 'login=kept; max-age=86400; path=/'; 'ok'");
     browser.wait_for_eval("document.cookie", json!("login=kept"));
-    browser.quit();
+    quit(browser);
 
     let mut browser = Browser::start_in_profile(&[url], profile.path());
     browser.wait_for_eval("document.cookie", json!("login=kept"));
@@ -431,9 +459,16 @@ fn browser_with_a_draft(pages: &Pages) -> Browser {
     browser
 }
 
-fn stays_then_quits(mut browser: Browser, ask_to_quit: impl Fn(&mut Browser)) {
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_with_a_draft_asks_before_the_browser_quits() {
+    let pages = Pages::serve(&[
+        ("/draft.html", DRAFT),
+        ("/other.html", "<title>other</title>"),
+    ]);
+    let mut browser = browser_with_a_draft(&pages);
     for stays in [true, false] {
-        ask_to_quit(&mut browser);
+        browser.action("lazybird::Quit");
         browser.wait_for("the question", |state| {
             state["dialog"]["kind"] == "BeforeUnload"
         });
@@ -444,48 +479,5 @@ fn stays_then_quits(mut browser: Browser, ask_to_quit: impl Fn(&mut Browser)) {
         }
     }
     browser.answer("dialog", json!({ "accept": true }));
-    browser.wait_for_end();
-}
-
-#[test]
-#[ignore = "needs the Ladybird build and a window session"]
-fn a_page_with_a_draft_asks_before_the_browser_quits() {
-    let pages = Pages::serve(&[
-        ("/draft.html", DRAFT),
-        ("/other.html", "<title>other</title>"),
-    ]);
-    stays_then_quits(browser_with_a_draft(&pages), |browser| {
-        browser.action("lazybird::Quit")
-    });
-}
-
-/// Asks the browser to quit as the Dock and a logout do.
-#[cfg(target_os = "macos")]
-fn ask_to_quit_as_macos_does(browser: &mut Browser) {
-    let script = format!(
-        "ObjC.import('AppKit');
-         $.NSRunningApplication.runningApplicationWithProcessIdentifier({}).terminate",
-        browser.pid()
-    );
-    let status = std::process::Command::new("osascript")
-        .args(["-l", "JavaScript", "-e", &script])
-        .stdout(std::process::Stdio::null())
-        .status()
-        .expect("osascript runs");
-    assert!(status.success());
-}
-
-#[cfg(target_os = "macos")]
-#[test]
-#[ignore = "needs the Ladybird build and a window session"]
-fn a_page_with_a_draft_asks_before_macos_quits_the_browser() {
-    let pages = Pages::serve(&[
-        ("/draft.html", DRAFT),
-        ("/other.html", "<title>other</title>"),
-    ]);
-    stays_then_quits(browser_with_a_draft(&pages), ask_to_quit_as_macos_does);
-
-    let mut browser = Browser::start(&[pages.url("/other.html")]);
-    ask_to_quit_as_macos_does(&mut browser);
     browser.wait_for_end();
 }

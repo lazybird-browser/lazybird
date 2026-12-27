@@ -30,7 +30,6 @@ std::cfg_select! {
         mod floating_window;
         mod native_menu;
         mod page_view;
-        mod quit_requests;
         mod resize_sync;
         mod sparkle;
     }
@@ -45,8 +44,6 @@ std::cfg_select! {
         mod native_menu;
         #[path = "page_view_unavailable.rs"]
         mod page_view;
-        #[path = "quit_requests_unavailable.rs"]
-        mod quit_requests;
         #[path = "resize_sync_unavailable.rs"]
         mod resize_sync;
         #[path = "sparkle_unavailable.rs"]
@@ -91,7 +88,6 @@ fn main() {
         init_app(cx);
         browser::Automation::start(cx);
         hub::Hub::init(startup_urls, cx);
-        quit_requests::handle(cx);
         cx.spawn(async move |cx| {
             use futures::StreamExt as _;
             while let Some(urls) = urls_to_open.next().await {

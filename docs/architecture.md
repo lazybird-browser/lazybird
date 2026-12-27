@@ -131,6 +131,9 @@ Private windows leave nothing in the profile.
   when its page or tab closes, and the files chosen then go nowhere, since GPUI can't close it. On
   macOS, choosing a Finder alias gives the page the alias file, not the file it points to, since
   GPUI turns off `resolvesAliases`. Nobody has asked GPUI for the last two yet.
+- On macOS, the Dock's Quit, a logout and a shutdown quit without asking the pages, so a page can't
+  warn about unsaved changes, as it does for the Quit command and a closed window. GPUI has no hook
+  to refuse these ([GPUI discussion #455](https://github.com/zed-industries/gpui/discussions/455)).
 - Find doesn't reach frames of other sites.
 - Clearing the download history in about:settings leaves the downloads of earlier runs: Ladybird
   doesn't tell its UI that it cleared it.
