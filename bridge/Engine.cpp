@@ -1223,6 +1223,13 @@ void Engine::did_start()
         if (!tab.has_value())
             return;
         auto successor = successor_view_id.has_value() ? tab_of_view(*successor_view_id) : Optional<LbTabId> {};
+        // Ladybird names an unloaded tab by the view that it had, whose ID is also the ID of the tab's kept state.
+        if (successor_view_id.has_value() && !successor.has_value()) {
+            for (auto const& [discarded_tab, discarded] : m_discarded_tabs) {
+                if (discarded.state_id == *successor_view_id)
+                    successor = discarded_tab;
+            }
+        }
         m_callbacks.tab_successor_changed(m_callbacks.context, *tab, successor.value_or(0));
     });
     WebView::ExtensionIdle::set_ui([](Function<void(IPC::ReplyOr<u64>)> on_reply) {

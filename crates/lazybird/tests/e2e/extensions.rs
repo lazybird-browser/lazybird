@@ -534,6 +534,88 @@ fn an_extension_hears_that_the_user_is_idle() {
     });
 }
 
+/// The first click on the button opens three tabs behind the clicked one, and makes the second of them its successor and
+/// the third the successor of the second. The next click closes the second, which leaves the third to the clicked tab.
+const SUCCESSION_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Succession Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "succession-test@lazybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Succession Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const say = text => browser.browserAction.setBadgeText({ text });
+let second;
+browser.browserAction.onClicked.addListener(async tab => {
+  try {
+    if (second) {
+      await browser.tabs.remove(second);
+      return say("closed");
+    }
+    const url = tab.url.replace("one", "two");
+    // The tabs of a site unload together, so the last one is of another site.
+    const other = url.replace("localhost", "127.0.0.1");
+    for (const [i, page] of [url, url, other].entries())
+      await browser.tabs.create({ url: page, active: false, index: i + 1 });
+    const tabs = await browser.tabs.query({});
+    const at = index => tabs.find(tab => tab.index === index).id;
+    second = at(2);
+    await browser.tabs.update(tab.id, { successorTabId: second });
+    await browser.tabs.update(second, { successorTabId: at(3) });
+    say("chosen");
+  } catch (error) {
+    say("!" + error);
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_unloaded_tab_that_an_extension_chose_shows_when_the_active_tab_closes() {
+    let extension = extension_directory(SUCCESSION_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "succession-test@lazybird.org"
+            && state["tabs"][0]["title"] == "one"
+    });
+    let click = json!({ "op": "extension_button", "extension": "succession-test@lazybird.org" });
+    browser.request(click.clone());
+    let state = browser.wait_for("the extension to choose the tabs", |state| {
+        badge(state) == "chosen" && state["tabs"][3]["title"] == "two"
+    });
+    let last = state["tabs"][3]["id"].clone();
+
+    browser.action("lazybird::PreviousTab");
+    browser.wait_for("the last tab to show", |state| state["active_tab"] == last);
+    browser.request(json!({ "op": "tab_menu" }));
+    browser.request(json!({ "op": "menu", "item": "Unload Tab" }));
+    browser.wait_for("the last tab to unload", |state| {
+        state["tabs"][3]["unloaded"] == true
+    });
+    while browser.state()["active_tab"] != state["active_tab"] {
+        browser.action("lazybird::PreviousTab");
+    }
+
+    browser.request(click);
+    browser.wait_for("the extension to close the second tab", |state| {
+        badge(state) == "closed" && state["tabs"].as_array().map(Vec::len) == Some(3)
+    });
+    browser.action("lazybird::CloseTab");
+    let state = browser.wait_for("the first tab to close", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+    });
+    assert_eq!(state["active_tab"], last);
+}
+
 /// A click on the button unloads the other tabs, and then the badge says how many tabs the extension sees unloaded.
 const DISCARDING_EXTENSION: &[(&str, &str)] = &[
     (
