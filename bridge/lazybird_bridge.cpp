@@ -304,6 +304,7 @@ void lb_window_report(LbWindowId window, LbWindowReport const* report)
         .tabs = {},
         .current_index = {},
         .moved_tab = {},
+        .title_preface = String::from_utf8_with_replacement_character({ report->title_preface.characters, report->title_preface.length }),
     };
     copy.tabs.append(report->tabs, report->tab_count);
     if (report->has_current_tab && report->current_tab_index < report->tab_count)

@@ -373,6 +373,8 @@ pub struct Browser {
     window_report: Option<crate::engine::WindowReport>,
     /// The tab that the user moved since the last report.
     moved_tab: Option<TabId>,
+    /// What an extension put before the page's title in the window's title.
+    title_preface: String,
     /// The extension's request that opened the window. The window answers it with its first report.
     open_request: Option<u64>,
     /// The extensions' requests to close the window. The window answers them as it closes.
@@ -588,6 +590,7 @@ impl Browser {
             previous_active_tabs: Vec::new(),
             window_report: None,
             moved_tab: None,
+            title_preface: String::new(),
             open_request: None,
             close_requests: Vec::new(),
             downloads,
@@ -964,6 +967,7 @@ impl Render for Browser {
             .map(|tab| self.shown_tab_title(tab).to_string())
             .filter(|title| !title.is_empty())
             .unwrap_or_else(|| "Lazybird".into());
+        let title = format!("{}{title}", self.title_preface);
         match self.privacy {
             Privacy::Normal => window.set_window_title(&title),
             Privacy::Private => window.set_window_title(&format!("{title} — Private Browsing")),

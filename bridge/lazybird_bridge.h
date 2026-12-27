@@ -816,6 +816,9 @@ typedef struct {
     bool draw_attention;
     // Whether the new window is a private one.
     bool is_private;
+    // The text before the page's title in the title of the window.
+    bool has_title_preface;
+    LbString title_preface;
 } LbWindowRequest;
 
 typedef enum {
@@ -1242,6 +1245,8 @@ typedef struct {
     // The tab that the user moved, when a move made this report, as the order alone cannot always tell which tab moved.
     // 0 for none.
     LbTabId moved_tab;
+    // What an extension put before the page's title in the title of the window.
+    LbString title_preface;
 } LbWindowReport;
 
 // Extensions see the window as the report says, from then on. A tab that has no page in the engine, as a tab that it

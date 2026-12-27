@@ -415,8 +415,12 @@ pub(super) fn run(shared: &Shared, command: Command) {
                 has_current_tab: report.current_tab.is_some(),
                 current_tab_index: report.current_tab.unwrap_or_default() as u32,
                 moved_tab: report.moved_tab.unwrap_or_default(),
+                title_preface: sys::LbString {
+                    characters: report.title_preface.as_ptr().cast(),
+                    length: report.title_preface.len(),
+                },
             };
-            // SAFETY: The report and its tabs are valid for the call. The call copies them.
+            // SAFETY: The report, its tabs and its text are valid for the call. The call copies them.
             unsafe { sys::lb_window_report(window, &sys_report) };
         }
         Command::WindowRequestDone { request, result } => {

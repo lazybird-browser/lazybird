@@ -152,6 +152,8 @@ pub struct WindowReport {
     pub current_tab: Option<usize>,
     /// The tab that the user moved, when a move made this report.
     pub moved_tab: Option<TabId>,
+    /// What an extension put before the page's title in the window's title.
+    pub title_preface: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -45,6 +45,10 @@ pub(super) unsafe extern "C" fn on_window_request(
         top: request.has_top.then_some(request.top),
         width: request.has_width.then_some(request.width),
         height: request.has_height.then_some(request.height),
+        title_preface: request
+            .has_title_preface
+            // SAFETY: As above.
+            .then(|| unsafe { lb_string(request.title_preface) }.unwrap_or_default()),
     };
     let kind = match request.kind {
         sys::LB_WINDOW_REQUEST_MOVE_TABS => WindowRequestKind::MoveTabs(

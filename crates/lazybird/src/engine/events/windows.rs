@@ -41,7 +41,7 @@ pub struct TabMove {
 }
 
 /// What a request changes of a window. What it leaves `None` stays as it is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct WindowChange {
     pub focused: Option<bool>,
     pub state: Option<RequestedWindowState>,
@@ -50,6 +50,8 @@ pub struct WindowChange {
     pub top: Option<i32>,
     pub width: Option<i32>,
     pub height: Option<i32>,
+    /// The text before the page's title in the window's title.
+    pub title_preface: Option<String>,
 }
 
 impl WindowChange {

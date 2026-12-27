@@ -129,6 +129,8 @@ pub struct LbWindowRequest {
     pub height: i32,
     pub draw_attention: bool,
     pub is_private: bool,
+    pub has_title_preface: bool,
+    pub title_preface: LbString,
 }
 
 #[repr(C)]
@@ -146,6 +148,7 @@ pub struct LbWindowReport {
     pub has_current_tab: bool,
     pub current_tab_index: u32,
     pub moved_tab: LbTabId,
+    pub title_preface: LbString,
 }
 
 #[repr(C)]

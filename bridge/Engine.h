@@ -35,6 +35,7 @@ struct ShellWindowReport {
     Vector<LbTabId> tabs;
     Optional<u32> current_index;
     Optional<LbTabId> moved_tab;
+    String title_preface;
 };
 
 enum class ClosedTabHistory {

@@ -359,6 +359,7 @@ fn an_extension_opens_a_window_with_pages(cx: &mut TestAppContext) {
             change: WindowChange {
                 width: Some(700),
                 height: Some(500),
+                title_preface: Some("[Work] ".into()),
                 ..Default::default()
             },
             private: false,
@@ -385,7 +386,38 @@ fn an_extension_opens_a_window_with_pages(cx: &mut TestAppContext) {
         })
         .expect("the window reports");
     assert_eq!((report.bounds.2, report.bounds.3), (700, 500));
+    assert_eq!(report.title_preface, "[Work] ");
     assert_eq!(answers(&commands), [(1, Ok(Some(opened)))]);
+}
+
+#[gpui::test]
+fn an_extension_puts_text_before_the_title_of_a_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let (window, tab) = (test.window_id(), test.active_tab());
+    test.load(tab, "https://example.com", "Example");
+    test.commands();
+    let change = |title_preface: Option<&str>| WindowRequestKind::ChangeWindow {
+        window,
+        change: WindowChange {
+            title_preface: title_preface.map(Into::into),
+            ..Default::default()
+        },
+        draw_attention: false,
+    };
+    test.request(1, change(Some("[Work] ")));
+    assert_eq!(test.window_title().as_deref(), Some("[Work] Example"));
+    let commands = test.commands();
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::ReportWindow { report, .. } if report.title_preface == "[Work] "
+    )));
+    assert!(last_report_of(&commands, window) < Some(answer_position(&commands, 1)));
+
+    // A change of something else keeps the text, and an empty text takes it away.
+    test.request(2, change(None));
+    assert_eq!(test.window_title().as_deref(), Some("[Work] Example"));
+    test.request(3, change(Some("")));
+    assert_eq!(test.window_title().as_deref(), Some("Example"));
 }
 
 #[gpui::test]

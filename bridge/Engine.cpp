@@ -467,6 +467,7 @@ void Engine::report_window(LbWindowId window_id, ShellWindowReport const& shell_
         .is_focused = shell_report.is_focused,
         .is_closing = shell_report.is_closing,
         .bounds = shell_report.bounds,
+        .title_preface = shell_report.title_preface,
         .view_ids = {},
         .current_index = shell_report.current_index,
         .moved_view_id = {},

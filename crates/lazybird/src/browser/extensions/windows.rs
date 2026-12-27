@@ -208,7 +208,11 @@ fn change_window(
 ) -> RequestResult {
     let handle = Hub::global(cx).window(window_id).ok_or_else(window_gone)?;
     handle
-        .update(cx, |_, window, _| {
+        .update(cx, |browser, window, cx| {
+            if let Some(preface) = change.title_preface.clone() {
+                browser.title_preface = preface;
+                cx.notify();
+            }
             if let Some(state) = change.state {
                 set_window_state(window, state);
             }
@@ -274,8 +278,10 @@ pub fn set_window_state(window: &mut Window, state: RequestedWindowState) {
 }
 
 impl Browser {
-    pub(crate) fn answer_with_first_report(&mut self, request: Option<u64>) {
-        self.open_request = request;
+    /// The window answers the request with its first report.
+    pub(crate) fn opens_for_request(&mut self, request: u64, title_preface: Option<String>) {
+        self.open_request = Some(request);
+        self.title_preface = title_preface.unwrap_or_default();
     }
 
     /// Moves the tab to where it ends up at `index`. A pinned tab stays among the pinned tabs, and another tab after

@@ -350,11 +350,15 @@ impl Hub {
             focus,
             ..window_options(bounds)
         };
-        let request_id = request.as_ref().map(|request| request.id);
+        let request_id_and_preface = request
+            .as_ref()
+            .map(|request| (request.id, request.change.title_preface.clone()));
         let opened = cx.open_window(options, move |window, cx| {
             cx.new(|cx| {
                 let mut browser = Browser::new(id, contents, privacy, window, cx);
-                browser.answer_with_first_report(request_id);
+                if let Some((request_id, title_preface)) = request_id_and_preface {
+                    browser.opens_for_request(request_id, title_preface);
+                }
                 browser
             })
         });

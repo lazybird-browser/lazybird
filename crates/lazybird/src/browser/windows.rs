@@ -640,6 +640,7 @@ impl Browser {
             tabs: self.tabs.iter().map(|tab| tab.id).collect(),
             current_tab: self.active_tab.and_then(|tab| self.tab_index(tab)),
             moved_tab: self.moved_tab.take(),
+            title_preface: self.title_preface.clone(),
         };
         // Only the report that a move makes names the moved tab. So the last report is kept without it.
         let kept = WindowReport {

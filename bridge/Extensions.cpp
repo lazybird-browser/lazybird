@@ -498,6 +498,7 @@ void Engine::window_requested(WebView::WindowRequest const& request, WebView::Ex
     for (auto const& url : urls)
         lb_urls.append({ url.characters(), url.length() });
 
+    auto title_preface = request.title_preface.value_or({}).to_byte_string();
     LbWindowRequest lb_request {
         .id = request_id,
         .kind = to_underlying(request.kind),
@@ -522,6 +523,8 @@ void Engine::window_requested(WebView::WindowRequest const& request, WebView::Ex
         .height = request.height.value_or(0),
         .draw_attention = request.draw_attention,
         .is_private = request.is_private,
+        .has_title_preface = request.title_preface.has_value(),
+        .title_preface = { title_preface.characters(), title_preface.length() },
     };
     m_callbacks.window_request(m_callbacks.context, &lb_request);
 }

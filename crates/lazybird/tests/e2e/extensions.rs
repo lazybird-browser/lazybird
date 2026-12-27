@@ -378,6 +378,54 @@ fn the_tab_that_an_extension_chose_shows_when_the_active_tab_closes() {
     assert_eq!(state["active_tab"], last);
 }
 
+/// A click on the button puts text before the title of the window, and then the badge says whether
+/// extensions see that title.
+const TITLE_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Title Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "title-test@lazybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Title Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.browserAction.onClicked.addListener(async tab => {
+  let text;
+  try {
+    await browser.windows.update(tab.windowId, { titlePreface: "[Work] " });
+    const { title } = await browser.windows.get(tab.windowId);
+    text = title === "[Work] one" ? "same" : "!" + title;
+  } catch (error) {
+    text = "!" + error;
+  }
+  browser.browserAction.setBadgeText({ text });
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_puts_text_before_the_title_of_the_window() {
+    let extension = extension_directory(TITLE_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "title-test@lazybird.org"
+            && state["tabs"][0]["title"] == "one"
+    });
+    browser.request(json!({ "op": "extension_button", "extension": "title-test@lazybird.org" }));
+    let state = browser.wait_for("the title of the window", |state| {
+        badge(state).as_str().is_some_and(|text| !text.is_empty())
+    });
+    assert_eq!(badge(&state), "same");
+}
+
 /// The badge always says whether the user was idle in the last 15 seconds, the shortest time that the API takes.
 #[cfg(target_os = "macos")]
 const IDLE_EXTENSION: &[(&str, &str)] = &[
