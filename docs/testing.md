@@ -25,7 +25,7 @@ new profile that skips the welcome screen, unless it starts with `Browser::start
 ## The automation channel
 
 The end-to-end tests drive the browser through a JSON channel on a Unix socket, which is off unless
-`LAZYBIRD_AUTOMATION_SOCKET` is set. You can use it by hand too:
+`LAZYBIRD_AUTOMATION_SOCKET` is set. Release builds don't have it. You can use it by hand too:
 
 ```sh
 LAZYBIRD_AUTOMATION_SOCKET=/tmp/lazybird.sock mise run dev:copy

@@ -203,8 +203,14 @@ impl Engine {
         let profile_directory =
             CString::new(profile_directory.into_os_string().into_encoded_bytes())
                 .context("the profile directory has a NUL")?;
-        let mut extra_arguments: Vec<CString> = std::env::var("LAZYBIRD_LADYBIRD_ARGS")
-            .unwrap_or_default()
+        // Some of the engine's options turn its protections off, such as `--disable-sandbox`. So a release build takes
+        // none from the environment.
+        let ladybird_arguments = if cfg!(debug_assertions) {
+            std::env::var("LAZYBIRD_LADYBIRD_ARGS").unwrap_or_default()
+        } else {
+            String::new()
+        };
+        let mut extra_arguments: Vec<CString> = ladybird_arguments
             .split_whitespace()
             .filter_map(|argument| CString::new(argument).ok())
             .collect();

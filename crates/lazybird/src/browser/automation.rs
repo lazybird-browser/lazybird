@@ -1,4 +1,6 @@
 //! The channel is off unless `LAZYBIRD_AUTOMATION_SOCKET` names a Unix socket. The browser then listens on that socket.
+//! Release builds have no channel: with it, any program that starts the browser could use the sites that the user is
+//! signed in to.
 //!
 //! Each request is a JSON object on its own line, with an `id`. The reply is on its own line and has the same `id`. A
 //! reply has `ok` and the result of the request, or `error`. Requests go to the window that the user works in, or to
@@ -96,8 +98,13 @@
 //!   see the page in it. A window that is not on the screen can show a frame from before it went off the screen.
 
 use std::{
-    io::{BufRead as _, BufReader, Write as _},
-    os::unix::net::{UnixListener, UnixStream},
+    fs::Permissions,
+    io::{self, BufRead as _, BufReader, Write as _},
+    os::unix::{
+        fs::{FileTypeExt as _, PermissionsExt as _},
+        net::{UnixListener, UnixStream},
+    },
+    path::Path,
     sync::Arc,
     time::Duration,
 };
@@ -174,11 +181,13 @@ struct Request {
 
 impl Automation {
     pub fn start(cx: &mut App) {
+        if !cfg!(debug_assertions) {
+            return;
+        }
         let Some(path) = std::env::var_os("LAZYBIRD_AUTOMATION_SOCKET") else {
             return;
         };
-        std::fs::remove_file(&path).ok();
-        let listener = match UnixListener::bind(&path) {
+        let listener = match listen(Path::new(&path)) {
             Ok(listener) => listener,
             Err(error) => {
                 log::error!("Unable to listen for automation: {error}");
@@ -236,6 +245,17 @@ impl Automation {
         sender.send(text.clone()).ok();
         true
     }
+}
+
+/// Listens at the path, which only the user can connect to. A socket that an earlier browser left there goes, but any
+/// other file stays, and listening fails.
+fn listen(path: &Path) -> io::Result<UnixListener> {
+    if std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_socket()) {
+        std::fs::remove_file(path)?;
+    }
+    let listener = UnixListener::bind(path)?;
+    std::fs::set_permissions(path, Permissions::from_mode(0o600))?;
+    Ok(listener)
 }
 
 fn serve(stream: UnixStream, requests: mpsc::UnboundedSender<Request>) {
@@ -1212,4 +1232,25 @@ fn now_playing() -> Value {
 #[cfg(not(target_os = "macos"))]
 fn now_playing() -> Value {
     Value::Null
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn listening_replaces_only_a_socket_and_lets_only_the_user_connect() {
+        let directory = tempfile::tempdir().unwrap();
+        let socket = directory.path().join("a.sock");
+        drop(listen(&socket).unwrap());
+        assert!(socket.exists());
+        listen(&socket).expect("the socket of an earlier browser goes");
+        let mode = std::fs::metadata(&socket).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        let file = directory.path().join("notes.txt");
+        std::fs::write(&file, "keep").unwrap();
+        assert!(listen(&file).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
+    }
 }

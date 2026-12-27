@@ -98,12 +98,12 @@ The builds keep ccache, sccache and vcpkg caches, so they only rebuild all of La
 | ----------------------------- | ---------------------------------------------------------------- |
 | `LAZYBIRD_PROFILE_DIR`        | Uses this profile instead of the default one                     |
 | `LAZYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of the remote layers  |
-| `LAZYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `--devtools`                  |
+| `LAZYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `--devtools`; not in release builds |
 | `LAZYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`|
 | `LAZYBIRD_LADYBIRD_PRESET`    | The preset that `mise run ladybird` builds by default            |
 | `LAZYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of rebuilding it             |
 | `LAZYBIRD_CONTAINER_ENGINE`   | `podman` or `docker`, for `mise run test:linux`                  |
-| `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing)   |
+| `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing); not in release builds |
 | `LAZYBIRD_RESTORE_SESSION=1`  | Reopens the last session, as after an update, whatever the settings say |
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
 | `LAZYBIRD_COMMIT`             | The commit in Copy System Info, which the bundle scripts set     |

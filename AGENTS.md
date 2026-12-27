@@ -103,7 +103,7 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   never for a fixed time, and check what the engine reported, not what the browser shows before the
   engine answers. What the browser shows itself belongs in a UI test.
 - What the automation channel can do grows with the tests that need it. It is off unless
-  `LAZYBIRD_AUTOMATION_SOCKET` is set; keep it that way.
+  `LAZYBIRD_AUTOMATION_SOCKET` is set, and release builds don't have it; keep it that way.
 - To see or drive a running browser by hand, use the automation channel, as docs/testing.md shows:
   its `screenshot` request captures the window, and its input requests click, type and scroll. The
   doc comment of `browser/automation.rs` lists the requests; keep it up to date. Run the browser
