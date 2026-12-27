@@ -131,6 +131,7 @@ pub struct LbWindowRequest {
     pub is_private: bool,
     pub has_title_preface: bool,
     pub title_preface: LbString,
+    pub allow_scripts_to_close: bool,
 }
 
 #[repr(C)]
@@ -1174,6 +1175,7 @@ unsafe extern "C" {
         new_window: LbWindowId,
     );
     pub safe fn lb_tab_move_to_window(tab: LbTabId, window: LbWindowId);
+    pub safe fn lb_tab_allow_scripts_to_close(tab: LbTabId);
     pub safe fn lb_tab_close(tab: LbTabId, keep_history: bool);
     pub safe fn lb_tab_set_history_key(tab: LbTabId, key: u64);
     pub fn lb_engine_keep_tab_histories(keys: *const u64, key_count: usize);

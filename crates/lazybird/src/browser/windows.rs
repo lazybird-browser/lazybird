@@ -205,6 +205,13 @@ impl Browser {
                 cx.notify();
             }
         }
+        if self.scripts_may_close_first_tabs
+            && let Some(engine) = &self.engine
+        {
+            for tab in &self.tabs {
+                engine.allow_scripts_to_close(tab.id);
+            }
+        }
     }
 
     fn restore_session_window(

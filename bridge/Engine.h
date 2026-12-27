@@ -137,6 +137,7 @@ public:
     void set_tab_pinned(LbTabId, bool);
     void set_tab_active(LbTabId, bool);
     void move_tab_to_window(LbTabId, LbWindowId);
+    void allow_scripts_to_close_tab(LbTabId);
     // An empty tab ID ends the split.
     void set_split_tab(LbWindowId, Optional<LbTabId>);
     void begin_synchronized_resize(LbWindowId, LbPane, u64 token);
@@ -319,6 +320,8 @@ private:
     Core::AnonymousBuffer m_theme;
     HashMap<LbTabId, NonnullOwnPtr<View>> m_tabs;
     HashMap<LbTabId, DiscardedTab> m_discarded_tabs;
+    // A tab stays here while it has no view, so that its next view gets this too.
+    HashTable<LbTabId> m_tabs_that_scripts_may_close;
     // Until this is set, the calls of extensions about windows and tabs wait.
     bool m_startup_windows_reported { false };
     // The history of each tab that the user closed and may reopen, until the shell forgets it.

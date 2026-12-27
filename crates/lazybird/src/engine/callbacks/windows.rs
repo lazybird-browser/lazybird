@@ -71,6 +71,7 @@ pub(super) unsafe extern "C" fn on_window_request(
             urls,
             change,
             private: request.is_private,
+            allow_scripts_to_close: request.allow_scripts_to_close,
         },
         sys::LB_WINDOW_REQUEST_CHANGE_WINDOW => WindowRequestKind::ChangeWindow {
             window: request.window,

@@ -21,6 +21,8 @@ pub enum WindowRequestKind {
         urls: Vec<String>,
         change: WindowChange,
         private: bool,
+        /// `window.close()` closes the pages that the window opens. It does not apply to the moved tab.
+        allow_scripts_to_close: bool,
     },
     ChangeWindow {
         window: WindowId,

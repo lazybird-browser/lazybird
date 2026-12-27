@@ -338,6 +338,11 @@ void lb_tab_move_to_window(LbTabId tab_id, LbWindowId window)
     run_on_engine([tab_id, window](Lazybird::Engine& engine) { engine.move_tab_to_window(tab_id, window); });
 }
 
+void lb_tab_allow_scripts_to_close(LbTabId tab_id)
+{
+    run_on_engine([tab_id](Lazybird::Engine& engine) { engine.allow_scripts_to_close_tab(tab_id); });
+}
+
 void lb_tab_close(LbTabId tab_id, bool keep_history)
 {
     run_on_engine([tab_id, keep_history](Lazybird::Engine& engine) {

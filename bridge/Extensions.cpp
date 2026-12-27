@@ -525,6 +525,7 @@ void Engine::window_requested(WebView::WindowRequest const& request, WebView::Ex
         .is_private = request.is_private,
         .has_title_preface = request.title_preface.has_value(),
         .title_preface = { title_preface.characters(), title_preface.length() },
+        .allow_scripts_to_close = request.allow_scripts_to_close,
     };
     m_callbacks.window_request(m_callbacks.context, &lb_request);
 }

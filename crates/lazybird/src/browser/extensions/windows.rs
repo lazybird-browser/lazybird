@@ -31,7 +31,19 @@ pub fn do_window_request(request: WindowRequest, cx: &mut App) {
             urls,
             change,
             private,
-        } => match open_window(id, tab, urls, change, Privacy::of(private), cx) {
+            allow_scripts_to_close,
+        } => match open_window(
+            WindowForRequest {
+                id,
+                change,
+                allow_scripts_to_close: allow_scripts_to_close && tab.is_none(),
+                emptied: None,
+            },
+            tab,
+            urls,
+            Privacy::of(private),
+            cx,
+        ) {
             // The new window answers after its first report.
             Ok(()) => return,
             Err(error) => Err(error),
@@ -158,14 +170,12 @@ fn move_tabs(moves: &[TabMove], cx: &mut App) -> RequestResult {
 }
 
 fn open_window(
-    request: u64,
+    mut request: WindowForRequest,
     tab: Option<TabId>,
     urls: Vec<String>,
-    change: WindowChange,
     privacy: Privacy,
     cx: &mut App,
 ) -> Result<(), String> {
-    let mut emptied = None;
     let contents = match tab {
         Some(tab) => {
             let (_, source) = window_of(tab, cx).ok_or_else(tab_gone)?;
@@ -175,7 +185,7 @@ fn open_window(
                     let moved = browser.detach_tab(tab, window, cx);
                     // The window keeps no empty window, but it closes only once the new window opened.
                     if browser.tabs.is_empty() {
-                        emptied = Some(source);
+                        request.emptied = Some(source);
                     }
                     moved
                 })
@@ -187,16 +197,7 @@ fn open_window(
         None if urls.is_empty() => WindowContents::NewTabPage,
         None => WindowContents::Urls(urls),
     };
-    Hub::open_window_for_request(
-        contents,
-        privacy,
-        WindowForRequest {
-            id: request,
-            change,
-            emptied,
-        },
-        cx,
-    );
+    Hub::open_window_for_request(contents, privacy, request, cx);
     Ok(())
 }
 
@@ -279,9 +280,10 @@ pub fn set_window_state(window: &mut Window, state: RequestedWindowState) {
 
 impl Browser {
     /// The window answers the request with its first report.
-    pub(crate) fn opens_for_request(&mut self, request: u64, title_preface: Option<String>) {
-        self.open_request = Some(request);
-        self.title_preface = title_preface.unwrap_or_default();
+    pub(crate) fn opens_for_request(&mut self, request: WindowForRequest) {
+        self.open_request = Some(request.id);
+        self.title_preface = request.change.title_preface.unwrap_or_default();
+        self.scripts_may_close_first_tabs = request.allow_scripts_to_close;
     }
 
     /// Moves the tab to where it ends up at `index`. A pinned tab stays among the pinned tabs, and another tab after

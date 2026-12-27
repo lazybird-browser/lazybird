@@ -819,6 +819,8 @@ typedef struct {
     // The text before the page's title in the title of the window.
     bool has_title_preface;
     LbString title_preface;
+    // The shell calls lb_tab_allow_scripts_to_close() for the tabs that the new window opens, but not for a moved tab.
+    bool allow_scripts_to_close;
 } LbWindowRequest;
 
 typedef enum {
@@ -1273,6 +1275,9 @@ LB_API void lb_window_commit_synchronized_resize(LbWindowId window, uint32_t pan
 LB_API void lb_tab_create(LbTabId tab, LbWindowId window, char const* text, size_t text_length, uint32_t destination_kind, uint32_t width, uint32_t height, double device_pixel_ratio, bool active);
 // Moves the tab to another window. The tab stays hidden until that window shows it.
 LB_API void lb_tab_move_to_window(LbTabId tab, LbWindowId window);
+// Lets window.close() close the tab, as in a tab that a page opened. The tab may have no page yet. Call this right after
+// lb_tab_create(), before a script of the page can run.
+LB_API void lb_tab_allow_scripts_to_close(LbTabId tab);
 // With `keep_history`, the engine keeps the history of a tab in a normal window, so that the user can reopen the tab.
 // The engine then keeps it until lb_tab_restore_closed_history() or lb_tab_forget_closed_history().
 // The page of the tab cannot keep the user from closing it.

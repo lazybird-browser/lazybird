@@ -308,6 +308,7 @@ fn an_extension_opens_a_window_with_a_tab_of_another(cx: &mut TestAppContext) {
             urls: Vec::new(),
             change: WindowChange::default(),
             private: false,
+            allow_scripts_to_close: false,
         },
     );
     assert_eq!(test.tabs(), [first]);
@@ -337,6 +338,7 @@ fn a_window_that_gives_its_only_tab_to_a_new_window_closes(cx: &mut TestAppConte
             urls: Vec::new(),
             change: WindowChange::default(),
             private: false,
+            allow_scripts_to_close: true,
         },
     );
     let windows = test.windows();
@@ -345,7 +347,9 @@ fn a_window_that_gives_its_only_tab_to_a_new_window_closes(cx: &mut TestAppConte
     };
     assert_ne!(opened, window);
     assert_eq!(test.tabs_of(opened), [tab]);
-    assert_eq!(answers(&test.commands()), [(1, Ok(Some(opened)))]);
+    let commands = test.commands();
+    assert!(!commands.contains(&Command::AllowScriptsToClose(tab)));
+    assert_eq!(answers(&commands), [(1, Ok(Some(opened)))]);
 }
 
 #[gpui::test]
@@ -363,6 +367,7 @@ fn an_extension_opens_a_window_with_pages(cx: &mut TestAppContext) {
                 ..Default::default()
             },
             private: false,
+            allow_scripts_to_close: true,
         },
     );
     let windows = test.windows();
@@ -378,6 +383,14 @@ fn an_extension_opens_a_window_with_pages(cx: &mut TestAppContext) {
         })
         .collect();
     assert_eq!(pages, ["https://example.org/", "https://example.net/"]);
+    let closable: Vec<TabId> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::AllowScriptsToClose(tab) => Some(*tab),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(closable, test.tabs_of(opened));
     let report = commands
         .iter()
         .find_map(|command| match command {

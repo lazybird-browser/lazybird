@@ -426,6 +426,62 @@ fn an_extension_puts_text_before_the_title_of_the_window() {
     assert_eq!(badge(&state), "same");
 }
 
+/// A click on the button opens a window whose pages may close themselves, which they do. Then the badge says how many
+/// windows are left.
+const CLOSABLE_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Closable Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "closable-test@lazybird.org" } },
+  "permissions": ["tabs", "<all_urls>"],
+  "browser_action": { "default_title": "Closable Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const say = text => browser.browserAction.setBadgeText({ text });
+let expected = 0;
+browser.browserAction.onClicked.addListener(async tab => {
+  try {
+    const url = tab.url.replace("one", "close");
+    const opened = await browser.windows.create({ url: [url, url], allowScriptsToClose: true });
+    expected = opened.id;
+  } catch (error) {
+    say("!" + error);
+  }
+});
+browser.windows.onRemoved.addListener(async id => {
+  if (id === expected) say("left:" + (await browser.windows.getAll()).length);
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_closes_the_window_that_an_extension_lets_it_close() {
+    let extension = extension_directory(CLOSABLE_EXTENSION);
+    // The page has two entries of history, as window.close() always closes a tab that has only one.
+    let closing = r#"<!doctype html><title>closing</title><script>
+history.pushState(null, "", "?next");
+setTimeout(() => window.close(), 100);
+</script>"#;
+    let pages = Pages::serve(&[("/one.html", ONE), ("/close.html", closing)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "closable-test@lazybird.org"
+            && state["tabs"][0]["title"] == "one"
+    });
+    browser.request(json!({ "op": "extension_button", "extension": "closable-test@lazybird.org" }));
+    let state = browser.wait_for("the pages to close their window", |state| {
+        badge(state).as_str().is_some_and(|text| !text.is_empty())
+    });
+    assert_eq!(badge(&state), "left:1");
+}
+
 /// The badge always says whether the user was idle in the last 15 seconds, the shortest time that the API takes.
 #[cfg(target_os = "macos")]
 const IDLE_EXTENSION: &[(&str, &str)] = &[

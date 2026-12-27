@@ -523,6 +523,8 @@ void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, u32 
     m_tabs.set(tab_id, view_or_error.release_value());
     m_tab_windows.set(tab_id, window);
     add_to_page_host(view, window);
+    if (m_tabs_that_scripts_may_close.contains(tab_id))
+        view.allow_scripts_to_close();
     if (active)
         set_tab_active(tab_id, true);
 
@@ -563,8 +565,17 @@ void Engine::close_tab(LbTabId tab_id, ClosedTabHistory history)
         if (history == ClosedTabHistory::Keep && window.has_value() && window_is_private(*window) == WebView::IsPrivate::No)
             m_closed_tabs.set(tab_id, view->session_history_snapshot());
         view->close();
+    } else {
+        m_tabs_that_scripts_may_close.remove(tab_id);
     }
     // A discarded tab keeps its history and its state, as when the engine discarded it.
+}
+
+void Engine::allow_scripts_to_close_tab(LbTabId tab_id)
+{
+    m_tabs_that_scripts_may_close.set(tab_id);
+    if (auto* view = find_tab(tab_id))
+        view->allow_scripts_to_close();
 }
 
 void Engine::set_tab_history_key(LbTabId tab_id, u64 key)
@@ -887,8 +898,10 @@ void Engine::tab_did_close(View& view)
     // The profile keeps the history that the tab has as it closes. A discarded tab keeps its key for when it comes back.
     if (m_unsaved_histories.contains(tab_id))
         save_tab_histories();
-    if (!view.is_discarding())
+    if (!view.is_discarding()) {
         m_history_keys.remove(tab_id);
+        m_tabs_that_scripts_may_close.remove(tab_id);
+    }
     if (view.is_discarding()) {
         // The pages of the tab could write to its sessionStorage until they closed.
         view.update_state_of_discarded_tab();

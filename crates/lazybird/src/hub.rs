@@ -350,14 +350,12 @@ impl Hub {
             focus,
             ..window_options(bounds)
         };
-        let request_id_and_preface = request
-            .as_ref()
-            .map(|request| (request.id, request.change.title_preface.clone()));
+        let window_request = request.clone();
         let opened = cx.open_window(options, move |window, cx| {
             cx.new(|cx| {
                 let mut browser = Browser::new(id, contents, privacy, window, cx);
-                if let Some((request_id, title_preface)) = request_id_and_preface {
-                    browser.opens_for_request(request_id, title_preface);
+                if let Some(request) = window_request {
+                    browser.opens_for_request(request);
                 }
                 browser
             })
@@ -1105,10 +1103,13 @@ struct NewWindow {
 }
 
 /// An extension's request that opens a window.
+#[derive(Clone)]
 pub struct WindowForRequest {
     pub id: u64,
     /// How the window opens.
     pub change: WindowChange,
+    /// `window.close()` closes the tabs that the window opens.
+    pub allow_scripts_to_close: bool,
     /// The window whose only tab moved to the new window. It closes once the new window opened, so that the app does not
     /// quit in between, as it does when its last window closes.
     pub emptied: Option<WindowHandle<Browser>>,

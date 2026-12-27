@@ -336,6 +336,11 @@ impl Engine {
         self.send(Command::MoveTabToWindow { tab, window });
     }
 
+    /// Lets `window.close()` close the tab, as in a tab that a page opened.
+    pub fn allow_scripts_to_close(&self, tab: TabId) {
+        self.send(Command::AllowScriptsToClose(tab));
+    }
+
     /// An empty `text` opens the new tab page.
     #[allow(clippy::too_many_arguments)]
     pub fn create_tab(

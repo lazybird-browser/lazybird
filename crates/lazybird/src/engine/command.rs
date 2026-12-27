@@ -33,6 +33,7 @@ pub enum Command {
         request: u64,
         result: Result<Option<WindowId>, String>,
     },
+    AllowScriptsToClose(TabId),
     MoveTabToWindow {
         tab: TabId,
         window: WindowId,
@@ -435,6 +436,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
             unsafe { sys::lb_window_request_done(request, characters, length, new_window) };
         }
         Command::MoveTabToWindow { tab, window } => sys::lb_tab_move_to_window(tab, window),
+        Command::AllowScriptsToClose(tab) => sys::lb_tab_allow_scripts_to_close(tab),
         Command::CreateTab {
             tab,
             window,

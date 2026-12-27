@@ -377,6 +377,8 @@ pub struct Browser {
     title_preface: String,
     /// The extension's request that opened the window. The window answers it with its first report.
     open_request: Option<u64>,
+    /// `window.close()` closes the tabs that the window opens with.
+    scripts_may_close_first_tabs: bool,
     /// The extensions' requests to close the window. The window answers them as it closes.
     close_requests: Vec<u64>,
     downloads: Entity<crate::downloads::Downloads>,
@@ -592,6 +594,7 @@ impl Browser {
             moved_tab: None,
             title_preface: String::new(),
             open_request: None,
+            scripts_may_close_first_tabs: false,
             close_requests: Vec::new(),
             downloads,
             downloads_panel: None,
