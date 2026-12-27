@@ -260,6 +260,7 @@ private:
     virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
     virtual void on_devtools_enabled() const override;
     virtual void on_devtools_disabled() const override;
+    virtual void did_close_devtools_connection() override;
     virtual void choose_extension_to_install() override;
     virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const&) override;
     virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const&) override;

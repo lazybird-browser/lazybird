@@ -1081,6 +1081,14 @@ void Engine::on_devtools_disabled() const
     m_callbacks.devtools_changed(m_callbacks.context, false, 0);
 }
 
+void Engine::did_close_devtools_connection()
+{
+    // Any program on the computer can connect to the server and run scripts in the pages. So the server stops with its
+    // client. This also ends the Firefox that Ladybird started, as Ladybird's own version of this function does. The
+    // server calls this function, so it must not be destroyed before the function returns.
+    Core::deferred_invoke([this] { close_devtools(); });
+}
+
 void Engine::choose_extension_to_install()
 {
     m_callbacks.choose_extension_file(m_callbacks.context);

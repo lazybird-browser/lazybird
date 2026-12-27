@@ -11,7 +11,7 @@ use std::{
 
 use serde_json::{Value, json};
 
-const TIMEOUT: Duration = Duration::from_secs(20);
+pub const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The user name and password that the pages under `/private/` take.
 pub const PRIVATE_USER: (&str, &str) = ("alice", "secret");
@@ -230,6 +230,17 @@ impl Browser {
     /// The browser starts as for someone who has never used it, with the welcome screen.
     pub fn start_as_new_user(urls: &[String], profile: &Path) -> Self {
         Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile), Welcome::Show)
+    }
+
+    /// The DevTools server runs from the start, on a free port, which `state` reports as `devtools_port`.
+    pub fn start_with_devtools(urls: &[String]) -> Self {
+        Self::start_with_ladybird_arguments(
+            urls,
+            Frames::Copied,
+            &["--devtools=0"],
+            None,
+            Welcome::Skip,
+        )
     }
 
     /// The engine loads the unpacked extension in the directory, whose path has no spaces.

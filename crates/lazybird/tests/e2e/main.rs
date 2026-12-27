@@ -10,6 +10,7 @@
 mod accessibility;
 mod bookmarks;
 mod crash;
+mod devtools;
 mod downloads;
 mod extensions;
 mod find;
