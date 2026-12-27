@@ -46,7 +46,7 @@ gh api -X POST repos/$repo/environments/release/deployment-branch-policies -f na
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Variable | The key that the macOS app checks its updates with                    |
 | `SPARKLE_PRIVATE_KEY`         | Secret   | The key that signs the macOS updates                                  |
 | `LAZYBIRD_UPDATE_PUBLIC_KEY`  | Variable | The key that the AppImage checks a newer AppImage with                |
-| `LAZYBIRD_UPDATE_SECRET_KEY`  | Secret   | The key that signs the AppImages                                      |
+| `LAZYBIRD_UPDATE_SECRET_KEY`  | Secret   | The key that signs the AppImages and `SHA256SUMS`                     |
 
 Without the Apple secrets, the app is signed ad hoc and macOS refuses to open it at first. Without the update keys, the
 builds have no updates, and the workflow warns.
@@ -160,8 +160,8 @@ LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>
 3. When both builds are done, the run waits for you to approve its signing jobs: open it with
    `gh run view --repo $repo --web`, and choose **Review deployments**.
 
-4. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages and the AppImage's
-   `.minisig`. Check it, then publish it:
+4. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages, their `SHA256SUMS`,
+   and the `.minisig` signatures. [Check it](#check-a-download), then publish it:
 
    ```sh
    gh release view v$version --repo $repo
@@ -171,6 +171,23 @@ LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>
 
 A pre-release goes only to those who download it. To give it to everyone later, make it the latest:
 `gh release edit v$version --repo $repo --prerelease=false --latest`.
+
+## Check a download
+
+GitHub signs an attestation of each file that the release and nightly workflows publish. This checks that the file came
+from a workflow of this repository. A file built and uploaded by hand has none.
+
+```sh
+gh attestation verify Lazybird-$version-linux-x86_64.deb --repo $repo
+```
+
+Without the GitHub CLI, check the Linux packages of a release with minisign and `SHA256SUMS`. The nightly build's
+`SHA256SUMS` is not signed.
+
+```sh
+minisign -V -P RWTqq/Vz82eceOJt+7z0/WfzLVA28JvMWqzLwu9ESYj7fppbpyLWD+1I -m SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
 
 ## Build a release on a Mac
 
@@ -225,9 +242,11 @@ docker run --rm -v lazybird-linux:/work -v "$PWD/dist:/out" lazybird-linux sh -c
   cd /work/lazybird/target/release &&
   cp Lazybird.AppImage /out/$name.AppImage && cp lazybird.deb /out/$name.deb &&
   cp lazybird.rpm /out/$name.rpm && cp Lazybird.tar.gz /out/$name.tar.gz"
+(cd dist && shasum -a 256 $name.* > SHA256SUMS)
 minisign -S -s ~/.minisign/lazybird-update.key -m dist/$name.AppImage -t $name.AppImage
+minisign -S -s ~/.minisign/lazybird-update.key -m dist/SHA256SUMS -t "SHA256SUMS of v$version"
 
-gh release upload v$version --repo $repo dist/$name.*
+gh release upload v$version --repo $repo dist/*
 rm -r dist
 ```
 

@@ -5,7 +5,7 @@ name: Release
 # Once published, the release is the latest unless it is marked as a pre-release, and the apps update to the latest:
 # the macOS app reads its appcast.xml, and the Linux app its version. With the secret LAZYBIRD_UPDATE_SECRET_KEY, a
 # minisign key without a password, each AppImage gets a .minisig signature, which an AppImage checks before it replaces
-# itself with a newer one.
+# itself with a newer one. SHA256SUMS, which has the checksums of the Linux packages, gets one too.
 #
 # The secrets are in the environment `release`, and only the two signing jobs can read them. They wait for each other's
 # builds, so that one approval covers both.
@@ -74,12 +74,12 @@ jobs:
           name: lazybird-linux
           path: dist
 
-      - name: Sign the AppImages
+      - name: Sign the AppImages and the checksums
         env:
           SECRET_KEY: ${{ secrets.LAZYBIRD_UPDATE_SECRET_KEY }}
         run: |
           if [ -z "$SECRET_KEY" ]; then
-            echo "::warning::The secret LAZYBIRD_UPDATE_SECRET_KEY is not set, so the AppImages don't update themselves."
+            echo "::warning::The secret LAZYBIRD_UPDATE_SECRET_KEY is not set, so the AppImages don't update themselves, and SHA256SUMS isn't signed."
             exit 0
           fi
           sudo apt-get update -qq
@@ -89,6 +89,8 @@ jobs:
           for appimage in dist/*.AppImage; do
             minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$appimage" -t "$(basename "$appimage")"
           done
+          (cd dist && sha256sum --check --strict SHA256SUMS)
+          minisign -S -s "$RUNNER_TEMP/minisign.key" -m dist/SHA256SUMS -t "SHA256SUMS of $GITHUB_REF_NAME"
           rm "$RUNNER_TEMP/minisign.key"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -102,6 +104,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -110,6 +114,11 @@ jobs:
           pattern: lazybird-*
           merge-multiple: true
           path: dist
+
+      # People check a file with `gh attestation verify`: GitHub signs that this workflow published it.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
 
       - name: Make a draft release
         env:
