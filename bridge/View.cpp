@@ -672,9 +672,9 @@ bool View::supports_discarding() const
     return !m_is_extension_popup && !m_is_picture_in_picture && !m_extension_sidebar_window.has_value();
 }
 
-void View::did_request_discard()
+void View::did_request_discard(u64 generation)
 {
-    m_engine.discard_tab(*this);
+    m_engine.discard_tab(*this, generation);
 }
 
 Optional<StringView> View::unload_by_user_or_explain()

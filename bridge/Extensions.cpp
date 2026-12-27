@@ -448,8 +448,24 @@ void Engine::close_extension_sidebar_by_user(LbTabId sidebar_tab)
         close_extension_sidebar_view((*sidebar)->view().view_id());
 }
 
+bool Engine::remove_tab_for_extension(View& view)
+{
+    // The pages of the tab agreed to close before Ladybird asked. This checks that they are still the pages of the tab.
+    if (view.has_pending_close() || !WebView::ExtensionTabs::confirm_tab_close(view))
+        return false;
+    view.on_close();
+    return true;
+}
+
 void Engine::window_requested(WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done)
 {
+    if (request.kind == WebView::WindowRequest::Kind::RemoveTab) {
+        auto tab = tab_of_view(request.view_id.value_or(0));
+        auto* view = tab.has_value() ? find_tab(*tab) : nullptr;
+        on_done(view && remove_tab_for_extension(*view) ? Optional<String> {} : "The tab was not closed"_string, {});
+        return;
+    }
+
     // Extensions name only the tabs that the engine showed them, which are the tabs with a page.
     auto tab_gone = [&] { on_done("The tab is gone"_string, {}); };
     Vector<LbTabMove> moves;

@@ -59,6 +59,8 @@ public:
     // Lets the page ask the user to stay, and tells the shell whether the tab may close.
     void ask_to_close();
     bool is_discarding() const { return m_discarding; }
+    // Whether the tab closes already, or its page asks the user whether to leave it.
+    bool has_pending_close() const { return m_closing || m_asking_to_close; }
     // The user asked to unload the tab. Ladybird unloads it with the other tabs that its process shows, so that the
     // process ends. If it cannot, this returns why, for the user.
     Optional<StringView> unload_by_user_or_explain();
@@ -147,7 +149,7 @@ private:
     virtual void did_change_visited_page_title(URL::URL const&, String const& title) override;
     virtual void read_clipboard_item(Function<void(Web::Clipboard::SystemClipboardItem)>) const override;
     virtual bool supports_discarding() const override;
-    virtual void did_request_discard() override;
+    virtual void did_request_discard(u64 generation) override;
 
     void send_navigation_state();
     // Sends the part of the bitmap of this size, from its top left.

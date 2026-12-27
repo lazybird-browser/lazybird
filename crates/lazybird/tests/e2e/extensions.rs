@@ -266,6 +266,60 @@ fn extensions_see_no_page_in_an_unloaded_tab() {
     });
 }
 
+/// A click on the button opens a tab behind the clicked one, closes it again, and then says on the badge how many tabs
+/// are left. The badge starts with the number of tabs that the extension saw as it started.
+const CLOSING_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Closing Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "closing-test@lazybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Closing Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const say = text => browser.browserAction.setBadgeText({ text });
+browser.tabs.query({ currentWindow: true }).then(tabs => say("start:" + tabs.length));
+browser.browserAction.onClicked.addListener(async tab => {
+  try {
+    const created = await browser.tabs.create({ url: tab.url.replace("one", "two"), active: false });
+    say("open:" + (await browser.tabs.query({})).length);
+    await browser.tabs.remove(created.id);
+    say("closed:" + (await browser.tabs.query({})).length);
+  } catch (error) {
+    say("!" + error);
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_closes_a_tab() {
+    let extension = extension_directory(CLOSING_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for(
+        "the extension to see the tab of the first window",
+        |state| badge(state) == "start:1" && state["tabs"][0]["title"] == "one",
+    );
+    browser.request(json!({ "op": "extension_button", "extension": "closing-test@lazybird.org" }));
+    let state = browser.wait_for("the extension to close its tab", |state| {
+        badge(state)
+            .as_str()
+            .is_some_and(|text| text.starts_with("closed") || text.starts_with('!'))
+    });
+    assert_eq!(badge(&state), "closed:1");
+    browser.wait_for("the tab to leave the window", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(1)
+    });
+}
+
 const DARK_POPUP_EXTENSION: &[(&str, &str)] = &[
     (
         "manifest.json",

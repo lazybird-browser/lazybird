@@ -129,7 +129,7 @@ public:
     void save_tab_histories();
     void restore_closed_tab_history(LbTabId closed_tab, LbTabId tab);
     void forget_closed_tab_history(LbTabId);
-    void discard_tab(View&);
+    void discard_tab(View&, u64 generation);
     void unload_tab(LbTabId);
     // The number of other tabs that unload with the tab, or LB_UNLOAD_CHECK_KEPT.
     int64_t tabs_unloaded_along(LbTabId);
@@ -281,6 +281,7 @@ private:
     void open_urls_from_another_browser(Vector<URL::URL>, WebView::IsPrivate);
     URL::URL new_tab_page_url(WebView::IsPrivate) const;
     void window_requested(WebView::WindowRequest const&, WebView::ExtensionTabs::WindowRequestCallback);
+    bool remove_tab_for_extension(View&);
     void answer_window_request(u64 request_id, Optional<String> error, Optional<LbWindowId> new_window);
     bool window_has_tabs(LbWindowId) const;
     void answer_window_removals();
@@ -302,6 +303,7 @@ private:
         double refresh_rate { 60.0 };
         // The size of HeadlessWebView's screen, until the shell tells the window's own.
         Gfx::IntSize screen_size { 1920, 1080 };
+        bool is_reported { false };
     };
     static void apply_window_display(View&, WindowState const&);
 
@@ -316,6 +318,8 @@ private:
     Core::AnonymousBuffer m_theme;
     HashMap<LbTabId, NonnullOwnPtr<View>> m_tabs;
     HashMap<LbTabId, DiscardedTab> m_discarded_tabs;
+    // Until this is set, the calls of extensions about windows and tabs wait.
+    bool m_startup_windows_reported { false };
     // The history of each tab that the user closed and may reopen, until the shell forgets it.
     HashMap<LbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
     OwnPtr<TabHistories> m_tab_histories;

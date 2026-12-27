@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/AllOf.h>
 #include <AK/AnyOf.h>
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
@@ -482,12 +483,24 @@ void Engine::report_window(LbWindowId window_id, ShellWindowReport const& shell_
     }
     if (!WebView::ExtensionTabs::window_did_report(report))
         dbgln("Lazybird: Ladybird did not take the report of window {}", window_id);
+
+    if (m_startup_windows_reported)
+        return;
+    if (auto window = m_windows.get(window_id); window.has_value())
+        window->is_reported = true;
+    if (all_of(m_windows, [](auto const& entry) { return entry.value.is_reported; })) {
+        m_startup_windows_reported = true;
+        WebView::ExtensionTabs::ui_did_start();
+    }
 }
 
 Optional<URL::URL> Engine::url_for_destination(StringView text, u32 destination_kind)
 {
     auto kind = destination_kind == LB_LOCATION_BAR_DESTINATION_SEARCH ? WebView::OmniboxDestinationKind::Search : WebView::OmniboxDestinationKind::URL;
-    return WebView::url_for_omnibox_destination(text, kind, settings().search_engine_settings().engine, WebView::AppendTLD::No);
+    auto destination = WebView::resolve_omnibox_destination(text, kind, settings().search_engine_settings().engine, WebView::AppendTLD::No);
+    return destination.visit(
+        [](Empty) -> Optional<URL::URL> { return {}; },
+        [](auto const& destination) -> Optional<URL::URL> { return destination.url; });
 }
 
 void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, u32 destination_kind, Web::DevicePixelSize viewport_size, double device_pixel_ratio, bool active)
@@ -601,10 +614,11 @@ void Engine::forget_closed_tab_history(LbTabId tab_id)
         WebView::ViewImplementation::forget_state_of_discarded_tab(discarded->state_id);
 }
 
-void Engine::discard_tab(View& view)
+void Engine::discard_tab(View& view, u64 generation)
 {
-    // Ladybird gives the final answer. The tab may have started to do something that the user would miss.
-    auto state_id = view.keep_state_for_discarding();
+    // Ladybird gives the final answer. The tab may have started to do something that the user would miss. It also gives
+    // no state for a tab that an extension discards, as Ladybird unloads the page of such a tab and keeps its view.
+    auto state_id = view.keep_state_for_discarding(generation);
     if (!state_id.has_value())
         return;
     m_discarded_tabs.set(view.tab_id(), { .history = view.session_history_snapshot(), .state_id = *state_id });
