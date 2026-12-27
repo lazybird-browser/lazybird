@@ -1181,6 +1181,8 @@ typedef struct {
     // The answer to lb_tab_ask_to_close(). With `may_close`, the shell closes the tab with lb_tab_close(). Otherwise, the
     // user chose to stay on the page.
     void (*close_answered)(void* context, LbTabId tab, bool may_close);
+    // An extension chose the tab that becomes active when `tab` closes while it is active. 0 when none is chosen anymore.
+    void (*tab_successor_changed)(void* context, LbTabId tab, LbTabId successor);
 } LbCallbacks;
 
 typedef struct {

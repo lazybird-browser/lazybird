@@ -672,6 +672,8 @@ pub struct LbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, page_id: u64, name: LbString, data: LbString),
     pub question_withdrawn: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, kind: u32),
     pub close_answered: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, may_close: bool),
+    pub tab_successor_changed:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, successor: LbTabId),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;

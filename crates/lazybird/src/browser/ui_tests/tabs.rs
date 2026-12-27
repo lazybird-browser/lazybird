@@ -388,6 +388,33 @@ fn an_extension_makes_a_tab_current(cx: &mut TestAppContext) {
     );
 }
 
+#[gpui::test]
+fn the_tab_that_an_extension_chose_follows_the_closed_tab(cx: &mut TestAppContext) {
+    let urls = [
+        "https://a.example",
+        "https://b.example",
+        "https://c.example",
+        "https://d.example",
+    ];
+    let mut test = BrowserTest::new(cx, &urls);
+    let tabs = test.tabs();
+    let successor = |tab, successor| EngineEvent::TabSuccessor { tab, successor };
+    test.send(successor(tabs[3], Some(tabs[0])));
+    test.send(EngineEvent::TabClosed(tabs[3]));
+    assert_eq!(test.active_tab(), tabs[0]);
+
+    // The extension takes its choice back.
+    test.send(successor(tabs[0], Some(tabs[2])));
+    test.send(successor(tabs[0], None));
+    test.send(EngineEvent::TabClosed(tabs[0]));
+    assert_eq!(test.active_tab(), tabs[1]);
+
+    // The chosen tab is in no window anymore.
+    test.send(successor(tabs[1], Some(tabs[0])));
+    test.send(EngineEvent::TabClosed(tabs[1]));
+    assert_eq!(test.active_tab(), tabs[2]);
+}
+
 impl BrowserTest {
     fn location_bar_has_keyboard(&mut self) -> bool {
         self.update(|browser, window, cx| browser.location_bar.read(cx).is_focused(window, cx))

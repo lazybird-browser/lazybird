@@ -122,6 +122,7 @@ void DownloadObserver::download_updated(WebView::FileDownloader::Download const&
 Engine::~Engine()
 {
     WebView::ExtensionTabs::set_ui_window_request_handler({});
+    WebView::ExtensionTabs::set_ui_tab_successor_handler({});
     // The application ends the windows only after the engine's own members are gone, which the windows use.
     WebView::PictureInPictureManager::the().destroy_all_windows();
     save_tab_histories();
@@ -1200,6 +1201,13 @@ void Engine::did_start()
     send_welcome_settings();
     watch_system_preferences([this](SystemPreferences preferences) { system_preferences_changed(preferences); });
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done) { window_requested(request, move(on_done)); });
+    WebView::ExtensionTabs::set_ui_tab_successor_handler([this](u64 view_id, Optional<u64> successor_view_id) {
+        auto tab = tab_of_view(view_id);
+        if (!tab.has_value())
+            return;
+        auto successor = successor_view_id.has_value() ? tab_of_view(*successor_view_id) : Optional<LbTabId> {};
+        m_callbacks.tab_successor_changed(m_callbacks.context, *tab, successor.value_or(0));
+    });
 }
 
 void Engine::set_system_appearance(bool dark, SystemColors colors)

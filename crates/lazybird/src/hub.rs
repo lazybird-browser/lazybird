@@ -1022,6 +1022,7 @@ impl Hub {
             | EngineEvent::TabDiscarded(tab)
             | EngineEvent::ShowTab(tab)
             | EngineEvent::ActivateTab(tab)
+            | EngineEvent::TabSuccessor { tab, .. }
             | EngineEvent::TitleChanged(tab, _)
             | EngineEvent::UrlChanged { tab, .. }
             | EngineEvent::LoadingChanged(tab, _)

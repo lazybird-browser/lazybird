@@ -115,6 +115,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         bookmarks_page_message: on_bookmarks_page_message,
         question_withdrawn: on_question_withdrawn,
         close_answered: on_close_answered,
+        tab_successor_changed: on_tab_successor_changed,
     }
 }
 

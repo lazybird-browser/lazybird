@@ -277,10 +277,13 @@ impl Browser {
         if self.active_tab == Some(tab) {
             self.close_page_popup(cx);
             self.active_tab = None;
-            // The tab below the closed tab becomes active. At the end of the list, the tab above it becomes active.
+            // The tab that an extension chose becomes active, unless it moved to another window. Otherwise, it is the
+            // tab below the closed tab, or at the end of the list, the tab above it.
             let next = self
                 .tabs
-                .get(index)
+                .iter()
+                .find(|tab| Some(tab.id) == removed.successor)
+                .or_else(|| self.tabs.get(index))
                 .or_else(|| self.tabs.last())
                 .map(|tab| tab.id);
             match next {

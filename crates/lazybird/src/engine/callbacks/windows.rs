@@ -6,6 +6,19 @@ pub(super) unsafe extern "C" fn on_activate_tab(context: *mut c_void, tab: TabId
     shared.send(EngineEvent::ActivateTab(tab));
 }
 
+pub(super) unsafe extern "C" fn on_tab_successor_changed(
+    context: *mut c_void,
+    tab: TabId,
+    successor: TabId,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::TabSuccessor {
+        tab,
+        successor: (successor != 0).then_some(successor),
+    });
+}
+
 pub(super) unsafe extern "C" fn on_window_request(
     context: *mut c_void,
     request: *const sys::LbWindowRequest,

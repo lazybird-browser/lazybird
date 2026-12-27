@@ -61,6 +61,11 @@ pub enum EngineEvent {
     ShowTab(TabId),
     /// An extension made the tab the current tab of its window. Its window stays where it is.
     ActivateTab(TabId),
+    /// An extension chose the tab that becomes active when this one closes while it is active.
+    TabSuccessor {
+        tab: TabId,
+        successor: Option<TabId>,
+    },
     /// The user asked about:downloads to open the file, or with `reveal`, to show it in the file manager.
     OpenDownloadedFile {
         path: PathBuf,

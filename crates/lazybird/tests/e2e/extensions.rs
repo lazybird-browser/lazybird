@@ -320,6 +320,64 @@ fn an_extension_closes_a_tab() {
     });
 }
 
+/// A click on the button opens two tabs behind the clicked one, and makes the last tab of the window its successor.
+const SUCCESSOR_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Successor Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "successor-test@lazybird.org" } },
+  "permissions": ["tabs"],
+  "browser_action": { "default_title": "Successor Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const say = text => browser.browserAction.setBadgeText({ text });
+browser.browserAction.onClicked.addListener(async tab => {
+  try {
+    const url = tab.url.replace("one", "two");
+    await browser.tabs.create({ url, active: false });
+    await browser.tabs.create({ url, active: false });
+    const tabs = await browser.tabs.query({});
+    const last = tabs.reduce((a, b) => (a.index > b.index ? a : b));
+    await browser.tabs.update(tab.id, { successorTabId: last.id });
+    say("chosen:" + tabs.length);
+  } catch (error) {
+    say("!" + error);
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_tab_that_an_extension_chose_shows_when_the_active_tab_closes() {
+    let extension = extension_directory(SUCCESSOR_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "successor-test@lazybird.org"
+            && state["tabs"][0]["title"] == "one"
+    });
+    browser
+        .request(json!({ "op": "extension_button", "extension": "successor-test@lazybird.org" }));
+    let state = browser.wait_for("the extension to choose the last tab", |state| {
+        badge(state).as_str().is_some_and(|text| !text.is_empty())
+    });
+    assert_eq!(badge(&state), "chosen:3");
+    let last = state["tabs"][2]["id"].clone();
+    assert_ne!(state["active_tab"], last);
+    browser.action("lazybird::CloseTab");
+    let state = browser.wait_for("the tab to close", |state| {
+        state["tabs"].as_array().map(Vec::len) == Some(2)
+    });
+    assert_eq!(state["active_tab"], last);
+}
+
 /// A click on the button unloads the other tabs, and then the badge says how many tabs the extension sees unloaded.
 const DISCARDING_EXTENSION: &[(&str, &str)] = &[
     (

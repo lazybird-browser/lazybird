@@ -103,6 +103,11 @@ impl Browser {
                     self.activate_tab(tab, window, cx);
                 }
             }
+            EngineEvent::TabSuccessor { tab, successor } => {
+                if let Some(tab) = self.tab_mut(tab) {
+                    tab.successor = successor;
+                }
+            }
             EngineEvent::BookmarksPage(page, message) => {
                 self.bookmarks_page_message(page, message, window, cx)
             }

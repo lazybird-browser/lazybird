@@ -205,6 +205,8 @@ struct Tab {
     reader_view_request: Option<u64>,
     /// The page's accessibility tree, which the browser asks for only while an assistive technology reads the window.
     accessibility: Option<Rc<RefCell<PageAccessibility>>>,
+    /// The tab that an extension chose to become active when this one closes while it is active.
+    successor: Option<TabId>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -272,6 +274,7 @@ impl Tab {
             reader_view: ReaderView::Unavailable,
             reader_view_request: None,
             accessibility: None,
+            successor: None,
         }
     }
 }
