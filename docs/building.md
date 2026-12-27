@@ -114,7 +114,7 @@ release uses none of them, so that nothing an earlier build left behind can end 
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports                              |
 | `LAZYBIRD_COMMIT`             | The commit in Copy System Info, which the bundle scripts set     |
 | `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
-| `LAZYBIRD_NOTARY_*`           | Notarization credentials for it; `script/bundle-macos --help`    |
+| `LAZYBIRD_NOTARY_PROFILE`     | The notarization credentials in the Keychain for it; CI sets `LAZYBIRD_NOTARY_APPLE_ID` and `LAZYBIRD_NOTARY_PASSWORD` |
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Sparkle's key, for `script/bundle-macos --updates` (release.md)  |
 | `LAZYBIRD_SPARKLE_PRIVATE_KEY` | The key that signs the feed, in place of the one in the Keychain |
 | `LAZYBIRD_UPDATE_PUBLIC_KEY`  | The AppImage's update key, for `script/bundle-linux --updates`   |

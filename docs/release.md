@@ -82,6 +82,12 @@ update anymore: their users must download the next release by hand.
    done
    ```
 
+3. For builds on this Mac, keep them in the Keychain, under the name that `LAZYBIRD_NOTARY_PROFILE` has in `.env`:
+
+   ```sh
+   xcrun notarytool store-credentials lazybird --apple-id <the Apple ID> --team-id <the team ID>   # Asks for the password.
+   ```
+
 ### Sparkle's keys (macOS updates)
 
 Sparkle's `generate_keys` makes the key pair and keeps the private key in the login Keychain, under the account
@@ -130,8 +136,9 @@ gh secret list --repo $repo                  # Should list none.
 
 ### For builds on a Mac
 
-`.env` holds what `script/bundle-macos` needs: the signing identity, the notary's credentials, as `.env.example`
-shows, and Sparkle's public key. Private keys stay out of it; the script signs with Sparkle's key in the Keychain.
+`.env` holds what `script/bundle-macos` needs, as `.env.example` shows: the signing identity, the name of the notary's
+credentials in the Keychain, and Sparkle's public key. Passwords and private keys stay out of it, since every task that
+mise runs gets what it holds. The script signs with Sparkle's key in the Keychain.
 
 ```sh
 LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>

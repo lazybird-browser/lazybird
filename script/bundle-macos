@@ -10,8 +10,9 @@ Usage: script/bundle-macos [--sign IDENTITY] [--output DIR] [--dmg] [--updates R
 
 Without --sign or LAZYBIRD_SIGN_IDENTITY, the app is signed ad hoc, which runs on this Mac. To give the app to others,
 sign it with a Developer ID ("Developer ID Application: …"). With a Developer ID, the app is also notarized and the
-ticket stapled to it, when LAZYBIRD_NOTARY_APPLE_ID and LAZYBIRD_NOTARY_PASSWORD (an app-specific password of that
-Apple ID) are set.
+ticket stapled to it, when LAZYBIRD_NOTARY_PROFILE names the credentials that `xcrun notarytool store-credentials` keeps
+in the Keychain. CI, which has no such Keychain, sets LAZYBIRD_NOTARY_APPLE_ID and LAZYBIRD_NOTARY_PASSWORD (an
+app-specific password of that Apple ID) instead.
 
 --dmg also makes Lazybird.dmg next to the app, for people to drag the app from into Applications. With a Developer ID,
 it is signed and notarized too.
@@ -144,7 +145,9 @@ def save_unsigned(app, archive):
 
 
 def notary_credentials(identity):
-    """The arguments that give notarytool its credentials, from the environment, or None."""
+    """The arguments that give notarytool its credentials, as the environment says, or None."""
+    if profile := os.environ.get("LAZYBIRD_NOTARY_PROFILE"):
+        return ["--keychain-profile", profile]
     apple_id = os.environ.get("LAZYBIRD_NOTARY_APPLE_ID")
     if not apple_id:
         return None
