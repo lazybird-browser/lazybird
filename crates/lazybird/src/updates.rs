@@ -24,6 +24,9 @@ const CHECK_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
 /// How long the result of a check the user asked for stays in the toolbar.
 const RESULT_DURATION: Duration = Duration::from_secs(5);
 const MAX_APPIMAGE_SIZE: u64 = 2 << 30;
+/// A stalled download holds back every later check. An AppImage has about 115 MB, which takes this long at 32 KB a
+/// second.
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Release {
@@ -114,9 +117,15 @@ impl Updates {
         let Some(settings) = settings_of_installation() else {
             return;
         };
-        let appimage = std::env::var_os("APPIMAGE")
-            .filter(|_| settings.package == Package::AppImage)
-            .map(PathBuf::from);
+        let appimage = (settings.package == Package::AppImage)
+            .then(|| {
+                appimage_of(
+                    &std::env::current_exe().ok()?,
+                    &PathBuf::from(std::env::var_os("APPDIR")?),
+                    PathBuf::from(std::env::var_os("APPIMAGE")?),
+                )
+            })
+            .flatten();
         let source = Arc::new(GitHubReleases::new(&settings.repository));
         cx.set_global(Self::new(Updater::GitHub {
             settings,
@@ -340,6 +349,16 @@ impl Updates {
     }
 }
 
+/// The AppImage that the executable runs from: `appimage`, if the executable is in `mount`, where that AppImage is
+/// mounted. Otherwise, the two come from another AppImage that started Lazybird, such as a terminal.
+fn appimage_of(executable: &Path, mount: &Path, appimage: PathBuf) -> Option<PathBuf> {
+    let is_inside = executable
+        .canonicalize()
+        .ok()?
+        .starts_with(mount.canonicalize().ok()?);
+    is_inside.then_some(appimage)
+}
+
 /// The settings that `script/bundle-linux --updates` puts beside the executable, in `../share/lazybird`.
 fn settings_of_installation() -> Option<UpdateSettings> {
     let executable = std::env::current_exe().ok()?;
@@ -456,7 +475,7 @@ struct GitHubReleases {
     latest_url: String,
     /// For the small answers of GitHub's API.
     api: ureq::Agent,
-    /// For the AppImages, which take longer than any one request should.
+    /// For the AppImages, which take longer than an answer of the API should.
     downloads: ureq::Agent,
 }
 
@@ -473,6 +492,7 @@ impl GitHubReleases {
             downloads: ureq::Agent::config_builder()
                 .timeout_connect(Some(Duration::from_secs(30)))
                 .timeout_recv_response(Some(Duration::from_secs(30)))
+                .timeout_recv_body(Some(DOWNLOAD_TIMEOUT))
                 .user_agent(&user_agent)
                 .build()
                 .into(),
@@ -618,6 +638,36 @@ pub mod tests {
         .unwrap();
         assert_eq!(settings.package, Package::Deb);
         assert_eq!(settings.public_key, None);
+    }
+
+    #[test]
+    fn an_appimage_that_started_lazybird_is_not_lazybirds_own() {
+        let directory = tempfile::tempdir().unwrap();
+        let mount = directory.path().join("mount");
+        let elsewhere = directory.path().join("mount-of-lazybird");
+        for root in [&mount, &elsewhere] {
+            std::fs::create_dir_all(root.join("bin")).unwrap();
+            std::fs::write(root.join("bin/lazybird"), "").unwrap();
+        }
+        let appimage = PathBuf::from("/home/user/App.AppImage");
+        let appimage_of = |executable: PathBuf, mount: &Path| {
+            super::appimage_of(&executable, mount, appimage.clone())
+        };
+
+        assert_eq!(
+            appimage_of(mount.join("bin/lazybird"), &mount),
+            Some(appimage.clone())
+        );
+        assert_eq!(appimage_of(elsewhere.join("bin/lazybird"), &mount), None);
+        assert_eq!(appimage_of(mount.join("bin/lazybird"), Path::new("")), None);
+
+        // The AppRun of an AppImage is a link, and so can the mount point be.
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(&mount, &link).unwrap();
+        assert_eq!(
+            appimage_of(mount.join("bin/lazybird"), &link),
+            Some(appimage.clone())
+        );
     }
 
     /// A test key, as `minisign -G -W` makes, and its signatures of the AppImage `new`, as `minisign -S -t <name>` makes.
