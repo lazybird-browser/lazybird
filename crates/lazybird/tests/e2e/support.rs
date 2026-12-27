@@ -439,10 +439,20 @@ impl Browser {
     /// Starts a second browser with the profile of this one, as the system does for a link from another app. The second
     /// browser gives this one the URL and ends.
     pub fn open_from_another_process(&self, url: &str, profile: &Path) {
+        self.open_from_another_process_with(url, profile, &[]);
+    }
+
+    pub fn open_from_another_process_with(
+        &self,
+        url: &str,
+        profile: &Path,
+        ladybird_arguments: &[&str],
+    ) {
         let mut other = Command::new(env!("CARGO_BIN_EXE_lazybird"))
             .arg(url)
             .env("LAZYBIRD_PROFILE_DIR", profile)
             .env("HOME", self.home())
+            .env("LAZYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()

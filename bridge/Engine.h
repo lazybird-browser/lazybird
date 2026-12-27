@@ -278,7 +278,7 @@ private:
     bool websites_prefer_dark() const;
     void update_theme();
     void send_appearance_settings() const;
-    void open_urls_from_another_browser(Vector<URL::URL>);
+    void open_urls_from_another_browser(Vector<URL::URL>, WebView::IsPrivate);
     URL::URL new_tab_page_url(WebView::IsPrivate) const;
     void window_requested(WebView::WindowRequest const&, WebView::ExtensionTabs::WindowRequestCallback);
     void answer_window_request(u64 request_id, Optional<String> error, Optional<LbWindowId> new_window);

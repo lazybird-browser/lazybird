@@ -273,6 +273,33 @@ fn a_link_from_another_app_opens_a_window_when_only_a_private_one_is_left() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_private_window_from_another_launch_is_private() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let mut browser = Browser::start_in_profile(&[pages.url("/first.html")], profile.path());
+    let normal = browser.state()["window"].clone();
+
+    browser.open_from_another_process_with(
+        &pages.url("/second.html"),
+        profile.path(),
+        &["--new-window", "--private"],
+    );
+    let state = browser.wait_for_in(&normal, "a window for the link", |state| {
+        state["windows"].as_array().map(Vec::len) == Some(2)
+    });
+    let opened = state["windows"]
+        .as_array()
+        .and_then(|windows| windows.iter().find(|window| **window != normal))
+        .expect("the new window")
+        .clone();
+    let state = browser.wait_for_in(&opened, "the page of the link", |state| {
+        state["tabs"][0]["title"] == "second"
+    });
+    assert_eq!(state["private"], true);
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn a_cookie_set_just_before_quitting_is_kept() {
     keeps_a_cookie_set_just_before(Browser::quit);
 }

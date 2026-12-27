@@ -1152,12 +1152,12 @@ void Engine::show_extension_notice(String const& title, String const& text)
     m_callbacks.notice(m_callbacks.context, lb_string(title), lb_string(text));
 }
 
-void Engine::open_urls_from_another_browser(Vector<URL::URL> urls)
+void Engine::open_urls_from_another_browser(Vector<URL::URL> urls, WebView::IsPrivate is_private)
 {
     if (urls.is_empty())
-        urls.append(new_tab_page_url(WebView::IsPrivate::No));
+        urls.append(new_tab_page_url(is_private));
     for (auto const& url : urls) {
-        auto view = View::create(*this, lb_allocate_tab_id(), WebView::IsPrivate::No, m_last_viewport_size, m_last_device_pixel_ratio);
+        auto view = View::create(*this, lb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
         if (view.is_error())
             continue;
         adopt_tab(view.release_value(), {}, true).load_from_browser_ui(url);
@@ -1169,8 +1169,8 @@ void Engine::did_start()
 #if defined(AK_OS_LINUX)
     Ladybird::initialize_external_url_handler(Core::EventLoop::current());
 #endif
-    browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls); };
-    browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate) { open_urls_from_another_browser(urls); };
+    browser_process().on_new_tab = [this](Vector<URL::URL> const& urls) { open_urls_from_another_browser(urls, WebView::IsPrivate::No); };
+    browser_process().on_new_window = [this](Vector<URL::URL> const& urls, WebView::IsPrivate is_private) { open_urls_from_another_browser(urls, is_private); };
 
     // Each page asks whether there is a spell checker when it starts. So it's set before the shell opens a tab.
     set_spell_checker(create_spell_checker());
