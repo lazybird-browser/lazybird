@@ -62,8 +62,12 @@ static void append_extension_items(Vector<LbExtensionMenuItem>& extension_items,
     }
 }
 
-void View::did_request_context_menu(WebView::ContextMenuRequest request)
+void View::did_request_context_menu(WebView::ContextMenuRequest new_request)
 {
+    // A short string keeps its characters inside itself. So the request moves before the shell's strings point into it.
+    m_context_menu = move(new_request);
+    auto const& request = *m_context_menu;
+
     // These variables keep the strings that the shell reads alive during the call.
     Optional<ByteString> selected_text;
     Optional<ByteString> selected_url;
@@ -167,7 +171,6 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
     };
 
     m_copies_link_to_highlight_when_made = false;
-    m_context_menu = move(request);
     auto const& callbacks = m_engine.callbacks();
     callbacks.context_menu(callbacks.context, m_tab_id, &menu);
 }

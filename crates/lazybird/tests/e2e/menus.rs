@@ -115,6 +115,22 @@ fn the_menu_of_a_link_has_items_for_its_selected_text() {
     assert!(menu_has(&state, "Copy"), "{:#}", state["menu"]);
 }
 
+/// Ladybird keeps the characters of a short string inside the string itself, not in memory that stays in place when
+/// the menu moves.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_menu_names_a_short_word_to_look_up() {
+    let page = TEXT.replace("some words to link to", "heron");
+    let pages = Pages::serve(&[("/text.html", &page)]);
+    let mut browser = Browser::start(&[pages.url("/text.html")]);
+    browser.wait_for_eval("selectWords()", json!("selected"));
+    let word = browser.page_rect("#words").center();
+    browser.mouse("click", word, json!({ "button": "right" }));
+    let state = browser.wait_for("the menu", |state| state["menu"].is_array());
+    assert!(menu_has(&state, "Look Up “heron”"), "{:#}", state["menu"]);
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
