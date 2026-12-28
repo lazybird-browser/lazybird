@@ -497,7 +497,7 @@ impl Browser {
                     })
                     .when(!item.status.is_active(), |this| {
                         this.child(
-                            button(("remove", id), IconName::Trash, "Remove from List")
+                            button(("remove", id), IconName::X, "Remove from List")
                                 .on_click(act(DownloadAction::Remove)),
                         )
                     }),

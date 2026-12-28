@@ -895,6 +895,8 @@ impl Browser {
                             .id("notice-show-in-finder")
                             .flex_none()
                             .text_color(theme.accent)
+                            // An exception to the arrow cursor of the browser's controls: this looks like a link.
+                            .cursor_pointer()
                             .child(crate::platform_text::SHOW_IN_FILE_MANAGER)
                             .on_click(move |_, _, cx| cx.reveal_path(&path)),
                     )
