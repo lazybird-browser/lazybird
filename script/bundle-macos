@@ -5,7 +5,7 @@ Puts Lazybird.app together: the release build of Lazybird, with Ladybird's helpe
 from the Ladybird build, so that the app runs on its own, wherever it is copied.
 
 Usage: script/bundle-macos [--sign IDENTITY] [--output DIR] [--dmg] [--updates REPOSITORY] [--appcast URL]
-       script/bundle-macos --unsigned [--output DIR] [--updates REPOSITORY]
+       script/bundle-macos --unsigned [--output DIR] [--updates REPOSITORY | --nightly]
        script/bundle-macos --from ARCHIVE [--sign IDENTITY] [--output DIR] [--dmg] [--updates REPOSITORY] [--appcast URL]
 
 Without --sign or LAZYBIRD_SIGN_IDENTITY, the app is signed ad hoc, which runs on this Mac. To give the app to others,
@@ -20,6 +20,8 @@ it is signed and notarized too.
 --updates puts Sparkle in the app, which then updates it from the GitHub repository's latest release, such as
 `lazybird-browser/lazybird`. It needs --sparkle-public-key or LAZYBIRD_SPARKLE_PUBLIC_KEY, the EdDSA public key that
 Sparkle checks the updates with. Sparkle is downloaded, at a pinned version, into target/packaging-tools.
+
+--nightly makes a build that doesn't update, and tells the user when it is old.
 
 --appcast also makes appcast.xml next to the disk image, the feed that tells Sparkle about this version, with URL as
 the address of the disk image in the release. The feed and the disk image are signed with the EdDSA secret key in
@@ -40,6 +42,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 
 from pathlib import Path
@@ -61,14 +64,18 @@ SPARKLE_KEYCHAIN_ACCOUNT = "lazybird"
 SPARKLE_SHA256 = "1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27"
 
 
-def build_environment():
-    """Names the commit for the app's system info. A copy of the source without Git has none."""
+def build_environment(nightly):
+    """Names the commit for the app's system info. A copy of the source without Git has none. A nightly build also gets its
+    build time, to know when it is old."""
+    environment = dict(os.environ)
+    if nightly:
+        environment["LAZYBIRD_NIGHTLY_BUILT_AT"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=LAZYBIRD_ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
     )
     if commit.returncode != 0:
-        return dict(os.environ)
-    return {**os.environ, "LAZYBIRD_COMMIT": commit.stdout.strip()}
+        return environment
+    return {**environment, "LAZYBIRD_COMMIT": commit.stdout.strip()}
 
 
 def run(*command, **kwargs):
@@ -302,13 +309,13 @@ def info_plist(version, repository, public_key):
     }
 
 
-def assemble(app, version, repository, public_key):
+def assemble(app, version, repository, public_key, nightly):
     """Builds Lazybird, and puts the app together without signing it."""
     if not (LADYBIRD_CONTENTS / "MacOS/ladybird-render").exists():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
     print("Building Lazybird...")
-    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment())
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment(nightly))
 
     contents = app / "Contents"
     print(f"Putting {app} together...")
@@ -415,6 +422,7 @@ def main():
     )
     parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
     parser.add_argument("--dmg", action="store_true", help="also make Lazybird.dmg, to give out")
+    parser.add_argument("--nightly", action="store_true", help="tell the user when the build is old")
     parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
     parser.add_argument(
         "--sparkle-public-key",
@@ -427,6 +435,8 @@ def main():
     stages.add_argument("--from", dest="archive", metavar="ARCHIVE", type=Path, help="sign the app in this archive")
     args = parser.parse_args()
     release_signing = args.sign != "-"
+    if args.nightly and (args.updates or args.archive):
+        sys.exit("--nightly builds an app without updates, so it doesn't go with --updates or --from.")
     if args.updates and not args.sparkle_public_key:
         sys.exit("--updates needs Sparkle's public key, in --sparkle-public-key or LAZYBIRD_SPARKLE_PUBLIC_KEY.")
     private_key = os.environ.get("LAZYBIRD_SPARKLE_PRIVATE_KEY")
@@ -438,7 +448,7 @@ def main():
     version = re.search(r'^version = "(.+)"', (LAZYBIRD_ROOT / "Cargo.toml").read_text(), re.MULTILINE).group(1)
     app = args.output / "Lazybird.app"
     if args.unsigned:
-        assemble(app, version, args.updates, args.sparkle_public_key)
+        assemble(app, version, args.updates, args.sparkle_public_key, args.nightly)
         archive = args.output / "Lazybird-unsigned.tar"
         save_unsigned(app, archive)
         shutil.rmtree(app)
@@ -452,7 +462,7 @@ def main():
             shutil.move(Path(directory) / app.name, app)
             sign_app(app, args.sign, Path(directory) / "entitlements")
     else:
-        assemble(app, version, args.updates, args.sparkle_public_key)
+        assemble(app, version, args.updates, args.sparkle_public_key, args.nightly)
         sign_app(app, args.sign, LADYBIRD_BUILD)
 
     credentials = notary_credentials(args.sign) if release_signing else None

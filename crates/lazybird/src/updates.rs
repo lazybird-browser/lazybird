@@ -5,6 +5,8 @@
 //! executable says (`script/bundle-linux --updates`). An AppImage then replaces itself with the newer one and offers to
 //! restart; any other package only tells the user, since its package manager or the user updates it. A pre-release on
 //! GitHub is never the latest release, so only those who download it get it.
+//!
+//! A nightly build doesn't update. It says so in the toolbar once it is old, going by the time it was built.
 
 use std::{
     io::{Read, Write as _},
@@ -23,6 +25,9 @@ const FIRST_CHECK_DELAY: Duration = Duration::from_secs(30);
 const CHECK_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
 /// How long the result of a check the user asked for stays in the toolbar.
 const RESULT_DURATION: Duration = Duration::from_secs(5);
+/// The age at which a nightly build asks the user to download a newer one.
+const OLD_NIGHTLY_DAYS: i64 = 14;
+pub const NIGHTLY_PAGE: &str = "https://github.com/lazybird-browser/lazybird/releases/tag/nightly";
 const MAX_APPIMAGE_SIZE: u64 = 2 << 30;
 /// A stalled download holds back every later check. An AppImage has about 115 MB, which takes this long at 32 KB a
 /// second.
@@ -58,6 +63,8 @@ pub enum UpdateState {
     Downloading(Release),
     /// The AppImage was replaced with a newer release, which starts when the browser restarts.
     Ready(Release),
+    /// This nightly build is old, and only the user can replace it.
+    OldNightly { days: i64 },
 }
 
 /// Where the releases are. A test gives its own.
@@ -94,6 +101,11 @@ enum Updater {
         /// The AppImage that runs, which an update replaces.
         appimage: Option<PathBuf>,
     },
+    Nightly {
+        built_at: jiff::Timestamp,
+        /// The user opened the download page, so the toolbar stays quiet until the next start.
+        notice_seen: bool,
+    },
 }
 
 pub struct Updates {
@@ -110,6 +122,13 @@ impl Global for Updates {}
 impl Updates {
     /// Starts Sparkle, or the checks of the GitHub releases, when the build has updates.
     pub fn init(cx: &mut App) {
+        if let Some(built_at) = option_env!("LAZYBIRD_NIGHTLY_BUILT_AT") {
+            match built_at.parse() {
+                Ok(built_at) => Self::init_nightly(built_at, cx),
+                Err(error) => log::error!("Ignoring the build time {built_at:?}: {error}"),
+            }
+            return;
+        }
         if let Some(sparkle) = crate::sparkle::Sparkle::start() {
             cx.set_global(Self::new(Updater::Sparkle(sparkle)));
             return;
@@ -140,6 +159,35 @@ impl Updates {
             }
         });
         cx.update_global(|updates: &mut Self, _| updates._schedule = Some(schedule));
+    }
+
+    pub fn init_nightly(built_at: jiff::Timestamp, cx: &mut App) {
+        cx.set_global(Self::new(Updater::Nightly {
+            built_at,
+            notice_seen: false,
+        }));
+        let schedule = cx.spawn(async |cx| {
+            cx.background_executor().timer(FIRST_CHECK_DELAY).await;
+            loop {
+                cx.update(Self::check_nightly_age);
+                cx.background_executor().timer(CHECK_INTERVAL).await;
+            }
+        });
+        cx.update_global(|updates: &mut Self, _| updates._schedule = Some(schedule));
+    }
+
+    fn check_nightly_age(cx: &mut App) {
+        let Updater::Nightly {
+            built_at,
+            notice_seen: false,
+        } = cx.global::<Self>().updater
+        else {
+            return;
+        };
+        let days = jiff::Timestamp::now().duration_since(built_at).as_hours() / 24;
+        if days >= OLD_NIGHTLY_DAYS {
+            Self::set_state(UpdateState::OldNightly { days }, cx);
+        }
     }
 
     #[cfg(test)]
@@ -174,7 +222,8 @@ impl Updates {
     }
 
     pub fn can_check(cx: &App) -> bool {
-        cx.has_global::<Self>()
+        cx.try_global::<Self>()
+            .is_some_and(|updates| !matches!(updates.updater, Updater::Nightly { .. }))
     }
 
     pub fn state(cx: &App) -> UpdateState {
@@ -198,8 +247,18 @@ impl Updates {
         Self::start_check(true, cx);
     }
 
-    /// The user saw the release that is available. The toolbar stops showing it, also after a restart.
+    /// The user saw the release that is available. The toolbar stops showing it, also after a restart. The notice of an
+    /// old nightly build comes back after a restart, since the build is still old.
     pub fn dismiss(cx: &mut App) {
+        if let UpdateState::OldNightly { .. } = Self::state(cx) {
+            cx.update_global(|updates: &mut Self, _| {
+                if let Updater::Nightly { notice_seen, .. } = &mut updates.updater {
+                    *notice_seen = true;
+                }
+            });
+            Self::set_state(UpdateState::Idle, cx);
+            return;
+        }
         let UpdateState::Available(release) = Self::state(cx) else {
             return;
         };

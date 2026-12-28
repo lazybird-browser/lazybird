@@ -15,7 +15,7 @@ use super::{
 use crate::{
     engine::Zoom,
     theme::Theme,
-    updates::{UpdateState, Updates},
+    updates::{NIGHTLY_PAGE, UpdateState, Updates},
 };
 
 /// The width leaves room for the controls of the zoom row and for the shortcuts.
@@ -133,8 +133,18 @@ impl Browser {
                 )),
                 Some(IconName::RotateCw),
             ),
+            UpdateState::OldNightly { days } => (
+                "Old Nightly Build",
+                Some(format!(
+                    "This nightly build is {days} days old and doesn't update itself. Show the latest one."
+                )),
+                Some(IconName::Download),
+            ),
         };
-        let actionable = matches!(state, UpdateState::Available(_) | UpdateState::Ready(_));
+        let actionable = matches!(
+            state,
+            UpdateState::Available(_) | UpdateState::Ready(_) | UpdateState::OldNightly { .. }
+        );
         Some(
             div()
                 .id("update")
@@ -169,6 +179,10 @@ impl Browser {
                         cx.defer(Updates::dismiss);
                     }
                     UpdateState::Ready(_) => cx.defer(Updates::restart),
+                    UpdateState::OldNightly { .. } => {
+                        this.open_tab(NIGHTLY_PAGE, window, cx);
+                        cx.defer(Updates::dismiss);
+                    }
                     _ => {}
                 }))
                 .into_any_element(),

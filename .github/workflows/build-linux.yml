@@ -18,6 +18,11 @@ on:
         required: false
         type: boolean
         default: false
+      nightly:
+        description: Whether this is a nightly build, which tells the user when it is old
+        required: false
+        type: boolean
+        default: false
       caches:
         description: >-
           Whether to start from the caches of earlier builds, and save them for later ones. A release goes without, so
@@ -129,6 +134,7 @@ jobs:
       - name: Package
         env:
           UPDATES: ${{ inputs.updates && github.repository || '' }}
+          NIGHTLY: ${{ inputs.nightly && 'true' || '' }}
           LAZYBIRD_UPDATE_PUBLIC_KEY: ${{ inputs.updates && vars.LAZYBIRD_UPDATE_PUBLIC_KEY || '' }}
         run: |
           docker run --rm --init \
@@ -137,13 +143,14 @@ jobs:
             -e RUNNER_OWNER="$(id -u):$(id -g)" \
             -e MISE_DISABLE_TOOLS \
             -e UPDATES \
+            -e NIGHTLY \
             -e LAZYBIRD_UPDATE_PUBLIC_KEY \
             lazybird-linux sh -c '
               set -e
               trap "chown -R \"\$RUNNER_OWNER\" target" EXIT
               git config --global --add safe.directory "*"
               mise trust --quiet
-              mise exec -- script/bundle-linux --tarball --appimage --deb --rpm ${UPDATES:+--updates "$UPDATES"}
+              mise exec -- script/bundle-linux --tarball --appimage --deb --rpm ${UPDATES:+--updates "$UPDATES"} ${NIGHTLY:+--nightly}
               ldd --version | head -1 | grep -o "[0-9.]*$" > target/release/glibc-version
             '
 

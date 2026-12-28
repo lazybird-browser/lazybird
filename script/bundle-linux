@@ -4,7 +4,7 @@
 Puts Lazybird together for Linux: the release build of Lazybird, with Ladybird's helper processes, libraries and
 resources from the Ladybird build, in one folder that runs wherever it is copied. It can then package that folder.
 
-Usage: script/bundle-linux [--output DIR] [--tarball] [--appimage] [--deb] [--rpm] [--updates REPOSITORY]
+Usage: script/bundle-linux [--output DIR] [--tarball] [--appimage] [--deb] [--rpm] [--updates REPOSITORY | --nightly]
 
 The folder is DIR/Lazybird (target/release/Lazybird by default), laid out as the Ladybird build is: the executables in
 bin, the libraries in lib and the resources in share/Lagom, with the desktop file and the icon in share. Each package
@@ -21,6 +21,8 @@ The packaging tools are downloaded, at pinned versions, into target/packaging-to
 `lazybird-browser/lazybird`. Without it, the app checks for none. The AppImage replaces itself with a newer one only
 with --update-public-key, or LAZYBIRD_UPDATE_PUBLIC_KEY: the minisign public key whose secret key signs the AppImages.
 
+--nightly makes a build that doesn't update, and tells the user when it is old.
+
 Libraries from the system, such as glibc, Wayland, Vulkan, fontconfig and GIO, are left out: the machine that runs
 Lazybird provides them. The .deb and .rpm depend on the packages that have them.
 """
@@ -35,6 +37,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 
 from pathlib import Path
@@ -118,14 +121,18 @@ DEBIAN_PACKAGES = {
 }
 
 
-def build_environment():
-    """Names the commit for the app's system info. A copy of the source without Git has none."""
+def build_environment(nightly):
+    """Names the commit for the app's system info. A copy of the source without Git has none. A nightly build also gets its
+    build time, to know when it is old."""
+    environment = dict(os.environ)
+    if nightly:
+        environment["LAZYBIRD_NIGHTLY_BUILT_AT"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     commit = subprocess.run(
         ["git", "rev-parse", "HEAD"], cwd=LAZYBIRD_ROOT, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
     )
     if commit.returncode != 0:
-        return dict(os.environ)
-    return {**os.environ, "LAZYBIRD_COMMIT": commit.stdout.strip()}
+        return environment
+    return {**environment, "LAZYBIRD_COMMIT": commit.stdout.strip()}
 
 
 def run(*command, **kwargs):
@@ -294,6 +301,7 @@ def main():
     parser.add_argument("--appimage", action="store_true", help="also make Lazybird.AppImage")
     parser.add_argument("--deb", action="store_true", help="also make lazybird.deb")
     parser.add_argument("--rpm", action="store_true", help="also make lazybird.rpm")
+    parser.add_argument("--nightly", action="store_true", help="tell the user when the build is old")
     parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
     parser.add_argument(
         "--update-public-key",
@@ -301,6 +309,8 @@ def main():
         help="the minisign public key that the AppImage checks a newer AppImage's signature with",
     )
     args = parser.parse_args()
+    if args.nightly and args.updates:
+        sys.exit("--nightly makes a build without updates, so it doesn't go with --updates.")
 
     if not sys.platform.startswith("linux"):
         sys.exit("This makes the Linux build; on macOS, use script/bundle-macos.")
@@ -316,7 +326,7 @@ def main():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
     print("Building Lazybird...")
-    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment())
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment(args.nightly))
 
     bundle = args.output / "Lazybird"
     print(f"Putting {bundle} together...")

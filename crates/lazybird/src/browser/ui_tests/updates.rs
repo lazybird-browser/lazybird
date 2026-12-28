@@ -6,7 +6,7 @@ use super::BrowserTest;
 use crate::{
     engine::Command,
     updates::{
-        UpdateState, Updates,
+        NIGHTLY_PAGE, UpdateState, Updates,
         test_support::FakeReleases,
         tests::{PUBLIC_KEY, signed_release},
     },
@@ -31,6 +31,47 @@ fn a_build_without_updates_has_no_check(cx: &mut TestAppContext) {
             .contains(&"Check for Updates…".to_owned())
     );
     assert!(!test.shows("update-button"));
+}
+
+fn run_nightly_build_of_age(test: &mut BrowserTest, days: i64) {
+    test.update(|_, _, cx| {
+        let built_at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(days * 24);
+        Updates::init_nightly(built_at, cx);
+    });
+    test.wait(Duration::from_secs(31));
+}
+
+#[gpui::test]
+fn an_old_nightly_build_shows_where_the_latest_one_is(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    run_nightly_build_of_age(&mut test, 14);
+    assert_eq!(state(&mut test), UpdateState::OldNightly { days: 14 });
+    test.commands();
+
+    test.click("update-button");
+    assert!(test.commands().iter().any(|command| matches!(
+        command,
+        Command::CreateTab { text, .. } if text == NIGHTLY_PAGE
+    )));
+    assert!(!test.shows("update-button"), "the user saw the notice");
+    test.wait(Duration::from_secs(13 * 60 * 60));
+    assert!(
+        !test.shows("update-button"),
+        "the next check doesn't bring the notice back"
+    );
+}
+
+#[gpui::test]
+fn a_recent_nightly_build_shows_no_notice_and_has_no_check(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    run_nightly_build_of_age(&mut test, 13);
+    assert!(!test.shows("update-button"));
+    test.click("app-menu-button");
+    assert!(
+        !test
+            .menu_labels()
+            .contains(&"Check for Updates…".to_owned())
+    );
 }
 
 #[gpui::test]

@@ -95,6 +95,9 @@ Release builds update from the latest release on GitHub, which a pre-release nev
 They need the update keys of [release.md](release.md); without them, the release builds have no updates, and the
 workflows warn.
 
+The nightly builds don't update. `--nightly` of the bundle scripts compiles the build time in, and the toolbar shows a
+notice once the build is 14 days old.
+
 The nightly builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it. A
 release uses none of them, so that nothing an earlier build left behind can end up in it, and takes hours.
 
@@ -113,6 +116,7 @@ release uses none of them, so that nothing an earlier build left behind can end 
 | `LAZYBIRD_RESTORE_SESSION=1`  | Reopens the last session, as after an update, whatever the settings say |
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports, of private windows only the names |
 | `LAZYBIRD_COMMIT`             | The commit in Copy System Info, which the bundle scripts set     |
+| `LAZYBIRD_NIGHTLY_BUILT_AT`   | When a nightly was built, which the bundle scripts set with `--nightly` |
 | `LAZYBIRD_SIGN_IDENTITY`      | The identity `script/bundle-macos` signs with, in place of ad hoc |
 | `LAZYBIRD_NOTARY_PROFILE`     | The notarization credentials in the Keychain for it; CI sets `LAZYBIRD_NOTARY_APPLE_ID` and `LAZYBIRD_NOTARY_PASSWORD` |
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Sparkle's key, for `script/bundle-macos --updates` (release.md)  |

@@ -29,7 +29,7 @@ I am mostly making this as a learning experiment and because I want it for my ow
 
 ## Getting Lazybird
 
-There are no releases yet, but the [nightly build](https://github.com/lazybird-browser/lazybird/releases/tag/nightly) has the latest changes for macOS (Apple Silicon) and Linux (x86_64). Nightly builds don't update themselves.
+There are no releases yet, but the [nightly build](https://github.com/lazybird-browser/lazybird/releases/tag/nightly) has the latest changes for macOS (Apple Silicon) and Linux (x86_64). Nightly builds don't update themselves, but they tell you when they are two weeks old.
 
 ### Building it yourself
 
