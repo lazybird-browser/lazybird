@@ -215,25 +215,25 @@ impl Browser {
     /// The menu opens at the pointer.
     pub(super) fn show_chrome_menu(
         &mut self,
-        entries: Vec<Entry>,
+        contents: impl Into<MenuContents>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let position = window.mouse_position();
-        self.show_chrome_menu_at_pointer(entries, position, window, cx);
+        self.show_chrome_menu_at_pointer(contents, position, window, cx);
     }
 
     /// The menu opens as at the pointer, but at `position`, where the pointer was when the user asked for the menu.
     pub(super) fn show_chrome_menu_at_pointer(
         &mut self,
-        entries: Vec<Entry>,
+        contents: impl Into<MenuContents>,
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.show_page_popup(
             PagePopupKind::ContextMenu,
-            entries,
+            contents,
             position,
             Placement::Pointer,
             true,

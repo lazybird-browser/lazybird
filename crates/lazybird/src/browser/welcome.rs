@@ -170,7 +170,7 @@ impl Browser {
     fn show_sidebar_side_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let browser = cx.entity().downgrade();
         let on_right = self.tab_settings.vertical_tabs_on_right;
-        let entries = [("Left", false), ("Right", true)]
+        let entries: Vec<Entry> = [("Left", false), ("Right", true)]
             .into_iter()
             .map(|(label, right)| {
                 Entry::item(

@@ -4,8 +4,11 @@ use std::rc::Rc;
 
 use gpui::{Context, Window};
 
-use super::{Browser, page_popups::Entry};
-use crate::engine::{Engine, ExtensionMenuItem, ExtensionMenuItemKind, TabId};
+use super::{
+    Browser,
+    page_popups::{Entry, MenuContents},
+};
+use crate::engine::{Engine, ExtensionMenuItem, ExtensionMenuItemKind, ExtensionMenuOwner, TabId};
 
 /// Dropping this tells the extensions that the menu closed.
 pub(super) struct ExtensionItems {
@@ -13,6 +16,8 @@ pub(super) struct ExtensionItems {
     tab: TabId,
     menu: u64,
     items: Vec<ExtensionMenuItem>,
+    /// The menu of an extension's own button shows its items without a submenu of its name.
+    grouped: bool,
 }
 
 impl ExtensionItems {
@@ -27,13 +32,33 @@ impl ExtensionItems {
             tab,
             menu,
             items,
+            grouped: true,
+        }
+    }
+
+    /// The items come after the menu opened, with a change to it.
+    fn open(engine: Engine, tab: TabId, owner: ExtensionMenuOwner) -> Self {
+        let grouped = !matches!(owner, ExtensionMenuOwner::Button(_));
+        let menu = engine.open_extension_menu(tab, owner);
+        Self {
+            engine,
+            tab,
+            menu,
+            items: Vec::new(),
+            grouped,
         }
     }
 
     /// The entries of the menu: those of the browser, and then those of the extensions.
     pub(super) fn add_to(&self, browser_entries: &[Entry]) -> Vec<Entry> {
         let mut entries = browser_entries.to_vec();
-        extension_entries(&mut entries, &self.items, &self.engine, self.tab);
+        extension_entries(
+            &mut entries,
+            &self.items,
+            self.grouped,
+            &self.engine,
+            self.tab,
+        );
         entries
     }
 
@@ -65,6 +90,30 @@ impl Drop for ExtensionItems {
 }
 
 impl Browser {
+    /// The menu opens with the browser's entries, and the items of extensions join them. They are for `tab`, and a tab
+    /// that has not loaded has none.
+    pub(super) fn with_extension_items(
+        &self,
+        entries: Vec<Entry>,
+        tab: Option<TabId>,
+        owner: ExtensionMenuOwner,
+    ) -> MenuContents {
+        let tab = tab.filter(|tab| {
+            self.tabs
+                .iter()
+                .any(|candidate| candidate.id == *tab && !candidate.unloaded)
+        });
+        let extensions = self
+            .engine
+            .clone()
+            .zip(tab)
+            .map(|(engine, tab)| ExtensionItems::open(engine, tab, owner));
+        MenuContents {
+            entries,
+            extensions,
+        }
+    }
+
     pub(super) fn extension_menu_changed(
         &mut self,
         tab: TabId,
@@ -91,6 +140,7 @@ impl Browser {
 fn extension_entries(
     entries: &mut Vec<Entry>,
     items: &[ExtensionMenuItem],
+    grouped: bool,
     engine: &Engine,
     tab: TabId,
 ) {
@@ -104,12 +154,8 @@ fn extension_entries(
         let extension_items = &items[start..end];
         let children = extension_item_entries(extension_items, None, engine, tab);
         entries.push(Entry::Separator);
-        if extension_items
-            .iter()
-            .filter(|item| item.parent.is_none())
-            .count()
-            > 1
-        {
+        let top_level_items = extension_items.iter().filter(|item| item.parent.is_none());
+        if grouped && top_level_items.count() > 1 {
             entries.push(Entry::Submenu(
                 items[start].extension_name.clone().into(),
                 children,

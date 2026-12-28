@@ -9,7 +9,10 @@ use std::{
     num::NonZeroU32,
     path::{Path, PathBuf},
     slice,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
@@ -790,6 +793,16 @@ impl Engine {
             item,
             modifiers,
         });
+    }
+
+    /// The user opened a menu that extensions add items to. The items come with [`EngineEvent::ExtensionMenuChanged`].
+    /// Returns the ID of the menu.
+    pub fn open_extension_menu(&self, tab: TabId, owner: ExtensionMenuOwner) -> u64 {
+        // The engine numbers the menus of pages from 1. So these are in the upper half, as in Ladybird's Qt UI.
+        static NEXT_MENU: AtomicU64 = AtomicU64::new(1 << 63);
+        let menu = NEXT_MENU.fetch_add(1, Ordering::Relaxed);
+        self.send(Command::OpenExtensionMenu { tab, menu, owner });
+        menu
     }
 
     /// The menu closed. Extensions hear of it. A click on an item of the menu can still follow.

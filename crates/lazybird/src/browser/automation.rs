@@ -32,6 +32,7 @@
 //!   `state` shows the bar under `find`: its `text`, its `result` as the bar says it, such as "2 of 5", and the number
 //!   of `markers` beside the scrollbar.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
+//!   With `"menu": true`, it opens the menu of the button, as a right click does.
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
 //!   `{"op": "answer", "prompt": "authentication", "accept": true, "username": "...", "password": "..."}` types the
@@ -396,7 +397,14 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 let id = request["extension"]
                     .as_str()
                     .ok_or("the extension is missing")?;
-                browser.click_extension(id, window, cx);
+                if request["menu"].as_bool() == Some(true) {
+                    let index = browser
+                        .extension_button_index(id)
+                        .ok_or_else(|| format!("the extension {id:?} has no button"))?;
+                    browser.show_extension_menu(index, window, cx);
+                } else {
+                    browser.click_extension(id, window, cx);
+                }
                 Ok(Value::Null)
             }
             "answer" => browser.automation_answer(request, window, cx),

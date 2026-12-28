@@ -230,6 +230,11 @@ pub enum Command {
         item: u64,
         modifiers: u32,
     },
+    OpenExtensionMenu {
+        tab: TabId,
+        menu: u64,
+        owner: ExtensionMenuOwner,
+    },
     HideExtensionMenu {
         tab: TabId,
         menu: u64,
@@ -845,6 +850,21 @@ pub(super) fn run(shared: &Shared, command: Command) {
             item,
             modifiers,
         } => sys::lb_tab_click_extension_menu_item(tab, item, modifiers),
+        Command::OpenExtensionMenu { tab, menu, owner } => {
+            let (owner, id) = match &owner {
+                ExtensionMenuOwner::Tab => (sys::LB_EXTENSION_MENU_OF_TAB, ""),
+                ExtensionMenuOwner::Button(extension) => {
+                    (sys::LB_EXTENSION_MENU_OF_BUTTON, extension.as_str())
+                }
+                ExtensionMenuOwner::Bookmark(BookmarkId(id)) => {
+                    (sys::LB_EXTENSION_MENU_OF_BOOKMARK, id.as_ref())
+                }
+            };
+            // SAFETY: The ID is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_open_extension_menu(tab, menu, owner, id.as_ptr().cast(), id.len())
+            };
+        }
         Command::HideExtensionMenu { tab, menu } => sys::lb_tab_hide_extension_menu(tab, menu),
         Command::SelectDropdownClosed { tab, request, item } => sys::lb_tab_select_dropdown_closed(
             tab,

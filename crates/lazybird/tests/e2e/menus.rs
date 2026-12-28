@@ -393,3 +393,70 @@ fn an_extension_changes_the_open_menu_and_hears_that_it_closed() {
         state["tabs"][0]["title"] == "hidden"
     });
 }
+
+/// The badge of the extension's button names the item that was clicked, or says that the click named a bookmark.
+const BROWSER_MENUS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Places Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "places-test@lazybird.org" } },
+  "permissions": ["menus", "bookmarks", "<all_urls>"],
+  "browser_action": { "default_title": "Places Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.menus.create({ id: "tab", title: "Item of a Tab", contexts: ["tab"] });
+browser.menus.create({ id: "button", title: "Item of the Button", contexts: ["browser_action"] });
+browser.menus.create({ id: "bookmark", title: "Item of a Bookmark", contexts: ["bookmark"] });
+browser.menus.onClicked.addListener(info =>
+  browser.browserAction.setBadgeText({ text: info.bookmarkId ? "named" : info.menuItemId }));
+browser.browserAction.setBadgeText({ text: "ready" });"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_adds_items_to_the_menus_of_a_tab_a_button_and_a_bookmark() {
+    let extension = extension_directory(BROWSER_MENUS_EXTENSION);
+    let pages = Pages::serve(&[("/text.html", TEXT)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/text.html")], extension.path());
+    let wait_for_badge = |browser: &mut Browser, badge: &str| {
+        browser.wait_for(&format!("the badge {badge}"), |state| {
+            state["extensions"][0]["badge"] == badge
+        });
+    };
+    let choose = |browser: &mut Browser, item: &str| {
+        let state = browser.wait_for(&format!("the item {item}"), |state| menu_has(state, item));
+        let items = state["menu"].as_array().expect("the menu").iter();
+        let of_extension = items.filter(|label| label.as_str().unwrap().starts_with("Item of"));
+        assert_eq!(of_extension.count(), 1, "{:#}", state["menu"]);
+        browser.request(json!({ "op": "menu", "item": item }));
+    };
+    wait_for_badge(&mut browser, "ready");
+
+    browser.request(json!({ "op": "tab_menu" }));
+    choose(&mut browser, "Item of a Tab");
+    wait_for_badge(&mut browser, "tab");
+
+    browser.request(json!({
+        "op": "extension_button", "extension": "places-test@lazybird.org", "menu": true
+    }));
+    choose(&mut browser, "Item of the Button");
+    wait_for_badge(&mut browser, "button");
+
+    browser.request(json!({ "op": "key", "keys": "secondary-d" }));
+    browser.action("lazybird::ShowBookmarks");
+    browser.wait_for_eval(
+        "document.querySelector('.row .title')?.textContent ?? ''",
+        json!("text"),
+    );
+    let row = browser.page_rect(".row .title").center();
+    browser.mouse("click", row, json!({ "button": "right" }));
+    choose(&mut browser, "Item of a Bookmark");
+    wait_for_badge(&mut browser, "named");
+}

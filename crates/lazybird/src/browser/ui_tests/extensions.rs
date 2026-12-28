@@ -3,8 +3,9 @@ use gpui::TestAppContext;
 use super::BrowserTest;
 use crate::browser::Privacy;
 use crate::engine::{
-    Command, EngineEvent, ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, TabId,
-    TabSettings, WindowId, WindowReport,
+    Command, EngineEvent, ExtensionAction, ExtensionMenuItem, ExtensionMenuItemKind,
+    ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, TabId, TabSettings, WindowId,
+    WindowReport,
 };
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
@@ -292,5 +293,48 @@ fn the_popup_takes_the_color_of_its_page(cx: &mut TestAppContext) {
     assert_eq!(
         test.read(|browser, _| browser.page_background(tab)),
         tab_color
+    );
+}
+
+#[gpui::test]
+fn the_menu_of_a_button_shows_the_items_of_its_extension(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send_extensions();
+    test.commands();
+    test.right_click("extension-0");
+    let id = "readeck@readeck.com";
+    let menu = test
+        .commands()
+        .into_iter()
+        .find_map(|command| match command {
+            Command::OpenExtensionMenu { menu, owner, .. } => {
+                assert_eq!(owner, ExtensionMenuOwner::Button(id.into()));
+                Some(menu)
+            }
+            _ => None,
+        })
+        .expect("the engine hears of the menu");
+    let item = |item, title: &str| ExtensionMenuItem {
+        extension_id: id.into(),
+        extension_name: "readeck".into(),
+        id: item,
+        parent: None,
+        kind: ExtensionMenuItemKind::Normal,
+        title: title.into(),
+        enabled: true,
+        checked: false,
+    };
+    test.send(EngineEvent::ExtensionMenuChanged {
+        tab,
+        menu,
+        extension_id: id.into(),
+        items: vec![item(1, "Save"), item(2, "Open List")],
+    });
+    let labels = test.menu_labels();
+    assert_eq!(
+        labels[labels.len() - 3..],
+        ["Manage Extensions", "Save", "Open List"],
+        "the button's own menu needs no submenu for the extension"
     );
 }

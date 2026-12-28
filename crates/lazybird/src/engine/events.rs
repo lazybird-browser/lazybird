@@ -213,7 +213,8 @@ pub enum EngineEvent {
         back: bool,
         entries: Vec<SessionHistoryEntry>,
     },
-    /// `items` are all the items that the extension has now in the open menu with the ID.
+    /// `items` are all the items that the extension has now in the open menu with the ID. Also the answer to
+    /// [`Engine::open_extension_menu`], once for each extension that has items in the menu.
     ExtensionMenuChanged {
         tab: TabId,
         menu: u64,

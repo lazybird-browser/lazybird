@@ -187,6 +187,10 @@ pub struct LbContextMenu {
     pub look_up_text: LbString,
 }
 
+pub const LB_EXTENSION_MENU_OF_TAB: u32 = 0;
+pub const LB_EXTENSION_MENU_OF_BUTTON: u32 = 1;
+pub const LB_EXTENSION_MENU_OF_BOOKMARK: u32 = 2;
+
 pub const LB_EXTENSION_MENU_ITEM_NORMAL: u32 = 0;
 pub const LB_EXTENSION_MENU_ITEM_CHECKBOX: u32 = 1;
 pub const LB_EXTENSION_MENU_ITEM_RADIO: u32 = 2;
@@ -1322,6 +1326,13 @@ unsafe extern "C" {
     pub fn lb_tab_key_event(tab: LbTabId, event: *const LbKeyEvent);
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);
     pub safe fn lb_tab_click_extension_menu_item(tab: LbTabId, item_id: u64, modifiers: u32);
+    pub fn lb_tab_open_extension_menu(
+        tab: LbTabId,
+        menu_id: u64,
+        owner: u32,
+        owner_id: *const c_char,
+        owner_id_length: usize,
+    );
     pub safe fn lb_tab_hide_extension_menu(tab: LbTabId, menu_id: u64);
     pub safe fn lb_tab_look_up(tab: LbTabId, x: i32, y: i32);
     pub safe fn lb_tab_request_accessibility_tree(tab: LbTabId);

@@ -73,6 +73,7 @@ public:
     void handle_edit_command(LbEditCommand);
     void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);
+    void open_extension_menu(u64 menu_id, LbExtensionMenuOwner, StringView owner_id);
     void hide_extension_menu(u64 menu_id);
     void look_up(Gfx::IntPoint position);
 

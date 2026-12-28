@@ -1,4 +1,5 @@
 use super::*;
+use crate::bookmarks::BookmarkId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ExtensionPromptKind {
@@ -47,6 +48,15 @@ pub enum ExtensionPopupEvent {
     Open,
     Resize,
     Close,
+}
+
+/// A menu of the browser that extensions add items to.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExtensionMenuOwner {
+    Tab,
+    /// The toolbar button of the extension with the ID.
+    Button(String),
+    Bookmark(BookmarkId),
 }
 
 #[derive(Clone, Debug, PartialEq)]

@@ -4,8 +4,9 @@ use super::BrowserTest;
 use crate::{
     browser::Privacy,
     engine::{
-        Command, ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, EngineEvent,
-        ExtensionMenuItem, ExtensionMenuItemKind, Link, MediaState, TabId,
+        AppearanceSettings, Command, ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand,
+        EngineEvent, ExtensionMenuItem, ExtensionMenuItemKind, ExtensionMenuOwner, Link,
+        MediaState, ShowBookmarksBar, TabId,
     },
 };
 
@@ -415,6 +416,84 @@ fn an_extension_changes_its_items_in_the_open_menu(cx: &mut TestAppContext) {
             modifiers: 0
         }
     ));
+}
+
+/// The menu that the window opened last, for the engine to add the items of extensions to.
+fn opened_menu(test: &BrowserTest) -> Option<(TabId, u64, ExtensionMenuOwner)> {
+    test.commands()
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::OpenExtensionMenu { tab, menu, owner } => Some((tab, menu, owner)),
+            _ => None,
+        })
+        .next_back()
+}
+
+fn send_items_of_one(test: &mut BrowserTest, tab: TabId, menu: u64) {
+    test.send(EngineEvent::ExtensionMenuChanged {
+        tab,
+        menu,
+        extension_id: "one".into(),
+        items: vec![
+            extension_item("one", 1, None, "First"),
+            extension_item("one", 2, None, "Second"),
+        ],
+    });
+}
+
+#[gpui::test]
+fn the_items_of_extensions_show_in_the_menu_of_a_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let hidden = test.tabs()[0];
+    test.right_click(&format!("tab-{hidden}"));
+    let (tab, menu, owner) = opened_menu(&test).expect("the engine hears of the menu");
+    assert_eq!((tab, owner), (hidden, ExtensionMenuOwner::Tab));
+    assert!(test.menu_labels().contains(&"Close Tab".to_owned()));
+
+    send_items_of_one(&mut test, tab, menu);
+    assert!(test.menu_labels().contains(&"Close Tab".to_owned()));
+    test.choose_menu_item("one name > Second");
+    let commands = test.commands();
+    assert!(has(
+        &commands,
+        &Command::ClickExtensionMenuItem {
+            tab,
+            item: 2,
+            modifiers: 0
+        }
+    ));
+    assert_eq!(hidden_menus(&commands), [(tab, menu)]);
+}
+
+#[gpui::test]
+fn the_menu_of_an_unloaded_tab_asks_for_no_items(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let hidden = test.tabs()[0];
+    test.send(EngineEvent::TabDiscarded(hidden));
+    test.right_click(&format!("tab-{hidden}"));
+    assert!(test.menu_labels().contains(&"Close Tab".to_owned()));
+    assert_eq!(opened_menu(&test), None);
+}
+
+#[gpui::test]
+fn the_items_of_extensions_show_in_the_menu_of_a_bookmark(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let active = test.active_tab();
+    test.send_bookmarks();
+    test.send(EngineEvent::AppearanceSettings(AppearanceSettings {
+        show_bookmarks_bar: ShowBookmarksBar::Always,
+        ..Default::default()
+    }));
+    test.commands();
+    test.right_click("bookmark-0");
+    let (tab, menu, owner) = opened_menu(&test).expect("the engine hears of the menu");
+    assert_eq!(
+        (tab, owner),
+        (active, ExtensionMenuOwner::Bookmark("a".into()))
+    );
+    send_items_of_one(&mut test, tab, menu);
+    let labels = test.menu_labels();
+    assert_eq!(labels.last().map(String::as_str), Some("one name > Second"));
 }
 
 #[gpui::test]

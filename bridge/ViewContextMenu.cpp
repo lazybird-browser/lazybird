@@ -315,6 +315,23 @@ void View::click_extension_menu_item(u64 item_id, u32 modifiers)
     WebView::ExtensionMenus::click(*this, item_id, modifiers & static_cast<u32>(KeyModifier::Mod_Mask));
 }
 
+void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringView owner_id)
+{
+    auto menus = [&] {
+        switch (owner) {
+        case LB_EXTENSION_MENU_OF_TAB:
+            return WebView::ExtensionMenus::tab_menu_for(*this, menu_id);
+        case LB_EXTENSION_MENU_OF_BUTTON:
+            return WebView::ExtensionMenus::tab_menu_for(*this, menu_id, owner_id);
+        case LB_EXTENSION_MENU_OF_BOOKMARK:
+            return WebView::ExtensionMenus::bookmark_menu_for(*this, menu_id, owner_id);
+        }
+        VERIFY_NOT_REACHED();
+    }();
+    for (auto const& menu : menus)
+        send_extension_menu(menu_id, menu);
+}
+
 void View::hide_extension_menu(u64 menu_id)
 {
     WebView::ExtensionMenus::hide(*this, menu_id);

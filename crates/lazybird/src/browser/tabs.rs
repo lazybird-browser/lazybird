@@ -22,7 +22,7 @@ use super::{
     page_popups::{Entry, Handler},
 };
 use crate::{
-    engine::{TabId, UnloadCheck},
+    engine::{ExtensionMenuOwner, TabId, UnloadCheck},
     theme::Theme,
 };
 
@@ -242,7 +242,8 @@ impl Browser {
             .position(|entry| matches!(entry, Entry::Separator))
             .unwrap_or(entries.len());
         entries.splice(at..at, self.move_to_window_entries(tab, cx));
-        self.show_chrome_menu(entries, window, cx);
+        let contents = self.with_extension_items(entries, Some(tab), ExtensionMenuOwner::Tab);
+        self.show_chrome_menu(contents, window, cx);
     }
 
     pub(super) fn unload_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {

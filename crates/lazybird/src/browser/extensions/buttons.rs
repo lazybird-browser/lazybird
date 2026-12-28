@@ -23,7 +23,10 @@ use crate::browser::{
     Browser, ShowExtensions, page_popups::Entry, tabs::on_browser, toolbar_button,
 };
 use crate::{
-    engine::{ExtensionAction, ExtensionPopupChange, ExtensionPopupEvent, PageCursor, TabId},
+    engine::{
+        ExtensionAction, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, PageCursor,
+        TabId,
+    },
     page::{PageContents, PageFrame, PageSizing, PageState, page},
     page_view::PageView,
     theme::Theme,
@@ -384,13 +387,26 @@ impl Browser {
         }
     }
 
-    fn show_extension_menu(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn extension_button_index(&self, id: &str) -> Option<usize> {
+        self.extension_buttons
+            .extensions
+            .iter()
+            .position(|extension| extension.id == id)
+    }
+
+    pub(in crate::browser) fn show_extension_menu(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(extension) = self.extension_buttons.extensions.get(index) else {
             return;
         };
         let browser = cx.entity().downgrade();
         let id = extension.id.to_string();
         let pinned = extension.pinned;
+        let owner = ExtensionMenuOwner::Button(id.clone());
         let entries = vec![
             Entry::Label(extension.name.clone()),
             Entry::Separator,
@@ -426,7 +442,8 @@ impl Browser {
                 }),
             ),
         ];
-        self.show_chrome_menu(entries, window, cx);
+        let contents = self.with_extension_items(entries, self.active_tab, owner);
+        self.show_chrome_menu(contents, window, cx);
     }
 
     fn toggle_extensions_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {

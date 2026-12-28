@@ -22,7 +22,7 @@ use super::{
 };
 use crate::{
     bookmarks::{BookmarkId, BookmarkNode, Bookmarks},
-    engine::ShowBookmarksBar,
+    engine::{ExtensionMenuOwner, ShowBookmarksBar},
     theme::Theme,
 };
 
@@ -437,7 +437,9 @@ impl Browser {
             .get(id)
             .is_some_and(BookmarkNode::is_folder);
         entries.extend(self.bar_menu_entries(is_folder.then(|| id.clone()), cx));
-        self.show_chrome_menu(entries, window, cx);
+        let owner = ExtensionMenuOwner::Bookmark(id.clone());
+        let contents = self.with_extension_items(entries, self.active_tab, owner);
+        self.show_chrome_menu(contents, window, cx);
     }
 
     /// `None` when the bookmark is gone.

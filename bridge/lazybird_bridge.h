@@ -179,6 +179,13 @@ typedef enum {
     LB_EXTENSION_MENU_ITEM_SEPARATOR = 3,
 } LbExtensionMenuItemType;
 
+// A menu of the browser that extensions add items to.
+typedef enum {
+    LB_EXTENSION_MENU_OF_TAB = 0,
+    LB_EXTENSION_MENU_OF_BUTTON = 1,
+    LB_EXTENSION_MENU_OF_BOOKMARK = 2,
+} LbExtensionMenuOwner;
+
 // An item that an extension adds to a context menu. lb_tab_click_extension_menu_item() clicks it by its ID.
 typedef struct {
     // The items of an extension follow each other, and each item follows its parent.
@@ -1191,7 +1198,8 @@ typedef struct {
     // An extension chose the tab that becomes active when `tab` closes while it is active. 0 when none is chosen anymore.
     void (*tab_successor_changed)(void* context, LbTabId tab, LbTabId successor);
     // An extension changed its items in the open menu with the ID, with menus.refresh(). `items` are all its items in
-    // that menu now, valid for the call. The items that stay keep their IDs.
+    // that menu now, valid for the call. The items that stay keep their IDs. This is also the answer to
+    // lb_tab_open_extension_menu(), once for each extension that has items in the menu.
     void (*extension_menu_changed)(void* context, LbTabId tab, uint64_t menu_id, LbString extension_id, LbExtensionMenuItem const* items, size_t item_count);
 } LbCallbacks;
 
@@ -1415,6 +1423,11 @@ LB_API void lb_tab_key_event(LbTabId tab, LbKeyEvent const* event);
 LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);
 // The user clicked an item of an extension in the tab's last context menu, with the LbModifiers that were held.
 LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint32_t modifiers);
+// The user opened a menu of the browser that extensions add items to: the menu of the tab, of the button of an extension
+// or of a bookmark, whose ID is `owner_id`. `owner` is a LbExtensionMenuOwner. The items come through
+// `extension_menu_changed`. The shell chooses the ID of the menu, from the upper half of the IDs: the engine numbers the
+// menus of pages from 1.
+LB_API void lb_tab_open_extension_menu(LbTabId tab, uint64_t menu_id, uint32_t owner, char const* owner_id, size_t owner_id_length);
 // The menu with items of extensions closed, which menus.onHidden tells them. A click on an item can still follow.
 LB_API void lb_tab_hide_extension_menu(LbTabId tab, uint64_t menu_id);
 // Looks up the word, or the selected text, at (x, y) in device pixels of the page, as a force click does. The engine

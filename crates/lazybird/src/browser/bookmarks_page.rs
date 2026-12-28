@@ -9,7 +9,9 @@ use super::{
 };
 use crate::{
     bookmarks::{BookmarkId, BookmarkNode},
-    engine::{BookmarksPageId, BookmarksPageMenu, BookmarksPageMessage, Engine},
+    engine::{
+        BookmarksPageId, BookmarksPageMenu, BookmarksPageMessage, Engine, ExtensionMenuOwner,
+    },
     profile::replace_file,
 };
 
@@ -38,6 +40,10 @@ impl Browser {
             }
             BookmarksPageMessage::ShowMenu { position, menu } => {
                 let position = self.position_in_bookmarks_page(position, window);
+                let owner = match &menu {
+                    BookmarksPageMenu::Item(id) => Some(ExtensionMenuOwner::Bookmark(id.clone())),
+                    BookmarksPageMenu::Selection(_) | BookmarksPageMenu::Folder(_) => None,
+                };
                 let entries = match menu {
                     BookmarksPageMenu::Item(id) => self.bookmark_entries(&id, cx),
                     BookmarksPageMenu::Selection(ids) => {
@@ -48,7 +54,11 @@ impl Browser {
                     }
                 };
                 if let (Some(position), Some(entries)) = (position, entries) {
-                    self.show_chrome_menu_at_pointer(entries, position, window, cx);
+                    let contents = match owner {
+                        Some(owner) => self.with_extension_items(entries, self.active_tab, owner),
+                        None => entries.into(),
+                    };
+                    self.show_chrome_menu_at_pointer(contents, position, window, cx);
                 }
             }
             BookmarksPageMessage::Export(html) => self.save_exported_bookmarks(html, window, cx),

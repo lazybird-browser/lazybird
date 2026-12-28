@@ -179,7 +179,7 @@ impl Browser {
             choices.push(Some(PermissionDecision::AllowOnce));
         }
         choices.extend([None, Some(PermissionDecision::Block)]);
-        let entries = choices
+        let entries: Vec<Entry> = choices
             .into_iter()
             .map(|choice| {
                 let origin = origin.clone();
