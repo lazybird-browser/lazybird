@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::TestAppContext;
+use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::BrowserTest;
 use crate::{
@@ -632,4 +632,49 @@ fn a_chosen_search_opens_as_a_search_in_a_window_without_tabs(cx: &mut TestAppCo
         opened,
         [("setup.py".into(), LocationBarDestination::Search)]
     );
+}
+
+#[gpui::test]
+fn enter_with_the_secondary_key_opens_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.change_url(tab, "https://example.com/");
+    let (before, _) = test.location_text();
+    test.keys("secondary-l");
+    test.type_text("redd");
+    test.answer_suggestions(vec![reddit(true), search("redd")]);
+    test.keys("secondary-enter");
+    assert_eq!(test.opened_tabs(), ["https://www.reddit.com/"]);
+    assert_ne!(test.active_tab(), tab);
+
+    test.click(&format!("tab-{tab}"));
+    assert_eq!(test.location_text().0, before, "the first tab stays");
+
+    // The next Enter goes there in the tab again.
+    test.keys("secondary-l");
+    test.type_text("redd");
+    test.answer_suggestions(vec![reddit(true), search("redd")]);
+    test.keys("enter");
+    assert_eq!(test.loads(), [("https://www.reddit.com/".into(), true)]);
+}
+
+#[gpui::test]
+fn a_suggestion_opens_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let secondary = test.secondary_key();
+    for (button, modifiers) in [
+        (MouseButton::Left, secondary),
+        (MouseButton::Middle, Modifiers::none()),
+    ] {
+        test.keys("secondary-l");
+        test.type_text("redd");
+        test.answer_suggestions(vec![search("redd"), reddit(false)]);
+        test.click_with("suggestion-1", button, modifiers);
+        assert_eq!(
+            test.opened_tabs(),
+            ["https://www.reddit.com/"],
+            "{button:?}"
+        );
+        assert!(!test.shows("suggestion-1"), "{button:?}");
+    }
 }

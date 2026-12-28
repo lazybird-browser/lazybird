@@ -669,6 +669,7 @@ impl Browser {
                 text,
                 destination_kind,
                 used,
+                in_new_tab,
             } => {
                 // A private window leaves nothing behind, so the engine does not learn from it.
                 if let (Some(engine), Some(used), false) =
@@ -677,7 +678,7 @@ impl Browser {
                     engine.record_location_bar_use(used.clone());
                 }
                 match (&self.engine, self.active_tab) {
-                    (Some(engine), Some(tab)) => {
+                    (Some(engine), Some(tab)) if !in_new_tab => {
                         engine.load_from_location_bar(tab, text, *destination_kind)
                     }
                     _ => {

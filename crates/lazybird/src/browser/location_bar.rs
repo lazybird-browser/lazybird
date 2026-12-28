@@ -26,6 +26,7 @@ pub enum LocationBarEvent {
         text: String,
         destination_kind: LocationBarDestination,
         used: Option<LocationBarUse>,
+        in_new_tab: bool,
     },
     Cancel,
     ToggleBookmark,
@@ -72,6 +73,8 @@ pub struct LocationBar {
     is_suspended: bool,
     /// The user changed the text since they started to edit.
     is_edited: bool,
+    /// What the omnibox commits next opens in a new tab.
+    commits_to_new_tab: bool,
     /// The text that the omnibox knows the field to show. The field differs from it only until its `Change` comes.
     shown: String,
     /// The length of the text when the user pressed a key that deletes. The field changes its text after the key, and
@@ -109,6 +112,7 @@ impl LocationBar {
             is_editing: false,
             is_suspended: false,
             is_edited: false,
+            commits_to_new_tab: false,
             shown: String::new(),
             length_before_deleting: None,
             site_settings_button: Rc::default(),
@@ -186,6 +190,7 @@ impl LocationBar {
         used: Option<LocationBarUse>,
         cx: &mut Context<Self>,
     ) {
+        let in_new_tab = std::mem::take(&mut self.commits_to_new_tab);
         let text = text.trim();
         if text.is_empty() {
             return;
@@ -200,6 +205,7 @@ impl LocationBar {
             text,
             destination_kind,
             used,
+            in_new_tab,
         });
     }
 
@@ -245,9 +251,11 @@ impl LocationBar {
                 }
                 cx.notify();
             }
-            InputEvent::PressEnter { .. } => {
+            InputEvent::PressEnter { secondary, .. } => {
+                self.commits_to_new_tab = *secondary;
                 self.omnibox.return_pressed();
                 self.follow_omnibox(window, cx);
+                self.commits_to_new_tab = false;
             }
             // gpui-component sends `Change` only for edits by the user, not for `set_value`.
             InputEvent::Change => {
@@ -698,6 +706,19 @@ impl Render for LocationBar {
 }
 
 impl LocationBar {
+    fn choose_suggestion(
+        &mut self,
+        index: usize,
+        in_new_tab: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.commits_to_new_tab = in_new_tab;
+        self.omnibox.suggestion_clicked(index);
+        self.follow_omnibox(window, cx);
+        self.commits_to_new_tab = false;
+    }
+
     fn render_suggestions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         if self.suggestions().is_empty() {
             return None;
@@ -794,10 +815,20 @@ impl LocationBar {
                         window.prevent_default();
                         cx.stop_propagation();
                     })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.omnibox.suggestion_clicked(index);
-                        this.follow_omnibox(window, cx)
-                    }))
+                    .on_click(
+                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            let in_new_tab = event.modifiers().secondary(cx);
+                            this.choose_suggestion(index, in_new_tab, window, cx)
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |this, _, window, cx| {
+                            window.prevent_default();
+                            cx.stop_propagation();
+                            this.choose_suggestion(index, true, window, cx)
+                        }),
+                    )
             });
         Some(
             deferred(
