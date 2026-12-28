@@ -186,17 +186,10 @@ impl LocationBar {
 
     /// Goes to the copied text as if the user had typed it over the old text.
     pub fn go_to_copied(&mut self, text: &str, in_new_tab: bool, cx: &mut Context<Self>) {
-        // A copied address can be broken into lines.
-        let separator = if text.contains("://") { "" } else { " " };
-        let text = text
-            .lines()
-            .map(str::trim)
-            .collect::<Vec<_>>()
-            .join(separator);
-        let text = text.trim();
+        let text = on_one_line(text);
         if !text.is_empty() {
             cx.emit(LocationBarEvent::Submit {
-                text: text.to_owned(),
+                text,
                 destination_kind: LocationBarDestination::Url,
                 used: None,
                 in_new_tab,
@@ -908,6 +901,13 @@ pub fn edit_focused_input(command: EditCommand, window: &mut Window, cx: &mut Ap
         EditCommand::Redo => Box::new(input::Redo),
     };
     window.dispatch_action(action, cx);
+}
+
+/// A copied address can be broken into lines.
+pub fn on_one_line(text: &str) -> String {
+    let separator = if text.contains("://") { "" } else { " " };
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    lines.join(separator).trim().to_owned()
 }
 
 pub fn zoom_percent(zoom: f64) -> String {

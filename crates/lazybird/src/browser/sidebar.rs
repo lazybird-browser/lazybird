@@ -393,7 +393,11 @@ impl Browser {
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                     this.drop_tab_at_end(dragged.tab, cx)
                 }))
-                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(|this, _, window, cx| this.new_tab_with_selected_text(window, cx)),
+                ),
         )
         // A drop on the empty rest of the sidebar also takes the tab out of its group. A press there moves the window,
         // as on the toolbar.

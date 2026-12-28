@@ -21,6 +21,27 @@ impl Browser {
         }
     }
 
+    /// On Linux, a middle click pastes the text that is selected in any application. So the new tab goes there.
+    pub(super) fn new_tab_with_selected_text(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = std::cfg_select! {
+            target_os = "linux" => cx
+                .read_clipboard(ClipboardKind::Primary)
+                .and_then(|item| item.text())
+                .map(|text| super::location_bar::on_one_line(&text))
+                .unwrap_or_default(),
+            _ => String::new(),
+        };
+        if text.is_empty() {
+            self.new_tab(&NewTab, window, cx);
+        } else {
+            self.open_tab(&text, window, cx);
+        }
+    }
+
     pub(super) fn close_active_tab(
         &mut self,
         _: &CloseTab,

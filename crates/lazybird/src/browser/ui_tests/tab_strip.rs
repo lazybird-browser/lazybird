@@ -1,4 +1,4 @@
-use gpui::{TestAppContext, point, px};
+use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
 
 use super::BrowserTest;
 
@@ -123,4 +123,21 @@ fn no_closed_tab_can_reopen_before_one_closes(cx: &mut TestAppContext) {
             ("Reopen Closed Tab".to_owned(), false),
         ]
     );
+}
+
+#[gpui::test]
+fn a_middle_click_on_the_new_tab_button_opens_a_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::with_tab_strip(cx, &THREE);
+    test.click_with("strip-new-tab", MouseButton::Middle, Modifiers::none());
+    assert_eq!(test.opened_tabs(), [""]);
+
+    #[cfg(target_os = "linux")]
+    {
+        test.cx.update(|_, cx| {
+            let selected = gpui::ClipboardItem::new_string("https://example.com/a\n/b".into());
+            cx.write_clipboard(gpui::ClipboardKind::Primary, selected);
+        });
+        test.click_with("strip-new-tab", MouseButton::Middle, Modifiers::none());
+        assert_eq!(test.opened_tabs(), ["https://example.com/a/b"]);
+    }
 }

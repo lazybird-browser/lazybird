@@ -124,7 +124,11 @@ impl Browser {
                 .hover(|this| this.bg(theme.hover).text_color(theme.text))
                 .child(Icon::new(IconName::Plus).size(px(15.)))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx)))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(|this, _, window, cx| this.new_tab_with_selected_text(window, cx)),
+                ),
         );
 
         div()
