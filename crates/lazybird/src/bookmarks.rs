@@ -155,6 +155,21 @@ impl Bookmarks {
         find(self.items(), id)
     }
 
+    /// The folder where the menu of the item adds new items: a folder itself, or the folder that has the bookmark. `None`
+    /// is the bar.
+    pub fn folder_for_new_items(&self, id: &BookmarkId) -> Option<BookmarkId> {
+        if self.get(id)?.is_folder() {
+            return Some(id.clone());
+        }
+        self.folders()
+            .into_iter()
+            .map(|folder| folder.id)
+            .find(|folder| {
+                matches!(self.get(folder), Some(BookmarkNode::Folder { children, .. })
+                if children.iter().any(|child| child.id() == id))
+            })
+    }
+
     /// Depth first, in the order that a menu shows them.
     pub fn folders(&self) -> Vec<FolderEntry> {
         fn walk(items: &[BookmarkNode], depth: usize, folders: &mut Vec<FolderEntry>) {

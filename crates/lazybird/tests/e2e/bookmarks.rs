@@ -127,3 +127,57 @@ fn the_location_bar_suggests_imported_bookmarks_also_after_a_restart() {
     browser.wait_for_eval(TITLES, json!("Imported Bookmarks"));
     type_the_title(&mut browser);
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_folders_menu_stays_open_under_the_systems_menu_of_its_bookmark() {
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    browser.wait_for("the page", |state| state["tabs"][0]["title"] == "page");
+    browser.request(json!({ "op": "key", "keys": "secondary-d" }));
+    browser.action("lazybird::ShowBookmarks");
+    browser.wait_for_eval(TITLES, json!("page"));
+    browser.eval("document.querySelector('#new-folder-button').click()");
+    browser.wait_for("the name field of the new folder", |state| {
+        state["bookmark_editor"] == true
+    });
+    browser.request(json!({ "op": "type", "text": "Folder" }));
+    browser.request(json!({ "op": "key", "keys": "enter" }));
+    browser.wait_for_eval(TITLES, json!("page,Folder"));
+    browser.eval("document.querySelectorAll('.row')[0].dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 200 }))");
+    browser.wait_for("the menu of the row", |state| !state["menu"].is_null());
+    browser.request(json!({ "op": "menu", "item": "Move To > Folder" }));
+    browser.wait_for_eval(TITLES, json!("Folder"));
+
+    let without_bar = browser.state()["page"]["y"].as_f64().unwrap();
+    browser.request(json!({ "op": "key", "keys": "secondary-shift-b" }));
+    let state = browser.wait_for("the bar to show", |state| {
+        state["bookmarks_bar"] == true && state["page"]["y"].as_f64() > Some(without_bar + 29.)
+    });
+    let (x, y) = (
+        state["page"]["x"].as_f64().unwrap() + 30.,
+        state["page"]["y"].as_f64().unwrap(),
+    );
+    let has = |state: &serde_json::Value, item: &str| {
+        state["menu"]
+            .as_array()
+            .is_some_and(|items| items.contains(&json!(item)))
+    };
+    browser.mouse("click", (x, y - 15.), json!({}));
+    browser.wait_for("the folder's menu", |state| has(state, "Open All in Tabs"));
+
+    // The first row of the menu, which opens below the bar.
+    let row = (x + 20., y + 18.);
+    browser.mouse("click", row, json!({ "button": "right" }));
+    browser.wait_for("the bookmark's menu", |state| has(state, "Copy Link"));
+    browser.mouse("click", (x + 500., y + 400.), json!({}));
+    browser.wait_for("the folder's menu again", |state| {
+        has(state, "Open All in Tabs")
+    });
+
+    browser.mouse("click", row, json!({ "button": "right" }));
+    browser.wait_for("the bookmark's menu", |state| has(state, "Delete"));
+    browser.request(json!({ "op": "menu", "item": "Delete" }));
+    browser.wait_for("both menus to close", |state| state["menu"].is_null());
+}

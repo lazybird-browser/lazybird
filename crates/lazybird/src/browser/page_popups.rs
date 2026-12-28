@@ -8,7 +8,8 @@ use std::{
 
 use gpui::{
     Anchor, AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels,
-    Point, SharedString, Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
+    Point, SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div,
+    prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -22,6 +23,10 @@ use crate::{
     theme::Theme,
 };
 
+const POPUP_PRIORITY: usize = 2;
+/// Above every submenu of the menu under it. gpui-component gives a submenu 101 and each deeper one 1 more, and GPUI
+/// allows fewer than 10 levels.
+const STACKED_POPUP_PRIORITY: usize = 120;
 const NOTICE_DURATION: Duration = Duration::from_secs(6);
 /// After this pause, the typed text in a `<select>` starts again, as in a native picker.
 const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
@@ -41,6 +46,9 @@ pub(super) struct PagePopup {
     contents: MenuContents,
     /// All the entries of `contents`. Tests and the automation channel read these entries and pick from them.
     entries: Rc<Vec<Entry>>,
+    /// The menu whose row opened this one. It stays on screen, and takes over again when this one closes without a
+    /// choice.
+    under: Option<Box<PagePopup>>,
 }
 
 pub(super) struct MenuContents {
@@ -129,6 +137,8 @@ pub(super) enum Entry {
         label: SharedString,
         /// The system's menu shows no icon.
         icon: Option<Box<Icon>>,
+        /// The system's menu ignores right clicks.
+        on_right_click: Option<Handler>,
         entries: Vec<Entry>,
     },
     Label(SharedString),
@@ -158,10 +168,12 @@ impl Clone for Entry {
             Self::Submenu {
                 label,
                 icon,
+                on_right_click,
                 entries,
             } => Self::Submenu {
                 label: label.clone(),
                 icon: icon.clone(),
+                on_right_click: on_right_click.clone(),
                 entries: entries.clone(),
             },
             Self::Label(label) => Self::Label(label.clone()),
@@ -187,6 +199,7 @@ impl Entry {
         Self::Submenu {
             label: label.into(),
             icon: None,
+            on_right_click: None,
             entries,
         }
     }
@@ -225,6 +238,13 @@ impl Entry {
         }
         self
     }
+
+    pub(super) fn on_right_click(mut self, handler: Handler) -> Self {
+        if let Self::Submenu { on_right_click, .. } = &mut self {
+            *on_right_click = Some(handler);
+        }
+        self
+    }
 }
 
 impl PagePopup {
@@ -234,6 +254,28 @@ impl PagePopup {
 
     pub(super) fn extension_items_mut(&mut self) -> Option<&mut ExtensionItems> {
         self.contents.extensions.as_mut()
+    }
+
+    /// `None` for the system's menu.
+    fn render(&self, selector: &'static str, priority: usize) -> Option<AnyElement> {
+        let Presentation::Drawn { menu, .. } = &self.presentation else {
+            return None;
+        };
+        Some(
+            deferred(
+                anchored()
+                    .anchor(self.anchor)
+                    .position(self.position)
+                    .snap_to_window_with_margin(px(8.))
+                    .child(
+                        div()
+                            .debug_selector(move || selector.into())
+                            .child(menu.clone()),
+                    ),
+            )
+            .with_priority(priority)
+            .into_any_element(),
+        )
     }
 }
 
@@ -259,6 +301,20 @@ impl Browser {
     ) {
         let position = window.mouse_position();
         self.show_chrome_menu_at_pointer(contents, position, window, cx);
+    }
+
+    /// The menu opens at the pointer, over the open menu.
+    pub(super) fn show_chrome_menu_over_open_menu(
+        &mut self,
+        contents: impl Into<MenuContents>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let under = self.page_popup.take();
+        self.show_chrome_menu(contents, window, cx);
+        if let Some(popup) = &mut self.page_popup {
+            popup.under = under.map(Box::new);
+        }
     }
 
     /// The menu opens as at the pointer, but at `position`, where the pointer was when the user asked for the menu.
@@ -458,12 +514,16 @@ impl Browser {
             None => {
                 let page_focus = self.page_focus.clone();
                 let is_select = matches!(kind, PagePopupKind::Select { .. });
+                let browser = cx.entity().downgrade();
                 let menu = PopupMenu::build(window, cx, move |mut menu, window, cx| {
                     menu = menu.action_context(page_focus);
+                    if placement == Placement::Pointer {
+                        menu = menu.priority(STACKED_POPUP_PRIORITY);
+                    }
                     if let Some(min_width) = min_width {
                         menu = menu.min_w(min_width);
                     }
-                    let menu = build_menu(menu, entries, window, cx);
+                    let menu = build_menu(menu, entries, &browser, window, cx);
                     // A picker opens with its chosen option highlighted. A context menu opens with nothing highlighted.
                     if is_select {
                         menu.select_checked_item()
@@ -472,10 +532,12 @@ impl Browser {
                     }
                 });
                 let dismissed =
-                    cx.subscribe_in(&menu, window, move |this, _, _: &DismissEvent, _, cx| {
-                        if this.page_popup.as_ref().is_some_and(|popup| popup.id == id) {
-                            this.close_page_popup(cx);
-                        }
+                    cx.subscribe_in(&menu, window, move |_, _, _: &DismissEvent, window, cx| {
+                        // A press outside dismisses the menu under this one too. That menu ignores it while this one
+                        // is open, so this one closes only after both events.
+                        cx.defer_in(window, move |this, window, cx| {
+                            this.page_popup_dismissed(id, window, cx)
+                        });
                     });
                 if takes_focus {
                     window.focus(&menu.focus_handle(cx), cx);
@@ -497,6 +559,7 @@ impl Browser {
             takes_focus,
             contents,
             entries: kept_entries,
+            under: None,
         });
         cx.notify();
     }
@@ -507,6 +570,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let browser = cx.entity().downgrade();
         let Some(popup) = &mut self.page_popup else {
             return;
         };
@@ -526,7 +590,7 @@ impl Browser {
                 let entries = entries.clone();
                 menu.update(cx, |menu, cx| {
                     menu.rebuild(window, cx, |menu, window, cx| {
-                        build_menu(menu, entries, window, cx)
+                        build_menu(menu, entries, &browser, window, cx)
                     })
                 });
                 // An open submenu had the focus, and it is gone.
@@ -563,8 +627,10 @@ impl Browser {
                     if this.page_popup.as_ref().is_none_or(|popup| popup.id != id) {
                         return false;
                     }
-                    this.page_popup = None;
-                    cx.notify();
+                    if chosen.is_some() {
+                        this.close_menu_under(window, cx);
+                    }
+                    this.page_popup_dismissed(id, window, cx);
                     true
                 })
                 .unwrap_or(false);
@@ -595,7 +661,36 @@ impl Browser {
         cx.notify();
     }
 
-    /// If the menu shows the options of a page, the page gets an answer with no pick.
+    /// The menu `id` closed itself. The menu under it is the open one again.
+    fn page_popup_dismissed(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(popup) = self.page_popup.as_mut().filter(|popup| popup.id == id) else {
+            return;
+        };
+        let Some(under) = popup.under.take() else {
+            self.close_page_popup(cx);
+            return;
+        };
+        if let Presentation::Drawn { menu, .. } = &under.presentation {
+            window.focus(&menu.focus_handle(cx), cx);
+        }
+        self.page_popup = Some(*under);
+        cx.notify();
+    }
+
+    /// The user chose an item of the open menu, so the menu under it closes too.
+    fn close_menu_under(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let under = self
+            .page_popup
+            .as_mut()
+            .and_then(|popup| popup.under.take());
+        if under.is_some() {
+            // The system's menu takes no focus, so the closed menu can still have it.
+            window.focus(&self.page_focus, cx);
+            cx.notify();
+        }
+    }
+
+    /// Closes the menu under it too. If the menu shows the options of a page, the page gets an answer with no pick.
     pub(super) fn close_page_popup(&mut self, cx: &mut Context<Self>) {
         let Some(popup) = self.page_popup.take() else {
             return;
@@ -739,23 +834,21 @@ impl Browser {
 
     pub(super) fn render_page_popup(&self) -> Option<AnyElement> {
         let popup = self.page_popup.as_ref()?;
-        let Presentation::Drawn { menu, .. } = &popup.presentation else {
-            return None;
+        let Some(under) = &popup.under else {
+            return popup.render("page-popup", POPUP_PRIORITY);
         };
         Some(
-            deferred(
-                anchored()
-                    .anchor(popup.anchor)
-                    .position(popup.position)
-                    .snap_to_window_with_margin(px(8.))
-                    .child(
-                        div()
-                            .debug_selector(|| "page-popup".into())
-                            .child(menu.clone()),
-                    ),
-            )
-            .with_priority(2)
-            .into_any_element(),
+            div()
+                .absolute()
+                .inset_0()
+                .children(under.render("page-popup-under", POPUP_PRIORITY))
+                .child(
+                    // The menu under this one gets no clicks, and keeps its open submenu while the pointer crosses it.
+                    deferred(div().absolute().inset_0().occlude())
+                        .with_priority(STACKED_POPUP_PRIORITY - 1),
+                )
+                .children(popup.render("page-popup", STACKED_POPUP_PRIORITY))
+                .into_any_element(),
         )
     }
 
@@ -816,6 +909,7 @@ impl Browser {
 fn build_menu(
     mut menu: PopupMenu,
     entries: Vec<Entry>,
+    browser: &WeakEntity<Browser>,
     window: &mut Window,
     cx: &mut Context<PopupMenu>,
 ) -> PopupMenu {
@@ -835,15 +929,20 @@ fn build_menu(
             Entry::Submenu {
                 label,
                 icon,
+                on_right_click,
                 entries,
             } => {
-                menu = menu.submenu_with_icon(
-                    icon.map(|icon| *icon),
-                    label,
-                    window,
-                    cx,
-                    move |menu, window, cx| build_menu(menu, entries.clone(), window, cx),
-                );
+                let submenu = PopupMenu::build(window, cx, |menu, window, cx| {
+                    build_menu(menu, entries, browser, window, cx)
+                });
+                let mut item = PopupMenuItem::submenu(label, submenu);
+                if let Some(icon) = icon {
+                    item = item.icon(*icon);
+                }
+                if let Some(handler) = on_right_click {
+                    item = item.on_right_click(handler);
+                }
+                menu = menu.item(item);
             }
             Entry::Item {
                 label,
@@ -860,10 +959,15 @@ fn build_menu(
                         .accessibility_label(label),
                     None => PopupMenuItem::new(label),
                 };
-                item = item
-                    .disabled(!enabled)
-                    .checked(checked)
-                    .on_click(move |_, window, cx| on_click(window, cx));
+                item = item.disabled(!enabled).checked(checked).on_click({
+                    let browser = browser.clone();
+                    move |_, window, cx| {
+                        browser
+                            .update(cx, |this, cx| this.close_menu_under(window, cx))
+                            .ok();
+                        on_click(window, cx)
+                    }
+                });
                 if let Some(action) = shortcut {
                     item = item.action(action);
                 }

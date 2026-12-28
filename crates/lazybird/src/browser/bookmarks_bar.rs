@@ -18,7 +18,7 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, ShowBookmarks, ToggleBookmark, ToggleBookmarksBar,
-    page_popups::{Entry, RenderRow},
+    page_popups::{Entry, MenuContents, RenderRow},
     tabs::on_browser,
 };
 use crate::{
@@ -413,18 +413,30 @@ impl Browser {
     }
 
     fn show_bookmark_menu(&mut self, id: &BookmarkId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(mut entries) = self.bookmark_entries(id, cx) else {
-            return;
-        };
-        let is_folder = self
-            .bookmarks
-            .borrow()
-            .get(id)
-            .is_some_and(BookmarkNode::is_folder);
-        entries.extend(self.bar_menu_entries(is_folder.then(|| id.clone()), cx));
+        if let Some(contents) = self.bookmark_menu(id, cx) {
+            self.show_chrome_menu(contents, window, cx);
+        }
+    }
+
+    /// `None` when the bookmark is gone.
+    fn bookmark_menu(&self, id: &BookmarkId, cx: &mut Context<Self>) -> Option<MenuContents> {
+        let mut entries = self.bookmark_entries(id, cx)?;
+        let folder = self.bookmarks.borrow().folder_for_new_items(id);
+        entries.extend(self.bar_menu_entries(folder, cx));
         let owner = ExtensionMenuOwner::Bookmark(id.clone());
-        let contents = self.with_extension_items(entries, self.active_tab, owner);
-        self.show_chrome_menu(contents, window, cx);
+        Some(self.with_extension_items(entries, self.active_tab, owner))
+    }
+
+    /// The folder's menu, which has the row, stays open under the bookmark's menu.
+    fn show_bookmark_menu_from_row(
+        &mut self,
+        id: &BookmarkId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(contents) = self.bookmark_menu(id, cx) {
+            self.show_chrome_menu_over_open_menu(contents, window, cx);
+        }
     }
 
     /// `None` when the bookmark is gone.
@@ -560,8 +572,8 @@ impl Browser {
         )
     }
 
-    /// The row of a bookmark in a folder's menu, which can be dragged to the bar. The menu closes when the drag starts,
-    /// as it can cover the bar's place for the drop.
+    /// The row of a bookmark in a folder's menu, which has a menu of its own and can be dragged to the bar. The folder's
+    /// menu closes when the drag starts, as it can cover the bar's place for the drop.
     fn bookmark_row(&self, node: &BookmarkNode, cx: &mut Context<Self>) -> RenderRow {
         let browser = cx.entity().downgrade();
         let dragged = DraggedBookmark {
@@ -610,6 +622,16 @@ impl Browser {
                         .text_ellipsis()
                         .child(dragged.title.clone()),
                 )
+                .on_mouse_down(MouseButton::Right, {
+                    let id = dragged.id.clone();
+                    let show_menu = on_browser(&browser, move |this, window, cx| {
+                        this.show_bookmark_menu_from_row(&id, window, cx)
+                    });
+                    move |_, window, cx| {
+                        cx.stop_propagation();
+                        show_menu(window, cx)
+                    }
+                })
                 .on_drag(dragged.clone(), move |dragged, _, window, cx| {
                     let browser = browser.clone();
                     window.defer(cx, move |window, cx| {
@@ -642,9 +664,13 @@ impl Browser {
                     )
                     .row(self.bookmark_row(child, cx))
                 }
-                BookmarkNode::Folder { children, .. } => {
+                BookmarkNode::Folder { id, children, .. } => {
+                    let id = id.clone();
                     Entry::submenu(child.label(), self.folder_entries(children, cx))
                         .icon(folder_icon(self.theme).mx(MENU_ICON_MARGIN))
+                        .on_right_click(on_browser(&browser, move |this, window, cx| {
+                            this.show_bookmark_menu_from_row(&id, window, cx)
+                        }))
                 }
             })
             .collect();

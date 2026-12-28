@@ -401,6 +401,10 @@ impl BrowserTest {
 
     pub fn right_click(&mut self, selector: &str) {
         let position = self.center_of(selector);
+        self.right_click_at(position);
+    }
+
+    pub fn right_click_at(&mut self, position: gpui::Point<Pixels>) {
         self.cx
             .simulate_mouse_move(position, None, Modifiers::none());
         self.cx

@@ -459,6 +459,184 @@ fn the_menu_of_a_bookmark_moves_and_deletes_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_bookmark_in_a_folder_s_menu_has_its_own_menu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let tab = test.active_tab();
+    test.click("bookmark-1");
+    test.right_click("bookmark-row-b");
+    assert!(test.shows("page-popup"));
+    assert!(test.shows("bookmark-row-b"), "the folder's menu stays");
+    let commands = test.commands();
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::Load { .. })),
+        "a right click opens no bookmark: {commands:?}"
+    );
+    test.choose_menu_item("Delete");
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::RemoveBookmark("b".into())]
+    );
+
+    test.click("bookmark-1");
+    test.right_click("bookmark-row-b");
+    test.choose_menu_item("Add Bookmark…");
+    test.type_text("Example");
+    test.click("bookmark-save");
+    assert_eq!(
+        test.bookmark_commands(),
+        [Command::AddBookmark {
+            tab: Some(tab),
+            folder: Some("f".into()),
+            url: "https://a.example/".into(),
+            title: "Example".into(),
+        }],
+        "the new bookmark goes beside the one with the menu"
+    );
+}
+
+#[gpui::test]
+fn the_folder_s_menu_is_open_again_after_the_bookmark_s_menu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.click("bookmark-1");
+    let folder_menu = test.menu_labels();
+    let outside = test.find("page-area").unwrap();
+    let outside = point(outside.right() - px(20.), outside.bottom() - px(20.));
+    for by_key in [true, false] {
+        test.right_click("bookmark-row-b");
+        assert!(test.shows("page-popup-under"));
+        assert_ne!(test.menu_labels(), folder_menu);
+        if by_key {
+            test.keys("escape");
+        } else {
+            test.cx.simulate_click(outside, Modifiers::none());
+            test.wait(Duration::ZERO);
+        }
+        assert!(!test.shows("page-popup-under"), "by key: {by_key}");
+        assert!(test.shows("bookmark-row-b"), "by key: {by_key}");
+        assert_eq!(test.menu_labels(), folder_menu, "by key: {by_key}");
+    }
+
+    // A click on the folder's menu also only closes the bookmark's menu.
+    test.right_click("bookmark-row-b");
+    test.commands();
+    test.click_across("bookmark-row-b", 0.1);
+    assert!(!test.shows("page-popup-under"));
+    assert!(test.shows("bookmark-row-b"));
+    let commands = test.commands();
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::Load { .. })),
+        "{commands:?}"
+    );
+
+    // The folder's menu has the keyboard again. The pointer leaves its row, so no row is selected.
+    test.hover("page-area");
+    test.commands();
+    test.keys("down enter");
+    assert!(!test.shows("page-popup"));
+    assert!(test.commands().iter().any(
+        |command| matches!(command, Command::Load { text, .. } if text == "https://b.example/")
+    ));
+}
+
+#[gpui::test]
+fn the_bookmark_s_menu_is_above_the_open_submenus_of_the_folder(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let bookmark = |id: &'static str| BookmarkNode::Bookmark {
+        id: id.into(),
+        url: format!("https://{id}.example/").into(),
+        title: id.to_uppercase().into(),
+        icon_hash: None,
+    };
+    let folder = |id: &'static str, children| BookmarkNode::Folder {
+        id: id.into(),
+        title: id.to_uppercase().into(),
+        children,
+    };
+    let nested = folder("h", vec![bookmark("c"), bookmark("d"), bookmark("e")]);
+    test.send(EngineEvent::BookmarksChanged(vec![folder(
+        "f",
+        vec![nested],
+    )]));
+    let open_menu_of_c = |test: &mut BrowserTest| {
+        test.click("bookmark-0");
+        test.keys("down right");
+        test.right_click("bookmark-row-c");
+        test.commands();
+        test.find("page-popup").unwrap()
+    };
+
+    // The first item, "Open", covers the row of `d`.
+    let menu = open_menu_of_c(&mut test);
+    let open = point(menu.left() + px(20.), menu.top() + px(18.));
+    assert!(test.find("bookmark-row-d").unwrap().contains(&open));
+    test.cx.simulate_mouse_move(open, None, Modifiers::none());
+    test.cx.simulate_click(open, Modifiers::none());
+    test.wait(Duration::ZERO);
+    assert!(test.commands().iter().any(
+        |command| matches!(command, Command::Load { text, .. } if text == "https://c.example/")
+    ));
+
+    // "Move To" is the sixth item, after a separator. The first item of its submenu is "Bookmarks Bar".
+    let menu = open_menu_of_c(&mut test);
+    test.keys("down down down down down down right");
+    let bar = point(menu.right() + px(20.), menu.top() + px(163.));
+    test.cx.simulate_mouse_move(bar, None, Modifiers::none());
+    test.cx.simulate_click(bar, Modifiers::none());
+    test.wait(Duration::ZERO);
+    assert_eq!(test.bookmark_commands(), moved("c", None, usize::MAX));
+}
+
+#[gpui::test]
+fn a_choice_in_the_bookmark_s_menu_closes_the_folder_s_menu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.click("bookmark-1");
+    test.right_click("bookmark-row-b");
+    test.commands();
+    test.keys("down enter");
+    assert!(!test.shows("page-popup"));
+    assert!(!test.shows("bookmark-row-b"));
+    assert!(test.commands().iter().any(
+        |command| matches!(command, Command::Load { text, .. } if text == "https://b.example/")
+    ));
+    test.keys("a");
+    assert!(
+        test.commands()
+            .iter()
+            .any(|command| matches!(command, Command::KeyEvent { .. })),
+        "the page has the keyboard"
+    );
+}
+
+#[gpui::test]
+fn a_folder_in_a_folder_s_menu_has_its_own_menu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    // The first right click hits the row's middle, the second its padding.
+    for at_edge in [false, true] {
+        test.click("bookmark-1");
+        let menu = test.find("page-popup").unwrap();
+        let bookmark = test.find("bookmark-row-b").unwrap();
+        // The rows are 2 apart.
+        let y = bookmark.center().y + bookmark.size.height + px(2.);
+        let x = if at_edge {
+            menu.left() + px(6.)
+        } else {
+            menu.center().x
+        };
+        test.right_click_at(point(x, y));
+        assert!(test.shows("bookmark-row-b"), "the folder's menu stays");
+        test.choose_menu_item("Delete");
+        assert_eq!(
+            test.bookmark_commands(),
+            [Command::RemoveBookmark("g".into())]
+        );
+    }
+}
+
+#[gpui::test]
 fn a_click_opens_the_bookmark_in_the_tab_or_in_a_new_one(cx: &mut TestAppContext) {
     let mut test = with_bookmarks(cx);
     let tab = test.active_tab();

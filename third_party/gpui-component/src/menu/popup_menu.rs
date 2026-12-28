@@ -80,6 +80,8 @@ pub enum PopupMenuItem {
         label: SharedString,
         disabled: bool,
         menu: Entity<PopupMenu>,
+        // LAZYBIRD: The menu draws this row itself, so only it can take a right click on a folder of bookmarks.
+        on_right_click: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
     },
 }
 
@@ -126,7 +128,16 @@ impl PopupMenuItem {
             label: label.into(),
             disabled: false,
             menu,
+            on_right_click: None,
         }
+    }
+
+    // LAZYBIRD: See `PopupMenuItem::Submenu`. The other items ignore this.
+    pub fn on_right_click(mut self, handler: Rc<dyn Fn(&mut Window, &mut App)>) -> Self {
+        if let PopupMenuItem::Submenu { on_right_click, .. } = &mut self {
+            *on_right_click = Some(handler);
+        }
+        self
     }
 
     /// Create a separator menu item.
@@ -979,6 +990,12 @@ impl PopupMenu {
         self
     }
 
+    // LAZYBIRD: Raises the submenus of a menu that opens over another menu above the submenus of that menu.
+    pub fn priority(mut self, priority: usize) -> Self {
+        self.priority = priority;
+        self
+    }
+
     pub(crate) fn active_submenu(&self) -> Option<Entity<PopupMenu>> {
         if let Some(ix) = self.selected_index {
             if let Some(item) = self.menu_items.get(ix) {
@@ -1647,6 +1664,7 @@ impl PopupMenu {
                 label,
                 menu,
                 disabled,
+                on_right_click,
             } => this
                 .when(!disabled, |this| {
                     this.on_click(cx.listener(move |this, event, window, cx| {
@@ -1702,6 +1720,16 @@ impl PopupMenu {
                                 ),
                         ),
                 )
+                // LAZYBIRD: This covers the row's padding too.
+                .when_some(on_right_click.clone(), |this, on_right_click| {
+                    this.child(div().absolute().inset_0().on_mouse_down(
+                        gpui::MouseButton::Right,
+                        move |_, window, cx| {
+                            cx.stop_propagation();
+                            on_right_click(window, cx)
+                        },
+                    ))
+                })
                 .when(selected, |this| {
                     let menu = menu.clone();
                     let priority = gpui_base::layer_priority(self.priority + 1);
