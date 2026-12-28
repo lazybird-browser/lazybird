@@ -1,6 +1,6 @@
 use std::{sync::Arc, time::Duration};
 
-use gpui::{Image, ImageFormat, Modifiers, TestAppContext, point, px};
+use gpui::{Image, ImageFormat, Modifiers, MouseButton, TestAppContext, point, px};
 
 use super::BrowserTest;
 use crate::{
@@ -456,6 +456,22 @@ fn the_menu_of_a_bookmark_moves_and_deletes_it(cx: &mut TestAppContext) {
             .any(|label| label.starts_with("Move To > ") && label != "Move To > Bookmarks Bar"),
         "a folder can't go into itself: {labels:?}"
     );
+}
+
+#[gpui::test]
+fn a_bookmark_in_a_folder_s_menu_opens_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let secondary = test.secondary_key();
+    for (button, modifiers) in [
+        (MouseButton::Left, secondary),
+        (MouseButton::Middle, Modifiers::none()),
+    ] {
+        test.click("bookmark-1");
+        test.commands();
+        test.click_with("bookmark-row-b", button, modifiers);
+        assert_eq!(test.opened_tabs(), ["https://b.example/"], "{button:?}");
+        assert!(!test.shows("page-popup"), "{button:?}");
+    }
 }
 
 #[gpui::test]

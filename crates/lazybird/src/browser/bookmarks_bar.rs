@@ -583,7 +583,15 @@ impl Browser {
         };
         let bookmarks = self.bookmarks.clone();
         let node = node.clone();
+        let open_in_new_tab = {
+            let id = node.id().clone();
+            on_browser(&browser, move |this, window, cx| {
+                this.close_page_popup(cx);
+                this.open_all_in_tabs(&id, window, cx)
+            })
+        };
         Rc::new(move |_, _| {
+            let open_in_new_tab = open_in_new_tab.clone();
             let browser = browser.clone();
             let id = dragged.id.clone();
             let icon = bookmark_icon(
@@ -622,6 +630,10 @@ impl Browser {
                         .text_ellipsis()
                         .child(dragged.title.clone()),
                 )
+                .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
+                    cx.stop_propagation();
+                    open_in_new_tab(window, cx)
+                })
                 .on_mouse_down(MouseButton::Right, {
                     let id = dragged.id.clone();
                     let show_menu = on_browser(&browser, move |this, window, cx| {
@@ -659,7 +671,8 @@ impl Browser {
                     Entry::item(
                         child.label(),
                         on_browser(&browser, move |this, window, cx| {
-                            this.open_bookmark(&url, false, window, cx)
+                            let in_new_tab = window.modifiers().secondary(cx);
+                            this.open_bookmark(&url, in_new_tab, window, cx)
                         }),
                     )
                     .row(self.bookmark_row(child, cx))

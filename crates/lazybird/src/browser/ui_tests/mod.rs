@@ -297,6 +297,31 @@ impl BrowserTest {
         self.cx.run_until_parked_with_frame();
     }
 
+    /// The key that opens a link in a new tab: Command on macOS, and Control elsewhere.
+    pub fn secondary_key(&mut self) -> Modifiers {
+        self.cx.update(|_, cx| Modifiers::secondary_key(cx))
+    }
+
+    /// A click with `button` while the user holds `modifiers`.
+    pub fn click_with(&mut self, selector: &str, button: MouseButton, modifiers: Modifiers) {
+        let position = self.center_of(selector);
+        self.cx.simulate_mouse_move(position, None, modifiers);
+        self.cx.simulate_mouse_down(position, button, modifiers);
+        self.cx.simulate_mouse_up(position, button, modifiers);
+        self.cx.run_until_parked_with_frame();
+    }
+
+    /// The addresses of the tabs opened since the last call, which drops the other commands.
+    pub fn opened_tabs(&mut self) -> Vec<String> {
+        self.commands()
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::CreateTab { text, .. } => Some(text),
+                _ => None,
+            })
+            .collect()
+    }
+
     pub fn hover(&mut self, selector: &str) {
         let position = self.center_of(selector);
         self.cx
