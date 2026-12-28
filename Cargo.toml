@@ -96,6 +96,9 @@ gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99
 gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
 
 [profile.dev]
+debug = "line-tables-only"
+# The default on macOS, "unpacked", leaves the object files of every rebuild behind, which fills the disk.
+split-debuginfo = "packed"
 # Without optimizations, GPUI is too slow to use. Also, the shell copies the frames of a page each time the page paints.
 opt-level = 1
 
