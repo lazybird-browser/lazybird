@@ -618,15 +618,24 @@ impl LocationBar {
             can_bookmark,
             is_bookmarked,
         } = self.bookmark;
-        let action = if is_bookmarked {
-            "Remove Bookmark"
+        let (action, icon, selector) = if is_bookmarked {
+            (
+                "Remove Bookmark",
+                IconName::StarFill,
+                "bookmark-star-filled",
+            )
         } else {
-            "Bookmark This Page"
+            (
+                "Bookmark This Page",
+                IconName::Star,
+                "bookmark-star-outlined",
+            )
         };
         let label: SharedString =
             format!("{action} ({}D)", crate::platform_text::SECONDARY_KEY).into();
         div()
             .id("bookmark-star")
+            .debug_selector(|| selector.into())
             .flex_none()
             .size(px(22.))
             .flex()
@@ -640,7 +649,7 @@ impl LocationBar {
                 theme.muted_text
             })
             .hover(|this| this.bg(theme.hover).text_color(theme.text))
-            .child(Icon::new(IconName::Star).size(px(14.)))
+            .child(Icon::new(icon).size(px(14.)))
             .tooltip(move |window, cx| {
                 gpui_component::tooltip::Tooltip::new(label.clone()).build(window, cx)
             })

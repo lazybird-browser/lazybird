@@ -773,3 +773,17 @@ fn the_page_becomes_a_bookmark_when_its_address_is_dragged_to_the_bar(cx: &mut T
     test.end_drag(to);
     assert_eq!(test.bookmark_commands(), []);
 }
+
+#[gpui::test]
+fn the_star_is_filled_while_the_page_is_bookmarked(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.example/"]);
+    assert!(test.shows("bookmark-star-outlined"));
+
+    test.send_bookmarks();
+    assert!(test.shows("bookmark-star-filled"));
+    assert!(!test.shows("bookmark-star-outlined"));
+
+    test.send(EngineEvent::BookmarksChanged(Vec::new()));
+    assert!(test.shows("bookmark-star-outlined"));
+    assert!(!test.shows("bookmark-star-filled"));
+}
