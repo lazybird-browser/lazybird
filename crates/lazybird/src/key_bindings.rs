@@ -71,7 +71,11 @@ pub(super) fn bind_keys(cx: &mut App) {
             ("alt-left", Box::new(GoBack) as Box<dyn gpui::Action>),
             ("alt-right", Box::new(GoForward)),
             ("ctrl-shift-i", Box::new(OpenDevTools)),
+            ("f5", Box::new(Reload)),
+            ("f11", Box::new(browser::ToggleFullScreen)),
         ]);
+    } else {
+        bindings.push(("ctrl-cmd-f", Box::new(browser::ToggleFullScreen)));
     }
     let bindings: Vec<KeyBinding> = bindings
         .into_iter()

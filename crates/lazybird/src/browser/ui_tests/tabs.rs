@@ -440,3 +440,27 @@ fn going_back_to_a_new_tab_page_gives_the_location_bar_the_keyboard(cx: &mut Tes
     test.keys("ctrl-tab");
     assert!(test.location_bar_has_keyboard());
 }
+
+#[cfg(not(target_os = "macos"))]
+#[gpui::test]
+fn f5_reloads(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.commands();
+    test.keys("f5");
+    assert!(test.commands().contains(&Command::Reload(tab)));
+}
+
+#[gpui::test]
+fn a_key_fills_the_screen_and_leaves_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let key = if cfg!(target_os = "macos") {
+        "ctrl-cmd-f"
+    } else {
+        "f11"
+    };
+    test.keys(key);
+    assert!(test.cx.update(|window, _| window.is_fullscreen()));
+    test.keys(key);
+    assert!(!test.cx.update(|window, _| window.is_fullscreen()));
+}

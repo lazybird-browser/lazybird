@@ -109,6 +109,7 @@ actions!(
         CopySystemInfo,
         ReportIssue,
         Minimize,
+        ToggleFullScreen,
         AlwaysShowBookmarksBar,
         ShowBookmarksBarOnNewTabPage,
         ShowBookmarksBarOnHover,
@@ -1064,6 +1065,7 @@ impl Render for Browser {
             .on_action(cx.listener(Self::toggle_theme_picker))
             .on_action(cx.listener(Self::browse_zed_themes))
             .on_action(|_: &Minimize, window, _| window.minimize_window())
+            .on_action(|_: &ToggleFullScreen, window, _| window.toggle_fullscreen())
             .when(self.tab_layout() == TabLayout::Horizontal, |this| {
                 this.child(self.render_tab_strip(theme, cx))
             })
