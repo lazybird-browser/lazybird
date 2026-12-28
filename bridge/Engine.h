@@ -227,7 +227,7 @@ public:
     void close_picture_in_picture(LbTabId);
 
 private:
-    Engine(ByteString ladybird_app_directory, LbCallbacks callbacks);
+    Engine(ByteString ladybird_app_directory, Vector<String> browser_shortcuts, LbCallbacks callbacks);
     void system_preferences_changed(SystemPreferences);
 
     // ^WebView::Application
@@ -247,6 +247,7 @@ private:
     virtual Optional<WebView::ViewImplementation&> open_blank_new_tab(Web::HTML::ActivateTab, WebView::ViewImplementation const* related_view, MayBePrivate) const override;
     virtual bool supports_system_menu_bar() const override { return true; }
     virtual bool supports_vertical_tabs() const override { return true; }
+    virtual Vector<String> browser_shortcuts() const override { return m_browser_shortcuts; }
     virtual bool supports_clipboard_type(ClipboardType) const override;
     // The clipboard is read only asynchronously, since outside macOS the shell reads it. So the views read it through
     // these functions too.
@@ -318,6 +319,7 @@ private:
     };
 
     LbCallbacks m_callbacks;
+    Vector<String> m_browser_shortcuts;
     Core::AnonymousBuffer m_theme;
     HashMap<LbTabId, NonnullOwnPtr<View>> m_tabs;
     HashMap<LbTabId, DiscardedTab> m_discarded_tabs;

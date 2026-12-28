@@ -30,6 +30,7 @@
 #include <memory>
 #include <mutex>
 #include <signal.h>
+#include <string.h>
 #include <sys/resource.h>
 
 namespace {
@@ -210,7 +211,11 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
         .strings = argument_views.span(),
     };
 
-    auto engine_or_error = Lazybird::Engine::create(arguments, ByteString { config->ladybird_app_directory }, *callbacks);
+    Vector<String> browser_shortcuts;
+    for (size_t i = 0; i < config->browser_shortcut_count; ++i)
+        browser_shortcuts.append(String::from_utf8_without_validation(StringView { config->browser_shortcuts[i], strlen(config->browser_shortcuts[i]) }.bytes()));
+
+    auto engine_or_error = Lazybird::Engine::create(arguments, ByteString { config->ladybird_app_directory }, move(browser_shortcuts), *callbacks);
     if (engine_or_error.is_error()) {
         auto message = ByteString::formatted("{}", engine_or_error.error());
         return report_failure(message);

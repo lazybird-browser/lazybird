@@ -878,6 +878,43 @@ fn an_extensions_sidebar_opens_beside_the_page() {
     });
 }
 
+/// The badge names the commands that got a key.
+const SHORTCUTS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Shortcuts Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "shortcuts-test@lazybird.org" } },
+  "browser_action": { "default_title": "Shortcuts Test" },
+  "commands": {
+    "free": { "suggested_key": { "default": "Ctrl+Shift+Y" }, "description": "Free" },
+    "taken": { "suggested_key": { "default": "Ctrl+T" }, "description": "Taken" }
+  },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.commands.getAll().then(commands => browser.browserAction.setBadgeText({
+  text: commands.filter(command => command.shortcut).map(command => command.name).sort().join() || 'none',
+}));"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_does_not_get_a_shortcut_of_the_browser() {
+    let extension = extension_directory(SHORTCUTS_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    let state = browser.wait_for("the shortcuts of the extension", |state| {
+        badge(state).as_str().is_some_and(|badge| !badge.is_empty())
+    });
+    assert_eq!(badge(&state), "free");
+}
+
 /// A click on the button asks for a permission, and soon the extension stops, which leaves nobody to answer.
 const WITHDRAWN_PROMPT_EXTENSION: &[(&str, &str)] = &[
     (

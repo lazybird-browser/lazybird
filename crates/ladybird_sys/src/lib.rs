@@ -1139,6 +1139,8 @@ pub struct LbConfig {
     pub profile_directory: *const c_char,
     pub extra_arguments: *const *const c_char,
     pub extra_argument_count: usize,
+    pub browser_shortcuts: *const *const c_char,
+    pub browser_shortcut_count: usize,
 }
 
 unsafe extern "C" {

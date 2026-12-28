@@ -47,9 +47,10 @@
 
 namespace Lazybird {
 
-Engine::Engine(ByteString ladybird_app_directory, LbCallbacks callbacks)
+Engine::Engine(ByteString ladybird_app_directory, Vector<String> browser_shortcuts, LbCallbacks callbacks)
     : WebView::Application(move(ladybird_app_directory))
     , m_callbacks(callbacks)
+    , m_browser_shortcuts(move(browser_shortcuts))
 {
     // The constructor of WebView::Application finds the resources next to the helper processes. So
     // s_ladybird_resource_root is ready here.

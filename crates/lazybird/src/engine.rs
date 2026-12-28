@@ -198,7 +198,12 @@ pub enum Pane {
 impl Engine {
     /// The engine sends [`EngineEvent::Ready`] when it can take commands. `urls` are the URLs that the browser was
     /// asked to open. If another Lazybird already uses the profile, that Lazybird opens them instead.
-    pub fn start(urls: &[String], cx: &App) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
+    /// `browser_shortcuts` are those that no extension gets by default, written as in an extension's manifest.
+    pub fn start(
+        urls: &[String],
+        browser_shortcuts: Vec<String>,
+        cx: &App,
+    ) -> Result<(Self, UnboundedReceiver<EngineEvent>)> {
         let profile_directory = profile_directory()?;
         create_profile_directory(&profile_directory).with_context(|| {
             format!(
@@ -242,6 +247,11 @@ impl Engine {
             );
         }
 
+        let browser_shortcuts: Vec<CString> = browser_shortcuts
+            .into_iter()
+            .filter_map(|shortcut| CString::new(shortcut).ok())
+            .collect();
+
         let context = Arc::into_raw(shared.clone()) as usize;
         cx.background_executor()
             .dedicated()
@@ -251,11 +261,17 @@ impl Engine {
                     .iter()
                     .map(|argument| argument.as_ptr())
                     .collect();
+                let browser_shortcut_pointers: Vec<*const c_char> = browser_shortcuts
+                    .iter()
+                    .map(|shortcut| shortcut.as_ptr())
+                    .collect();
                 let config = sys::LbConfig {
                     ladybird_app_directory: app_directory.as_ptr(),
                     profile_directory: profile_directory.as_ptr(),
                     extra_arguments: extra_argument_pointers.as_ptr(),
                     extra_argument_count: extra_argument_pointers.len(),
+                    browser_shortcuts: browser_shortcut_pointers.as_ptr(),
+                    browser_shortcut_count: browser_shortcut_pointers.len(),
                 };
                 let callbacks = callbacks(context as *mut c_void);
                 // SAFETY: The strings of the config and the context outlive the call. The call returns only after the

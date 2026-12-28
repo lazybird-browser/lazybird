@@ -107,7 +107,11 @@ impl Hub {
         if let Ok(profile) = profile_directory() {
             crate::bookmarks::prepare_file(&profile);
         }
-        let (engine, engine_failure, events) = match Engine::start(&startup_urls, cx) {
+        let (engine, engine_failure, events) = match Engine::start(
+            &startup_urls,
+            crate::key_bindings::shortcuts_kept_from_extensions(cx),
+            cx,
+        ) {
             Ok((engine, events)) => (Some(engine), None, Some(events)),
             Err(error) => (None, Some(format!("{error:#}").into()), None),
         };

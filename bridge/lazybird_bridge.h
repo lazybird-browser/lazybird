@@ -1220,6 +1220,10 @@ typedef struct {
     // More command line options for Ladybird, for example "--devtools".
     char const* const* extra_arguments;
     size_t extra_argument_count;
+    // The browser's own keyboard shortcuts, which no extension gets by default. They are written as in the manifest of
+    // an extension, for example "Ctrl+Shift+T", where Ctrl is the Command key on macOS and MacCtrl its Control key.
+    char const* const* browser_shortcuts;
+    size_t browser_shortcut_count;
 } LbConfig;
 
 // Runs the engine on the calling thread until a call to lb_engine_quit(). Returns the exit code of the engine.
