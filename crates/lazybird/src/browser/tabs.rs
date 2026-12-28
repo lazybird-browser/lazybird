@@ -474,13 +474,36 @@ impl Browser {
         self.close_tabs(tabs, window, cx);
     }
 
-    fn duplicate_tab(&mut self, tab: TabId, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(original) = self.tabs.iter().find(|candidate| candidate.id == tab) else {
+    pub(super) fn duplicate_tab(
+        &mut self,
+        tab: TabId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(original) = self.tabs.iter().find(|candidate| candidate.id == tab) {
+            let url = original.url.to_string();
+            self.open_tab_beside(tab, &url, window, cx);
+        }
+    }
+
+    /// The new tab goes after `tab`, in the same group.
+    pub(super) fn open_tab_beside(
+        &mut self,
+        tab: TabId,
+        url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(group) = self
+            .tabs
+            .iter()
+            .find(|candidate| candidate.id == tab)
+            .map(|tab| tab.group)
+        else {
             return;
         };
-        let (url, group) = (original.url.to_string(), original.group);
         let Some(copy) = self.open_tab_with(
-            &url,
+            url,
             super::OpenTab {
                 placement: super::TabPlacement::After(tab),
                 ..Default::default()

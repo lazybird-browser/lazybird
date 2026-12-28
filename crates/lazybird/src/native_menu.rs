@@ -13,7 +13,7 @@ use std::{
 };
 
 use futures::channel::oneshot;
-use gpui::{Pixels, Point, SharedString, Window};
+use gpui::{Modifiers, Pixels, Point, SharedString, Window};
 use objc2::{
     AnyThread, DefinedClass, class, define_class, msg_send,
     rc::Retained,
@@ -73,6 +73,20 @@ impl MenuTarget {
         // SAFETY: NSObject's `init` takes no arguments.
         unsafe { msg_send![super(this), init] }
     }
+}
+
+/// The modifier keys that the user holds now. GPUI hears of no change to them while AppKit tracks a menu, so
+/// `Window::modifiers` can be out of date when the user chose an item.
+pub fn held_modifiers() -> Option<Modifiers> {
+    // SAFETY: The class method takes no arguments and returns NSEventModifierFlags.
+    let flags: usize = unsafe { msg_send![class!(NSEvent), modifierFlags] };
+    Some(Modifiers {
+        shift: flags & (1 << 17) != 0,
+        control: flags & (1 << 18) != 0,
+        alt: flags & (1 << 19) != 0,
+        platform: flags & (1 << 20) != 0,
+        function: flags & (1 << 23) != 0,
+    })
 }
 
 /// The menu closes when this is dropped.

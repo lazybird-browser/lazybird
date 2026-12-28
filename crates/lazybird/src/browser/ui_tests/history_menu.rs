@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::BrowserTest;
 use crate::engine::{Command, EngineEvent, SessionHistoryEntry, TabId};
@@ -131,4 +131,63 @@ fn pages_that_nobody_asked_for_show_no_menu(cx: &mut TestAppContext) {
         test.menu_labels().is_empty(),
         "an answer for the other direction shows no menu"
     );
+}
+
+#[gpui::test]
+fn back_forward_and_reload_open_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.change_url(tab, "https://example.com/here");
+    test.send(EngineEvent::LoadingChanged(tab, false));
+    test.send(navigation(tab, true, true));
+    let secondary = test.secondary_key();
+    for (button, modifiers) in [
+        (MouseButton::Left, secondary),
+        (MouseButton::Middle, Modifiers::none()),
+    ] {
+        for (selector, back) in [("back-button", true), ("forward-button", false)] {
+            test.commands();
+            test.click_with(selector, button, modifiers);
+            assert_eq!(
+                test.commands(),
+                [Command::QuerySessionHistory { tab, back }],
+                "the tab itself stays"
+            );
+            test.send(EngineEvent::SessionHistory {
+                tab,
+                back,
+                entries: vec![
+                    entry(1, "https://example.com/near", None),
+                    entry(0, "https://example.com/far", None),
+                ],
+            });
+            assert_eq!(test.opened_tabs(), ["https://example.com/near"]);
+            assert_eq!(test.tabs()[0], tab, "the new tab goes after it");
+            let new = test.active_tab();
+            assert_eq!(test.tabs()[1], new);
+            test.click(&format!("tab-{tab}"));
+        }
+        test.commands();
+        test.click_with("reload-button", button, modifiers);
+        assert_eq!(test.opened_tabs(), ["https://example.com/here"]);
+        test.click(&format!("tab-{tab}"));
+    }
+}
+
+#[gpui::test]
+fn a_page_of_the_history_menu_opens_in_a_new_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(navigation(tab, true, false));
+    test.right_click("back-button");
+    test.send(EngineEvent::SessionHistory {
+        tab,
+        back: true,
+        entries: vec![entry(0, "https://example.com/first", Some("First"))],
+    });
+    test.commands();
+    let secondary = test.secondary_key();
+    test.cx.simulate_modifiers_change(secondary);
+    test.choose_menu_item("First");
+    assert_eq!(test.opened_tabs(), ["https://example.com/first"]);
 }

@@ -1,4 +1,4 @@
-use gpui::{AnyElement, MouseButton, canvas, div, prelude::*, px};
+use gpui::{AnyElement, MouseButton, Window, canvas, div, prelude::*, px};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
@@ -35,7 +35,23 @@ impl Browser {
             })
             .child(
                 toolbar_button("back", IconName::ArrowLeft, can_go_back, theme)
-                    .on_click(cx.listener(|this, _, window, cx| this.go_back(&GoBack, window, cx)))
+                    .on_click(
+                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            if event.modifiers().secondary(cx) && can_go_back {
+                                this.open_history_neighbor_in_new_tab(true);
+                            } else {
+                                this.go_back(&GoBack, window, cx)
+                            }
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |this, _, _, _| {
+                            if can_go_back {
+                                this.open_history_neighbor_in_new_tab(true);
+                            }
+                        }),
+                    )
                     .on_mouse_down(
                         MouseButton::Right,
                         cx.listener(move |this, event: &gpui::MouseDownEvent, _, cx| {
@@ -49,7 +65,21 @@ impl Browser {
             .child(
                 toolbar_button("forward", IconName::ArrowRight, can_go_forward, theme)
                     .on_click(
-                        cx.listener(|this, _, window, cx| this.go_forward(&GoForward, window, cx)),
+                        cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                            if event.modifiers().secondary(cx) && can_go_forward {
+                                this.open_history_neighbor_in_new_tab(false);
+                            } else {
+                                this.go_forward(&GoForward, window, cx)
+                            }
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Middle,
+                        cx.listener(move |this, _, _, _| {
+                            if can_go_forward {
+                                this.open_history_neighbor_in_new_tab(false);
+                            }
+                        }),
                     )
                     .on_mouse_down(
                         MouseButton::Right,
@@ -72,14 +102,28 @@ impl Browser {
                     tab.is_some(),
                     theme,
                 )
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if is_loading {
-                        this.stop(&Stop, window, cx);
-                    } else {
-                        this.reload(&Reload, window, cx);
-                    }
-                })),
+                .on_click(
+                    cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                        if is_loading {
+                            this.stop(&Stop, window, cx);
+                        } else if event.modifiers().secondary(cx) {
+                            this.duplicate_active_tab(window, cx);
+                        } else {
+                            this.reload(&Reload, window, cx);
+                        }
+                    }),
+                )
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(|this, _, window, cx| this.duplicate_active_tab(window, cx)),
+                ),
             )
+    }
+
+    fn duplicate_active_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.active_tab().filter(|tab| !tab.url.is_empty()) {
+            self.duplicate_tab(tab.id, window, cx);
+        }
     }
 
     pub(super) fn render_toolbar(

@@ -364,7 +364,7 @@ impl Browser {
             EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
             EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
             EngineEvent::SessionHistory { tab, back, entries } => {
-                self.show_history_menu(tab, back, entries, window, cx)
+                self.session_history_arrived(tab, back, entries, window, cx)
             }
             EngineEvent::ChooseExtensionFile => self.choose_extension_file(window, cx),
             EngineEvent::ExtensionPrompt(prompt) => self.show_extension_prompt(prompt, window, cx),

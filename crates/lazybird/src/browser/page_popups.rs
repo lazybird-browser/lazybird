@@ -120,6 +120,15 @@ pub(super) struct Notice {
 pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
 pub(super) type RenderRow = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
+/// Whether the user holds the key that opens a page in a new tab while they choose an item.
+pub(super) fn chosen_for_new_tab(window: &Window, cx: &App) -> bool {
+    // A test's keys are GPUI's alone.
+    let held = (!cx.is_test())
+        .then(crate::native_menu::held_modifiers)
+        .flatten();
+    held.unwrap_or_else(|| window.modifiers()).secondary(cx)
+}
+
 /// Callers can add separators freely. `build_menu` leaves out the separators at either end and the separators next to
 /// each other.
 pub(super) enum Entry {

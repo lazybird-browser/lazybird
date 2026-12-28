@@ -2,7 +2,7 @@
 //! interface only so the callers need no conditions.
 
 use futures::channel::oneshot;
-use gpui::{Pixels, Point, SharedString, Window};
+use gpui::{Modifiers, Pixels, Point, SharedString, Window};
 
 #[allow(dead_code, reason = "only macOS shows these items")]
 pub enum MenuItem {
@@ -18,6 +18,10 @@ pub enum MenuItem {
     },
     Header(SharedString),
     Separator,
+}
+
+pub fn held_modifiers() -> Option<Modifiers> {
+    None
 }
 
 pub enum NativeMenu {}

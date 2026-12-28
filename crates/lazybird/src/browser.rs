@@ -342,7 +342,7 @@ pub struct Browser {
     automation_reads_accessibility: bool,
     /// A context menu or the options of a `<select>` element.
     page_popup: Option<page_popups::PagePopup>,
-    history_menu_request: Option<history_menu::HistoryMenuRequest>,
+    history_request: Option<history_menu::HistoryRequest>,
     site_settings: Option<site_settings::SiteSettingsPanel>,
     screenshot: Option<screenshot::Screenshot>,
     /// The value that the window got last. The new tab page shows the window's blur through the page.
@@ -570,7 +570,7 @@ impl Browser {
             page_focus,
             automation_reads_accessibility: false,
             page_popup: None,
-            history_menu_request: None,
+            history_request: None,
             site_settings: None,
             screenshot: None,
             background_appearance: WindowBackgroundAppearance::Opaque,
