@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{TestAppContext, point, px};
 
 use super::BrowserTest;
 
@@ -85,4 +85,42 @@ fn a_click_on_a_group_in_the_strip_hides_its_tabs(cx: &mut TestAppContext) {
     for tab in [a, b] {
         assert!(test.shows(&format!("strip-tab-{tab}")));
     }
+}
+
+#[gpui::test]
+fn the_empty_place_beside_the_tabs_has_a_menu(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::with_tab_strip(cx, &THREE);
+    for selector in ["tab-strip", "sidebar-end"] {
+        if selector == "sidebar-end" {
+            test.change_tab_settings(|settings| settings.vertical_tabs = true);
+        }
+        let place = test.find(selector).unwrap();
+        let empty = point(place.right() - px(6.), place.center().y);
+        let count = test.tabs().len();
+        test.right_click_at(empty);
+        test.choose_menu_item("New Tab");
+        assert_eq!(test.tabs().len(), count + 1, "{selector}");
+
+        let tab = test.active_tab();
+        test.change_url(tab, "https://d.example/");
+        test.keys("secondary-w");
+        assert_eq!(test.tabs().len(), count, "{selector}");
+        test.right_click_at(empty);
+        test.choose_menu_item("Reopen Closed Tab");
+        assert_eq!(test.tabs().len(), count + 1, "{selector}");
+    }
+}
+
+#[gpui::test]
+fn no_closed_tab_can_reopen_before_one_closes(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::with_tab_strip(cx, &THREE);
+    let strip = test.find("tab-strip").unwrap();
+    test.right_click_at(point(strip.right() - px(6.), strip.center().y));
+    assert_eq!(
+        test.menu_items(),
+        [
+            ("New Tab".to_owned(), true),
+            ("Reopen Closed Tab".to_owned(), false),
+        ]
+    );
 }

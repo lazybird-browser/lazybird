@@ -466,6 +466,10 @@ impl Hub {
         }
     }
 
+    pub fn has_closed(cx: &App) -> bool {
+        !Self::global(cx).closed.is_empty()
+    }
+
     pub fn pop_closed(cx: &mut App) -> Option<Closed> {
         cx.update_global(|hub: &mut Self, _| hub.closed.pop())
     }

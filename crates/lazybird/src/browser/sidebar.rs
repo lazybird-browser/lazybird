@@ -405,6 +405,10 @@ impl Browser {
                 .min_h(px(TAB_HEIGHT))
                 .rounded_md()
                 .on_mouse_down(MouseButton::Left, super::move_window)
+                .on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, _, window, cx| this.show_tab_list_menu(window, cx)),
+                )
                 .drag_over::<DraggedTab>(ends_drag)
                 .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                     this.drop_tab_at_end(dragged.tab, cx)

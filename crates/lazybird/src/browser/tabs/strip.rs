@@ -129,6 +129,7 @@ impl Browser {
 
         div()
             .id("tab-strip")
+            .debug_selector(|| "tab-strip".into())
             .h(px(TAB_STRIP_HEIGHT))
             .flex_none()
             .flex()
@@ -138,6 +139,10 @@ impl Browser {
             .bg(theme.sidebar)
             // The strip is the window's title bar. Without the strip, the toolbar is the title bar.
             .on_mouse_down(MouseButton::Left, crate::browser::move_window)
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, _, window, cx| this.show_tab_list_menu(window, cx)),
+            )
             .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
             .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                 this.drop_tab_at_end(dragged.tab, cx)

@@ -68,6 +68,27 @@ impl Browser {
         self.tabs.iter().take_while(|tab| tab.pinned).count()
     }
 
+    /// The menu of the empty place beside the tabs.
+    pub(super) fn show_tab_list_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let browser = cx.entity().downgrade();
+        let entries = vec![
+            Entry::item(
+                "New Tab",
+                on_browser(&browser, |this, window, cx| this.open_tab("", window, cx)),
+            )
+            .shortcut(super::NewTab),
+            Entry::item(
+                "Reopen Closed Tab",
+                on_browser(&browser, |this, window, cx| {
+                    this.reopen_closed_tab(&super::ReopenClosedTab, window, cx)
+                }),
+            )
+            .shortcut(super::ReopenClosedTab)
+            .enabled(crate::hub::Hub::has_closed(cx)),
+        ];
+        self.show_chrome_menu(entries, window, cx);
+    }
+
     pub(super) fn show_tab_menu(
         &mut self,
         tab: TabId,
