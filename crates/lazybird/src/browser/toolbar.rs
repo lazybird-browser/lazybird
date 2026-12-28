@@ -3,8 +3,8 @@ use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, GoBack, GoForward, MAX_LOCATION_BAR_WIDTH, Reload, ShowDownloads, Stop,
-    TOOLBAR_DRAG_GAP, TOOLBAR_HEIGHT, TRAFFIC_LIGHTS_WIDTH, ToggleSidebar, move_window,
+    Browser, GoBack, GoForward, MAX_LOCATION_BAR_WIDTH, Reload, ReloadWithoutCache, ShowDownloads,
+    Stop, TOOLBAR_DRAG_GAP, TOOLBAR_HEIGHT, TRAFFIC_LIGHTS_WIDTH, ToggleSidebar, move_window,
 };
 use crate::theme::Theme;
 
@@ -108,6 +108,8 @@ impl Browser {
                             this.stop(&Stop, window, cx);
                         } else if event.modifiers().secondary(cx) {
                             this.duplicate_active_tab(window, cx);
+                        } else if event.modifiers().shift {
+                            this.reload_without_cache(&ReloadWithoutCache, window, cx);
                         } else {
                             this.reload(&Reload, window, cx);
                         }

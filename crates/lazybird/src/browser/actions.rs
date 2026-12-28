@@ -2,9 +2,9 @@ use gpui::{ClipboardItem, ClipboardKind, Window, prelude::*};
 
 use super::{
     Browser, CloseDevTools, CloseTab, CopySystemInfo, FocusLocation, GoBack, GoForward, NewTab,
-    NextTab, OpenDevTools, OpenLadybirdWebsite, OpenSettings, PreviousTab, Reload, ReportIssue,
-    ResetZoom, ShowDownloads, ShowExtensions, ShowHistory, Stop, ToggleBookmarksBar, ToggleSidebar,
-    ViewSource, ZoomIn, ZoomOut,
+    NextTab, OpenDevTools, OpenLadybirdWebsite, OpenSettings, PreviousTab, Reload,
+    ReloadWithoutCache, ReportIssue, ResetZoom, ShowDownloads, ShowExtensions, ShowHistory, Stop,
+    ToggleBookmarksBar, ToggleSidebar, ViewSource, ZoomIn, ZoomOut,
 };
 use crate::engine::{ShowBookmarksBar, Zoom};
 
@@ -67,6 +67,15 @@ impl Browser {
 
     pub(super) fn reload(&mut self, _: &Reload, _: &mut Window, _: &mut Context<Self>) {
         self.with_active_tab(|engine, tab| engine.reload(tab));
+    }
+
+    pub(super) fn reload_without_cache(
+        &mut self,
+        _: &ReloadWithoutCache,
+        _: &mut Window,
+        _: &mut Context<Self>,
+    ) {
+        self.with_active_tab(|engine, tab| engine.reload_without_cache(tab));
     }
 
     pub(super) fn stop(&mut self, _: &Stop, _: &mut Window, _: &mut Context<Self>) {

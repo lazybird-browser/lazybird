@@ -22,6 +22,7 @@ pub(super) fn bind_keys(cx: &mut App) {
         ("secondary-w", Box::new(CloseTab)),
         ("secondary-l", Box::new(FocusLocation)),
         ("secondary-r", Box::new(Reload)),
+        ("secondary-shift-r", Box::new(browser::ReloadWithoutCache)),
         ("secondary-.", Box::new(Stop)),
         ("secondary-[", Box::new(GoBack)),
         ("secondary-]", Box::new(GoForward)),
@@ -72,6 +73,7 @@ pub(super) fn bind_keys(cx: &mut App) {
             ("alt-right", Box::new(GoForward)),
             ("ctrl-shift-i", Box::new(OpenDevTools)),
             ("f5", Box::new(Reload)),
+            ("ctrl-f5", Box::new(browser::ReloadWithoutCache)),
             ("f11", Box::new(browser::ToggleFullScreen)),
         ]);
     } else {

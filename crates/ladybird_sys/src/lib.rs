@@ -1245,7 +1245,7 @@ unsafe extern "C" {
     pub safe fn lb_tab_go_forward(tab: LbTabId);
     pub safe fn lb_tab_query_session_history(tab: LbTabId, back: bool);
     pub safe fn lb_tab_go_to_history_step(tab: LbTabId, step: i32);
-    pub safe fn lb_tab_reload(tab: LbTabId);
+    pub safe fn lb_tab_reload(tab: LbTabId, bypass_cache: bool);
     pub safe fn lb_tab_stop(tab: LbTabId);
     pub fn lb_tab_answer_passkey_prompt(
         tab: LbTabId,

@@ -1374,7 +1374,8 @@ LB_API void lb_tab_go_forward(LbTabId tab);
 LB_API void lb_tab_query_session_history(LbTabId tab, bool back);
 // Goes to the page of the session history with this step, from an entry of `session_history`.
 LB_API void lb_tab_go_to_history_step(LbTabId tab, int32_t step);
-LB_API void lb_tab_reload(LbTabId tab);
+// With `bypass_cache`, the page and what it loads come from the network and not from the HTTP cache.
+LB_API void lb_tab_reload(LbTabId tab, bool bypass_cache);
 LB_API void lb_tab_stop(LbTabId tab);
 // Opens the source of the tab's page in a new tab.
 LB_API void lb_tab_view_source(LbTabId tab);

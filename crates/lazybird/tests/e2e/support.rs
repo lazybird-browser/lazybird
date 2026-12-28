@@ -29,6 +29,8 @@ pub struct PageRequest {
     pub target: String,
     /// The `Cookie` header, or an empty string.
     pub cookies: String,
+    /// The `Cache-Control` header, or an empty string.
+    pub cache_control: String,
 }
 
 impl Pages {
@@ -77,6 +79,7 @@ impl Pages {
                     // the whole request.
                     let mut signed_in = false;
                     let mut cookies = String::new();
+                    let mut cache_control = String::new();
                     loop {
                         let mut header = String::new();
                         if reader.read_line(&mut header).is_err() || header.trim().is_empty() {
@@ -86,6 +89,9 @@ impl Pages {
                         if let Some(value) = header.strip_prefix("cookie:") {
                             cookies = value.trim().to_owned();
                         }
+                        if let Some(value) = header.strip_prefix("cache-control:") {
+                            cache_control = value.trim().to_owned();
+                        }
                         signed_in |= header.strip_prefix("authorization:").is_some_and(|value| {
                             value.trim() == PRIVATE_AUTHORIZATION.to_ascii_lowercase()
                         });
@@ -94,6 +100,7 @@ impl Pages {
                     log.lock().expect("the requests").push(PageRequest {
                         target: path.to_owned(),
                         cookies,
+                        cache_control,
                     });
                     let path = path.split('?').next().unwrap_or(path);
                     let (status, content_type, body) = match pages.get(path) {
@@ -129,6 +136,16 @@ impl Pages {
             .iter()
             .find(|request| request.target == target)
             .cloned()
+    }
+
+    /// The requests for this path and query string, the oldest first.
+    pub fn requests_for(&self, target: &str) -> Vec<PageRequest> {
+        let requests = self.requests.lock().expect("the requests");
+        requests
+            .iter()
+            .filter(|request| request.target == target)
+            .cloned()
+            .collect()
     }
 
     pub fn url(&self, path: &str) -> String {

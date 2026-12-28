@@ -518,6 +518,10 @@ impl Engine {
         self.send(Command::Reload(tab));
     }
 
+    pub fn reload_without_cache(&self, tab: TabId) {
+        self.send(Command::ReloadWithoutCache(tab));
+    }
+
     /// The page highlights the matches and shows the first match. [`EngineEvent::FindResult`] tells which match shows.
     pub fn find(&self, tab: TabId, text: &str, case_sensitive: bool) {
         self.send(Command::Find {

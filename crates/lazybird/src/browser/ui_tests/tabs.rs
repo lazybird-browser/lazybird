@@ -1,4 +1,4 @@
-use gpui::TestAppContext;
+use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::BrowserTest;
 use crate::browser::Privacy;
@@ -463,4 +463,16 @@ fn a_key_fills_the_screen_and_leaves_it(cx: &mut TestAppContext) {
     assert!(test.cx.update(|window, _| window.is_fullscreen()));
     test.keys(key);
     assert!(!test.cx.update(|window, _| window.is_fullscreen()));
+}
+
+#[gpui::test]
+fn a_tab_reloads_without_the_cache(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::LoadingChanged(tab, false));
+    test.commands();
+    test.keys("secondary-shift-r");
+    assert_eq!(test.commands(), [Command::ReloadWithoutCache(tab)]);
+    test.click_with("reload-button", MouseButton::Left, Modifiers::shift());
+    assert_eq!(test.commands(), [Command::ReloadWithoutCache(tab)]);
 }

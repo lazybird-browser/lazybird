@@ -542,3 +542,24 @@ fn a_page_with_a_draft_asks_before_the_browser_quits() {
     browser.answer("dialog", json!({ "accept": true }));
     browser.wait_for_end();
 }
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_reload_can_bypass_the_cache() {
+    let pages = Pages::serve(&[("/page.html", "<!doctype html><title>page</title>")]);
+    let mut browser = Browser::start(&[pages.url("/page.html")]);
+    let mut reload = |action: &str, count: usize| {
+        browser.wait_for("the page", |state| {
+            state["tabs"][0]["title"] == "page" && state["tabs"][0]["loading"] == false
+        });
+        browser.action(action);
+        browser.wait_until("the request", || {
+            pages.requests_for("/page.html").len() == count
+        });
+        pages.requests_for("/page.html").remove(count - 1)
+    };
+    let normal = reload("lazybird::Reload", 2);
+    assert_ne!(normal.cache_control, "no-cache");
+    let without_cache = reload("lazybird::ReloadWithoutCache", 3);
+    assert_eq!(without_cache.cache_control, "no-cache");
+}

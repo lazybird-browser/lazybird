@@ -97,6 +97,7 @@ pub enum Command {
         step: i32,
     },
     Reload(TabId),
+    ReloadWithoutCache(TabId),
     Find {
         tab: TabId,
         text: String,
@@ -514,7 +515,8 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::GoForward(tab) => sys::lb_tab_go_forward(tab),
         Command::QuerySessionHistory { tab, back } => sys::lb_tab_query_session_history(tab, back),
         Command::GoToHistoryStep { tab, step } => sys::lb_tab_go_to_history_step(tab, step),
-        Command::Reload(tab) => sys::lb_tab_reload(tab),
+        Command::Reload(tab) => sys::lb_tab_reload(tab, false),
+        Command::ReloadWithoutCache(tab) => sys::lb_tab_reload(tab, true),
         Command::Find {
             tab,
             text,

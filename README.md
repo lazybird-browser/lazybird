@@ -68,6 +68,7 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 | ⌘1 … ⌘8 / ⌘9 | Ctrl+1 … Ctrl+8 / Ctrl+9          | Quick tab switch                     |
 | ⌘L           | Ctrl+L                            | Focus the URL bar                    |
 | ⌘R           | Ctrl+R or F5                      | Reload                               |
+| ⇧⌘R          | Ctrl+Shift+R or Ctrl+F5           | Reload without the cache             |
 | ⌘.           | Ctrl+.                            | Stop loading                         |
 | ⌘[ / ⌘]      | Ctrl+[ / Ctrl+], or Alt+← / Alt+→ | Back / forward                       |
 | ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0          | Zoom in / out / reset                |

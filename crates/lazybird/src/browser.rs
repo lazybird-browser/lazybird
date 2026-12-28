@@ -87,6 +87,7 @@ actions!(
         CloseTab,
         FocusLocation,
         Reload,
+        ReloadWithoutCache,
         Stop,
         GoBack,
         GoForward,
@@ -920,6 +921,7 @@ impl Browser {
             .on_action(cx.listener(Self::close_active_tab))
             .on_action(cx.listener(Self::focus_location))
             .on_action(cx.listener(Self::reload))
+            .on_action(cx.listener(Self::reload_without_cache))
             .on_action(cx.listener(Self::stop))
             .on_action(cx.listener(Self::go_back))
             .on_action(cx.listener(Self::go_forward))

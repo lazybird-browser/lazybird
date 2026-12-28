@@ -603,10 +603,10 @@ void lb_tab_run_script(LbTabId tab_id, char const* script, size_t script_length)
     });
 }
 
-void lb_tab_reload(LbTabId tab_id)
+void lb_tab_reload(LbTabId tab_id, bool bypass_cache)
 {
-    run_on_tab(tab_id, [](Lazybird::View& view) {
-        view.reload();
+    run_on_tab(tab_id, [bypass_cache](Lazybird::View& view) {
+        view.reload(bypass_cache ? WebView::BypassCache::Yes : WebView::BypassCache::No);
     });
 }
 
