@@ -133,6 +133,7 @@ def main():
         not configured
         or cmake_cache_value(build_dir, INJECT_VARIABLE) != str(INJECT_FILE)
         or cmake_cache_value(build_dir, "LADYBIRD_BASELINE_CPU_TARGET") != baseline_cpu
+        or cmake_cache_value(build_dir, "LADYBIRD_ENABLE_UPDATE_CHECK") != "OFF"
     ):
         ladybird.validate_cmake_version()
         command = [
@@ -150,6 +151,9 @@ def main():
             f"-DVCPKG_HOST_TRIPLET={triplet}",
             f"-D{INJECT_VARIABLE}={INJECT_FILE}",
             f"-DLADYBIRD_BASELINE_CPU_TARGET={baseline_cpu}",
+            # Ladybird would ask its own server for new versions of Ladybird, which counts Lazybird's users as
+            # Ladybird's. Lazybird updates itself.
+            "-DLADYBIRD_ENABLE_UPDATE_CHECK=OFF",
         ]
         subprocess.check_call(command, cwd=LADYBIRD_SOURCE_DIR)
 
