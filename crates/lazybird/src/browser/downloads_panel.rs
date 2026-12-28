@@ -1,11 +1,14 @@
+use std::rc::Rc;
+
 use gpui::{
-    Anchor, AnyElement, App, ClickEvent, Context, FocusHandle, KeyDownEvent, MouseButton,
-    SharedString, Window, anchored, deferred, div, prelude::*, px, relative,
+    Anchor, AnyElement, App, ClickEvent, ClipboardItem, ClipboardKind, Context, FocusHandle,
+    KeyDownEvent, MouseButton, SharedString, Window, anchored, deferred, div, prelude::*, px,
+    relative,
 };
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
-use super::Browser;
+use super::{Browser, page_popups::Entry};
 use crate::{
     downloads::{file_icon, speed_text},
     engine::{Download, DownloadAction, DownloadStatus},
@@ -72,7 +75,7 @@ impl Browser {
             .iter()
             .map(|item| {
                 let file_is_missing = self.downloads.read(cx).file_is_missing(item.id);
-                self.render_download_row(item, file_is_missing, theme)
+                self.render_download_row(item, file_is_missing, theme, cx)
             })
             .collect();
 
@@ -162,7 +165,10 @@ impl Browser {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             // The button toggles the panel itself. So a press on it must not close the panel first.
             .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
-                if !this.downloads_button.get().contains(&event.position) {
+                // A press on the menu of a download is outside the panel too.
+                if !this.page_popup_is_open()
+                    && !this.downloads_button.get().contains(&event.position)
+                {
                     this.close_downloads_panel(cx);
                 }
             }))
@@ -203,11 +209,76 @@ impl Browser {
         )
     }
 
+    fn show_download_menu(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+        let downloads = self.downloads.read(cx);
+        let Some(item) = downloads.items().iter().find(|item| item.id == id).cloned() else {
+            return;
+        };
+        let is_done =
+            item.status == DownloadStatus::Completed && !downloads.file_is_missing(item.id);
+        let act = |label: &'static str, action: DownloadAction| {
+            let downloads = self.downloads.clone();
+            Entry::item(
+                label,
+                Rc::new(move |_, cx| downloads.read(cx).act(id, action)),
+            )
+        };
+        let mut entries = Vec::new();
+        if is_done {
+            let (to_open, to_reveal) = (item.path.clone(), item.path.clone());
+            entries.extend([
+                Entry::item("Open", Rc::new(move |_, cx| cx.open_with_system(&to_open))),
+                Entry::item(
+                    crate::platform_text::SHOW_IN_FILE_MANAGER,
+                    Rc::new(move |_, cx| cx.reveal_path(&to_reveal)),
+                ),
+            ]);
+        }
+        if item.status == DownloadStatus::InProgress && item.can_resume {
+            entries.push(act("Pause", DownloadAction::Pause));
+        }
+        if item.status == DownloadStatus::Paused {
+            entries.push(act("Resume", DownloadAction::Resume));
+        }
+        if item.status.is_active() {
+            entries.push(act("Cancel", DownloadAction::Cancel));
+        }
+        if item.can_retry
+            && matches!(
+                item.status,
+                DownloadStatus::Failed | DownloadStatus::Canceled
+            )
+        {
+            entries.push(act("Try Again", DownloadAction::Retry));
+        }
+        let url = item.url;
+        let has_url = !url.is_empty();
+        entries.extend([
+            Entry::Separator,
+            Entry::item(
+                "Copy Download Link",
+                Rc::new(move |_, cx| {
+                    cx.write_clipboard(
+                        ClipboardKind::Standard,
+                        ClipboardItem::new_string(url.clone()),
+                    )
+                }),
+            )
+            .enabled(has_url),
+        ]);
+        if !item.status.is_active() {
+            entries.push(Entry::Separator);
+            entries.push(act("Remove from List", DownloadAction::Remove));
+        }
+        self.show_chrome_menu(entries, window, cx);
+    }
+
     fn render_download_row(
         &self,
         item: &Download,
         file_is_missing: bool,
         theme: Theme,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let id = item.id;
         let name: SharedString = item
@@ -277,6 +348,13 @@ impl Browser {
                 let path = path.clone();
                 this.on_click(move |_, _, cx| cx.open_with_system(&path))
             })
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.show_download_menu(id, window, cx)
+                }),
+            )
             .child(
                 div()
                     .flex_none()

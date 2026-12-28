@@ -290,3 +290,34 @@ fn a_download_that_finishes_with_the_panel_open_leaves_no_dot(cx: &mut TestAppCo
     test.keys("escape");
     assert!(!test.shows("downloads-finished-dot"));
 }
+
+#[gpui::test]
+fn the_menu_of_a_download_copies_its_link_and_acts_on_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(download(1, DownloadStatus::Canceled));
+    test.send(download(2, DownloadStatus::InProgress));
+    test.keys("secondary-shift-j");
+
+    test.right_click("download-1");
+    assert!(test.shows("downloads-panel"), "the panel stays");
+    assert_eq!(
+        test.menu_labels(),
+        ["Copy Download Link", "Remove from List"]
+    );
+    test.choose_menu_item("Copy Download Link");
+    let copied = test.cx.update(|_, cx| {
+        cx.read_clipboard(gpui::ClipboardKind::Standard)
+            .and_then(|item| item.text())
+    });
+    assert_eq!(copied.as_deref(), Some("https://example.com/file-1.zip"));
+
+    test.right_click("download-2");
+    assert_eq!(test.menu_labels(), ["Cancel", "Copy Download Link"]);
+    test.commands();
+    // A real press on the item, which is outside the panel.
+    test.keys("down enter");
+    assert!(test.commands().contains(&Command::DownloadAction {
+        id: 2,
+        action: DownloadAction::Cancel,
+    }));
+}
