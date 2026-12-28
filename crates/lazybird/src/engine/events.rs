@@ -231,6 +231,8 @@ pub enum EngineEvent {
     ChooseExtensionFile,
     /// The shell must answer with [`Engine::answer_extension_prompt`].
     ExtensionPrompt(ExtensionPrompt),
+    /// The extension no longer asks for the permissions of the request, for example because it stopped.
+    ExtensionPermissionPromptWithdrawn(u64),
     Notice {
         title: String,
         text: String,

@@ -134,3 +134,31 @@ fn the_file_that_the_user_chooses_is_installed(cx: &mut TestAppContext) {
     test.choose_files(Some(&["/tmp/bird.xpi"]));
     assert_eq!(installed(test.commands()), [PathBuf::from("/tmp/bird.xpi")]);
 }
+
+#[gpui::test]
+fn a_withdrawn_prompt_closes_without_an_answer(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(prompt(ExtensionPromptKind::Permissions, 1));
+    test.send(EngineEvent::ExtensionPermissionPromptWithdrawn(1));
+    assert!(!test.shows("extension-prompt"));
+    assert_eq!(answers(test.commands()), []);
+    assert!(
+        test.update(|browser, window, _| browser.page_focus.is_focused(window)),
+        "the page has the keyboard again"
+    );
+}
+
+#[gpui::test]
+fn only_the_withdrawn_prompt_closes(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(prompt(ExtensionPromptKind::Permissions, 2));
+    test.send(EngineEvent::ExtensionPermissionPromptWithdrawn(1));
+    assert!(test.shows("extension-prompt"));
+
+    test.send(prompt(ExtensionPromptKind::Install, 1));
+    test.send(EngineEvent::ExtensionPermissionPromptWithdrawn(1));
+    assert!(
+        test.shows("extension-prompt"),
+        "an install has the same ID as the permissions"
+    );
+}

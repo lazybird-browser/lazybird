@@ -368,6 +368,9 @@ impl Browser {
             }
             EngineEvent::ChooseExtensionFile => self.choose_extension_file(window, cx),
             EngineEvent::ExtensionPrompt(prompt) => self.show_extension_prompt(prompt, window, cx),
+            EngineEvent::ExtensionPermissionPromptWithdrawn(request) => {
+                self.extension_permission_prompt_withdrawn(request, window, cx)
+            }
             EngineEvent::Notice { title, text } => {
                 let message = if title.is_empty() {
                     text

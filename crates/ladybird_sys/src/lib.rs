@@ -693,6 +693,8 @@ pub struct LbCallbacks {
         items: *const LbExtensionMenuItem,
         item_count: usize,
     ),
+    pub extension_permission_prompt_withdrawn:
+        unsafe extern "C" fn(context: *mut c_void, request_id: u64),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;

@@ -266,6 +266,7 @@ private:
     virtual void choose_extension_to_install() override;
     virtual void show_extension_install_prompt(WebView::ExtensionInstallPrompt const&) override;
     virtual void show_extension_permission_prompt(WebView::ExtensionPermissionPrompt const&) override;
+    virtual void close_extension_permission_prompt(u64 request_id) override;
     virtual void show_extension_notice(String const& title, String const& text) override;
     virtual void extensions_did_change() override;
     virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;

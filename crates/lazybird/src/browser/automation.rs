@@ -786,6 +786,7 @@ impl Browser {
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "extensions": self.automation_extensions(),
+            "extension_prompt": self.automation_extension_prompt(),
             "extension_sidebar": self.automation_extension_sidebar(),
             "extension_sidebars": self.extension_sidebars.choices.iter().map(|choice| choice.id.clone()).collect::<Vec<_>>(),
             "downloads": self.downloads.read(cx).items().iter().map(|item| json!({

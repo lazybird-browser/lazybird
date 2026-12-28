@@ -15,7 +15,10 @@ use gpui_component::{
 };
 
 use super::{Browser, prompts::click_delay::ClickDelay};
-use crate::{engine::ExtensionPrompt, theme::Theme};
+use crate::{
+    engine::{ExtensionPrompt, ExtensionPromptKind},
+    theme::Theme,
+};
 
 pub(super) struct ExtensionPromptState {
     prompt: ExtensionPrompt,
@@ -61,6 +64,30 @@ impl Browser {
             click_delay: ClickDelay::start(cx),
         });
         cx.notify();
+    }
+
+    pub(super) fn extension_permission_prompt_withdrawn(
+        &mut self,
+        request: u64,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The IDs of installs and of permissions count separately.
+        let Some(state) = self.extension_prompt.take_if(|state| {
+            state.prompt.kind == ExtensionPromptKind::Permissions && state.prompt.request == request
+        }) else {
+            return;
+        };
+        if state.focus.contains_focused(window, cx) {
+            self.focus_page(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// The title of the prompt that shows.
+    pub(super) fn automation_extension_prompt(&self) -> Option<&str> {
+        let state = self.extension_prompt.as_ref()?;
+        Some(&state.prompt.title)
     }
 
     fn answer_extension_prompt(

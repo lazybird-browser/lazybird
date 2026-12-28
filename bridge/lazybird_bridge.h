@@ -1206,6 +1206,9 @@ typedef struct {
     // that menu now, valid for the call. The items that stay keep their IDs. This is also the answer to
     // lb_tab_open_extension_menu(), once for each extension that has items in the menu.
     void (*extension_menu_changed)(void* context, LbTabId tab, uint64_t menu_id, LbString extension_id, LbExtensionMenuItem const* items, size_t item_count);
+    // The extension that asked for more permissions stopped, or its page closed. The shell closes the prompt of
+    // LB_EXTENSION_PROMPT_PERMISSIONS with this ID, and gives no answer.
+    void (*extension_permission_prompt_withdrawn)(void* context, uint64_t request_id);
 } LbCallbacks;
 
 typedef struct {

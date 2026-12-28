@@ -117,6 +117,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         close_answered: on_close_answered,
         tab_successor_changed: on_tab_successor_changed,
         extension_menu_changed: on_extension_menu_changed,
+        extension_permission_prompt_withdrawn: on_extension_permission_prompt_withdrawn,
     }
 }
 

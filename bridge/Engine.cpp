@@ -1179,6 +1179,11 @@ void Engine::show_extension_permission_prompt(WebView::ExtensionPermissionPrompt
     m_callbacks.extension_prompt(m_callbacks.context, &shell_prompt);
 }
 
+void Engine::close_extension_permission_prompt(u64 request_id)
+{
+    m_callbacks.extension_permission_prompt_withdrawn(m_callbacks.context, request_id);
+}
+
 void Engine::show_extension_notice(String const& title, String const& text)
 {
     m_callbacks.notice(m_callbacks.context, lb_string(title), lb_string(text));

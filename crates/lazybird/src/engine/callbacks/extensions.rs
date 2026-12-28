@@ -182,3 +182,12 @@ pub(super) unsafe extern "C" fn on_extension_prompt(
         accept_label: string(prompt.accept_label).unwrap_or_else(|| "OK".into()),
     }));
 }
+
+pub(super) unsafe extern "C" fn on_extension_permission_prompt_withdrawn(
+    context: *mut c_void,
+    request: u64,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ExtensionPermissionPromptWithdrawn(request));
+}

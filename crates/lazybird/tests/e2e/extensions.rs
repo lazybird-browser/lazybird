@@ -877,3 +877,46 @@ fn an_extensions_sidebar_opens_beside_the_page() {
         state["extension_sidebar"].is_null()
     });
 }
+
+/// A click on the button asks for a permission, and soon the extension stops, which leaves nobody to answer.
+const WITHDRAWN_PROMPT_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Prompt Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "prompt-test@lazybird.org" } },
+  "browser_action": { "default_title": "Prompt Test" },
+  "optional_permissions": ["bookmarks", "history"],
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.browserAction.onClicked.addListener(() => {
+  browser.permissions.request({ permissions: ["history"] });
+  setTimeout(() => browser.runtime.reload(), 1000);
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_permission_prompt_goes_with_the_extension_that_asked() {
+    let extension = extension_directory(WITHDRAWN_PROMPT_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "prompt-test@lazybird.org"
+    });
+    browser.request(json!({ "op": "extension_button", "extension": "prompt-test@lazybird.org" }));
+    browser.wait_for("the prompt", |state| {
+        state["extension_prompt"]
+            .as_str()
+            .is_some_and(|title| title.contains("Prompt Test"))
+    });
+    browser.wait_for("the prompt to close", |state| {
+        state["extension_prompt"].is_null()
+    });
+}

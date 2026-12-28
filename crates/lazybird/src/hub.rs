@@ -1042,6 +1042,11 @@ impl Hub {
                 let downloads = Self::global(cx).downloads.clone();
                 downloads.update(cx, |downloads, cx| downloads.remove(id, cx));
             }
+            // Another window can have the focus since the prompt showed.
+            EngineEvent::ExtensionPermissionPromptWithdrawn(request) => Self::broadcast(
+                || EngineEvent::ExtensionPermissionPromptWithdrawn(request),
+                cx,
+            ),
             // The user clicked in the page of the bookmarks, so the focused window shows it.
             EngineEvent::BookmarksPage(..)
             | EngineEvent::ChooseSavePath { .. }
