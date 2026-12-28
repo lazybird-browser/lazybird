@@ -184,6 +184,8 @@ pub struct LbContextMenu {
     pub extension_menu_id: u64,
     pub extension_items: *const LbExtensionMenuItem,
     pub extension_item_count: usize,
+    pub overriding_extension: LbString,
+    pub hides_browser_items: bool,
     pub look_up_text: LbString,
 }
 

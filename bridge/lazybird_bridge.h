@@ -245,6 +245,11 @@ typedef struct {
     uint64_t extension_menu_id;
     LbExtensionMenuItem const* extension_items;
     size_t extension_item_count;
+    // The extension whose page the menu is for put its own items in the menu, with menus.overrideContext(). Its items come
+    // first, without a submenu of its name. It is none otherwise.
+    LbString overriding_extension;
+    // The extension wants none of the browser's items.
+    bool hides_browser_items;
     // The text that LB_CONTEXT_MENU_LOOK_UP shows the definition of. It is none when there is no such text, and outside
     // macOS, which alone has a dictionary to show.
     LbString look_up_text;

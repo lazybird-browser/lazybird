@@ -77,6 +77,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest new_request)
     Vector<LbString> spelling_guess_strings;
     Optional<ByteString> link_url;
     Optional<ByteString> source_url;
+    Optional<ByteString> overriding_extension;
     StringView link_noun = "Link"sv;
 
     m_context_menu_search_url.clear();
@@ -133,6 +134,9 @@ void View::did_request_context_menu(WebView::ContextMenuRequest new_request)
     if (request.media.has_value())
         media = *request.media;
 
+    if (request.overriding_extension.has_value())
+        overriding_extension = request.overriding_extension->to_byte_string();
+
     Vector<LbExtensionMenuItem> extension_items;
     for (auto const& extension_menu : request.extension_menus)
         append_extension_items(extension_items, extension_menu);
@@ -167,6 +171,8 @@ void View::did_request_context_menu(WebView::ContextMenuRequest new_request)
         .extension_menu_id = request.id,
         .extension_items = extension_items.data(),
         .extension_item_count = extension_items.size(),
+        .overriding_extension = lb_string(overriding_extension),
+        .hides_browser_items = request.hide_default_items,
         .look_up_text = request.dictionary_lookup.has_value() ? lb_string(request.dictionary_lookup->text) : LbString {},
     };
 

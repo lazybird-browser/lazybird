@@ -34,6 +34,7 @@ impl Browser {
             tab,
             context_menu.extension_menu,
             std::mem::take(&mut context_menu.extension_items),
+            context_menu.overriding_extension.take(),
         );
         let in_extension_page = self.extension_popup_tab() == Some(tab)
             || self.shown_extension_sidebar_tab() == Some(tab);
@@ -49,14 +50,21 @@ impl Browser {
             .filter(|_| !in_extension_page)
             .map_or((false, false), |tab| (tab.can_go_back, tab.can_go_forward));
 
-        let entries = context_menu_entries(
-            &context_menu,
-            can_go_back,
-            can_go_forward,
-            self.privacy.is_private(),
-            &engine,
-            tab,
-        );
+        if context_menu.hides_browser_items && extensions.is_empty() {
+            return;
+        }
+        let entries = if context_menu.hides_browser_items {
+            Vec::new()
+        } else {
+            context_menu_entries(
+                &context_menu,
+                can_go_back,
+                can_go_forward,
+                self.privacy.is_private(),
+                &engine,
+                tab,
+            )
+        };
         self.show_page_popup(
             PagePopupKind::ContextMenu,
             MenuContents {

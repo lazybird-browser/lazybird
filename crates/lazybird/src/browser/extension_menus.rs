@@ -18,6 +18,8 @@ pub(super) struct ExtensionItems {
     items: Vec<ExtensionMenuItem>,
     /// The menu of an extension's own button shows its items without a submenu of its name.
     grouped: bool,
+    /// The extension that made the menu its own. Its items come before the browser's entries.
+    overriding_extension: Option<String>,
 }
 
 impl ExtensionItems {
@@ -26,6 +28,7 @@ impl ExtensionItems {
         tab: TabId,
         menu: u64,
         items: Vec<ExtensionMenuItem>,
+        overriding_extension: Option<String>,
     ) -> Self {
         Self {
             engine,
@@ -33,6 +36,7 @@ impl ExtensionItems {
             menu,
             items,
             grouped: true,
+            overriding_extension,
         }
     }
 
@@ -46,20 +50,27 @@ impl ExtensionItems {
             menu,
             items: Vec::new(),
             grouped,
+            overriding_extension: None,
         }
     }
 
-    /// The entries of the menu: those of the browser, and then those of the extensions.
+    /// The entries of the menu: those of the overriding extension, those of the browser, and then those of the other
+    /// extensions.
     pub(super) fn add_to(&self, browser_entries: &[Entry]) -> Vec<Entry> {
-        let mut entries = browser_entries.to_vec();
-        extension_entries(
-            &mut entries,
-            &self.items,
-            self.grouped,
-            &self.engine,
-            self.tab,
-        );
+        let (first, last): (Vec<_>, Vec<_>) = self
+            .items
+            .iter()
+            .cloned()
+            .partition(|item| Some(&item.extension_id) == self.overriding_extension.as_ref());
+        let mut entries = extension_item_entries(&first, None, &self.engine, self.tab);
+        entries.push(Entry::Separator);
+        entries.extend_from_slice(browser_entries);
+        extension_entries(&mut entries, &last, self.grouped, &self.engine, self.tab);
         entries
+    }
+
+    pub(super) fn is_empty(&self) -> bool {
+        self.items.is_empty()
     }
 
     /// The new items take the place of the extension's old ones. Returns whether this changes the menu.

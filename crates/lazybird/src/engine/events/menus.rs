@@ -38,6 +38,11 @@ pub struct ContextMenu {
     pub extension_menu: u64,
     /// The items of each extension follow each other, and each item follows its parent.
     pub extension_items: Vec<ExtensionMenuItem>,
+    /// The extension whose page the menu is for made the menu its own. Its items come first, without a submenu of its
+    /// name.
+    pub overriding_extension: Option<String>,
+    /// The extension wants none of the browser's items.
+    pub hides_browser_items: bool,
 }
 
 #[derive(Clone, Debug)]

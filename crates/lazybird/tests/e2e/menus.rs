@@ -460,3 +460,50 @@ fn an_extension_adds_items_to_the_menus_of_a_tab_a_button_and_a_bookmark() {
     choose(&mut browser, "Item of a Bookmark");
     wait_for_badge(&mut browser, "named");
 }
+
+/// The extension opens its own page, whose menu has only the item of the extension.
+const OVERRIDING_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Override Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "override-test@lazybird.org" } },
+  "permissions": ["menus", "menus.overrideContext"],
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.menus.create({ id: "own", title: "Own Item", contexts: ["all"], viewTypes: ["tab"], documentUrlPatterns: ["moz-extension://*/*"] },
+  () => browser.tabs.create({ url: "page.html" }));"#,
+    ),
+    (
+        "page.html",
+        r#"<!doctype html><title>own page</title><p id=words style="font-size: 32px">words</p><script src="page.js"></script>"#,
+    ),
+    (
+        "page.js",
+        r#"document.addEventListener("contextmenu", () => browser.menus.overrideContext({ showDefaults: false }));
+document.title = "own page ready";"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_replaces_the_menu_of_its_own_page() {
+    let extension = extension_directory(OVERRIDING_EXTENSION);
+    let pages = Pages::serve(&[("/text.html", TEXT)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/text.html")], extension.path());
+    browser.wait_for("the extension's page", |state| {
+        state["tabs"].as_array().is_some_and(|tabs| {
+            tabs.iter()
+                .any(|tab| tab["title"] == "own page ready" && tab["id"] == state["active_tab"])
+        })
+    });
+    let words = browser.page_rect("#words").center();
+    browser.mouse("click", words, json!({ "button": "right" }));
+    let state = browser.wait_for("the menu", |state| state["menu"].is_array());
+    assert_eq!(state["menu"], json!(["Own Item"]));
+}

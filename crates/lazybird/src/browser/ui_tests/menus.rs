@@ -496,6 +496,59 @@ fn the_items_of_extensions_show_in_the_menu_of_a_bookmark(cx: &mut TestAppContex
     assert_eq!(labels.last().map(String::as_str), Some("one name > Second"));
 }
 
+fn menu_of_extension_page(hides_browser_items: bool) -> ContextMenu {
+    ContextMenu {
+        extension_menu: 7,
+        extension_items: vec![
+            extension_item("one", 1, None, "Other"),
+            extension_item("two", 2, None, "First"),
+            extension_item("two", 3, None, "Second"),
+        ],
+        overriding_extension: Some("two".into()),
+        hides_browser_items,
+        ..Default::default()
+    }
+}
+
+#[gpui::test]
+fn an_extension_makes_the_menu_of_its_page_its_own(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(tab, menu_of_extension_page(true)));
+    assert_eq!(test.menu_labels(), ["First", "Second", "Other"]);
+
+    test.send(EngineEvent::ExtensionMenuChanged {
+        tab,
+        menu: 7,
+        extension_id: "two".into(),
+        items: vec![extension_item("two", 3, None, "Changed")],
+    });
+    assert_eq!(test.menu_labels(), ["Changed", "Other"]);
+}
+
+#[gpui::test]
+fn an_extension_puts_its_items_before_those_of_the_browser(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(EngineEvent::ContextMenu(tab, menu_of_extension_page(false)));
+    let labels = test.menu_labels();
+    assert_eq!(labels[..3], ["First", "Second", "Back"]);
+    assert_eq!(labels.last().map(String::as_str), Some("Other"));
+}
+
+#[gpui::test]
+fn a_menu_without_any_items_does_not_show(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let menu = ContextMenu {
+        extension_items: Vec::new(),
+        ..menu_of_extension_page(true)
+    };
+    test.send(EngineEvent::ContextMenu(tab, menu));
+    assert!(!test.shows("page-popup"));
+    assert_eq!(hidden_menus(&test.commands()), [(tab, 7)]);
+}
+
 #[gpui::test]
 fn the_browser_menu_copies_the_system_info(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);

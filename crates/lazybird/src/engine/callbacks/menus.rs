@@ -53,6 +53,8 @@ pub(super) unsafe extern "C" fn on_context_menu(
             look_up_text: lb_string(menu.look_up_text),
             extension_menu: menu.extension_menu_id,
             extension_items: extension_menu_items(menu.extension_items, menu.extension_item_count),
+            overriding_extension: lb_string(menu.overriding_extension),
+            hides_browser_items: menu.hides_browser_items,
         }
     };
     shared.send(EngineEvent::ContextMenu(tab, menu));
