@@ -51,12 +51,54 @@ fn choosing_an_account_answers_with_its_index(cx: &mut TestAppContext) {
     ));
     assert!(test.shows("passkey-option-2"));
 
+    test.wait(Duration::from_secs(1));
     test.click("passkey-option-1");
     assert_eq!(
         passkey_answers(test.commands()),
         vec![(7, PasskeyAnswer::Choice(1))]
     );
     assert!(!test.shows("passkey-prompt"), "an answered step goes away");
+}
+
+#[gpui::test]
+fn a_click_meant_for_the_page_does_not_choose_a_passkey(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let first = test.tabs()[0];
+    let choice = |request| {
+        passkey(
+            first,
+            request,
+            PasskeyStep::Choice {
+                kind: PasskeyChoiceKind::Account,
+                options: vec!["one@example.com".into()],
+            },
+        )
+    };
+    test.send(choice(1));
+    test.wait(Duration::from_secs(1));
+    test.update(|browser, window, cx| browser.activate_tab(first, window, cx));
+    test.click("passkey-option-0");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![],
+        "the delay starts when the tab shows"
+    );
+
+    test.wait(Duration::from_secs(1));
+    test.send(choice(2));
+    test.click("passkey-option-0");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![],
+        "each step has a delay of its own"
+    );
+
+    test.wait(Duration::from_secs(1));
+    test.click("passkey-option-0");
+    assert_eq!(
+        passkey_answers(test.commands()),
+        vec![(2, PasskeyAnswer::Choice(0))]
+    );
 }
 
 #[gpui::test]

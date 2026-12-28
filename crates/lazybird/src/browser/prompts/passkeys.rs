@@ -13,6 +13,7 @@ use gpui_component::{
 };
 use gpui_kit_assets::IconName;
 
+use super::click_delay::ClickDelay;
 use crate::browser::Browser;
 use crate::{
     engine::{
@@ -37,6 +38,8 @@ pub(in crate::browser) struct PasskeyState {
     /// The user types a new PIN twice. A mistyped PIN would cost the user the passkeys that it keeps.
     pin_again: Option<Entity<InputState>>,
     focus: FocusHandle,
+    /// `None` until the step shows.
+    click_delay: Option<ClickDelay>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -50,6 +53,10 @@ impl PasskeyState {
             Some(pin) => pin.focus_handle(cx),
             None => self.focus.clone(),
         }
+    }
+
+    fn takes_clicks(&self) -> bool {
+        self.click_delay.as_ref().is_some_and(ClickDelay::is_over)
     }
 
     /// While this step shows, the user can go on typing in the page's form field.
@@ -121,6 +128,7 @@ impl Browser {
             pin,
             pin_again,
             focus: cx.focus_handle(),
+            click_delay: None,
             _subscriptions: subscriptions,
         };
         let takes_focus = !state.leaves_keyboard_to_page();
@@ -129,10 +137,38 @@ impl Browser {
             return;
         };
         tab_state.passkey = Some(state);
+        self.passkey_prompt_shown(tab, cx);
         if takes_focus && self.active_tab == Some(tab) {
             window.focus(&focus, cx);
         }
         cx.notify();
+    }
+
+    pub(in crate::browser) fn passkey_prompt_shown(&mut self, tab: TabId, cx: &mut Context<Self>) {
+        if self.active_tab != Some(tab) {
+            return;
+        }
+        if let Some(state) = self.tab_mut(tab).and_then(|tab| tab.passkey.as_mut()) {
+            state.click_delay = Some(ClickDelay::start(cx));
+        }
+    }
+
+    fn click_passkey_option(
+        &mut self,
+        tab: TabId,
+        request: u64,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .tab_mut(tab)
+            .and_then(|tab| tab.passkey.as_ref())
+            .is_some_and(PasskeyState::takes_clicks)
+        {
+            let answer = PasskeyAnswer::Choice(index as u32);
+            self.answer_passkey_prompt(tab, request, answer, window, cx);
+        }
     }
 
     pub(in crate::browser) fn passkey_phone_state_changed(
@@ -243,6 +279,7 @@ impl Browser {
         let request = state.prompt.request;
         let origin = self.page_state.borrow().origin()?;
         let site = state.prompt.site.clone();
+        let takes_clicks = state.takes_clicks();
 
         let cancel = |label: &'static str, cx: &mut Context<Self>| {
             Button::new("passkey-cancel")
@@ -324,7 +361,8 @@ impl Browser {
                                     .items_center()
                                     .gap_2()
                                     .rounded_md()
-                                    .hover(|this| this.bg(theme.hover))
+                                    .when(takes_clicks, |this| this.hover(|this| this.bg(theme.hover)))
+                                    .when(!takes_clicks, |this| this.opacity(0.5))
                                     .child(
                                         div()
                                             .flex_none()
@@ -333,12 +371,7 @@ impl Browser {
                                     )
                                     .child(div().flex_1().min_w_0().truncate().child(option.clone()))
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.answer_passkey_prompt(
-                                            tab_id, request,
-                                            PasskeyAnswer::Choice(index as u32),
-                                            window,
-                                            cx,
-                                        )
+                                        this.click_passkey_option(tab_id, request, index, window, cx)
                                     })),
                             )
                     });
