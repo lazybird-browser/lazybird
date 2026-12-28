@@ -10,3 +10,26 @@ updates:
     groups:
       actions:
         patterns: ["*"]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      crates:
+        patterns: ["*"]
+    ignore:
+      # The update-gpui skill updates these together, with Lazybird's changes to gpui-component.
+      - dependency-name: "gpui*"
+      # Cargo.toml keeps these at GPUI's versions.
+      - dependency-name: "objc2*"
+
+  # Keeps the digest of the Fedora image up to date. A newer Fedora raises the glibc that the Linux builds need, and the
+  # registry has a tag for the next Fedora before its release, so that update is made by hand.
+  - package-ecosystem: docker
+    directory: /script/linux
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

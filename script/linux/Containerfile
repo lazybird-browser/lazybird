@@ -1,6 +1,6 @@
 # Fedora 45, which Lazybird's Linux build is tested on, with what the build and the tests need. script/test-linux builds
 # the image from this file and runs the build and the tests in it.
-FROM registry.fedoraproject.org/fedora:45
+FROM registry.fedoraproject.org/fedora:45@sha256:024ca3174951235b039b6103d7d99011f65d740c0d641645f76ce16056c76fa8
 
 # Ladybird's packages for Fedora, from its BuildInstructionsLadybird.md; GPUI's; GIO, which the bridge links; clang,
 # which Ladybird builds with; binutils, whose strip script/bundle-linux runs; file, which appimagetool runs; Xvfb with a
