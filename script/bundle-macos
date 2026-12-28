@@ -119,11 +119,17 @@ def set_rpaths(binary, wanted):
             run("install_name_tool", "-add_rpath", rpath, binary, stderr=subprocess.DEVNULL)
 
 
-def entitlements_for_ad_hoc_signing(path, directory):
-    """The build's entitlements without get-task-allow, which a released app must not have."""
+def entitlements_for_signing(path, directory):
+    """Ladybird's entitlements without get-task-allow, which a released app must not have, and without those that need a
+    provisioning profile. The app has no profile, and macOS kills an app that has such an entitlement without one, even
+    when it is notarized."""
     with open(path, "rb") as file:
         entitlements = plistlib.load(file)
-    entitlements.pop("com.apple.security.get-task-allow", None)
+    entitlements = {
+        key: value
+        for key, value in entitlements.items()
+        if key != "com.apple.security.get-task-allow" and not key.startswith("com.apple.developer.")
+    }
     result = directory / path.name
     with open(result, "wb") as file:
         plistlib.dump(entitlements, file)
@@ -401,15 +407,16 @@ def sign_app(app, identity, entitlements_directory):
             if executable.name == "lazybird":
                 continue
             entitlements = find_entitlements(executable.name, release_signing, entitlements_directory)
-            if entitlements and not release_signing:
-                entitlements = entitlements_for_ad_hoc_signing(entitlements, Path(directory))
+            if entitlements:
+                entitlements = entitlements_for_signing(entitlements, Path(directory))
             run(*sign, "-o", "runtime", *(["--entitlements", entitlements] if entitlements else []), executable)
         # The app gets the entitlements of Ladybird's UI and Hub, which it runs in place of: the devices that pages ask
-        # for, and passkeys. Under the hardened runtime, which notarization needs, a process loads only libraries of its
-        # own team, and libraries signed ad hoc have none. So an app signed ad hoc goes without it, as Ladybird.app does.
+        # for, and Bluetooth for passkeys on a phone. Under the hardened runtime, which notarization needs, a process loads
+        # only libraries of its own team, and libraries signed ad hoc have none. So an app signed ad hoc goes without it,
+        # as Ladybird.app does.
         entitlements = find_entitlements("ladybird", release_signing, entitlements_directory)
-        if entitlements and not release_signing:
-            entitlements = entitlements_for_ad_hoc_signing(entitlements, Path(directory))
+        if entitlements:
+            entitlements = entitlements_for_signing(entitlements, Path(directory))
         runtime = ["-o", "runtime"] if release_signing else []
         run(*sign, *runtime, *(["--entitlements", entitlements] if entitlements else []), app)
     run("codesign", "--verify", "--deep", "--strict", app)
