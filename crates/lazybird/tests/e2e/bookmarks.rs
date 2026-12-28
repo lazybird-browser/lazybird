@@ -181,3 +181,39 @@ fn a_folders_menu_stays_open_under_the_systems_menu_of_its_bookmark() {
     browser.request(json!({ "op": "menu", "item": "Delete" }));
     browser.wait_for("both menus to close", |state| state["menu"].is_null());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_page_dragged_to_the_bar_becomes_a_bookmark_where_it_is_dropped() {
+    let pages = Pages::serve(&[
+        ("/first.html", "<!doctype html><title>first</title>"),
+        ("/second.html", "<!doctype html><title>second</title>"),
+    ]);
+    let mut browser = Browser::start(&[pages.url("/first.html")]);
+    browser.wait_for("the page", |state| state["tabs"][0]["title"] == "first");
+    let without_bar = browser.state()["page"]["y"].as_f64().unwrap();
+    browser.request(json!({ "op": "key", "keys": "secondary-d" }));
+    browser.request(json!({ "op": "key", "keys": "secondary-shift-b" }));
+    let state = browser.wait_for("the bar to show", |state| {
+        state["page"]["y"].as_f64() > Some(without_bar + 29.)
+    });
+    let bar = (
+        state["page"]["x"].as_f64().unwrap() + 10.,
+        state["page"]["y"].as_f64().unwrap() - 15.,
+    );
+    browser.eval(&format!("location.href = '{}'", pages.url("/second.html")));
+    browser.wait_for("the other page", |state| {
+        state["tabs"][0]["title"] == "second"
+    });
+
+    // The button at the start of the address, after the buttons of the toolbar.
+    let button = (252., 21.5);
+    browser.mouse("move", button, json!({}));
+    browser.mouse("down", button, json!({}));
+    browser.mouse("drag", (button.0 + 10., button.1), json!({}));
+    browser.mouse("drag", bar, json!({}));
+    browser.mouse("up", bar, json!({}));
+    browser.action("lazybird::ShowBookmarks");
+    browser.wait_for_eval(TITLES, json!("second,first"));
+}

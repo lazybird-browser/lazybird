@@ -115,25 +115,45 @@ fn bookmark_icon(
         .into_any_element()
 }
 
+/// The page of the active tab, dragged by the button at the start of its address.
+#[derive(Clone)]
+pub struct DraggedPage {
+    pub address: SharedString,
+    pub theme: Theme,
+}
+
+impl Render for DraggedPage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        render_dragged(self.address.clone(), self.theme)
+    }
+}
+
 impl Render for DraggedBookmark {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let theme = self.theme;
-        div()
-            .px_2()
-            .h(px(24.))
-            .flex()
-            .items_center()
-            .rounded_md()
-            .bg(theme.selected)
-            .border_1()
-            .border_color(theme.border)
-            .shadow_lg()
-            .opacity(0.9)
-            .text_color(theme.text)
-            .font_family(".SystemUIFont")
-            .text_size(px(12.))
-            .child(self.title.clone())
+        render_dragged(self.title.clone(), self.theme)
     }
+}
+
+fn render_dragged(label: SharedString, theme: Theme) -> impl IntoElement {
+    div()
+        .max_w(px(240.))
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis()
+        .px_2()
+        .h(px(24.))
+        .flex()
+        .items_center()
+        .rounded_md()
+        .bg(theme.selected)
+        .border_1()
+        .border_color(theme.border)
+        .shadow_lg()
+        .opacity(0.9)
+        .text_color(theme.text)
+        .font_family(".SystemUIFont")
+        .text_size(px(12.))
+        .child(label)
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -141,6 +161,7 @@ enum DragSource {
     Bar,
     /// The way from a folder's menu to the bar goes over the page.
     Menu,
+    Address,
 }
 
 /// Where a dragged item of the bar goes when it is dropped.
@@ -188,7 +209,7 @@ impl Browser {
         }
         let existing = self.bookmarks.borrow().ids_for_url(&tab.url);
         if existing.is_empty() {
-            engine.add_bookmark(Some(tab.id), None, &tab.url, &tab.title);
+            engine.add_bookmark(Some(tab.id), None, &tab.url, &tab.title, usize::MAX);
         }
         for id in existing {
             engine.remove_bookmark(id);
@@ -201,11 +222,12 @@ impl Browser {
         cx.notify();
     }
 
-    /// `None` when a drop at the position would leave the dragged item where it is.
+    /// `None` when a drop at the position would leave the dragged item where it is. `dragged` is `None` for a page that
+    /// is no item yet.
     fn bookmark_drop_at(
         &self,
         position: Point<Pixels>,
-        dragged: &BookmarkId,
+        dragged: Option<&BookmarkId>,
     ) -> Option<BookmarkDrop> {
         if !self.bookmarks_bar.bounds.get().contains(&position) {
             return None;
@@ -224,8 +246,8 @@ impl Browser {
                 let fraction = (position.x - bounds.left()) / bounds.size.width;
                 if item.is_folder() && (0.3..=0.7).contains(&fraction) {
                     let is_in_folder = matches!(item, BookmarkNode::Folder { children, .. }
-                        if children.iter().any(|child| child.id() == dragged));
-                    return (item.id() != dragged && !is_in_folder)
+                        if children.iter().any(|child| Some(child.id()) == dragged));
+                    return (Some(item.id()) != dragged && !is_in_folder)
                         .then(|| BookmarkDrop::IntoFolder(item.id().clone()));
                 }
                 if fraction < 0.5 { index } else { index + 1 }
@@ -233,7 +255,7 @@ impl Browser {
         };
         let stays = items
             .iter()
-            .position(|item| item.id() == dragged)
+            .position(|item| Some(item.id()) == dragged)
             .is_some_and(|current| index == current || index == current + 1);
         (!stays).then_some(BookmarkDrop::At(index))
     }
@@ -249,7 +271,16 @@ impl Browser {
     }
 
     fn bookmark_dragged(&mut self, event: &DragMoveEvent<DraggedBookmark>, cx: &mut Context<Self>) {
-        let hint = self.bookmark_drop_at(event.event.position, &event.drag(cx).id);
+        let hint = self.bookmark_drop_at(event.event.position, Some(&event.drag(cx).id));
+        self.show_drop_hint(hint, cx);
+    }
+
+    fn page_dragged(&mut self, event: &DragMoveEvent<DraggedPage>, cx: &mut Context<Self>) {
+        let hint = self.bookmark_drop_at(event.event.position, None);
+        self.show_drop_hint(hint, cx);
+    }
+
+    fn show_drop_hint(&mut self, hint: Option<BookmarkDrop>, cx: &mut Context<Self>) {
         if self.bookmarks_bar.drop_hint != hint {
             self.bookmarks_bar.drop_hint = hint;
             cx.notify();
@@ -259,7 +290,7 @@ impl Browser {
     fn drop_bookmark(&mut self, id: &BookmarkId, position: Point<Pixels>, cx: &mut Context<Self>) {
         self.bookmarks_bar.drop_hint = None;
         cx.notify();
-        match self.bookmark_drop_at(position, id) {
+        match self.bookmark_drop_at(position, Some(id)) {
             Some(BookmarkDrop::At(index)) => {
                 if let Some(engine) = &self.engine {
                     engine.move_bookmark(id.clone(), None, index);
@@ -268,6 +299,26 @@ impl Browser {
             Some(BookmarkDrop::IntoFolder(folder)) => self.move_bookmark_into(id, Some(&folder)),
             None => {}
         }
+    }
+
+    /// The page of the active tab, which the user dragged here by its address, becomes a bookmark.
+    fn drop_page(&mut self, position: Point<Pixels>, cx: &mut Context<Self>) {
+        self.bookmarks_bar.drop_hint = None;
+        cx.notify();
+        let (folder, index) = match self.bookmark_drop_at(position, None) {
+            Some(BookmarkDrop::At(index)) => (None, index),
+            Some(BookmarkDrop::IntoFolder(folder)) => (Some(folder), usize::MAX),
+            None => return,
+        };
+        if let (Some(engine), Some(tab)) = (&self.engine, self.active_tab())
+            && super::can_bookmark(&tab.url)
+        {
+            engine.add_bookmark(Some(tab.id), folder, &tab.url, &tab.title, index);
+        }
+    }
+
+    pub(super) fn page_drag_started(&mut self) {
+        self.bookmarks_bar.drag_source = Some(DragSource::Address);
     }
 
     /// The line in the gap before the item `index`, where the dragged item would go.
@@ -817,6 +868,7 @@ impl Browser {
                     folder.clone(),
                     &url.unwrap_or_default(),
                     title,
+                    usize::MAX,
                 ),
                 (EditorKind::NewFolder { parent }, _) => {
                     engine.add_bookmark_folder(parent.clone(), title)
@@ -1103,6 +1155,14 @@ impl Browser {
             )
             .on_drop(cx.listener(|this, dragged: &DraggedBookmark, window, cx| {
                 this.drop_bookmark(&dragged.id, window.mouse_position(), cx)
+            }))
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<DraggedPage>, _, cx| {
+                    this.page_dragged(event, cx)
+                }),
+            )
+            .on_drop(cx.listener(|this, _: &DraggedPage, window, cx| {
+                this.drop_page(window.mouse_position(), cx)
             }))
             .children(items)
             .child(

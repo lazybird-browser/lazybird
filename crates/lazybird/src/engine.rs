@@ -964,12 +964,14 @@ impl Engine {
         folder: Option<BookmarkId>,
         url: &str,
         title: &str,
+        index: usize,
     ) {
         self.send(Command::AddBookmark {
             tab,
             folder,
             url: url.to_owned(),
             title: title.to_owned(),
+            index,
         });
     }
 

@@ -751,6 +751,7 @@ impl Browser {
             }
             LocationBarEvent::ShowSiteSettings => self.toggle_site_settings(window, cx),
             LocationBarEvent::ResetZoom => self.reset_zoom(&ResetZoom, window, cx),
+            LocationBarEvent::PageDragged => self.page_drag_started(),
             LocationBarEvent::ShowMenu => self.show_location_bar_menu(window, cx),
         }
     }

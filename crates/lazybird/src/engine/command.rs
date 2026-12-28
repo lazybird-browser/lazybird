@@ -361,6 +361,8 @@ pub enum Command {
         folder: Option<BookmarkId>,
         url: String,
         title: String,
+        /// Where the bookmark goes among the items of the folder. `usize::MAX` is the end.
+        index: usize,
     },
     AddBookmarkFolder {
         parent: Option<BookmarkId>,
@@ -1117,6 +1119,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
             folder,
             url,
             title,
+            index,
         } => {
             let folder = id_or_empty(&folder);
             // SAFETY: The strings are valid for the call. The call copies them.
@@ -1129,6 +1132,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
                     url.len(),
                     title.as_ptr().cast(),
                     title.len(),
+                    index,
                 )
             };
         }

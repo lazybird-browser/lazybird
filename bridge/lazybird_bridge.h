@@ -1562,7 +1562,8 @@ LB_API void lb_engine_set_show_bookmarks_bar(uint32_t show);
 // nothing. A `folder` or `parent` that is empty is the bookmarks bar.
 //
 // The bookmark gets the icon of the tab's page, if that is the page it is for. A text that is no URL shows a notice.
-LB_API void lb_bookmark_add(LbTabId tab_id, char const* folder, size_t folder_length, char const* url, size_t url_length, char const* title, size_t title_length);
+// It goes before the item that has the `index` in the folder now, or at the end for a greater one.
+LB_API void lb_bookmark_add(LbTabId tab_id, char const* folder, size_t folder_length, char const* url, size_t url_length, char const* title, size_t title_length, size_t index);
 LB_API void lb_bookmark_add_folder(char const* parent, size_t parent_length, char const* title, size_t title_length);
 LB_API void lb_bookmark_edit(char const* id, size_t id_length, char const* url, size_t url_length, char const* title, size_t title_length);
 LB_API void lb_bookmark_rename_folder(char const* id, size_t id_length, char const* title, size_t title_length);

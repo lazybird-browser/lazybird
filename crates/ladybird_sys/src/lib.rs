@@ -1448,6 +1448,7 @@ unsafe extern "C" {
         url_length: usize,
         title: *const c_char,
         title_length: usize,
+        index: usize,
     );
     pub unsafe fn lb_bookmark_add_folder(
         parent: *const c_char,

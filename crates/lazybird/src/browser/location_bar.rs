@@ -11,7 +11,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use crate::{
-    browser::Privacy,
+    browser::{Privacy, bookmarks_bar::DraggedPage},
     engine::{
         EditCommand, Engine, LocationBarDestination, LocationBarUse, Omnibox, OmniboxEvent,
         PageAddress, Suggestion, SuggestionKind,
@@ -34,6 +34,8 @@ pub enum LocationBarEvent {
     ShowSiteSettings,
     ResetZoom,
     ShowMenu,
+    /// The user drags the page by the button at the start of its address.
+    PageDragged,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -505,7 +507,20 @@ impl LocationBar {
                 .on_click(cx.listener(|_, _, _, cx| {
                     cx.stop_propagation();
                     cx.emit(LocationBarEvent::ShowSiteSettings);
-                })),
+                }))
+                .when(self.bookmark.can_bookmark, |this| {
+                    let page = DraggedPage {
+                        address: self.text_for_url(&self.address.display_text).into(),
+                        theme,
+                    };
+                    let location_bar = cx.entity().downgrade();
+                    this.on_drag(page, move |page, _, _, cx| {
+                        location_bar
+                            .update(cx, |_, cx| cx.emit(LocationBarEvent::PageDragged))
+                            .ok();
+                        cx.new(|_| page.clone())
+                    })
+                }),
         )
     }
 

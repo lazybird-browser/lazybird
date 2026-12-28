@@ -166,6 +166,7 @@ fn the_key_adds_the_page_and_takes_it_away(cx: &mut TestAppContext) {
             folder: None,
             url: "https://b.example/".into(),
             title: "Page".into(),
+            index: usize::MAX,
         }]
     );
 
@@ -198,6 +199,7 @@ fn a_new_bookmark_starts_from_the_page_and_can_change(cx: &mut TestAppContext) {
             folder: Some("f".into()),
             url: "https://a.example/".into(),
             title: "Example".into(),
+            index: usize::MAX,
         }]
     );
 
@@ -507,6 +509,7 @@ fn a_bookmark_in_a_folder_s_menu_has_its_own_menu(cx: &mut TestAppContext) {
             folder: Some("f".into()),
             url: "https://a.example/".into(),
             title: "Example".into(),
+            index: usize::MAX,
         }],
         "the new bookmark goes beside the one with the menu"
     );
@@ -738,4 +741,35 @@ fn a_click_on_a_bookmark_in_a_folder_opens_it(cx: &mut TestAppContext) {
         |command| matches!(command, Command::Load { text, .. } if text == "https://b.example/")
     ));
     assert!(!test.shows("page-popup"));
+}
+
+#[gpui::test]
+fn the_page_becomes_a_bookmark_when_its_address_is_dragged_to_the_bar(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let tab = test.active_tab();
+    let added = |folder: Option<&'static str>, index| {
+        [Command::AddBookmark {
+            tab: Some(tab),
+            folder: folder.map(Into::into),
+            url: "https://a.example/".into(),
+            title: "Page".into(),
+            index,
+        }]
+    };
+    drag_across(&mut test, "site-settings-button", "bookmark-0", 0.1);
+    assert_eq!(test.bookmark_commands(), added(None, 0));
+    drag_across(&mut test, "site-settings-button", "bookmark-1", 0.5);
+    assert_eq!(test.bookmark_commands(), added(Some("f"), usize::MAX));
+    drag_across(&mut test, "site-settings-button", "page-area", 0.5);
+    assert_eq!(test.bookmark_commands(), []);
+
+    let from = test.find("site-settings-button").unwrap().center();
+    let to = test.find("bookmark-0").unwrap();
+    let to = point(to.left() + px(1.), to.center().y);
+    test.start_drag(from, to);
+    assert!(test.shows("bookmark-drop-line-0"));
+    test.keys("escape");
+    assert!(!test.shows("bookmark-drop-line-0"));
+    test.end_drag(to);
+    assert_eq!(test.bookmark_commands(), []);
 }
