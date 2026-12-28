@@ -228,8 +228,8 @@ impl Browser {
             .shortcut(FindInPage),
             Entry::Custom(Rc::new(move |_, cx| zoom_row(&zoom_browser, theme, cx))),
             Entry::Separator,
-            Entry::Submenu(
-                "Developer".into(),
+            Entry::submenu(
+                "Developer",
                 vec![
                     Entry::item(
                         "View Page Source",

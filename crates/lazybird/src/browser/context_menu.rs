@@ -293,7 +293,7 @@ pub(super) fn context_menu_entries(
                             .checked((rate * 100.).round() as u32 == hundredths)
                     })
                     .collect();
-                entries.push(Entry::Submenu("Speed".into(), speeds));
+                entries.push(Entry::submenu("Speed", speeds));
             }
             entries.push(Entry::Separator);
             if media.is_picture_in_picture {

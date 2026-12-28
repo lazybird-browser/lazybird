@@ -468,8 +468,8 @@ impl Browser {
         // A tab cannot leave its session. So the menu lists only the windows with the same privacy.
         let others = Hub::other_windows(self.window_id, self.privacy, cx);
         if !others.is_empty() {
-            entries.push(Entry::Submenu(
-                "Move to Window".into(),
+            entries.push(Entry::submenu(
+                "Move to Window",
                 others
                     .into_iter()
                     .map(|(target, title)| {

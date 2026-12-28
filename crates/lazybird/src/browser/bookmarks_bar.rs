@@ -5,9 +5,9 @@ use std::{
 };
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Bounds, Context, Div, DragMoveEvent, Entity,
-    Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Stateful,
-    Subscription, Task, Window, div, ease_out_quint, img, point, prelude::*, px,
+    Animation, AnimationExt as _, AnyElement, Bounds, Context, DragMoveEvent, Entity,
+    Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task,
+    Window, div, ease_out_quint, img, point, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -17,7 +17,8 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, ShowBookmarks, ToggleBookmark, ToggleBookmarksBar, page_popups::Entry,
+    Browser, ShowBookmarks, ToggleBookmark, ToggleBookmarksBar,
+    page_popups::{Entry, RenderRow},
     tabs::on_browser,
 };
 use crate::{
@@ -28,7 +29,14 @@ use crate::{
 
 pub const BOOKMARKS_BAR_HEIGHT: f32 = 30.;
 const BOOKMARK_ICON_SIZE: Pixels = px(14.);
-const FOLDER_MENU_ROW_HEIGHT: Pixels = px(30.);
+/// The measures of a row of gpui-component's menu, at the default size of a rem.
+const MENU_ROW_HEIGHT: Pixels = px(26.);
+const MENU_ROW_PADDING: Pixels = px(8.);
+const MENU_ROW_MAX_WIDTH: Pixels = px(492.);
+const MENU_ICON_WIDTH: Pixels = px(12.);
+const MENU_ICON_GAP: Pixels = px(4.);
+/// Centers a bookmark's icon on the narrower place that a menu has for an icon, so that all labels line up.
+const MENU_ICON_MARGIN: Pixels = px(-1.);
 const BAR_SLIDE: Duration = Duration::from_millis(180);
 
 #[derive(Clone, Copy)]
@@ -60,6 +68,12 @@ pub struct DraggedBookmark {
     theme: Theme,
 }
 
+fn folder_icon(theme: Theme) -> Icon {
+    Icon::new(IconName::Folder)
+        .size(BOOKMARK_ICON_SIZE)
+        .text_color(theme.muted_text)
+}
+
 /// The icon of the page or the folder. A page whose icon the engine didn't send shows the first letter of its title.
 fn bookmark_icon(
     node: &BookmarkNode,
@@ -69,10 +83,7 @@ fn bookmark_icon(
 ) -> AnyElement {
     let icon_hash = match node {
         BookmarkNode::Folder { .. } => {
-            return Icon::new(IconName::Folder)
-                .size(BOOKMARK_ICON_SIZE)
-                .text_color(theme.muted_text)
-                .into_any_element();
+            return folder_icon(theme).into_any_element();
         }
         BookmarkNode::Bookmark { icon_hash, .. } => icon_hash,
     };
@@ -102,32 +113,6 @@ fn bookmark_icon(
         .text_size(px(9.))
         .child(initial)
         .into_any_element()
-}
-
-/// Makes the row of a folder's menu taller, with a place for the icon before its label.
-fn folder_menu_row(row: Stateful<Div>, icon: Option<AnyElement>) -> Stateful<Div> {
-    // The menu sets the height of an item's row after this, so only the minimum height changes it. A submenu's label
-    // fills its row, which needs the height.
-    row.h(FOLDER_MENU_ROW_HEIGHT)
-        .min_h(FOLDER_MENU_ROW_HEIGHT)
-        .child(
-            div()
-                .size(BOOKMARK_ICON_SIZE)
-                .flex_none()
-                .self_center()
-                .mr_1()
-                .children(icon),
-        )
-}
-
-/// An entry that is not a bookmark, in line with the bookmarks of the same menu.
-fn entry_beside_bookmarks(entry: Entry) -> Entry {
-    match entry {
-        Entry::Item { .. } => {
-            Entry::Decorated(Box::new(entry), Rc::new(|row| folder_menu_row(row, None)))
-        }
-        entry => entry,
-    }
 }
 
 impl Render for DraggedBookmark {
@@ -381,8 +366,8 @@ impl Browser {
                 }),
             ),
             Entry::Separator,
-            Entry::Submenu(
-                "Show Bookmarks Bar".into(),
+            Entry::submenu(
+                "Show Bookmarks Bar",
                 vec![
                     show("Always", ShowBookmarksBar::Always),
                     show("Never", ShowBookmarksBar::Never).shortcut(ToggleBookmarksBar),
@@ -519,10 +504,7 @@ impl Browser {
                 edit("Rename\u{2026}"),
             ],
         };
-        entries.push(Entry::Submenu(
-            "Move To".into(),
-            self.move_to_entries(id, cx),
-        ));
+        entries.push(Entry::submenu("Move To", self.move_to_entries(id, cx)));
         entries.push(Entry::Separator);
         entries.push(Entry::item(
             "Delete",
@@ -556,13 +538,9 @@ impl Browser {
         let commands = self
             .bar_menu_entries(None, cx)
             .into_iter()
-            .take_while(|entry| !matches!(entry, Entry::Submenu(..)))
+            .take_while(|entry| !matches!(entry, Entry::Submenu { .. }))
             .chain([self.all_bookmarks_entry(cx)]);
-        if items.is_empty() {
-            entries.extend(commands);
-        } else {
-            entries.extend(commands.map(entry_beside_bookmarks));
-        }
+        entries.extend(commands);
         self.show_chrome_menu_anchored(entries, position, anchor, px(220.), window, cx);
     }
 
@@ -582,8 +560,9 @@ impl Browser {
         )
     }
 
-    /// The menu closes when the drag starts, as it can cover the bar's place for the drop.
-    fn bookmark_entry(&self, node: &BookmarkNode, entry: Entry, cx: &mut Context<Self>) -> Entry {
+    /// The row of a bookmark in a folder's menu, which can be dragged to the bar. The menu closes when the drag starts,
+    /// as it can cover the bar's place for the drop.
+    fn bookmark_row(&self, node: &BookmarkNode, cx: &mut Context<Self>) -> RenderRow {
         let browser = cx.entity().downgrade();
         let dragged = DraggedBookmark {
             id: node.id().clone(),
@@ -592,7 +571,7 @@ impl Browser {
         };
         let bookmarks = self.bookmarks.clone();
         let node = node.clone();
-        let decorator = move |row: Stateful<Div>| {
+        Rc::new(move |_, _| {
             let browser = browser.clone();
             let id = dragged.id.clone();
             let icon = bookmark_icon(
@@ -601,8 +580,36 @@ impl Browser {
                 format!("bookmark-row-icon-{}", id.0),
                 dragged.theme,
             );
-            folder_menu_row(row, Some(icon))
+            div()
+                .id("bookmark")
                 .debug_selector(move || format!("bookmark-row-{}", id.0))
+                // The drag must start anywhere in the row. So this covers the row's padding and its place for an icon.
+                .ml(-(MENU_ROW_PADDING + MENU_ICON_WIDTH + MENU_ICON_GAP))
+                .mr(-MENU_ROW_PADDING)
+                .px(MENU_ROW_PADDING)
+                .h(MENU_ROW_HEIGHT)
+                // The menu does not shrink an item's own element, so a long title would run out of the menu.
+                .max_w(MENU_ROW_MAX_WIDTH)
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(MENU_ICON_GAP)
+                .child(
+                    div()
+                        .w(MENU_ICON_WIDTH)
+                        .flex_none()
+                        .child(div().mx(MENU_ICON_MARGIN).child(icon)),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .text_ellipsis()
+                        .child(dragged.title.clone()),
+                )
                 .on_drag(dragged.clone(), move |dragged, _, window, cx| {
                     let browser = browser.clone();
                     window.defer(cx, move |window, cx| {
@@ -616,30 +623,29 @@ impl Browser {
                     });
                     cx.new(|_| dragged.clone())
                 })
-        };
-        Entry::Decorated(Box::new(entry), Rc::new(decorator))
+                .into_any_element()
+        })
     }
 
     fn folder_entries(&self, children: &[BookmarkNode], cx: &mut Context<Self>) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
         let mut entries: Vec<Entry> = children
             .iter()
-            .map(|child| {
-                let entry = match child {
-                    BookmarkNode::Bookmark { url, .. } => {
-                        let url = url.to_string();
-                        Entry::item(
-                            child.label(),
-                            on_browser(&browser, move |this, window, cx| {
-                                this.open_bookmark(&url, false, window, cx)
-                            }),
-                        )
-                    }
-                    BookmarkNode::Folder { children, .. } => {
-                        Entry::Submenu(child.label(), self.folder_entries(children, cx))
-                    }
-                };
-                self.bookmark_entry(child, entry, cx)
+            .map(|child| match child {
+                BookmarkNode::Bookmark { url, .. } => {
+                    let url = url.to_string();
+                    Entry::item(
+                        child.label(),
+                        on_browser(&browser, move |this, window, cx| {
+                            this.open_bookmark(&url, false, window, cx)
+                        }),
+                    )
+                    .row(self.bookmark_row(child, cx))
+                }
+                BookmarkNode::Folder { children, .. } => {
+                    Entry::submenu(child.label(), self.folder_entries(children, cx))
+                        .icon(folder_icon(self.theme).mx(MENU_ICON_MARGIN))
+                }
             })
             .collect();
         if entries.is_empty() {
@@ -653,14 +659,14 @@ impl Browser {
                 })
                 .collect();
             entries.push(Entry::Separator);
-            entries.push(entry_beside_bookmarks(Entry::item(
+            entries.push(Entry::item(
                 "Open All in Tabs",
                 on_browser(&browser, move |this, window, cx| {
                     for url in &urls {
                         this.open_tab(url, window, cx);
                     }
                 }),
-            )));
+            ));
         }
         entries
     }

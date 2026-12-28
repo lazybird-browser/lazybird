@@ -315,12 +315,29 @@ fn a_drag_takes_a_bookmark_out_of_its_folder(cx: &mut TestAppContext) {
     assert!(!test.shows("page-popup"), "the menu closes");
     assert!(test.shows("bookmark-drop-line-0"));
     test.end_drag(start);
-    assert_eq!(test.bookmark_commands(), moved("b", None, 0));
+    let commands = test.commands();
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::Load { .. })),
+        "a drag is no click: {commands:?}"
+    );
+    assert!(commands.contains(&moved("b", None, 0)[0]));
 
-    // A folder in the folder comes out too.
-    test.click("bookmark-1");
-    drag_across(&mut test, "bookmark-row-g", "bookmarks-bar", 0.9);
-    assert_eq!(test.bookmark_commands(), moved("g", None, 2));
+    // The drag can start at either edge of the menu's row.
+    for from_right in [false, true] {
+        test.click("bookmark-1");
+        let menu = test.find("page-popup").unwrap();
+        let y = test.find("bookmark-row-b").unwrap().center().y;
+        // The menu has a border of 1 and a padding of 4.
+        let x = if from_right {
+            menu.right() - px(6.)
+        } else {
+            menu.left() + px(6.)
+        };
+        test.drag(point(x, y), start);
+        assert_eq!(test.bookmark_commands(), moved("b", None, 0));
+    }
 
     test.click("bookmark-1");
     drag_across(&mut test, "bookmark-row-b", "bookmark-1", 0.5);
@@ -497,8 +514,34 @@ fn a_folder_s_menu_shows_the_icons_of_its_bookmarks(cx: &mut TestAppContext) {
     let icon = test.find("bookmark-row-icon-b").expect("the icon shows");
     assert!(row.contains(&icon.origin));
     assert_eq!(icon.center().y, row.center().y);
+}
 
-    let folder = test.find("bookmark-row-g").unwrap();
-    assert_eq!(row.size.height, px(30.));
-    assert_eq!(folder.size, row.size);
+#[gpui::test]
+fn a_long_title_stays_inside_the_folder_s_menu(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send(EngineEvent::BookmarksChanged(vec![BookmarkNode::Folder {
+        id: "f".into(),
+        title: "Birds".into(),
+        children: vec![BookmarkNode::Bookmark {
+            id: "b".into(),
+            url: "https://b.example/".into(),
+            title: "A very long title ".repeat(20).into(),
+            icon_hash: None,
+        }],
+    }]));
+    test.click("bookmark-0");
+    let menu = test.find("page-popup").unwrap();
+    let row = test.find("bookmark-row-b").unwrap();
+    assert!(row.right() <= menu.right(), "{row:?} in {menu:?}");
+}
+
+#[gpui::test]
+fn a_click_on_a_bookmark_in_a_folder_opens_it(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.click("bookmark-1");
+    test.click("bookmark-row-b");
+    assert!(test.commands().iter().any(
+        |command| matches!(command, Command::Load { text, .. } if text == "https://b.example/")
+    ));
+    assert!(!test.shows("page-popup"));
 }

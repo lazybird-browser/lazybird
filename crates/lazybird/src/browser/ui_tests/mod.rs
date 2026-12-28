@@ -490,11 +490,8 @@ impl BrowserTest {
                     Entry::Item { label, enabled, .. } => {
                         items.push((format!("{prefix}{label}"), *enabled))
                     }
-                    Entry::Submenu(label, entries) => {
+                    Entry::Submenu { label, entries, .. } => {
                         collect(entries, &format!("{prefix}{label} > "), items)
-                    }
-                    Entry::Decorated(entry, _) => {
-                        collect(std::slice::from_ref(&**entry), prefix, items)
                     }
                     Entry::Label(_) | Entry::Custom(_) | Entry::Separator => {}
                 }
@@ -524,8 +521,7 @@ impl BrowserTest {
                 Entry::Item { label, .. } if format!("{prefix}{label}") == path => {
                     Some(entry.clone())
                 }
-                Entry::Decorated(entry, _) => find(std::slice::from_ref(&**entry), prefix, path),
-                Entry::Submenu(label, entries) => {
+                Entry::Submenu { label, entries, .. } => {
                     find(entries, &format!("{prefix}{label} > "), path)
                 }
                 _ => None,

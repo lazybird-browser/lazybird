@@ -7,11 +7,13 @@ use std::{
 };
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, Div, Entity, Focusable as _, KeyDownEvent,
-    Pixels, Point, SharedString, Stateful, Subscription, Task, Window, anchored, deferred, div,
-    prelude::*, px,
+    Anchor, AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels,
+    Point, SharedString, Subscription, Task, Window, anchored, deferred, div, prelude::*, px,
 };
-use gpui_component::menu::{PopupMenu, PopupMenuItem};
+use gpui_component::{
+    Icon,
+    menu::{PopupMenu, PopupMenuItem},
+};
 
 use super::{Browser, extension_menus::ExtensionItems};
 use crate::{
@@ -108,7 +110,6 @@ pub(super) struct Notice {
 }
 
 pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
-pub(super) type RowDecorator = Rc<dyn Fn(Stateful<Div>) -> Stateful<Div>>;
 pub(super) type RenderRow = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// Callers can add separators freely. `build_menu` leaves out the separators at either end and the separators next to
@@ -120,14 +121,19 @@ pub(super) enum Entry {
         checked: bool,
         /// The item shows the key binding of this action. A click runs `on_click` and does not dispatch the action.
         shortcut: Option<Box<dyn gpui::Action>>,
+        /// Draws the item in place of its label, from the icon's place on. The system's menu shows the label.
+        row: Option<RenderRow>,
         on_click: Handler,
     },
-    Submenu(SharedString, Vec<Entry>),
+    Submenu {
+        label: SharedString,
+        /// The system's menu shows no icon.
+        icon: Option<Box<Icon>>,
+        entries: Vec<Entry>,
+    },
     Label(SharedString),
 
     Custom(RenderRow),
-    /// The entry, with changes to the element of its row. The system's menu shows the entry without them.
-    Decorated(Box<Entry>, RowDecorator),
     Separator,
 }
 
@@ -139,18 +145,27 @@ impl Clone for Entry {
                 enabled,
                 checked,
                 shortcut,
+                row,
                 on_click,
             } => Self::Item {
                 label: label.clone(),
                 enabled: *enabled,
                 checked: *checked,
                 shortcut: shortcut.as_ref().map(|action| action.boxed_clone()),
+                row: row.clone(),
                 on_click: on_click.clone(),
             },
-            Self::Submenu(label, entries) => Self::Submenu(label.clone(), entries.clone()),
+            Self::Submenu {
+                label,
+                icon,
+                entries,
+            } => Self::Submenu {
+                label: label.clone(),
+                icon: icon.clone(),
+                entries: entries.clone(),
+            },
             Self::Label(label) => Self::Label(label.clone()),
             Self::Custom(render) => Self::Custom(render.clone()),
-            Self::Decorated(entry, decorator) => Self::Decorated(entry.clone(), decorator.clone()),
             Self::Separator => Self::Separator,
         }
     }
@@ -163,7 +178,16 @@ impl Entry {
             enabled: true,
             checked: false,
             shortcut: None,
+            row: None,
             on_click,
+        }
+    }
+
+    pub(super) fn submenu(label: impl Into<SharedString>, entries: Vec<Entry>) -> Self {
+        Self::Submenu {
+            label: label.into(),
+            icon: None,
+            entries,
         }
     }
 
@@ -184,6 +208,20 @@ impl Entry {
     pub(super) fn shortcut(mut self, action: impl gpui::Action) -> Self {
         if let Self::Item { shortcut, .. } = &mut self {
             *shortcut = Some(Box::new(action));
+        }
+        self
+    }
+
+    pub(super) fn row(mut self, render: RenderRow) -> Self {
+        if let Self::Item { row, .. } = &mut self {
+            *row = Some(render);
+        }
+        self
+    }
+
+    pub(super) fn icon(mut self, value: Icon) -> Self {
+        if let Self::Submenu { icon, .. } = &mut self {
+            *icon = Some(Box::new(value));
         }
         self
     }
@@ -794,22 +832,35 @@ fn build_menu(
             Entry::Custom(render) => {
                 menu = menu.item(PopupMenuItem::element(move |window, cx| render(window, cx)));
             }
-            Entry::Decorated(entry, decorator) => {
-                menu = build_menu(menu, vec![*entry], window, cx).decorate_last_item(decorator);
-            }
-            Entry::Submenu(label, entries) => {
-                menu = menu.submenu(label, window, cx, move |menu, window, cx| {
-                    build_menu(menu, entries.clone(), window, cx)
-                });
+            Entry::Submenu {
+                label,
+                icon,
+                entries,
+            } => {
+                menu = menu.submenu_with_icon(
+                    icon.map(|icon| *icon),
+                    label,
+                    window,
+                    cx,
+                    move |menu, window, cx| build_menu(menu, entries.clone(), window, cx),
+                );
             }
             Entry::Item {
                 label,
                 enabled,
                 checked,
                 shortcut,
+                row,
                 on_click,
             } => {
-                let mut item = PopupMenuItem::new(label)
+                let mut item = match row {
+                    // The empty icon makes every item of the menu leave a place for an icon.
+                    Some(render) => PopupMenuItem::element(move |window, cx| render(window, cx))
+                        .icon(Icon::empty())
+                        .accessibility_label(label),
+                    None => PopupMenuItem::new(label),
+                };
+                item = item
                     .disabled(!enabled)
                     .checked(checked)
                     .on_click(move |_, window, cx| on_click(window, cx));
@@ -836,11 +887,7 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
             },
             Entry::Label(label) => MenuItem::Header(label.clone()),
             Entry::Custom(_) => return None,
-            Entry::Decorated(entry, _) => {
-                items.extend(native_items(std::slice::from_ref(&**entry), handlers)?);
-                continue;
-            }
-            Entry::Submenu(label, entries) => MenuItem::Submenu {
+            Entry::Submenu { label, entries, .. } => MenuItem::Submenu {
                 title: label.clone(),
                 items: native_items(entries, handlers)?,
             },
@@ -850,6 +897,7 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
                 enabled,
                 checked,
                 shortcut: _,
+                row: _,
                 on_click,
             } => {
                 handlers.push(on_click.clone());

@@ -167,8 +167,8 @@ fn extension_entries(
         entries.push(Entry::Separator);
         let top_level_items = extension_items.iter().filter(|item| item.parent.is_none());
         if grouped && top_level_items.count() > 1 {
-            entries.push(Entry::Submenu(
-                items[start].extension_name.clone().into(),
+            entries.push(Entry::submenu(
+                items[start].extension_name.clone(),
                 children,
             ));
         } else {
@@ -192,8 +192,8 @@ fn extension_item_entries(
                 return Entry::Separator;
             }
             if items.iter().any(|other| other.parent == Some(item.id)) {
-                return Entry::Submenu(
-                    item.title.clone().into(),
+                return Entry::submenu(
+                    item.title.clone(),
                     extension_item_entries(items, Some(item.id), engine, tab),
                 );
             }

@@ -1,16 +1,11 @@
 use crate::{ActiveTheme, Disableable, StyledExt, h_flex};
 use gpui::{
-    AnyElement, App, Background, ClickEvent, Div, ElementId, InteractiveElement, IntoElement,
-    MouseButton, ParentElement, RenderOnce, Role, SharedString, Stateful,
-    StatefulInteractiveElement as _, StyleRefinement, Styled, Window, accesskit::Toggled,
-    prelude::FluentBuilder as _,
+    AnyElement, App, Background, ClickEvent, ElementId, InteractiveElement, IntoElement,
+    MouseButton, ParentElement, RenderOnce, Role, SharedString, StatefulInteractiveElement as _,
+    StyleRefinement, Styled, Window, accesskit::Toggled, prelude::FluentBuilder as _,
 };
 use gpui_base::{A11yDisabledExt as _, LogicalStyledExt as _, TestSupportExt as _};
 use smallvec::SmallVec;
-use std::rc::Rc;
-
-// LAZYBIRD: See `PopupMenu::decorate_last_item`.
-pub type RowDecorator = Rc<dyn Fn(Stateful<Div>) -> Stateful<Div>>;
 
 #[derive(IntoElement)]
 pub(crate) struct MenuItemElement {
@@ -27,8 +22,6 @@ pub(crate) struct MenuItemElement {
     checked: Option<bool>,
     on_click: Option<Box<dyn Fn(&ClickEvent, &mut Window, &mut App) + 'static>>,
     on_hover: Option<Box<dyn Fn(&bool, &mut Window, &mut App) + 'static>>,
-    // LAZYBIRD: See `PopupMenu::decorate_last_item`.
-    decorator: Option<RowDecorator>,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -48,7 +41,6 @@ impl MenuItemElement {
             checked: None,
             on_click: None,
             on_hover: None,
-            decorator: None,
             children: SmallVec::new(),
         }
     }
@@ -108,12 +100,6 @@ impl MenuItemElement {
         self
     }
 
-    // LAZYBIRD: See `PopupMenu::decorate_last_item`.
-    pub(crate) fn decorator(mut self, decorator: Option<RowDecorator>) -> Self {
-        self.decorator = decorator;
-        self
-    }
-
     /// Set a handler for when the mouse enters the MenuItem.
     #[allow(unused)]
     pub fn on_hover(mut self, handler: impl Fn(&bool, &mut Window, &mut App) + 'static) -> Self {
@@ -146,7 +132,6 @@ impl RenderOnce for MenuItemElement {
         h_flex()
             .flex_row_dir(cx)
             .id(self.id)
-            .when_some(self.decorator, |this, decorator| decorator(this))
             .test_support()
             .when_some(self.role, |this, role| this.role(role))
             .when_some(self.aria_label, |this, label| this.aria_label(label))
