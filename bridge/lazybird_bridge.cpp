@@ -10,6 +10,7 @@
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Platform/ThreadQoS.h>
+#include <LibCore/System.h>
 #include <LibMain/Main.h>
 #include <LibWebCommon/HTML/ColorPickerUpdateState.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
@@ -29,6 +30,7 @@
 #include <memory>
 #include <mutex>
 #include <signal.h>
+#include <sys/resource.h>
 
 namespace {
 
@@ -171,6 +173,11 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
 {
     // A write to the socket of a helper process that exited fails with SIGPIPE. That signal must not stop this process.
     signal(SIGPIPE, SIG_IGN);
+
+    // Ladybird raises this in its own main(), which Lazybird does not run. An app on macOS starts with a limit of 256,
+    // and a tab closes when its page crashes and no file is left to launch another process with.
+    if (auto result = Core::System::set_resource_limits(RLIMIT_NOFILE, 65536); result.is_error())
+        warnln("Lazybird: Unable to raise the limit of open files: {}", result.error());
 
     // The main thread waits for this one while a window resizes, and each frame passes through it.
     if (auto result = Core::Platform::set_current_thread_qos(Core::Platform::ThreadQoS::UserInteractive); result.is_error())
