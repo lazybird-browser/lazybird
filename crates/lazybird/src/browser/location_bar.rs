@@ -33,6 +33,7 @@ pub enum LocationBarEvent {
     ToggleReaderView,
     ShowSiteSettings,
     ResetZoom,
+    ShowMenu,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -180,6 +181,26 @@ impl LocationBar {
                     used,
                 } => self.submit(text, destination_kind, used, cx),
             }
+        }
+    }
+
+    /// Goes to the copied text as if the user had typed it over the old text.
+    pub fn go_to_copied(&mut self, text: &str, in_new_tab: bool, cx: &mut Context<Self>) {
+        // A copied address can be broken into lines.
+        let separator = if text.contains("://") { "" } else { " " };
+        let text = text
+            .lines()
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join(separator);
+        let text = text.trim();
+        if !text.is_empty() {
+            cx.emit(LocationBarEvent::Submit {
+                text: text.to_owned(),
+                destination_kind: LocationBarDestination::Url,
+                used: None,
+                in_new_tab,
+            });
         }
     }
 
@@ -640,6 +661,7 @@ impl Render for LocationBar {
         }
         div()
             .id("location-bar")
+            .debug_selector(|| "location-field".into())
             .key_context("LocationBar")
             .relative()
             .flex_1()
@@ -685,6 +707,16 @@ impl Render for LocationBar {
             .child(
                 Input::new(&self.input)
                     .h(px(30.))
+                    // The browser shows its own menu. An empty one of gpui-component shows nothing.
+                    .context_menu({
+                        let location_bar = cx.entity().downgrade();
+                        move |menu, _, cx| {
+                            location_bar
+                                .update(cx, |_, cx| cx.emit(LocationBarEvent::ShowMenu))
+                                .ok();
+                            menu
+                        }
+                    })
                     .prefix(
                         div()
                             .flex()

@@ -74,6 +74,8 @@ use crate::{
     ui_state::UiState,
 };
 use location_bar::{BookmarkState, LocationBar, LocationBarEvent, ReaderView};
+use page_popups::{Entry, PagePopupKind, Placement, chosen_for_new_tab};
+use tabs::on_browser;
 use toolbar::toolbar_button;
 
 actions!(
@@ -657,6 +659,51 @@ impl Browser {
         });
     }
 
+    fn show_location_bar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let has_selection = !self.location_bar.read(cx).selected_text(cx).is_empty();
+        let can_paste = copied_text(cx).is_some();
+        let browser = cx.entity().downgrade();
+        let edit = |label: &'static str, command: EditCommand| {
+            Entry::item(
+                label,
+                on_browser(&browser, move |this, window, cx| {
+                    this.edit(command, window, cx)
+                }),
+            )
+        };
+        let entries = vec![
+            edit("Cut", EditCommand::Cut).enabled(has_selection),
+            edit("Copy", EditCommand::Copy).enabled(has_selection),
+            edit("Paste", EditCommand::Paste).enabled(can_paste),
+            Entry::item(
+                "Paste and Go",
+                on_browser(&browser, |this, window, cx| {
+                    let Some(text) = copied_text(cx) else {
+                        return;
+                    };
+                    let in_new_tab = chosen_for_new_tab(window, cx);
+                    this.location_bar.update(cx, |location_bar, cx| {
+                        location_bar.go_to_copied(&text, in_new_tab, cx)
+                    })
+                }),
+            )
+            .enabled(can_paste),
+            Entry::Separator,
+            edit("Select All", EditCommand::SelectAll),
+        ];
+        // The field keeps the keyboard. Without it, the field would give up the text that the user typed.
+        let takes_focus = false;
+        self.show_page_popup(
+            PagePopupKind::ContextMenu,
+            entries,
+            window.mouse_position(),
+            Placement::Pointer,
+            takes_focus,
+            window,
+            cx,
+        );
+    }
+
     fn handle_location_bar_event(
         &mut self,
         _: &Entity<LocationBar>,
@@ -691,13 +738,18 @@ impl Browser {
                 }
                 self.focus_page(window, cx);
             }
-            LocationBarEvent::Cancel => self.focus_page(window, cx),
+            LocationBarEvent::Cancel => {
+                // The field keeps the keyboard while its menu is open, so Escape comes here.
+                self.close_page_popup(cx);
+                self.focus_page(window, cx)
+            }
             LocationBarEvent::ToggleBookmark => self.toggle_bookmark(&ToggleBookmark, window, cx),
             LocationBarEvent::ToggleReaderView => {
                 self.toggle_reader_view(&ToggleReaderView, window, cx)
             }
             LocationBarEvent::ShowSiteSettings => self.toggle_site_settings(window, cx),
             LocationBarEvent::ResetZoom => self.reset_zoom(&ResetZoom, window, cx),
+            LocationBarEvent::ShowMenu => self.show_location_bar_menu(window, cx),
         }
     }
 
@@ -1094,6 +1146,12 @@ fn move_window(event: &gpui::MouseDownEvent, window: &mut Window, _: &mut gpui::
     } else {
         window.start_window_move();
     }
+}
+
+fn copied_text(cx: &gpui::App) -> Option<String> {
+    cx.read_clipboard(gpui::ClipboardKind::Standard)?
+        .text()
+        .filter(|text| !text.trim().is_empty())
 }
 
 fn window_display(window: &Window, cx: &gpui::App) -> Option<WindowDisplay> {

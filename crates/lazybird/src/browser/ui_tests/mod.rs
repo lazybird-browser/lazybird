@@ -499,6 +499,13 @@ impl BrowserTest {
         self.read(|browser, _| browser.notice_message().map(str::to_owned))
     }
 
+    /// The user copies the text in another application.
+    pub fn copy_text(&mut self, text: &str) {
+        let item = gpui::ClipboardItem::new_string(text.to_owned());
+        self.cx
+            .update(|_, cx| cx.write_clipboard(gpui::ClipboardKind::Standard, item));
+    }
+
     pub fn type_text(&mut self, text: &str) {
         self.cx.simulate_input(text);
         self.cx.run_until_parked_with_frame();

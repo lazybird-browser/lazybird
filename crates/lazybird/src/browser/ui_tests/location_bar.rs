@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use gpui::{Modifiers, MouseButton, TestAppContext};
+use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
 
 use super::BrowserTest;
 use crate::{
@@ -677,4 +677,53 @@ fn a_suggestion_opens_in_a_new_tab(cx: &mut TestAppContext) {
         );
         assert!(!test.shows("suggestion-1"), "{button:?}");
     }
+}
+
+#[gpui::test]
+fn the_menu_pastes_and_goes(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("typed");
+    test.right_click("location-field");
+    assert!(
+        test.menu_items().contains(&("Paste and Go".into(), false)),
+        "nothing is copied: {:?}",
+        test.menu_items()
+    );
+    assert_eq!(test.location_text().0, "typed", "the menu leaves the text");
+
+    test.copy_text("https://example.com/a\n  /long/path\n");
+    test.right_click("location-field");
+    test.commands();
+    test.choose_menu_item("Paste and Go");
+    assert_eq!(
+        test.loads(),
+        [("https://example.com/a/long/path".into(), true)]
+    );
+
+    test.copy_text("drinking\nbird");
+    test.right_click("location-field");
+    let secondary = test.secondary_key();
+    test.cx.simulate_modifiers_change(secondary);
+    test.commands();
+    test.choose_menu_item("Paste and Go");
+    assert_eq!(test.opened_tabs(), ["drinking bird"]);
+}
+
+#[gpui::test]
+fn the_menu_edits_the_field(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.keys("secondary-l");
+    test.type_text("typed");
+    test.copy_text(" more");
+    // A right click beside the text would move the caret there.
+    let button = test.find("site-settings-button").unwrap();
+    let on_text = point(button.right() + px(20.), button.center().y);
+    test.right_click_at(on_text);
+    test.choose_menu_item("Select All");
+    test.right_click_at(on_text);
+    test.choose_menu_item("Copy");
+    test.right_click("location-field");
+    test.choose_menu_item("Paste");
+    assert_eq!(test.location_text().0, "typedtyped");
 }
