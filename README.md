@@ -29,7 +29,7 @@ I am mostly making this as a learning experiment and because I want it for my ow
 
 ## Getting Lazybird
 
-There are no releases yet, but the [nightly build](https://github.com/lazybird-browser/lazybird/releases/tag/nightly) has the latest changes for macOS (Apple Silicon) and Linux (x86_64). Nightly builds don't update themselves, but they tell you when they are two weeks old.
+There are no releases yet, but the [nightly build](https://github.com/lazybird-browser/lazybird/releases/tag/nightly) has the latest changes for macOS (Apple Silicon) and Linux (x86_64). Nightly builds don't update automatically, but will warn when they are over two weeks old.
 
 ### Building it yourself
 
@@ -167,7 +167,6 @@ Most Firefox extensions will work out of the box.
 
 ### Everything else
 
-- Welcome screen
 - History, downloads, bookmarks
 - Bookmark import and export
 - Find in page (with regex!)
