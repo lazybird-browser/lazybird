@@ -858,6 +858,11 @@ void lb_tab_click_extension_menu_item(LbTabId tab_id, uint64_t item_id, uint32_t
     });
 }
 
+void lb_tab_hide_extension_menu(LbTabId tab_id, uint64_t menu_id)
+{
+    run_on_tab(tab_id, [menu_id](Lazybird::View& view) { view.hide_extension_menu(menu_id); });
+}
+
 void lb_tab_select_dropdown_closed(LbTabId tab_id, uint64_t request_id, bool has_item, uint32_t item_id)
 {
     run_on_tab(tab_id, [request_id, item = has_item ? Optional<u32> { item_id } : Optional<u32> {}](Lazybird::View& view) {

@@ -230,6 +230,10 @@ pub enum Command {
         item: u64,
         modifiers: u32,
     },
+    HideExtensionMenu {
+        tab: TabId,
+        menu: u64,
+    },
     SelectDropdownClosed {
         tab: TabId,
         request: u64,
@@ -841,6 +845,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
             item,
             modifiers,
         } => sys::lb_tab_click_extension_menu_item(tab, item, modifiers),
+        Command::HideExtensionMenu { tab, menu } => sys::lb_tab_hide_extension_menu(tab, menu),
         Command::SelectDropdownClosed { tab, request, item } => sys::lb_tab_select_dropdown_closed(
             tab,
             request,

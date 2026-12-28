@@ -4,11 +4,11 @@ use gpui::{Window, prelude::*};
 
 use super::{
     Browser,
-    page_popups::{Entry, Handler, PagePopupKind, Placement},
+    extension_menus::ExtensionItems,
+    page_popups::{Entry, Handler, MenuContents, PagePopupKind, Placement},
 };
 use crate::engine::{
-    ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, Engine, ExtensionMenuItem,
-    ExtensionMenuItemKind, MediaToggle, TabId,
+    ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, Engine, MediaToggle, TabId,
 };
 
 /// The speeds of media that the context menu offers, in hundredths of the normal speed, as in Firefox.
@@ -21,13 +21,20 @@ impl Browser {
     pub(super) fn show_context_menu(
         &mut self,
         tab: TabId,
-        context_menu: ContextMenu,
+        mut context_menu: ContextMenu,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(engine) = self.engine.clone() else {
             return;
         };
+        // Every way out of here drops this, which tells the extensions that the menu is not open.
+        let extensions = ExtensionItems::new(
+            engine.clone(),
+            tab,
+            context_menu.extension_menu,
+            std::mem::take(&mut context_menu.extension_items),
+        );
         let in_extension_page = self.extension_popup_tab() == Some(tab)
             || self.shown_extension_sidebar_tab() == Some(tab);
         if self.active_tab != Some(tab) && !in_extension_page {
@@ -52,7 +59,10 @@ impl Browser {
         );
         self.show_page_popup(
             PagePopupKind::ContextMenu,
-            entries,
+            MenuContents {
+                entries,
+                extensions: Some(extensions),
+            },
             position,
             Placement::Pointer,
             true,
@@ -328,7 +338,6 @@ pub(super) fn context_menu_entries(
             act(ContextMenuAction::InspectElement),
         ));
     }
-    extension_entries(&mut entries, &menu.extension_items, engine, tab);
     entries
 }
 
@@ -337,73 +346,4 @@ fn shortened(text: &str) -> String {
         Some((end, _)) => format!("{}…", &text[..end]),
         None => text.to_owned(),
     }
-}
-
-/// An extension with one top-level item shows it in the menu itself, and one with more shows them in a submenu of its
-/// name, as in Ladybird.
-pub(super) fn extension_entries(
-    entries: &mut Vec<Entry>,
-    items: &[ExtensionMenuItem],
-    engine: &Engine,
-    tab: TabId,
-) {
-    let mut start = 0;
-    while start < items.len() {
-        let extension = &items[start].extension_id;
-        let end = items[start..]
-            .iter()
-            .position(|item| &item.extension_id != extension)
-            .map_or(items.len(), |offset| start + offset);
-        let extension_items = &items[start..end];
-        let children = extension_item_entries(extension_items, None, engine, tab);
-        entries.push(Entry::Separator);
-        if extension_items
-            .iter()
-            .filter(|item| item.parent.is_none())
-            .count()
-            > 1
-        {
-            entries.push(Entry::Submenu(
-                items[start].extension_name.clone().into(),
-                children,
-            ));
-        } else {
-            entries.extend(children);
-        }
-        start = end;
-    }
-}
-
-pub(super) fn extension_item_entries(
-    items: &[ExtensionMenuItem],
-    parent: Option<u64>,
-    engine: &Engine,
-    tab: TabId,
-) -> Vec<Entry> {
-    items
-        .iter()
-        .filter(|item| item.parent == parent)
-        .map(|item| {
-            if item.kind == ExtensionMenuItemKind::Separator {
-                return Entry::Separator;
-            }
-            if items.iter().any(|other| other.parent == Some(item.id)) {
-                return Entry::Submenu(
-                    item.title.clone().into(),
-                    extension_item_entries(items, Some(item.id), engine, tab),
-                );
-            }
-            let engine = engine.clone();
-            let id = item.id;
-            Entry::item(
-                item.title.clone(),
-                Rc::new(move |window, _| {
-                    let modifiers = crate::page::modifier_bits(&window.modifiers());
-                    engine.click_extension_menu_item(tab, id, modifiers);
-                }),
-            )
-            .enabled(item.enabled)
-            .checked(item.checked)
-        })
-        .collect()
 }

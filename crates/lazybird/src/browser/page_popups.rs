@@ -1,4 +1,5 @@
 use std::{
+    cell::RefCell,
     path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
@@ -12,7 +13,7 @@ use gpui::{
 };
 use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
-use super::Browser;
+use super::{Browser, extension_menus::ExtensionItems};
 use crate::{
     engine::{SelectDropdown, SelectItem, TabId},
     native_menu::{MenuItem, NativeMenu},
@@ -34,8 +35,35 @@ pub(super) struct PagePopup {
     anchor: Anchor,
     typed: String,
     typed_at: Option<Instant>,
-    /// Tests and the automation channel read these entries and pick from them.
+    takes_focus: bool,
+    contents: MenuContents,
+    /// All the entries of `contents`. Tests and the automation channel read these entries and pick from them.
     entries: Rc<Vec<Entry>>,
+}
+
+pub(super) struct MenuContents {
+    /// Those of the browser.
+    pub entries: Vec<Entry>,
+    /// `None` for a menu that extensions add nothing to.
+    pub extensions: Option<ExtensionItems>,
+}
+
+impl MenuContents {
+    fn all_entries(&self) -> Vec<Entry> {
+        match &self.extensions {
+            Some(extensions) => extensions.add_to(&self.entries),
+            None => self.entries.clone(),
+        }
+    }
+}
+
+impl From<Vec<Entry>> for MenuContents {
+    fn from(entries: Vec<Entry>) -> Self {
+        Self {
+            entries,
+            extensions: None,
+        }
+    }
 }
 
 enum Presentation {
@@ -44,7 +72,11 @@ enum Presentation {
         _dismissed: Subscription,
     },
     /// The system's menu, which closes when this is dropped.
-    Native { _menu: NativeMenu },
+    Native {
+        menu: NativeMenu,
+        /// A chosen item names its handler by the index.
+        handlers: Rc<RefCell<Vec<Handler>>>,
+    },
 }
 
 /// Where the menu shows.
@@ -160,6 +192,10 @@ impl Entry {
 impl PagePopup {
     pub(super) fn entries(&self) -> Rc<Vec<Entry>> {
         self.entries.clone()
+    }
+
+    pub(super) fn extension_items_mut(&mut self) -> Option<&mut ExtensionItems> {
+        self.contents.extensions.as_mut()
     }
 }
 
@@ -295,7 +331,7 @@ impl Browser {
             })
         };
 
-        let entries = dropdown
+        let entries: Vec<Entry> = dropdown
             .items
             .iter()
             .map(|item| match item {
@@ -351,7 +387,7 @@ impl Browser {
     pub(super) fn show_page_popup(
         &mut self,
         kind: PagePopupKind,
-        entries: Vec<Entry>,
+        contents: impl Into<MenuContents>,
         position: Point<Pixels>,
         placement: Placement,
         takes_focus: bool,
@@ -369,6 +405,8 @@ impl Browser {
         }
 
         let id = NEXT_POPUP_ID.fetch_add(1, Ordering::Relaxed);
+        let contents = contents.into();
+        let entries = contents.all_entries();
         let kept_entries = Rc::new(entries.clone());
         let (anchor, min_width) = match placement {
             Placement::Pointer => (Anchor::TopLeft, None),
@@ -378,7 +416,7 @@ impl Browser {
             .then(|| self.show_native_menu(id, &entries, position, window, cx))
             .flatten();
         let presentation = match native {
-            Some(menu) => Presentation::Native { _menu: menu },
+            Some((menu, handlers)) => Presentation::Native { menu, handlers },
             None => {
                 let page_focus = self.page_focus.clone();
                 let is_select = matches!(kind, PagePopupKind::Select { .. });
@@ -418,8 +456,48 @@ impl Browser {
             anchor,
             typed: String::new(),
             typed_at: None,
+            takes_focus,
+            contents,
             entries: kept_entries,
         });
+        cx.notify();
+    }
+
+    /// Shows the entries that the contents of the open menu have now.
+    pub(super) fn update_page_popup_entries(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(popup) = &mut self.page_popup else {
+            return;
+        };
+        let entries = popup.contents.all_entries();
+        match &mut popup.presentation {
+            Presentation::Native { menu, handlers } => {
+                let mut new_handlers = Vec::new();
+                let Some(items) = native_items(&entries, &mut new_handlers) else {
+                    return;
+                };
+                if !menu.update(items) {
+                    return;
+                }
+                *handlers.borrow_mut() = new_handlers;
+            }
+            Presentation::Drawn { menu, .. } => {
+                let entries = entries.clone();
+                menu.update(cx, |menu, cx| {
+                    menu.rebuild(window, cx, |menu, window, cx| {
+                        build_menu(menu, entries, window, cx)
+                    })
+                });
+                // An open submenu had the focus, and it is gone.
+                if popup.takes_focus {
+                    window.focus(&menu.focus_handle(cx), cx);
+                }
+            }
+        }
+        popup.entries = Rc::new(entries);
         cx.notify();
     }
 
@@ -432,10 +510,12 @@ impl Browser {
         position: Point<Pixels>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<NativeMenu> {
+    ) -> Option<(NativeMenu, Rc<RefCell<Vec<Handler>>>)> {
         let mut handlers = Vec::new();
         let items = native_items(entries, &mut handlers)?;
-        let (menu, chosen) = NativeMenu::show(window, &items, position, self.theme.is_dark)?;
+        let (menu, chosen) = NativeMenu::show(window, items, position, self.theme.is_dark)?;
+        let handlers = Rc::new(RefCell::new(handlers));
+        let shown_handlers = handlers.clone();
         cx.spawn_in(window, async move |this, cx| {
             let chosen = chosen.await.ok().flatten();
             let is_open = this
@@ -450,13 +530,13 @@ impl Browser {
                     true
                 })
                 .unwrap_or(false);
-            let handler = chosen.and_then(|index| handlers.get(index).cloned());
+            let handler = chosen.and_then(|index| handlers.borrow().get(index).cloned());
             if let (true, Some(handler)) = (is_open, handler) {
                 cx.update(|window, cx| handler(window, cx)).ok();
             }
         })
         .detach();
-        Some(menu)
+        Some((menu, shown_handlers))
     }
 
     fn pick_select_item(&mut self, request: u64, id: u32, cx: &mut Context<Self>) {

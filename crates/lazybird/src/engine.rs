@@ -792,6 +792,11 @@ impl Engine {
         });
     }
 
+    /// The menu closed. Extensions hear of it. A click on an item of the menu can still follow.
+    pub fn hide_extension_menu(&self, tab: TabId, menu: u64) {
+        self.send(Command::HideExtensionMenu { tab, menu });
+    }
+
     /// `item` is the ID of the option that the user picked. `None` when the user picked nothing.
     pub fn select_dropdown_closed(&self, tab: TabId, request: u64, item: Option<u32>) {
         self.send(Command::SelectDropdownClosed { tab, request, item });

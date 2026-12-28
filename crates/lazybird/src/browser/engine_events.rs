@@ -320,6 +320,12 @@ impl Browser {
                 }
             }
             EngineEvent::ContextMenu(tab, menu) => self.show_context_menu(tab, menu, window, cx),
+            EngineEvent::ExtensionMenuChanged {
+                tab,
+                menu,
+                extension_id,
+                items,
+            } => self.extension_menu_changed(tab, menu, &extension_id, items, window, cx),
             EngineEvent::SelectDropdown(tab, dropdown) => {
                 self.show_select_dropdown(tab, dropdown, window, cx)
             }

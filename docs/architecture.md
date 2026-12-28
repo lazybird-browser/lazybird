@@ -70,6 +70,7 @@ the same Ladybird classes:
 - **Extensions**: `bridge/Extensions.cpp` and `browser/extensions.rs`, with the toolbar buttons and
   the windows that extensions open in `browser/extensions/`. An extension's sidebar shows beside the pages
   (`browser/extensions/sidebar.rs`), in a page host of its own.
+  `browser/extension_menus.rs` has the items that they add to the menus, which can change while a menu is open.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
 - **Bookmarks**: Ladybird's `BookmarkStore` keeps them. It is a part of Ladybird's Qt UI that doesn't use Qt, so

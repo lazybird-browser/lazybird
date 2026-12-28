@@ -1071,6 +1071,7 @@ impl Hub {
             | EngineEvent::PageCrashChanged(tab, _)
             | EngineEvent::LinkHovered(tab, _)
             | EngineEvent::ContextMenu(tab, _)
+            | EngineEvent::ExtensionMenuChanged { tab, .. }
             | EngineEvent::SelectDropdown(tab, _)
             | EngineEvent::SelectDropdownClosed(tab)
             | EngineEvent::SwipeAvailable { tab, .. }

@@ -1,0 +1,156 @@
+//! The items that extensions add to a menu, which they can change while the menu is open.
+
+use std::rc::Rc;
+
+use gpui::{Context, Window};
+
+use super::{Browser, page_popups::Entry};
+use crate::engine::{Engine, ExtensionMenuItem, ExtensionMenuItemKind, TabId};
+
+/// Dropping this tells the extensions that the menu closed.
+pub(super) struct ExtensionItems {
+    engine: Engine,
+    tab: TabId,
+    menu: u64,
+    items: Vec<ExtensionMenuItem>,
+}
+
+impl ExtensionItems {
+    pub(super) fn new(
+        engine: Engine,
+        tab: TabId,
+        menu: u64,
+        items: Vec<ExtensionMenuItem>,
+    ) -> Self {
+        Self {
+            engine,
+            tab,
+            menu,
+            items,
+        }
+    }
+
+    /// The entries of the menu: those of the browser, and then those of the extensions.
+    pub(super) fn add_to(&self, browser_entries: &[Entry]) -> Vec<Entry> {
+        let mut entries = browser_entries.to_vec();
+        extension_entries(&mut entries, &self.items, &self.engine, self.tab);
+        entries
+    }
+
+    /// The new items take the place of the extension's old ones. Returns whether this changes the menu.
+    fn replace(&mut self, extension_id: &str, items: Vec<ExtensionMenuItem>) -> bool {
+        let is_of_extension = |item: &ExtensionMenuItem| item.extension_id == extension_id;
+        let start = self
+            .items
+            .iter()
+            .position(is_of_extension)
+            .unwrap_or(self.items.len());
+        let count = self.items[start..]
+            .iter()
+            .take_while(|item| is_of_extension(item))
+            .count();
+        let old = start..start + count;
+        if self.items[old.clone()] == items[..] {
+            return false;
+        }
+        self.items.splice(old, items);
+        true
+    }
+}
+
+impl Drop for ExtensionItems {
+    fn drop(&mut self) {
+        self.engine.hide_extension_menu(self.tab, self.menu);
+    }
+}
+
+impl Browser {
+    pub(super) fn extension_menu_changed(
+        &mut self,
+        tab: TabId,
+        menu: u64,
+        extension_id: &str,
+        items: Vec<ExtensionMenuItem>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let changed = self
+            .page_popup
+            .as_mut()
+            .and_then(|popup| popup.extension_items_mut())
+            .filter(|extensions| extensions.tab == tab && extensions.menu == menu)
+            .is_some_and(|extensions| extensions.replace(extension_id, items));
+        if changed {
+            self.update_page_popup_entries(window, cx);
+        }
+    }
+}
+
+/// An extension with one top-level item shows it in the menu itself, and one with more shows them in a submenu of its
+/// name, as in Ladybird.
+fn extension_entries(
+    entries: &mut Vec<Entry>,
+    items: &[ExtensionMenuItem],
+    engine: &Engine,
+    tab: TabId,
+) {
+    let mut start = 0;
+    while start < items.len() {
+        let extension = &items[start].extension_id;
+        let end = items[start..]
+            .iter()
+            .position(|item| &item.extension_id != extension)
+            .map_or(items.len(), |offset| start + offset);
+        let extension_items = &items[start..end];
+        let children = extension_item_entries(extension_items, None, engine, tab);
+        entries.push(Entry::Separator);
+        if extension_items
+            .iter()
+            .filter(|item| item.parent.is_none())
+            .count()
+            > 1
+        {
+            entries.push(Entry::Submenu(
+                items[start].extension_name.clone().into(),
+                children,
+            ));
+        } else {
+            entries.extend(children);
+        }
+        start = end;
+    }
+}
+
+fn extension_item_entries(
+    items: &[ExtensionMenuItem],
+    parent: Option<u64>,
+    engine: &Engine,
+    tab: TabId,
+) -> Vec<Entry> {
+    items
+        .iter()
+        .filter(|item| item.parent == parent)
+        .map(|item| {
+            if item.kind == ExtensionMenuItemKind::Separator {
+                return Entry::Separator;
+            }
+            if items.iter().any(|other| other.parent == Some(item.id)) {
+                return Entry::Submenu(
+                    item.title.clone().into(),
+                    extension_item_entries(items, Some(item.id), engine, tab),
+                );
+            }
+            let engine = engine.clone();
+            let id = item.id;
+            Entry::item(
+                item.title.clone(),
+                Rc::new(move |window, _| {
+                    let modifiers = crate::page::modifier_bits(&window.modifiers());
+                    engine.click_extension_menu_item(tab, id, modifiers);
+                }),
+            )
+            .enabled(item.enabled)
+            .checked(item.checked)
+        })
+        .collect()
+}

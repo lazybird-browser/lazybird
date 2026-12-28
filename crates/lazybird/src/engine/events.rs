@@ -213,6 +213,13 @@ pub enum EngineEvent {
         back: bool,
         entries: Vec<SessionHistoryEntry>,
     },
+    /// `items` are all the items that the extension has now in the open menu with the ID.
+    ExtensionMenuChanged {
+        tab: TabId,
+        menu: u64,
+        extension_id: String,
+        items: Vec<ExtensionMenuItem>,
+    },
     /// What the tab shares changed. It shares nothing once the indicator goes off.
     DisplaySharing {
         tab: TabId,

@@ -25,10 +25,14 @@ pub enum NativeMenu {}
 impl NativeMenu {
     pub fn show(
         _: &Window,
-        _: &[MenuItem],
+        _: Vec<MenuItem>,
         _: Point<Pixels>,
         _: bool,
     ) -> Option<(Self, oneshot::Receiver<Option<usize>>)> {
         None
+    }
+
+    pub fn update(&mut self, _: Vec<MenuItem>) -> bool {
+        match *self {}
     }
 }

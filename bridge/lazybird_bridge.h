@@ -234,6 +234,8 @@ typedef struct {
     bool makes_link_to_highlight;
     // 1 is the normal speed of the media. It is 0 when the element ignores changes to its speed.
     double media_playback_rate;
+    // Names the menu to lb_tab_hide_extension_menu() and in `extension_menu_changed`.
+    uint64_t extension_menu_id;
     LbExtensionMenuItem const* extension_items;
     size_t extension_item_count;
     // The text that LB_CONTEXT_MENU_LOOK_UP shows the definition of. It is none when there is no such text, and outside
@@ -1188,6 +1190,9 @@ typedef struct {
     void (*close_answered)(void* context, LbTabId tab, bool may_close);
     // An extension chose the tab that becomes active when `tab` closes while it is active. 0 when none is chosen anymore.
     void (*tab_successor_changed)(void* context, LbTabId tab, LbTabId successor);
+    // An extension changed its items in the open menu with the ID, with menus.refresh(). `items` are all its items in
+    // that menu now, valid for the call. The items that stay keep their IDs.
+    void (*extension_menu_changed)(void* context, LbTabId tab, uint64_t menu_id, LbString extension_id, LbExtensionMenuItem const* items, size_t item_count);
 } LbCallbacks;
 
 typedef struct {
@@ -1410,6 +1415,8 @@ LB_API void lb_tab_key_event(LbTabId tab, LbKeyEvent const* event);
 LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);
 // The user clicked an item of an extension in the tab's last context menu, with the LbModifiers that were held.
 LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint32_t modifiers);
+// The menu with items of extensions closed, which menus.onHidden tells them. A click on an item can still follow.
+LB_API void lb_tab_hide_extension_menu(LbTabId tab, uint64_t menu_id);
 // Looks up the word, or the selected text, at (x, y) in device pixels of the page, as a force click does. The engine
 // answers with the `dictionary_lookup` callback. It does nothing outside macOS.
 LB_API void lb_tab_look_up(LbTabId tab, int32_t x, int32_t y);

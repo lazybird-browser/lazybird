@@ -33,6 +33,7 @@ unsafe extern "C" {
     fn CFRunLoopWakeUp(run_loop: *mut c_void);
 }
 
+#[derive(PartialEq)]
 pub enum MenuItem {
     /// The menu reports `index` when the user chooses the item.
     Action {
@@ -77,6 +78,8 @@ impl MenuTarget {
 /// The menu closes when this is dropped.
 pub struct NativeMenu {
     menu: Retained<AnyObject>,
+    items: Vec<MenuItem>,
+    target: Retained<MenuTarget>,
     closed: Rc<Cell<bool>>,
 }
 
@@ -86,7 +89,7 @@ impl NativeMenu {
     /// view.
     pub fn show(
         window: &Window,
-        items: &[MenuItem],
+        items: Vec<MenuItem>,
         position: Point<Pixels>,
         is_dark: bool,
     ) -> Option<(Self, oneshot::Receiver<Option<usize>>)> {
@@ -99,7 +102,7 @@ impl NativeMenu {
         let target = MenuTarget::new();
         // SAFETY: Windows exist only on the main thread, so this code runs there. The view is live.
         let (menu, location) = unsafe {
-            let menu = build_menu(items, &target);
+            let menu = build_menu(&items, &target);
             let appearance_name = ns_string(if is_dark {
                 "NSAppearanceNameDarkAqua"
             } else {
@@ -127,6 +130,7 @@ impl NativeMenu {
         let block = block2::RcBlock::new({
             let menu = menu.clone();
             let closed = closed.clone();
+            let target = target.clone();
             move || {
                 let Some(sender) = sender.borrow_mut().take() else {
                     return;
@@ -159,7 +163,47 @@ impl NativeMenu {
             let _: () = msg_send![run_loop, performInModes: modes, block: &*block];
             CFRunLoopWakeUp(CFRunLoopGetMain());
         }
-        Some((Self { menu, closed }, receiver))
+        let menu = Self {
+            menu,
+            items,
+            target,
+            closed,
+        };
+        Some((menu, receiver))
+    }
+
+    /// Changes the items of the open menu. The items at either end that stay the same are left alone, so a submenu that
+    /// is open there stays open. Returns `false`, and changes nothing, when the user already chose an item: its index is
+    /// that of the old items.
+    pub fn update(&mut self, items: Vec<MenuItem>) -> bool {
+        if self.target.ivars().get().is_some() {
+            return false;
+        }
+        let same_at_start = self
+            .items
+            .iter()
+            .zip(&items)
+            .take_while(|(old, new)| old == new)
+            .count();
+        let same_at_end = self.items[same_at_start..]
+            .iter()
+            .rev()
+            .zip(items[same_at_start..].iter().rev())
+            .take_while(|(old, new)| old == new)
+            .count();
+        // SAFETY: This runs on the main thread, where the menu was made. Its items are those of `self.items`.
+        unsafe {
+            for _ in same_at_start..self.items.len() - same_at_end {
+                let _: () = msg_send![&*self.menu, removeItemAtIndex: same_at_start as isize];
+            }
+            let new_items = &items[same_at_start..items.len() - same_at_end];
+            for (index, item) in (same_at_start..).zip(new_items) {
+                let item = build_item(item, &self.target);
+                let _: () = msg_send![&*self.menu, insertItem: &*item, atIndex: index as isize];
+            }
+        }
+        self.items = items;
+        true
     }
 }
 
@@ -186,37 +230,47 @@ unsafe fn build_menu(items: &[MenuItem], target: &MenuTarget) -> Retained<AnyObj
         // Without this, AppKit enables each item by whether its target answers its action.
         let _: () = msg_send![&*menu, setAutoenablesItems: false];
         for item in items {
-            let item = match item {
-                MenuItem::Separator => {
-                    let item: *mut AnyObject = msg_send![class!(NSMenuItem), separatorItem];
-                    Retained::retain(item).expect("a separator item")
-                }
-                MenuItem::Header(title) => header_item(title),
-                MenuItem::Action {
-                    title,
-                    enabled,
-                    checked,
-                    index,
-                } => {
-                    let item = new_item(title, Some(sel!(chooseItem:)));
-                    let _: () = msg_send![&*item, setTarget: target];
-                    let _: () = msg_send![&*item, setTag: *index as isize];
-                    let _: () = msg_send![&*item, setEnabled: *enabled];
-                    let state = if *checked { STATE_ON } else { STATE_OFF };
-                    let _: () = msg_send![&*item, setState: state];
-                    item
-                }
-                MenuItem::Submenu { title, items } => {
-                    let item = new_item(title, None);
-                    let submenu = build_menu(items, target);
-                    let _: () = msg_send![&*submenu, setTitle: &*ns_string(title)];
-                    let _: () = msg_send![&*item, setSubmenu: &*submenu];
-                    item
-                }
-            };
+            let item = build_item(item, target);
             let _: () = msg_send![&*menu, addItem: &*item];
         }
         menu
+    }
+}
+
+/// # Safety
+///
+/// The caller must be on the main thread.
+unsafe fn build_item(item: &MenuItem, target: &MenuTarget) -> Retained<AnyObject> {
+    // SAFETY: The caller is on the main thread. Each message matches its AppKit method.
+    unsafe {
+        match item {
+            MenuItem::Separator => {
+                let item: *mut AnyObject = msg_send![class!(NSMenuItem), separatorItem];
+                Retained::retain(item).expect("a separator item")
+            }
+            MenuItem::Header(title) => header_item(title),
+            MenuItem::Action {
+                title,
+                enabled,
+                checked,
+                index,
+            } => {
+                let item = new_item(title, Some(sel!(chooseItem:)));
+                let _: () = msg_send![&*item, setTarget: target];
+                let _: () = msg_send![&*item, setTag: *index as isize];
+                let _: () = msg_send![&*item, setEnabled: *enabled];
+                let state = if *checked { STATE_ON } else { STATE_OFF };
+                let _: () = msg_send![&*item, setState: state];
+                item
+            }
+            MenuItem::Submenu { title, items } => {
+                let item = new_item(title, None);
+                let submenu = build_menu(items, target);
+                let _: () = msg_send![&*submenu, setTitle: &*ns_string(title)];
+                let _: () = msg_send![&*item, setSubmenu: &*submenu];
+                item
+            }
+        }
     }
 }
 

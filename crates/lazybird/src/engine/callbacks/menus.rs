@@ -13,12 +13,6 @@ pub(super) unsafe extern "C" fn on_context_menu(
         // SAFETY: The engine passes `spelling_guess_count` guesses.
         unsafe { slice::from_raw_parts(menu.spelling_guesses, menu.spelling_guess_count) }
     };
-    let extension_items = if menu.extension_items.is_null() {
-        &[][..]
-    } else {
-        // SAFETY: The engine passes `extension_item_count` items.
-        unsafe { slice::from_raw_parts(menu.extension_items, menu.extension_item_count) }
-    };
     // SAFETY: Every string of the menu is valid for the call.
     let menu = unsafe {
         ContextMenu {
@@ -57,27 +51,67 @@ pub(super) unsafe extern "C" fn on_context_menu(
             can_inspect_element: menu.can_inspect_element,
             makes_link_to_highlight: menu.makes_link_to_highlight,
             look_up_text: lb_string(menu.look_up_text),
-            extension_items: extension_items
-                .iter()
-                .map(|item| ExtensionMenuItem {
-                    extension_id: lb_string(item.extension_id).unwrap_or_default(),
-                    extension_name: lb_string(item.extension_name).unwrap_or_default(),
-                    id: item.id,
-                    parent: item.has_parent.then_some(item.parent_id),
-                    kind: match item.r#type {
-                        sys::LB_EXTENSION_MENU_ITEM_CHECKBOX => ExtensionMenuItemKind::Checkbox,
-                        sys::LB_EXTENSION_MENU_ITEM_RADIO => ExtensionMenuItemKind::Radio,
-                        sys::LB_EXTENSION_MENU_ITEM_SEPARATOR => ExtensionMenuItemKind::Separator,
-                        _ => ExtensionMenuItemKind::Normal,
-                    },
-                    title: lb_string(item.title).unwrap_or_default(),
-                    enabled: item.enabled,
-                    checked: item.checked,
-                })
-                .collect(),
+            extension_menu: menu.extension_menu_id,
+            extension_items: extension_menu_items(menu.extension_items, menu.extension_item_count),
         }
     };
     shared.send(EngineEvent::ContextMenu(tab, menu));
+}
+
+/// # Safety
+///
+/// `items` must be `count` items with valid strings, or null.
+unsafe fn extension_menu_items(
+    items: *const sys::LbExtensionMenuItem,
+    count: usize,
+) -> Vec<ExtensionMenuItem> {
+    // SAFETY: The caller passes `count` valid items.
+    unsafe { slice_or_empty(items, count) }
+        .iter()
+        .map(|item| {
+            // SAFETY: The caller passes items with valid strings.
+            let text = |string| unsafe { lb_string(string) }.unwrap_or_default();
+            ExtensionMenuItem {
+                extension_id: text(item.extension_id),
+                extension_name: text(item.extension_name),
+                id: item.id,
+                parent: item.has_parent.then_some(item.parent_id),
+                kind: match item.r#type {
+                    sys::LB_EXTENSION_MENU_ITEM_CHECKBOX => ExtensionMenuItemKind::Checkbox,
+                    sys::LB_EXTENSION_MENU_ITEM_RADIO => ExtensionMenuItemKind::Radio,
+                    sys::LB_EXTENSION_MENU_ITEM_SEPARATOR => ExtensionMenuItemKind::Separator,
+                    _ => ExtensionMenuItemKind::Normal,
+                },
+                title: text(item.title),
+                enabled: item.enabled,
+                checked: item.checked,
+            }
+        })
+        .collect()
+}
+
+pub(super) unsafe extern "C" fn on_extension_menu_changed(
+    context: *mut c_void,
+    tab: TabId,
+    menu: u64,
+    extension_id: sys::LbString,
+    items: *const sys::LbExtensionMenuItem,
+    item_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `item_count` items. All strings are valid for the call.
+    let (shared, extension_id, items) = unsafe {
+        (
+            shared(context),
+            lb_string(extension_id),
+            extension_menu_items(items, item_count),
+        )
+    };
+    shared.send(EngineEvent::ExtensionMenuChanged {
+        tab,
+        menu,
+        extension_id: extension_id.unwrap_or_default(),
+        items,
+    });
 }
 
 #[allow(clippy::too_many_arguments)]

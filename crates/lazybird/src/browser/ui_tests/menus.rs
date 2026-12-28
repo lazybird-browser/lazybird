@@ -5,7 +5,7 @@ use crate::{
     browser::Privacy,
     engine::{
         Command, ContextMenu, ContextMenuAction, ContextMenuKind, EditCommand, EngineEvent,
-        ExtensionMenuItem, ExtensionMenuItemKind, Link, MediaState,
+        ExtensionMenuItem, ExtensionMenuItemKind, Link, MediaState, TabId,
     },
 };
 
@@ -306,6 +306,112 @@ fn the_items_of_extensions_show_in_the_menu(cx: &mut TestAppContext) {
         &Command::ClickExtensionMenuItem {
             tab,
             item: 4,
+            modifiers: 0
+        }
+    ));
+}
+
+fn hidden_menus(commands: &[Command]) -> Vec<(TabId, u64)> {
+    commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::HideExtensionMenu { tab, menu } => Some((*tab, *menu)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui::test]
+fn extensions_hear_that_the_menu_closed(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let menu = ContextMenu {
+        extension_menu: 7,
+        extension_items: vec![extension_item("one", 1, None, "Item")],
+        ..Default::default()
+    };
+    test.send(EngineEvent::ContextMenu(tab, menu.clone()));
+    assert_eq!(hidden_menus(&test.commands()), [], "the menu is open");
+    test.keys("escape");
+    assert_eq!(hidden_menus(&test.commands()), [(tab, 7)]);
+
+    test.send(EngineEvent::ContextMenu(tab, menu));
+    test.choose_menu_item("Item");
+    assert_eq!(hidden_menus(&test.commands()), [(tab, 7)]);
+}
+
+#[gpui::test]
+fn a_menu_that_cannot_show_is_closed_for_extensions(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let hidden_tab = test.tabs()[0];
+    test.send(EngineEvent::ContextMenu(
+        hidden_tab,
+        ContextMenu {
+            extension_menu: 7,
+            ..Default::default()
+        },
+    ));
+    assert!(test.menu_labels().is_empty());
+    assert_eq!(hidden_menus(&test.commands()), [(hidden_tab, 7)]);
+}
+
+#[gpui::test]
+fn an_extension_changes_its_items_in_the_open_menu(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let change = |menu, extension: &str, items| EngineEvent::ExtensionMenuChanged {
+        tab,
+        menu,
+        extension_id: extension.into(),
+        items,
+    };
+    test.send(EngineEvent::ContextMenu(
+        tab,
+        ContextMenu {
+            extension_menu: 7,
+            extension_items: vec![
+                extension_item("one", 1, None, "Before"),
+                extension_item("two", 2, None, "Other"),
+            ],
+            ..Default::default()
+        },
+    ));
+    let extension_labels = |test: &mut BrowserTest| {
+        let labels = test.menu_labels();
+        let reload = labels.iter().position(|label| label == "View Page Source");
+        labels[reload.expect("the browser's items stay") + 1..].to_vec()
+    };
+    assert_eq!(extension_labels(&mut test), ["Before", "Other"]);
+
+    test.send(change(
+        7,
+        "one",
+        vec![extension_item("one", 1, None, "After")],
+    ));
+    assert_eq!(extension_labels(&mut test), ["After", "Other"]);
+    test.send(change(
+        7,
+        "three",
+        vec![extension_item("three", 3, None, "New")],
+    ));
+    assert_eq!(extension_labels(&mut test), ["After", "Other", "New"]);
+    test.send(change(7, "two", vec![]));
+    assert_eq!(extension_labels(&mut test), ["After", "New"]);
+    test.send(change(6, "one", vec![]));
+    assert_eq!(
+        extension_labels(&mut test),
+        ["After", "New"],
+        "a change to an earlier menu does nothing"
+    );
+    assert_eq!(hidden_menus(&test.commands()), [], "the menu stays open");
+
+    // The last item is the new one, so the keys reach the changed menu.
+    test.keys("up enter");
+    assert!(has(
+        &test.commands(),
+        &Command::ClickExtensionMenuItem {
+            tab,
+            item: 3,
             modifiers: 0
         }
     ));

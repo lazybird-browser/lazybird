@@ -181,6 +181,7 @@ pub struct LbContextMenu {
     pub can_inspect_element: bool,
     pub makes_link_to_highlight: bool,
     pub media_playback_rate: f64,
+    pub extension_menu_id: u64,
     pub extension_items: *const LbExtensionMenuItem,
     pub extension_item_count: usize,
     pub look_up_text: LbString,
@@ -678,6 +679,14 @@ pub struct LbCallbacks {
     pub close_answered: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, may_close: bool),
     pub tab_successor_changed:
         unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, successor: LbTabId),
+    pub extension_menu_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        menu_id: u64,
+        extension_id: LbString,
+        items: *const LbExtensionMenuItem,
+        item_count: usize,
+    ),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1313,6 +1322,7 @@ unsafe extern "C" {
     pub fn lb_tab_key_event(tab: LbTabId, event: *const LbKeyEvent);
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);
     pub safe fn lb_tab_click_extension_menu_item(tab: LbTabId, item_id: u64, modifiers: u32);
+    pub safe fn lb_tab_hide_extension_menu(tab: LbTabId, menu_id: u64);
     pub safe fn lb_tab_look_up(tab: LbTabId, x: i32, y: i32);
     pub safe fn lb_tab_request_accessibility_tree(tab: LbTabId);
     pub fn lb_tab_accessibility_action(

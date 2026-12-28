@@ -37,6 +37,31 @@ void View::open_in_new_window(Callback&& callback)
     callback();
 }
 
+// The strings of the items point into the menu.
+static void append_extension_items(Vector<LbExtensionMenuItem>& extension_items, WebView::ExtensionMenu const& extension_menu)
+{
+    for (auto const& item : extension_menu.items) {
+        auto type = LB_EXTENSION_MENU_ITEM_NORMAL;
+        if (item.type == "checkbox"sv)
+            type = LB_EXTENSION_MENU_ITEM_CHECKBOX;
+        else if (item.type == "radio"sv)
+            type = LB_EXTENSION_MENU_ITEM_RADIO;
+        else if (item.type == "separator"sv)
+            type = LB_EXTENSION_MENU_ITEM_SEPARATOR;
+        extension_items.append({
+            .extension_id = lb_string(extension_menu.extension_id),
+            .extension_name = lb_string(extension_menu.extension_name),
+            .id = item.id,
+            .has_parent = item.parent_id.has_value(),
+            .parent_id = item.parent_id.value_or(0),
+            .type = static_cast<uint32_t>(type),
+            .title = lb_string(item.title),
+            .enabled = item.enabled,
+            .checked = item.checked,
+        });
+    }
+}
+
 void View::did_request_context_menu(WebView::ContextMenuRequest request)
 {
     // These variables keep the strings that the shell reads alive during the call.
@@ -105,28 +130,8 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         media = *request.media;
 
     Vector<LbExtensionMenuItem> extension_items;
-    for (auto const& extension_menu : request.extension_menus) {
-        for (auto const& item : extension_menu.items) {
-            auto type = LB_EXTENSION_MENU_ITEM_NORMAL;
-            if (item.type == "checkbox"sv)
-                type = LB_EXTENSION_MENU_ITEM_CHECKBOX;
-            else if (item.type == "radio"sv)
-                type = LB_EXTENSION_MENU_ITEM_RADIO;
-            else if (item.type == "separator"sv)
-                type = LB_EXTENSION_MENU_ITEM_SEPARATOR;
-            extension_items.append({
-                .extension_id = lb_string(extension_menu.extension_id.bytes_as_string_view()),
-                .extension_name = lb_string(extension_menu.extension_name.bytes_as_string_view()),
-                .id = item.id,
-                .has_parent = item.parent_id.has_value(),
-                .parent_id = item.parent_id.value_or(0),
-                .type = static_cast<uint32_t>(type),
-                .title = lb_string(item.title.bytes_as_string_view()),
-                .enabled = item.enabled,
-                .checked = item.checked,
-            });
-        }
-    }
+    for (auto const& extension_menu : request.extension_menus)
+        append_extension_items(extension_items, extension_menu);
 
     LbContextMenu menu {
         .kind = static_cast<uint32_t>(kind),
@@ -155,6 +160,7 @@ void View::did_request_context_menu(WebView::ContextMenuRequest request)
         .can_inspect_element = request.can_inspect_element,
         .makes_link_to_highlight = request.makes_link_to_highlight,
         .media_playback_rate = media.playback_rate.value_or(0),
+        .extension_menu_id = request.id,
         .extension_items = extension_items.data(),
         .extension_item_count = extension_items.size(),
         .look_up_text = request.dictionary_lookup.has_value() ? lb_string(request.dictionary_lookup->text) : LbString {},
@@ -304,6 +310,19 @@ void View::did_make_link_to_highlight(Optional<URL::URL> url)
 void View::click_extension_menu_item(u64 item_id, u32 modifiers)
 {
     WebView::ExtensionMenus::click(*this, item_id, modifiers & static_cast<u32>(KeyModifier::Mod_Mask));
+}
+
+void View::hide_extension_menu(u64 menu_id)
+{
+    WebView::ExtensionMenus::hide(*this, menu_id);
+}
+
+void View::send_extension_menu(u64 menu_id, WebView::ExtensionMenu const& menu)
+{
+    Vector<LbExtensionMenuItem> items;
+    append_extension_items(items, menu);
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.extension_menu_changed(callbacks.context, m_tab_id, menu_id, lb_string(menu.extension_id), items.data(), items.size());
 }
 
 }

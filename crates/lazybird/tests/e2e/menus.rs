@@ -293,6 +293,24 @@ browser.menus.onClicked.addListener((info, tab) => browser.tabs.sendMessage(tab.
     ),
 ];
 
+/// Opens the menu again until it has one of the items. The extension adds its items once its background page runs, which can be after the page loads.
+fn open_menu_with(browser: &mut Browser, position: (f64, f64), any_of: &[&str]) {
+    let started = std::time::Instant::now();
+    loop {
+        browser.mouse("click", position, json!({ "button": "right" }));
+        let state = browser.wait_for("the menu", |state| state["menu"].is_array());
+        if any_of.iter().any(|item| menu_has(&state, item)) {
+            break;
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(20),
+            "the menu has none of {any_of:?}: {:#}",
+            state["menu"]
+        );
+        browser.request(json!({ "op": "key", "keys": "escape" }));
+    }
+}
+
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn the_items_of_an_extension_reach_it() {
@@ -300,24 +318,62 @@ fn the_items_of_an_extension_reach_it() {
     let pages = Pages::serve(&[("/text.html", TEXT)]);
     let mut browser = Browser::start_with_extension(&[pages.url("/text.html")], extension.path());
     let words = browser.page_rect("#words").center();
-    // The extension adds its items once its background page runs, which can be after the page loads.
     let item = "Menu Test > Second Item";
-    let started = std::time::Instant::now();
-    loop {
-        browser.mouse("click", words, json!({ "button": "right" }));
-        let state = browser.wait_for("the menu", |state| state["menu"].is_array());
-        if menu_has(&state, item) {
-            break;
-        }
-        assert!(
-            started.elapsed() < std::time::Duration::from_secs(20),
-            "the menu has no {item}: {:#}",
-            state["menu"]
-        );
-        browser.request(json!({ "op": "key", "keys": "escape" }));
-    }
+    open_menu_with(&mut browser, words, &[item]);
     browser.request(json!({ "op": "menu", "item": item }));
     browser.wait_for("the extension to get the click", |state| {
         state["tabs"][0]["title"] == "clicked second"
+    });
+}
+
+/// The item gets its last title only after the menu shows. The title of the page says when the menu closed.
+const REFRESHING_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Refresh Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "refresh-test@lazybird.org" } },
+  "permissions": ["menus", "<all_urls>"],
+  "background": { "scripts": ["background.js"] },
+  "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"] }]
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.menus.create({ id: "item", title: "First Title", contexts: ["all"] });
+let shownTab;
+browser.menus.onShown.addListener(async (info, tab) => {
+  shownTab = tab.id;
+  await browser.menus.update("item", { title: "Title While Open" });
+  await browser.menus.refresh();
+});
+browser.menus.onHidden.addListener(() => browser.tabs.sendMessage(shownTab, "hidden"));"#,
+    ),
+    (
+        "content.js",
+        r#"browser.runtime.onMessage.addListener(message => { document.title = message; });"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_changes_the_open_menu_and_hears_that_it_closed() {
+    let extension = extension_directory(REFRESHING_EXTENSION);
+    let pages = Pages::serve(&[("/text.html", TEXT)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/text.html")], extension.path());
+    let words = browser.page_rect("#words").center();
+    // The extension changes the title only once a menu shows, so the first menu that has the item opened with the first
+    // title. The change can come before the test sees that title.
+    open_menu_with(&mut browser, words, &["First Title", "Title While Open"]);
+    let state = browser.wait_for("the new title in the open menu", |state| {
+        menu_has(state, "Title While Open")
+    });
+    assert!(!menu_has(&state, "First Title"), "{:#}", state["menu"]);
+    assert_eq!(state["tabs"][0]["title"], "text", "the menu is still open");
+    browser.request(json!({ "op": "menu", "item": "Title While Open" }));
+    browser.wait_for("the extension to hear that the menu closed", |state| {
+        state["tabs"][0]["title"] == "hidden"
     });
 }

@@ -34,6 +34,8 @@ pub struct ContextMenu {
     pub makes_link_to_highlight: bool,
     /// The text that [`ContextMenuAction::LookUp`] shows the definition of. Always `None` outside macOS.
     pub look_up_text: Option<String>,
+    /// Names the menu in [`EngineEvent::ExtensionMenuChanged`] and to [`Engine::hide_extension_menu`].
+    pub extension_menu: u64,
     /// The items of each extension follow each other, and each item follows its parent.
     pub extension_items: Vec<ExtensionMenuItem>,
 }

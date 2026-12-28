@@ -8,6 +8,7 @@ mod context_menu;
 mod crash_screen;
 mod downloads_panel;
 mod engine_events;
+mod extension_menus;
 mod extensions;
 mod file_drop;
 mod find_bar;

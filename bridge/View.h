@@ -73,6 +73,7 @@ public:
     void handle_edit_command(LbEditCommand);
     void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);
+    void hide_extension_menu(u64 menu_id);
     void look_up(Gfx::IntPoint position);
 
     // Sends the whole accessibility tree to the shell, and from then on each change to it.
@@ -182,6 +183,7 @@ private:
     void send_question_withdrawn(LbPageQuestion);
     Optional<ByteString> frame_origin_for_dialog(URL::Origin const&) const;
     void send_dictionary_lookup(WebView::DictionaryLookup const&, Gfx::IntPoint position);
+    void send_extension_menu(u64 menu_id, WebView::ExtensionMenu const&);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
     void send_permission_prompt(WebView::PermissionPromptRequest const&, WebView::PermissionPromptCallback);
     // Takes the prompts away from the shell, and returns them without an answer.

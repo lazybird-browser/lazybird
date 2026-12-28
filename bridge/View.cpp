@@ -331,6 +331,8 @@ void View::install_pointer_hooks()
 
     // Without the hook, Ladybird finds no text to look up, and leaves the lookup out of the context menu.
 #ifdef AK_OS_MACOS
+    on_refresh_extension_menu = [this](u64 menu_id, WebView::ExtensionMenu const& menu) { send_extension_menu(menu_id, menu); };
+
     on_request_dictionary_lookup = [this](WebView::DictionaryLookup const& lookup, Gfx::IntPoint position) {
         send_dictionary_lookup(lookup, position);
     };
