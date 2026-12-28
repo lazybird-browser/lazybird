@@ -2,15 +2,16 @@ name: Build for Linux
 
 # Builds Lazybird for x86_64 Linux in the Fedora container of script/linux/Containerfile, as `mise run test:linux` does,
 # and uploads it as a tarball, an AppImage, a .deb and an .rpm, with their SHA256SUMS, in the artifact `lazybird-linux`.
-# The nightly and release workflows call this one.
+# The nightly and release workflows call this one. The pull request workflow does too, without the packages.
 
 on:
   workflow_call:
     inputs:
       name:
-        description: The name of the packages in the artifact, without their extensions
-        required: true
+        description: The name of the packages in the artifact, without their extensions. Without it, none are made.
+        required: false
         type: string
+        default: ""
       updates:
         description: >-
           Whether the build checks this repository's releases for a newer version. The AppImage replaces itself with a
@@ -30,6 +31,13 @@ on:
         required: false
         type: boolean
         default: false
+      save_caches:
+        description: >-
+          Whether a build with `caches` saves them too. A pull request's caches are of no use to other branches, and
+          would push the nightly's out of the repository's limit.
+        required: false
+        type: boolean
+        default: true
     outputs:
       glibc:
         description: The version of glibc that the build needs at least
@@ -132,6 +140,7 @@ jobs:
             '
 
       - name: Package
+        if: ${{ inputs.name }}
         env:
           UPDATES: ${{ inputs.updates && github.repository || '' }}
           NIGHTLY: ${{ inputs.nightly && 'true' || '' }}
@@ -156,9 +165,11 @@ jobs:
 
       - name: Read the glibc version
         id: glibc
+        if: ${{ inputs.name }}
         run: echo "version=$(cat target/release/glibc-version)" >> "$GITHUB_OUTPUT"
 
       - name: Name the packages
+        if: ${{ inputs.name }}
         env:
           NAME: ${{ inputs.name }}
         run: |
@@ -171,26 +182,27 @@ jobs:
           sha256sum -- * > SHA256SUMS
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.name }}
         with:
           name: lazybird-linux
           path: dist/
           if-no-files-found: error
 
       - name: Prune old ccache entries
-        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.caches && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE/.ccache:/ccache" -e CCACHE_DIR=/ccache -e RUNNER_OWNER="$(id -u):$(id -g)" \
             lazybird-linux sh -c 'ccache --evict-older-than=7d && chown -R "$RUNNER_OWNER" /ccache'
 
       - name: Save ccache
-        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' }}
+        if: ${{ !cancelled() && inputs.caches && inputs.save_caches && steps.ladybird.outcome == 'success' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-linux-${{ steps.stamp.outputs.value }}
 
       - name: Save vcpkg's binary cache
-        if: ${{ !cancelled() && inputs.caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && inputs.caches && inputs.save_caches && steps.ladybird.outcome == 'success' && steps.vcpkg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}

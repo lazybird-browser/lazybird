@@ -1,0 +1,35 @@
+name: Pull request
+
+# Builds a pull request for Linux and runs Clippy and the tests, starting from the caches of the nightly build. It leaves
+# macOS to the nightly build, since the macOS runners are often busy.
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/build-linux.yml
+      - .github/workflows/pull-request.yml
+      - .gitmodules
+      - bridge/**
+      - Cargo.lock
+      - Cargo.toml
+      - crates/**
+      - mise.toml
+      - rustfmt.toml
+      - .clang-format
+      - script/build-ladybird
+      - script/linux/**
+      - third_party/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    uses: ./.github/workflows/build-linux.yml
+    with:
+      caches: true
+      save_caches: false

@@ -56,7 +56,7 @@ takes an hour or more; the container's volume keeps the build for later runs.
 `mise run ladybird --preset Debug` builds Ladybird for debugging, in `Build/debug`. Point Lazybird
 at it with `LAZYBIRD_LADYBIRD_BUILD_DIR`.
 
-## Nightly and release builds
+## Builds on GitHub
 
 GitHub Actions builds `Lazybird.app` with `script/build-ladybird --portable`, which compiles for every Apple Silicon
 Mac and not only the runner's CPU, and then `script/bundle-macos --unsigned`. A job of its own signs the app and makes
@@ -75,6 +75,8 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
 
 - `dependencies.yml` runs `cargo deny` each week, and when the dependencies change. The builds don't, so that a new
   advisory doesn't stop them.
+- `pull-request.yml` builds a pull request that changes the code, for Linux only, and runs Clippy and the tests. It
+  makes no packages. It starts from the nightly build's caches and saves none.
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   `mise run nightly` to build what is pushed to `main` now. It needs the GitHub CLI, `gh`, signed in.
 - `release.yml` runs when a tag such as `v2026.12.0` is pushed: the year, the month and the number of the release in
