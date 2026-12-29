@@ -23,6 +23,7 @@ mod location_bar;
 mod look_up;
 mod menus;
 mod new_tab_page;
+mod other_devices;
 mod page_background;
 mod page_controls;
 mod picture_in_picture;

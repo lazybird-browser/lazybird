@@ -31,16 +31,17 @@ enum Question {
 
 pub(super) struct SyncDialog {
     address: Entity<InputState>,
+    machine_name: Entity<InputState>,
     /// Has the keyboard while the dialog has no field.
     focus: FocusHandle,
     question: Option<Question>,
     /// The button says that the code was copied until this ends.
     copied: Option<Task<()>>,
     scroll: gpui::ScrollHandle,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
-fn needs_code(cx: &App) -> bool {
+pub(super) fn needs_code(cx: &App) -> bool {
     SyncClient::code(cx).is_none() || *SyncClient::state(cx) == SyncState::NeedsCode
 }
 
@@ -115,6 +116,23 @@ impl Browser {
                     this.connect_sync(cx);
                 }
             });
+        let name = SyncClient::machine_name(cx).to_owned();
+        let system_name = SyncClient::system_name(cx).to_owned();
+        let machine_name = cx.new(|cx| {
+            InputState::new(window, cx)
+                .default_value(name)
+                .placeholder(system_name)
+        });
+        let name_subscription = cx.subscribe_in(
+            &machine_name,
+            window,
+            |this, _, event: &InputEvent, _, cx| {
+                if let InputEvent::PressEnter { .. } | InputEvent::Blur = event {
+                    this.save_machine_name(cx);
+                }
+            },
+        );
+        self.close_tab_view(cx);
         let focus = cx.focus_handle();
         if needs_code(cx) {
             window.focus(&address.focus_handle(cx), cx);
@@ -123,17 +141,26 @@ impl Browser {
         }
         self.sync_dialog = Some(SyncDialog {
             address,
+            machine_name,
             focus,
             question: None,
             copied: None,
             scroll: gpui::ScrollHandle::new(),
-            _subscription: subscription,
+            _subscriptions: [subscription, name_subscription],
         });
         SyncClient::dialog_opened(cx);
         cx.notify();
     }
 
+    fn save_machine_name(&mut self, cx: &mut Context<Self>) {
+        if let Some(dialog) = &self.sync_dialog {
+            let name = dialog.machine_name.read(cx).value().to_string();
+            SyncClient::rename_machine(&name, cx);
+        }
+    }
+
     fn close_sync_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.save_machine_name(cx);
         if self.sync_dialog.take().is_some() {
             window.focus(&self.page_focus, cx);
             cx.notify();
@@ -142,28 +169,32 @@ impl Browser {
 
     pub fn sync_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(dialog) = &self.sync_dialog {
-            // The field comes and goes with the connection. Without this, the keyboard would stay with a field that no
+            // The fields come and go with the connection. Without this, the keyboard would stay with a field that no
             // longer shows, and Escape would not close the dialog.
             let address = dialog.address.focus_handle(cx);
-            if needs_code(cx) && dialog.focus.is_focused(window) {
+            let machine_name = dialog.machine_name.focus_handle(cx);
+            if needs_code(cx)
+                && (dialog.focus.is_focused(window) || machine_name.is_focused(window))
+            {
                 window.focus(&address, cx);
             } else if !needs_code(cx) && address.is_focused(window) {
                 window.focus(&dialog.focus, cx);
             }
         }
+        self.synced_tabs_changed(window, cx);
         cx.notify();
     }
 
     fn disconnect_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.keep_only_server_in_address(window, cx);
         SyncClient::disconnect(cx);
-        self.ask_about_sync(None, cx);
+        self.ask_about_sync(None, window, cx);
     }
 
     fn delete_sync_data(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.keep_only_server_in_address(window, cx);
         SyncClient::delete_data(cx);
-        self.ask_about_sync(None, cx);
+        self.ask_about_sync(None, window, cx);
     }
 
     /// The field shows again without a connection. It must not show the sync code, which holds the secret key.
@@ -381,9 +412,9 @@ impl Browser {
             .outline()
             .disabled(unreachable)
             .when(unreachable, |this| this.cursor_default())
-            .on_click(
-                cx.listener(|this, _, _, cx| this.ask_about_sync(Some(Question::Delete), cx)),
-            );
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.ask_about_sync(Some(Question::Delete), window, cx)
+            }));
         let delete = div()
             .flex()
             .flex_col()
@@ -401,16 +432,26 @@ impl Browser {
             .debug_selector(|| "sync-disconnect".into())
             .label("Disconnect from server")
             .outline()
-            .on_click(
-                cx.listener(|this, _, _, cx| this.ask_about_sync(Some(Question::Disconnect), cx)),
-            );
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.ask_about_sync(Some(Question::Disconnect), window, cx)
+            }));
         let content = vec![
             introduction(theme, cx),
             render_server(theme, cx),
             section(
+                "Device name",
+                &["This name is shown on other devices above this device's tabs."],
+                div()
+                    .debug_selector(|| "sync-machine-name".into())
+                    .w_full()
+                    .child(Input::new(&dialog.machine_name).h(px(30.))),
+                theme,
+            ),
+            section(
                 "Sync key",
                 &[
-                    "Paste the sync key into Lazybird on another device to start syncing history and bookmarks.",
+                    "Paste the sync key into Lazybird on another device to start syncing history, bookmarks and open \
+                     tabs.",
                     "Any existing unsynced history and bookmarks will be synced. History items that you have removed will not \
                      be synced.",
                     "Treat your sync key like a password and store it somewhere secure, such as in a password manager. \
@@ -503,7 +544,7 @@ impl Browser {
                 .debug_selector(|| "sync-disconnect-cancel".into())
                 .label("Cancel")
                 .ghost()
-                .on_click(cx.listener(|this, _, _, cx| this.ask_about_sync(None, cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.ask_about_sync(None, window, cx))),
             button("sync-disconnect-confirm")
                 .debug_selector(|| "sync-disconnect-confirm".into())
                 .label("Disconnect")
@@ -536,7 +577,7 @@ impl Browser {
                 .debug_selector(|| "sync-delete-cancel".into())
                 .label("Cancel")
                 .ghost()
-                .on_click(cx.listener(|this, _, _, cx| this.ask_about_sync(None, cx))),
+                .on_click(cx.listener(|this, _, window, cx| this.ask_about_sync(None, window, cx))),
             button("sync-delete-confirm")
                 .debug_selector(|| "sync-delete-confirm".into())
                 .label("Delete sync data")
@@ -548,8 +589,17 @@ impl Browser {
         (content, footer)
     }
 
-    fn ask_about_sync(&mut self, question: Option<Question>, cx: &mut Context<Self>) {
+    fn ask_about_sync(
+        &mut self,
+        question: Option<Question>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(dialog) = &mut self.sync_dialog {
+            // The question hides the field.
+            if dialog.machine_name.focus_handle(cx).is_focused(window) {
+                window.focus(&dialog.focus, cx);
+            }
             dialog.question = question;
             cx.notify();
         }
@@ -567,7 +617,7 @@ fn introduction(theme: Theme, cx: &mut Context<Browser>) -> AnyElement {
         .flex_col()
         .items_start()
         .gap_1()
-        .child(paragraph("Lazybird Sync is a self-hostable service that syncs bookmarks and history across devices.", theme))
+        .child(paragraph("Lazybird Sync is a self-hostable service that syncs bookmarks, history and open tabs across devices.", theme))
         .child(
             div()
                 .id("sync-more-info")
@@ -652,6 +702,7 @@ fn render_server(theme: Theme, cx: &App) -> AnyElement {
         None if *state == SyncState::Busy => Some("Counting history items…".into()),
         None => None,
     };
+    let tabs = SyncClient::tab_count(cx).map(|count| counted(count, "open tab"));
     div()
         .flex()
         .flex_col()
@@ -696,7 +747,7 @@ fn render_server(theme: Theme, cx: &App) -> AnyElement {
                     .child(selectable("Currently syncing:")),
             )
         })
-        .children([bookmarks, pages].into_iter().flatten().map(|count| {
+        .children([bookmarks, pages, tabs].into_iter().flatten().map(|count| {
             div()
                 .debug_selector({
                     let count = count.clone();

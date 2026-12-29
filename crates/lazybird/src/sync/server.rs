@@ -11,6 +11,7 @@ const MAX_ANSWER_SIZE: u64 = 256 * 1024 * 1024;
 
 pub const HISTORY: &str = "history";
 pub const BOOKMARKS: &str = "bookmarks";
+pub const TABS: &str = "tabs";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Record {
@@ -116,6 +117,11 @@ impl HttpServer {
             401 => Err(ServerError::NoAccount),
             403 => Err(ServerError::SignupsClosed),
             409 => Err(ServerError::Conflict),
+            // The server refuses records of a kind that it does not know.
+            422 => Err(failed(
+                "The server is too old for this Lazybird. Update Lazybird Sync on the server."
+                    .into(),
+            )),
             404 => Err(failed("There is no Lazybird Sync at this URL.".into())),
             status @ 502..=504 => Err(ServerError::Unreachable(format!(
                 "Unable to reach the server: its proxy answered with the error {status}."

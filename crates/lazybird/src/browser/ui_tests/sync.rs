@@ -103,14 +103,14 @@ impl FakeEngine {
     }
 }
 
-struct Machine {
-    test: BrowserTest,
+pub(super) struct Machine {
+    pub test: BrowserTest,
     engine: FakeEngine,
 }
 
 impl Machine {
     /// Each machine needs an app of its own.
-    fn new(cx: &mut TestAppContext, server: &Arc<FakeServer>, bookmarks: &[&str]) -> Self {
+    pub fn new(cx: &mut TestAppContext, server: &Arc<FakeServer>, bookmarks: &[&str]) -> Self {
         let mut test = BrowserTest::new(cx, &[A]);
         let server = server.clone();
         test.update(|_, _, cx| SyncClient::set_server_for_test(server, cx));
@@ -119,7 +119,7 @@ impl Machine {
         Self { test, engine }
     }
 
-    fn connect(&mut self, address: &str) {
+    pub fn connect(&mut self, address: &str) {
         self.test
             .update(|browser, window, cx| browser.show_sync(&super::super::ShowSync, window, cx));
         self.test.type_text(address);
@@ -127,13 +127,13 @@ impl Machine {
         self.engine.answer(&mut self.test);
     }
 
-    fn sync(&mut self) {
+    pub fn sync(&mut self) {
         self.test.update(|_, _, cx| SyncClient::start(cx));
         self.engine.answer(&mut self.test);
     }
 
     /// The button can be below the visible part of the dialog.
-    fn disconnect(&mut self) {
+    pub fn disconnect(&mut self) {
         let dialog = self.test.find("sync-dialog").expect("the dialog shows");
         self.test.scroll(dialog.center(), -2000.);
         self.test.click("sync-disconnect");
@@ -148,7 +148,7 @@ impl Machine {
         self.test.click("sync-delete-confirm");
     }
 
-    fn wait(&mut self, seconds: u64) {
+    pub fn wait(&mut self, seconds: u64) {
         self.test.wait(Duration::from_secs(seconds));
         self.engine.answer(&mut self.test);
     }
@@ -157,7 +157,7 @@ impl Machine {
         self.test.read(|_, cx| SyncClient::state(cx).clone())
     }
 
-    fn code(&mut self) -> Option<SyncCode> {
+    pub fn code(&mut self) -> Option<SyncCode> {
         self.test.read(|_, cx| SyncClient::code(cx).cloned())
     }
 
@@ -671,6 +671,8 @@ fn the_question_to_disconnect_offers_the_sync_code(cx: &mut TestAppContext) {
     let mut machine = Machine::new(cx, &server, &["a"]);
     machine.connect("sync.example.com");
     let code = machine.code().unwrap().to_string();
+    let dialog = machine.test.find("sync-dialog").unwrap();
+    machine.test.scroll(dialog.center(), -2000.);
     machine.test.click("sync-disconnect");
     assert!(machine.test.shows("sync-copy: Copy sync key"));
     machine.test.click("sync-copy");

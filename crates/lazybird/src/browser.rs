@@ -47,7 +47,7 @@ pub use windows::{Privacy, WindowContents};
 
 use std::{
     cell::{Cell, RefCell},
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     num::NonZeroU32,
     rc::Rc,
     sync::Arc,
@@ -243,13 +243,17 @@ struct OpenTab {
     group: Option<GroupId>,
 }
 
+fn site_of(url: &str) -> &str {
+    match url.split_once("://") {
+        Some((_, rest)) => rest.split(['/', '?', '#']).next().unwrap_or_default(),
+        None => url,
+    }
+}
+
 impl Tab {
     /// The host of the page, or the whole URL when it has none, as in `about:settings`.
     fn site(&self) -> &str {
-        match self.url.split_once("://") {
-            Some((_, rest)) => rest.split(['/', '?', '#']).next().unwrap_or_default(),
-            None => &self.url,
-        }
+        site_of(&self.url)
     }
 
     fn page_frame(&self) -> Option<PageFrame> {
@@ -405,6 +409,8 @@ pub struct Browser {
     tab_view: Option<tab_view::TabView>,
     /// The bounds of the tab view's button at the last paint.
     tab_view_button: Rc<Cell<Bounds<Pixels>>>,
+    /// The IDs of the machines whose tabs the tab view hides.
+    folded_machines: HashSet<String>,
     downloads: Entity<crate::downloads::Downloads>,
     downloads_panel: Option<downloads_panel::DownloadsPanel>,
     /// The bounds of the downloads button at the last paint. The downloads panel hangs from these bounds.
@@ -624,6 +630,7 @@ impl Browser {
             close_requests: Vec::new(),
             tab_view: None,
             tab_view_button: Rc::default(),
+            folded_machines: HashSet::new(),
             downloads,
             downloads_panel: None,
             downloads_button: Rc::default(),

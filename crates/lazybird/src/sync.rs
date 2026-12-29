@@ -1,10 +1,11 @@
-//! Syncs the bookmarks and the history with the user's other machines, through a Lazybird Sync server that the user
+//! Syncs the bookmarks, the history and the open tabs with the user's other machines, through a Lazybird Sync server that the user
 //! runs. The server gets only encrypted records: `code.rs` has the keys. It takes a push only from a machine that pulled
 //! every change before it, so all merging happens here.
 
 pub mod bookmarks;
 pub mod code;
 pub mod history;
+pub mod machines;
 pub mod server;
 
 use std::{
@@ -23,12 +24,14 @@ use crate::{
     engine::{Engine, EngineEvent},
     hub::Hub,
     profile::{load_json, profile_directory, save_json},
+    system_info::computer_name,
 };
 use bookmarks::SyncedBookmark;
 use code::{Address, SyncCode};
 use history::{HistoryRecord, Reconciliation, Removals, TimeRange, VisitedPage};
+use machines::{Machine, Machines, new_machine_id};
 use server::{
-    Account, BOOKMARKS, HISTORY, HttpServer, MAX_RECORDS, Record, ServerError, SyncServer,
+    Account, BOOKMARKS, HISTORY, HttpServer, MAX_RECORDS, Record, ServerError, SyncServer, TABS,
 };
 
 /// How often the browser asks for the changes of other machines.
@@ -56,6 +59,14 @@ struct SavedSync {
     bookmarks: Option<Vec<SyncedBookmark>>,
     #[serde(default)]
     removals: Removals,
+    #[serde(default = "new_machine_id")]
+    machine_id: String,
+    /// `None` uses the name that the machine has in its system.
+    #[serde(default)]
+    machine_name: Option<String>,
+    /// The tabs of all machines at the last sync, also of this one.
+    #[serde(default)]
+    machines: Machines,
     #[serde(default)]
     last_synced: Option<i64>,
     /// The pages in the synced history, if the last sync counted them.
@@ -71,6 +82,9 @@ impl SavedSync {
             history_since: 0,
             bookmarks: None,
             removals: Removals::default(),
+            machine_id: new_machine_id(),
+            machine_name: None,
+            machines: Machines::new(),
             last_synced: None,
             page_count: None,
         }
@@ -105,6 +119,8 @@ pub struct SyncClient {
     /// A test has none, and saves nothing.
     path: Option<PathBuf>,
     saved: Option<SavedSync>,
+    /// The name that the machine has in its system.
+    system_name: String,
     state: SyncState,
     /// The last sync failed. Unlike `state`, this stays while the next one runs, so that a warning does not blink.
     last_failed: bool,
@@ -142,6 +158,10 @@ impl SyncClient {
             server: Arc::new(HttpServer::new()),
             saved: path.as_deref().and_then(load_json),
             path,
+            system_name: persist
+                .then(computer_name)
+                .flatten()
+                .unwrap_or_else(|| "Unnamed Device".into()),
             state: SyncState::Idle,
             last_failed: false,
             server_unreachable: false,
@@ -205,6 +225,67 @@ impl SyncClient {
     /// How many pages of the history sync. `None` until a sync counts them, which it does while a dialog shows.
     pub fn page_count(cx: &App) -> Option<usize> {
         cx.global::<Self>().saved.as_ref()?.page_count
+    }
+
+    /// How many tabs of this machine sync. `None` before the first sync.
+    pub fn tab_count(cx: &App) -> Option<usize> {
+        let saved = cx.global::<Self>().saved.as_ref()?;
+        Some(saved.machines.get(&saved.machine_id)?.tabs.len())
+    }
+
+    /// The IDs and the tabs of the user's other machines, by name.
+    pub fn other_machines(cx: &App) -> Vec<(&str, &Machine)> {
+        let Some(saved) = &cx.global::<Self>().saved else {
+            return Vec::new();
+        };
+        let mut machines: Vec<_> = saved
+            .machines
+            .iter()
+            .filter(|(id, _)| **id != saved.machine_id)
+            .map(|(id, machine)| (id.as_str(), machine))
+            .collect();
+        machines.sort_by_key(|(_, machine)| machine.name.to_lowercase());
+        machines
+    }
+
+    /// What the other machines call this one.
+    pub fn machine_name(cx: &App) -> &str {
+        let this = cx.global::<Self>();
+        let chosen = this
+            .saved
+            .as_ref()
+            .and_then(|saved| saved.machine_name.as_ref());
+        chosen.unwrap_or(&this.system_name)
+    }
+
+    pub fn system_name(cx: &App) -> &str {
+        &cx.global::<Self>().system_name
+    }
+
+    /// An empty name gives the machine the name that it has in its system again.
+    pub fn rename_machine(name: &str, cx: &mut App) {
+        let this = cx.global_mut::<Self>();
+        let Some(saved) = &mut this.saved else {
+            return;
+        };
+        let name = name.trim();
+        let name = (!name.is_empty() && name != this.system_name).then(|| name.to_owned());
+        if saved.machine_name == name {
+            return;
+        }
+        saved.machine_name = name;
+        this.save();
+        Self::sync_soon(cx);
+    }
+
+    /// `None` while the windows open or close, when they do not have all of the user's tabs.
+    fn this_machine(cx: &App) -> Option<Machine> {
+        let windows = Hub::global(cx).open_windows(cx)?;
+        Some(Machine::new(
+            Self::machine_name(cx).to_owned(),
+            &windows,
+            now(),
+        ))
     }
 
     fn save(&self) {
@@ -314,7 +395,11 @@ impl SyncClient {
             cx.update(|cx| match connected {
                 Ok(code) => {
                     let this = cx.global_mut::<Self>();
-                    this.saved = Some(SavedSync::new(code));
+                    let machine_name = this.saved.take().and_then(|saved| saved.machine_name);
+                    this.saved = Some(SavedSync {
+                        machine_name,
+                        ..SavedSync::new(code)
+                    });
                     this.last_failed = false;
                     this.server_unreachable = false;
                     this.problem_was_seen = false;
@@ -344,8 +429,24 @@ impl SyncClient {
         }
     }
 
-    /// The server keeps the data for the other machines.
+    /// The server keeps the data for the other machines, except the tabs of this one.
     pub fn disconnect(cx: &mut App) {
+        let this = cx.global::<Self>();
+        if let Some(saved) = &this.saved {
+            let (server, code) = (this.server.clone(), saved.code.clone());
+            let machine = saved.machine_id.clone();
+            cx.background_spawn(async move {
+                // The other machines forget this one after some time if this fails.
+                if let Err(error) = remove_machine(&*server, &code, machine) {
+                    log::warn!("Unable to remove the tabs of this machine: {error}");
+                }
+            })
+            .detach();
+        }
+        Self::forget_connection(cx);
+    }
+
+    fn forget_connection(cx: &mut App) {
         let this = cx.global_mut::<Self>();
         this.saved = None;
         this.timer = None;
@@ -373,7 +474,7 @@ impl SyncClient {
                 .await;
             cx.update(|cx| match deleted {
                 // Without an account, another machine deleted the data already.
-                Ok(()) | Err(ServerError::NoAccount) => Self::disconnect(cx),
+                Ok(()) | Err(ServerError::NoAccount) => Self::forget_connection(cx),
                 Err(error) => Self::finish(Err(error), cx),
             });
         })
@@ -493,6 +594,8 @@ impl SyncClient {
                     let removals = std::mem::take(&mut saved.removals);
                     *saved = SavedSync {
                         removals,
+                        machine_id: std::mem::take(&mut saved.machine_id),
+                        machine_name: saved.machine_name.take(),
                         ..SavedSync::new(code.clone())
                     };
                 }
@@ -517,6 +620,17 @@ impl SyncClient {
         };
         let pushed_bookmarks = (remote != Some(&merged)).then(|| merged.clone());
 
+        let mut machines = saved.machines;
+        for (id, machine) in pulled.machines {
+            match machine {
+                Some(machine) => machines.insert(id, machine),
+                None => machines.remove(&id),
+            };
+        }
+        let this_machine = cx.update(|cx| Self::this_machine(cx));
+        let changed_machines =
+            machines::update(&mut machines, &saved.machine_id, this_machine, now());
+
         let oldest = pulled.oldest;
         let (cursor, mut changes) = cx
             .background_spawn({
@@ -540,6 +654,7 @@ impl SyncClient {
                         pulled.cursor,
                         history,
                         pushed_bookmarks,
+                        changed_machines,
                     )?;
                     Ok::<_, ServerError>((cursor, changes))
                 }
@@ -606,6 +721,7 @@ impl SyncClient {
             current.cursor = cursor;
             current.history_since = until;
             current.bookmarks = Some(merged);
+            current.machines = machines;
             current.removals.forget(&saved.removals);
             current.last_synced = Some(now());
             current.page_count = counts_pages.then_some(pages.len());
@@ -644,6 +760,8 @@ impl SyncClient {
 struct Pulled {
     history: HashMap<String, HistoryRecord>,
     bookmarks: Option<Vec<SyncedBookmark>>,
+    /// `None` for a machine that disconnected.
+    machines: HashMap<String, Option<Machine>>,
     cursor: i64,
     /// The server keeps no older history.
     oldest: i64,
@@ -661,6 +779,7 @@ fn pull(
     let mut pulled = Pulled {
         history: HashMap::new(),
         bookmarks: None,
+        machines: HashMap::new(),
         cursor: since,
         oldest: 0,
     };
@@ -692,6 +811,15 @@ fn pull(
                 pulled.bookmarks = Some(items);
                 continue;
             }
+            if collection == TABS {
+                match text.and_then(|text| Ok(serde_json::from_slice(&text)?)) {
+                    Ok(machine) => {
+                        pulled.machines.insert(id, machine);
+                    }
+                    Err(error) => log::warn!("Unable to read the tabs of a machine: {error}"),
+                }
+                continue;
+            }
             match text.and_then(|text| Ok(serde_json::from_slice(&text)?)) {
                 Ok(record) => {
                     pulled.history.insert(id, record);
@@ -706,6 +834,30 @@ fn pull(
     }
 }
 
+/// The server does not tell the other machines that a record was deleted. So the record says that the machine is gone.
+fn remove_machine(
+    server: &dyn SyncServer,
+    code: &SyncCode,
+    machine: String,
+) -> Result<(), ServerError> {
+    let account = account_of(code);
+    let data = code.keys().encrypt(&machine, b"null");
+    let record = Record {
+        collection: TABS.into(),
+        id: machine,
+        data: Some(data),
+    };
+    for _ in 0..MAX_ATTEMPTS {
+        // No other machine writes this record, so the changes that this skips do not matter.
+        let latest = server.pull(&account, i64::MAX)?.latest;
+        match server.push(&account, latest, std::slice::from_ref(&record)) {
+            Err(ServerError::Conflict) => {}
+            result => return result.map(drop),
+        }
+    }
+    Err(ServerError::Conflict)
+}
+
 fn push(
     server: &dyn SyncServer,
     code: &SyncCode,
@@ -713,6 +865,7 @@ fn push(
     mut cursor: i64,
     history: BTreeMap<String, Option<HistoryRecord>>,
     bookmarks: Option<Vec<SyncedBookmark>>,
+    machines: Vec<(String, Option<Machine>)>,
 ) -> Result<i64, ServerError> {
     let keys = code.keys();
     let encrypt = |collection: &str, id: String, json: serde_json::Result<Vec<u8>>| Record {
@@ -728,6 +881,14 @@ fn push(
         Some(record) => encrypt(HISTORY, id, serde_json::to_vec(&record)),
         None => Record {
             collection: HISTORY.into(),
+            id,
+            data: None,
+        },
+    }));
+    records.extend(machines.into_iter().map(|(id, machine)| match machine {
+        Some(machine) => encrypt(TABS, id, serde_json::to_vec(&machine)),
+        None => Record {
+            collection: TABS.into(),
             id,
             data: None,
         },

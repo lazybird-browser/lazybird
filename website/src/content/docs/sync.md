@@ -1,11 +1,11 @@
 ---
 title: Lazybird Sync
-description: Sync bookmarks and history between your Lazybird browsers with your own server.
+description: Sync bookmarks, history and open tabs between your Lazybird browsers with your own server.
 sidebar:
   hidden: true
 ---
 
-Lazybird Sync is a small service that be self-hosted to sync bookmarks and history in the Lazybird browser across multiple devices.
+Lazybird Sync is a small service that be self-hosted to sync bookmarks, history and open tabs in the Lazybird browser across multiple devices.
 
 The code is [on GitHub in the `lazybird-browser/lazybird-sync` repo](https://github.com/lazybird-browser/lazybird-sync).
 
@@ -47,6 +47,8 @@ To connect from other devices, put a reverse proxy such as [Caddy](https://caddy
 2. Enter the URL of the server, and click **Connect**
 3. Click **Copy sync key**, and save the key in a password manager
 4. On each other device, paste the sync key in place of the URL
+
+The open tabs of your other devices are in the tab view, under **Other Devices**. To change the name that a device has there, open **Lazybird Sync** on it.
 
 Each user connects with the URL of the server and gets a separate account tied to a sync key. The key is the only way to read the data.
 
@@ -96,6 +98,6 @@ The server can see:
 - When a device syncs and from which IP address
 - How many records it has
 - How large those records are
-- Which records are history and which are bookmarks
+- Which records are history, bookmarks or open tabs, and so how many devices sync
 
-The server **cannot** see URLs, titles or a user's sync key.
+The server **cannot** see URLs, titles, the names of the devices or a user's sync key.

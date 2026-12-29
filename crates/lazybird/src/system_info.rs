@@ -1,4 +1,4 @@
-//! What a bug report needs to know about the build and the computer, on one line.
+//! What a bug report needs to know about the build and the computer, on one line, and the name of the computer.
 
 use gpui::{App, Window};
 
@@ -37,23 +37,62 @@ fn short_commit(commit: &str) -> &str {
     commit.get(..10).unwrap_or(commit)
 }
 
+/// The name that the user gave the computer in its system.
+#[cfg(target_os = "macos")]
+pub fn computer_name() -> Option<String> {
+    use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+
+    // SAFETY: `localizedName` is a string, or nil when the computer has no name.
+    let name = unsafe {
+        let host: Retained<AnyObject> = msg_send![class!(NSHost), currentHost];
+        let name: Option<Retained<AnyObject>> = msg_send![&*host, localizedName];
+        text_of(&*name?)
+    };
+    name.filter(|name| !name.trim().is_empty())
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn computer_name() -> Option<String> {
+    let pretty_name = std::fs::read_to_string("/etc/machine-info")
+        .ok()
+        .and_then(|machine_info| value_of("PRETTY_HOSTNAME", &machine_info));
+    pretty_name.or_else(|| {
+        let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok()?;
+        let name = name.trim();
+        (!name.is_empty()).then(|| name.to_owned())
+    })
+}
+
+/// # Safety
+///
+/// `string` must be an `NSString`.
+#[cfg(target_os = "macos")]
+unsafe fn text_of(string: &objc2::runtime::AnyObject) -> Option<String> {
+    // SAFETY: The string outlives the copy that this makes of its characters.
+    unsafe {
+        let utf8: *const std::ffi::c_char = objc2::msg_send![string, UTF8String];
+        (!utf8.is_null()).then(|| {
+            std::ffi::CStr::from_ptr(utf8)
+                .to_string_lossy()
+                .into_owned()
+        })
+    }
+}
+
 #[cfg(target_os = "macos")]
 fn operating_system() -> String {
     use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
 
-    // SAFETY: The string outlives the copy that this makes of its characters.
+    // SAFETY: `operatingSystemVersionString` is a string.
     let version = unsafe {
         let process: Retained<AnyObject> = msg_send![class!(NSProcessInfo), processInfo];
         let version: Retained<AnyObject> = msg_send![&*process, operatingSystemVersionString];
-        let utf8: *const std::ffi::c_char = msg_send![&*version, UTF8String];
-        if utf8.is_null() {
-            return "macOS".to_owned();
-        }
-        std::ffi::CStr::from_ptr(utf8)
-            .to_string_lossy()
-            .into_owned()
+        text_of(&version)
     };
-    format!("macOS {}", version.trim_start_matches("Version "))
+    match version {
+        Some(version) => format!("macOS {}", version.trim_start_matches("Version ")),
+        None => "macOS".to_owned(),
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -61,29 +100,32 @@ fn operating_system() -> String {
     ["/etc/os-release", "/usr/lib/os-release"]
         .iter()
         .find_map(|path| std::fs::read_to_string(path).ok())
-        .and_then(|os_release| distribution_name(&os_release))
+        .and_then(|os_release| value_of("PRETTY_NAME", &os_release))
         .unwrap_or_else(|| "Linux".to_owned())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn distribution_name(os_release: &str) -> Option<String> {
-    let name = os_release
+fn value_of(name: &str, assignments: &str) -> Option<String> {
+    let value = assignments
         .lines()
-        .find_map(|line| line.strip_prefix("PRETTY_NAME="))?
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))?
         .trim_matches(['"', '\'']);
-    (!name.is_empty()).then(|| name.to_owned())
+    (!value.is_empty()).then(|| value.to_owned())
 }
 
 #[cfg(all(test, not(target_os = "macos")))]
 mod tests {
-    use super::distribution_name;
+    use super::value_of;
 
     #[test]
     fn the_distribution_has_its_name_and_version() {
         assert_eq!(
-            distribution_name("NAME=\"Fedora Linux\"\nPRETTY_NAME=\"Fedora Linux 45\"\n"),
+            value_of(
+                "PRETTY_NAME",
+                "NAME=\"Fedora Linux\"\nPRETTY_NAME=\"Fedora Linux 45\"\n"
+            ),
             Some("Fedora Linux 45".to_owned())
         );
-        assert_eq!(distribution_name("NAME=Fedora\n"), None);
+        assert_eq!(value_of("PRETTY_NAME", "NAME=Fedora\n"), None);
     }
 }

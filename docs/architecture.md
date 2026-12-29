@@ -79,9 +79,11 @@ the same Ladybird classes:
   `bridge.cmake` compiles it into the bridge. `bridge/Bookmarks.cpp` sends each change to the shell, where `bookmarks.rs`
   holds a copy to show, and answers Ladybird's about:bookmarks page, which also imports and exports them. What needs a
   window goes to `browser/bookmarks_page.rs`.
-- **Sync** of the bookmarks and the history (`sync.rs`), through a server that the user runs. The server is in its own
+- **Sync** of the bookmarks, the history and the open tabs (`sync.rs`), through a server that the user runs. The server is in its own
   repository, `lazybird-sync`. It gets only encrypted records, so the browser does all the merging:
-  `sync/bookmarks.rs` and `sync/history.rs` decide what wins. `sync/code.rs` derives the keys, and `sync/server.rs`
+  `sync/bookmarks.rs` and `sync/history.rs` decide what wins. Each machine has one record of its
+  open tabs (`sync/machines.rs`), which only it writes, and `browser/tab_view/other_devices.rs` lists those of the
+  others. `sync/code.rs` derives the keys, and `sync/server.rs`
   makes the requests. `bridge/Places.cpp` and `bridge/Bookmarks.cpp` report the changes and apply those of other
   machines. The dialog is `browser/sync_dialog.rs`.
 - **The screen of a crashed page**: `browser/crash_screen.rs`.
@@ -115,7 +117,7 @@ bookmarks (`config/Bookmarks.json`) and extensions there. Lazybird's own files a
 | -------------------------------- | ----------------------------------------------- |
 | `lazybird-session.json`          | The windows, tabs and groups, to restore        |
 | `lazybird-ui.json`               | The interface's own state, such as the themes   |
-| `lazybird-sync.json`             | The sync key, and the state of the last sync    |
+| `lazybird-sync.json`             | The sync key, and what the last sync left       |
 | `lazybird-themes/`               | Zed theme files and installed theme extensions  |
 | `data/lazybird-tab-histories.db` | The back and forward history of each tab        |
 | `data/lazybird-downloads.db`     | The downloads that ended                        |

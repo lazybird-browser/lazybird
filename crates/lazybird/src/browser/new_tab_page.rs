@@ -310,6 +310,7 @@ impl Browser {
         cx: &mut Context<Self>,
     ) {
         self.top_site_address_checked(address, page.as_ref(), window, cx);
+        self.synced_favicon_arrived(address, page.as_ref(), cx);
         let is_edited_site =
             |site: &EditedTopSite| without_fragment(&site.url) == without_fragment(address);
         if !self

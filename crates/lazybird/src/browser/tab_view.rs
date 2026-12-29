@@ -1,8 +1,12 @@
-//! The panel that lists the open tabs and searches them. It hangs from its button, beside the tabs.
+//! The panel that lists the open tabs, of this window or of other machines, and searches them. It hangs from its button,
+//! beside the tabs.
+
+mod other_devices;
 
 use gpui::{
-    Anchor, AnyElement, Context, Entity, FocusHandle, Focusable as _, MouseButton, Pixels,
-    ScrollHandle, Size, Subscription, Window, anchored, canvas, deferred, div, prelude::*, px,
+    Anchor, AnyElement, App, Context, Entity, FocusHandle, Focusable as _, MouseButton, Pixels,
+    ScrollHandle, SharedString, Size, Subscription, Window, anchored, canvas, deferred, div,
+    prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -16,7 +20,8 @@ use super::{
     sidebar::{TabIconLook, tab_icon},
     toolbar::{toolbar_button, tooltip},
 };
-use crate::{engine::TabId, theme::Theme};
+use crate::{engine::TabId, tab_groups::GroupColor, theme::Theme};
+use other_devices::{Favicons, SyncedTabId};
 
 const PANEL_WIDTH: f32 = 560.;
 const PANEL_MAX_HEIGHT: f32 = 560.;
@@ -30,20 +35,23 @@ const ROOM_FOR_BUTTON: f32 = 56.;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     OpenTabs,
+    OtherDevices,
 }
 
 impl Mode {
-    const ALL: [Self; 1] = [Self::OpenTabs];
+    const ALL: [Self; 2] = [Self::OpenTabs, Self::OtherDevices];
 
     fn label(self) -> &'static str {
         match self {
             Self::OpenTabs => "Open Tabs",
+            Self::OtherDevices => "Other Devices",
         }
     }
 
     fn selector(self) -> &'static str {
         match self {
             Self::OpenTabs => "tab-view-open-tabs",
+            Self::OtherDevices => "tab-view-other-devices",
         }
     }
 }
@@ -53,9 +61,88 @@ pub(super) struct TabView {
     query: Entity<InputState>,
     /// The tab that the user moved to with the keyboard, or the first match of the query.
     selected: Option<TabId>,
+    /// The same among the tabs of other machines.
+    selected_synced: Option<SyncedTabId>,
+    favicons: Favicons,
+    /// Has the keyboard while a message shows in place of the tabs of other machines.
+    message_focus: FocusHandle,
     scroll: ScrollHandle,
     window_size: Size<Pixels>,
     _subscription: Subscription,
+}
+
+fn search_words(query: &Entity<InputState>, cx: &App) -> Vec<String> {
+    let query = query.read(cx).value().to_lowercase();
+    query.split_whitespace().map(str::to_owned).collect()
+}
+
+/// Whether each word is in one of the texts.
+fn matches_query(words: &[String], texts: &[&str]) -> bool {
+    let searched = texts.join(" ").to_lowercase();
+    words.iter().all(|word| searched.contains(word))
+}
+
+fn group_mark(
+    id: gpui::ElementId,
+    selector: SharedString,
+    name: SharedString,
+    color: GroupColor,
+) -> AnyElement {
+    div()
+        .id(id)
+        .debug_selector(move || selector.to_string())
+        .flex_none()
+        .size(px(10.))
+        .rounded_xs()
+        .bg(color.hsla())
+        .tooltip(move |window, cx| {
+            gpui_component::tooltip::Tooltip::new(name.clone()).build(window, cx)
+        })
+        .into_any_element()
+}
+
+fn row_title(title: SharedString, is_active: bool, group_mark: Option<AnyElement>) -> gpui::Div {
+    div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .items_center()
+        .gap_2()
+        .child(
+            div()
+                .min_w_0()
+                .overflow_hidden()
+                .whitespace_nowrap()
+                .text_ellipsis()
+                .when(is_active, |this| {
+                    this.font_weight(gpui::FontWeight::SEMIBOLD)
+                })
+                .child(title),
+        )
+        .children(group_mark)
+}
+
+fn row_site(site: SharedString, theme: Theme) -> gpui::Div {
+    div()
+        .flex_none()
+        .max_w(px(MAX_SITE_WIDTH))
+        .overflow_hidden()
+        .whitespace_nowrap()
+        .text_ellipsis()
+        .text_size(px(12.))
+        .text_color(theme.muted_text)
+        .child(site)
+}
+
+fn pin_mark(theme: Theme) -> gpui::Div {
+    div()
+        .flex_none()
+        .size(px(20.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .text_color(theme.muted_text)
+        .child(Icon::new(IconName::Pin).size(px(12.)))
 }
 
 impl Browser {
@@ -77,21 +164,25 @@ impl Browser {
         let subscription = cx.subscribe_in(
             &query,
             window,
-            |this, query, event: &InputEvent, window, cx| match event {
-                InputEvent::Change => {
-                    let first_match = if query.read(cx).value().trim().is_empty() {
+            |this, query, event: &InputEvent, window, cx| match (event, this.tab_view_mode()) {
+                (InputEvent::Change, Some(Mode::OtherDevices)) => this.synced_search_changed(cx),
+                (InputEvent::PressEnter { .. }, Some(Mode::OtherDevices)) => {
+                    this.open_selected_synced_tab(window, cx)
+                }
+                (InputEvent::Change, _) => {
+                    let first_match = if search_words(query, cx).is_empty() {
                         None
                     } else {
                         this.tabs_in_view(cx).first().map(|tab| tab.id)
                     };
                     this.select_in_tab_view(first_match, cx);
                 }
-                InputEvent::PressEnter { .. } => {
+                (InputEvent::PressEnter { .. }, _) => {
                     if let Some(tab) = this.selected_in_tab_view(cx) {
                         this.go_to_tab_in_view(tab, window, cx);
                     }
                 }
-                InputEvent::Focus | InputEvent::Blur => {}
+                (InputEvent::Focus | InputEvent::Blur, _) => {}
             },
         );
         window.focus(&query.focus_handle(cx), cx);
@@ -103,11 +194,39 @@ impl Browser {
             mode: Mode::OpenTabs,
             query,
             selected: None,
+            selected_synced: None,
+            favicons: Favicons::new(),
+            message_focus: cx.focus_handle(),
             scroll: ScrollHandle::new(),
             window_size: window.viewport_size(),
             _subscription: subscription,
         });
         self.select_in_tab_view(None, cx);
+    }
+
+    fn tab_view_mode(&self) -> Option<Mode> {
+        self.tab_view.as_ref().map(|view| view.mode)
+    }
+
+    fn set_tab_view_mode(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = &mut self.tab_view else {
+            return;
+        };
+        if view.mode == mode {
+            return;
+        }
+        view.mode = mode;
+        // The query stays, and finds other tabs now.
+        match mode {
+            Mode::OpenTabs => self.select_in_tab_view(None, cx),
+            Mode::OtherDevices => {
+                view.scroll.set_offset(gpui::Point::default());
+                self.other_devices_shown(cx);
+                self.synced_search_changed(cx);
+            }
+        }
+        self.fit_tab_view_focus(window, cx);
+        cx.notify();
     }
 
     /// The panel closes whenever the keyboard goes to something else in the window.
@@ -139,20 +258,13 @@ impl Browser {
         let Some(view) = &self.tab_view else {
             return Vec::new();
         };
-        let query = view.query.read(cx).value().to_lowercase();
-        let words: Vec<&str> = query.split_whitespace().collect();
+        let words = search_words(&view.query, cx);
         self.tabs
             .iter()
             .filter(|tab| {
                 let group = tab.group.and_then(|id| self.group(id));
-                let searched = format!(
-                    "{} {} {}",
-                    self.shown_tab_title(tab),
-                    tab.url,
-                    group.map_or("", |group| &group.name)
-                )
-                .to_lowercase();
-                words.iter().all(|word| searched.contains(word))
+                let group = group.map_or("", |group| &group.name);
+                matches_query(&words, &[&self.shown_tab_title(tab), &tab.url, group])
             })
             .collect()
     }
@@ -184,6 +296,9 @@ impl Browser {
     }
 
     fn move_tab_view_selection(&mut self, offset: isize, cx: &mut Context<Self>) {
+        if self.tab_view_mode() == Some(Mode::OtherDevices) {
+            return self.move_synced_selection(offset, cx);
+        }
         let selected = self.selected_in_tab_view(cx);
         let tabs = self.tabs_in_view(cx);
         let Some(row) = tabs.iter().position(|tab| Some(tab.id) == selected) else {
@@ -237,6 +352,7 @@ impl Browser {
             );
         let contents = match view.mode {
             Mode::OpenTabs => self.render_open_tabs(view, theme, cx),
+            Mode::OtherDevices => self.render_other_devices(view, theme, cx),
         };
 
         let card = div()
@@ -314,7 +430,8 @@ impl Browser {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let count = match mode {
-            Mode::OpenTabs => self.tabs.len(),
+            Mode::OpenTabs => Some(self.tabs.len()),
+            Mode::OtherDevices => other_devices::count(cx),
         };
         div()
             .id(mode.selector())
@@ -334,12 +451,12 @@ impl Browser {
                     .font_weight(gpui::FontWeight::SEMIBOLD)
                     .child(mode.label()),
             )
-            .child(
+            .children(count.map(|count| {
                 div()
                     .text_size(px(12.))
                     .text_color(theme.muted_text)
-                    .child(count.to_string()),
-            )
+                    .child(count.to_string())
+            }))
             .when(is_shown, |this| {
                 this.child(
                     div()
@@ -352,12 +469,9 @@ impl Browser {
                         .bg(theme.accent),
                 )
             })
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if let Some(view) = &mut this.tab_view {
-                    view.mode = mode;
-                    cx.notify();
-                }
-            }))
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.set_tab_view_mode(mode, window, cx)),
+            )
             .into_any_element()
     }
 
@@ -366,15 +480,24 @@ impl Browser {
         view: &TabView,
         theme: Theme,
         cx: &mut Context<Self>,
-    ) -> [AnyElement; 2] {
+    ) -> Vec<AnyElement> {
         let selected = self.selected_in_tab_view(cx);
         let rows: Vec<AnyElement> = self
             .tabs_in_view(cx)
             .into_iter()
             .map(|tab| self.render_tab_view_row(tab, selected == Some(tab.id), theme, cx))
             .collect();
+        self.render_searched_list(view, rows, theme)
+    }
+
+    fn render_searched_list(
+        &self,
+        view: &TabView,
+        rows: Vec<AnyElement>,
+        theme: Theme,
+    ) -> Vec<AnyElement> {
         let has_no_match = rows.is_empty();
-        [
+        vec![
             div()
                 .flex_none()
                 .mx_2()
@@ -428,49 +551,22 @@ impl Browser {
         };
         let group = tab.group.and_then(|group| self.group(group));
 
-        let title = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap_2()
-            .child(
-                div()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .when(self.active_tab == Some(id), |this| {
-                        this.font_weight(gpui::FontWeight::SEMIBOLD)
-                    })
-                    .child(self.shown_tab_title(tab)),
+        let group = group.map(|group| {
+            group_mark(
+                ("tab-view-group", id).into(),
+                format!("tab-view-group-{id}").into(),
+                group.display_name(),
+                group.color,
             )
-            .when_some(group, |this, group| {
-                let name = group.display_name();
-                this.child(
-                    div()
-                        .id(("tab-view-group", id))
-                        .debug_selector(move || format!("tab-view-group-{id}"))
-                        .flex_none()
-                        .size(px(10.))
-                        .rounded_xs()
-                        .bg(group.color.hsla())
-                        .tooltip(move |window, cx| {
-                            gpui_component::tooltip::Tooltip::new(name.clone()).build(window, cx)
-                        }),
-                )
-            });
+        });
+        let title = row_title(
+            self.shown_tab_title(tab),
+            self.active_tab == Some(id),
+            group,
+        );
 
         let end = if pinned {
-            div()
-                .flex_none()
-                .size(px(20.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.muted_text)
-                .child(Icon::new(IconName::Pin).size(px(12.)))
-                .into_any_element()
+            pin_mark(theme).into_any_element()
         } else {
             div()
                 .id(("tab-view-close", id))
@@ -513,17 +609,7 @@ impl Browser {
             .child(tab_icon(tab.favicon.clone(), TabIconLook::of(tab), theme))
             .child(title)
             .children(self.render_tab_indicators(tab, theme, cx))
-            .child(
-                div()
-                    .flex_none()
-                    .max_w(px(MAX_SITE_WIDTH))
-                    .overflow_hidden()
-                    .whitespace_nowrap()
-                    .text_ellipsis()
-                    .text_size(px(12.))
-                    .text_color(theme.muted_text)
-                    .child(site),
-            )
+            .child(row_site(site.into(), theme))
             .child(end)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();

@@ -750,6 +750,22 @@ impl Hub {
         self.quitting
     }
 
+    /// `None` while a window opens, or after the last one closed. A private window is left out.
+    pub fn open_windows(&self, cx: &App) -> Option<Vec<SessionWindow>> {
+        if self.quitting || self.windows.is_empty() {
+            return None;
+        }
+        let mut windows = Vec::new();
+        for window in &self.windows {
+            let browser = window.handle.read(cx).ok()?;
+            if browser.is_starting() {
+                return None;
+            }
+            windows.extend(browser.session_window());
+        }
+        Some(windows)
+    }
+
     /// When `now` is `false`, the save runs in the background. The hub does not save a session with no windows. So the
     /// last window to close stays in the saved session, and it opens again with the browser.
     fn save_session(now: bool, cx: &mut App) {

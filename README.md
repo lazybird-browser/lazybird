@@ -120,9 +120,9 @@ New tab page opacity can be controlled in its settings (bottom-right)
 
 ![The new tab page with the time, the date and four frequently visited sites](./website/src/assets/screenshots/new-tab.png)
 
-### Bookmark and history sync
+### Bookmark, history and tab sync
 
-Sync bookmarks and history between your machines with [your own server](https://github.com/lazybird-browser/lazybird-sync). Your data is encrypted before it reaches the server.
+Sync bookmarks and history, and see the tabs that are open on your other devices, with [your own server](https://github.com/lazybird-browser/lazybird-sync). Your data is encrypted before it reaches the server.
 
 ![The Lazybird Sync window, showing the server, 130 bookmarks and 1,309 history items syncing, and a button to copy the sync key](./website/src/assets/screenshots/sync.png)
 
@@ -179,6 +179,7 @@ To install an extension from a file, open Lazybird's extensions page and click "
 - Vertical tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
 - Tab view with search
+- Tabs from other devices
 - Built-in content blocking
   - You probably don't need ublock!
 - Built-in search engines
