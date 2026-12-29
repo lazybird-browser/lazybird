@@ -190,3 +190,58 @@ fn files_dropped_on_the_new_tab_page_open_in_tabs(cx: &mut TestAppContext) {
         "the engine has no page to drag the files over"
     );
 }
+
+/// Drops two files at the center of the element, and checks that they open in new tabs after the open ones.
+fn assert_dropped_files_open_in_new_tabs(test: &mut BrowserTest, dropped_on: &str) {
+    let before = test.tabs();
+    let position = test
+        .find(dropped_on)
+        .unwrap_or_else(|| panic!("{dropped_on} shows"))
+        .center();
+    test.commands();
+
+    test.drag_files(
+        &["/tmp/a.txt", "/tmp/b.png"],
+        &[position],
+        FileDragEnd::Drop,
+    );
+
+    let commands = test.commands();
+    let opened: Vec<_> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::CreateTab {
+                tab, text, active, ..
+            } => Some((*tab, text.as_str(), *active)),
+            _ => None,
+        })
+        .collect();
+    let [(a, "/tmp/a.txt", true), (b, "/tmp/b.png", false)] = opened[..] else {
+        panic!("dropped on {dropped_on}, both files open in new tabs: {opened:?}");
+    };
+    assert_eq!(test.tabs(), [before, vec![a, b]].concat());
+    assert_eq!(test.active_tab(), a, "the first file shows");
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::Load { .. } | Command::FileDrag { .. })),
+        "no open page changes or gets the files"
+    );
+}
+
+#[gpui::test]
+fn files_dropped_on_the_sidebar_open_in_new_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.example", "https://b.example"]);
+    let first = test.tabs()[0];
+    assert_dropped_files_open_in_new_tabs(&mut test, &format!("tab-{first}"));
+    assert_dropped_files_open_in_new_tabs(&mut test, "sidebar-end");
+}
+
+#[gpui::test]
+fn files_dropped_on_the_tab_strip_open_in_new_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.example", "https://b.example"]);
+    test.change_tab_settings(|settings| settings.vertical_tabs = false);
+    let first = test.tabs()[0];
+    assert_dropped_files_open_in_new_tabs(&mut test, &format!("strip-tab-{first}"));
+    assert_dropped_files_open_in_new_tabs(&mut test, "strip-new-tab");
+}

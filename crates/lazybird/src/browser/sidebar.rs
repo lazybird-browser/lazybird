@@ -4,8 +4,9 @@ use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
 
 use gpui::{
     Anchor, Animation, AnimationExt as _, AnyElement, App, Context, Div, DragMoveEvent, Empty,
-    Entity, MouseButton, MouseMoveEvent, PathBuilder, Pixels, Point, RenderImage, SharedString,
-    Size, Task, Window, canvas, div, ease_out_quint, img, point, prelude::*, px, size,
+    Entity, ExternalPaths, MouseButton, MouseMoveEvent, PathBuilder, Pixels, Point, RenderImage,
+    SharedString, Size, Task, Window, canvas, div, ease_out_quint, img, point, prelude::*, px,
+    size,
 };
 use gpui_kit_assets::IconName;
 
@@ -334,7 +335,11 @@ impl Browser {
             .p_2()
             .flex()
             .flex_col()
-            .gap_0p5();
+            .gap_0p5()
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                this.open_files_dropped_on_tab_bar(files, window, cx)
+            }));
 
         let pinned: Vec<&Tab> = self.tabs.iter().filter(|tab| tab.pinned).collect();
         if !pinned.is_empty() {

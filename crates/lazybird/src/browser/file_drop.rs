@@ -1,6 +1,7 @@
 //! Files dragged from outside the browser go to the page under the pointer, which reads them when they enter it. GPUI
 //! turns the system's drag into moves and a release of the primary button, which reach GPUI's elements also over the
-//! page's native view. The new tab page isn't a page of the engine's, so it opens the files dropped on it.
+//! page's native view. The new tab page isn't a page of the engine's, so it opens the files dropped on it. The tab bar opens
+//! them in new tabs.
 
 use gpui::{
     Bounds, DispatchPhase, Div, DragMoveEvent, ExternalPaths, FileDropEvent, MouseUpEvent, Pixels,
@@ -97,6 +98,21 @@ impl Browser {
                 after = opened;
             }
         }
+    }
+
+    /// The first file shows, as when another application opens the files. No tab loses its page to a file.
+    pub(super) fn open_files_dropped_on_tab_bar(
+        &mut self,
+        files: &ExternalPaths,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let files: Vec<String> = files
+            .paths()
+            .iter()
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect();
+        self.open_urls(&files, window, cx);
     }
 
     /// Every page in the window hears each move, also when the pointer is over another page.

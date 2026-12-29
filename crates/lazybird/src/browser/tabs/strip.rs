@@ -1,4 +1,4 @@
-use gpui::{AnyElement, Context, MouseButton, SharedString, div, prelude::*, px};
+use gpui::{AnyElement, Context, ExternalPaths, MouseButton, SharedString, div, prelude::*, px};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
@@ -150,6 +150,10 @@ impl Browser {
             .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
             .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| {
                 this.drop_tab_at_end(dragged.tab, cx)
+            }))
+            .drag_over::<ExternalPaths>(move |style, _, _, _| style.bg(theme.hover.opacity(0.5)))
+            .on_drop(cx.listener(|this, files: &ExternalPaths, window, cx| {
+                this.open_files_dropped_on_tab_bar(files, window, cx)
             }))
             .relative()
             .child(tabs)
