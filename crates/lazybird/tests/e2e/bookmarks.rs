@@ -208,7 +208,7 @@ fn a_page_dragged_to_the_bar_becomes_a_bookmark_where_it_is_dropped() {
     });
 
     // The button at the start of the address, after the buttons of the toolbar.
-    let button = (252., 21.5);
+    let button = (220., 21.5);
     browser.mouse("move", button, json!({}));
     browser.mouse("down", button, json!({}));
     browser.mouse("drag", (button.0 + 10., button.1), json!({}));
