@@ -33,3 +33,16 @@ printf '{"op":"screenshot","path":"/tmp/window.png"}\n' | nc -U /tmp/lazybird.so
 ```
 
 The doc comment at the top of `crates/lazybird/src/browser/automation.rs` lists the requests.
+
+## Measuring copied frames
+
+`LAZYBIRD_FRAME_TIMES=1` logs how many copied frames a page shows a second and how long each stage of a
+frame takes, every five seconds while the page changes. The doc comment of
+`crates/lazybird/src/frame_times.rs` says what the stages are. Measure a release build, as people
+run it:
+
+```sh
+LAZYBIRD_FRAME_TIMES=1 cargo run --release
+```
+
+On macOS, add `LAZYBIRD_COPY_FRAMES=1`: the remote layers have no copied frames.

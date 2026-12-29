@@ -12,6 +12,7 @@ use ladybird_sys as sys;
 
 use crate::{
     engine::{DeviceSize, Engine, Pane, TabId},
+    frame_times,
     resize_sync::ResizeSync,
 };
 
@@ -147,7 +148,7 @@ pub fn page(
     let PageContents { frame, background } = contents;
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |bounds, hitbox, window, _| {
+        move |bounds, hitbox, window, cx| {
             let scale_factor = window.scale_factor();
             match sizing {
                 PageSizing::FillsElement => {
@@ -172,6 +173,7 @@ pub fn page(
                         px(image_size.height.0 as f32 / frame.scale_factor),
                     ),
                 );
+                let paint_started = frame_times::now();
                 if let Err(error) = window.paint_image(
                     bounds,
                     image_bounds,
@@ -182,6 +184,7 @@ pub fn page(
                 ) {
                     log::error!("Unable to paint the page: {error:#}");
                 }
+                frame_times::painted(tab, paint_started, cx);
             }
 
             window.set_cursor_style(cursor, &hitbox);

@@ -3,6 +3,7 @@ mod browser;
 mod downloads;
 mod engine;
 mod favicon;
+mod frame_times;
 mod hub;
 mod key_bindings;
 mod menu_bar;

@@ -109,6 +109,7 @@ release uses none of them, so that nothing an earlier build left behind can end 
 | ----------------------------- | ---------------------------------------------------------------- |
 | `LAZYBIRD_PROFILE_DIR`        | Uses this profile instead of the default one                     |
 | `LAZYBIRD_COPY_FRAMES=1`      | Paints copies of the pages' frames instead of the remote layers  |
+| `LAZYBIRD_FRAME_TIMES=1`      | Logs how long copied frames take to show (see testing)           |
 | `LAZYBIRD_LADYBIRD_ARGS`      | More options for the engine, as in `--devtools`; not in release builds |
 | `LAZYBIRD_LADYBIRD_BUILD_DIR` | The Ladybird build to link, as `third_party/ladybird/Build/debug`|
 | `LAZYBIRD_LADYBIRD_PRESET`    | The preset that `mise run ladybird` builds by default            |

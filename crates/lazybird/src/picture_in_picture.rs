@@ -321,6 +321,7 @@ impl PictureInPicture {
                 let Some(image) = render_image(frame) else {
                     return;
                 };
+                crate::frame_times::accepted_by_window(tab);
                 // Each frame is a separate texture. So drop the old texture when the next frame replaces it.
                 if let Some((previous, _)) = self.frame.replace((image, scale_factor)) {
                     cx.drop_image(previous, Some(window));

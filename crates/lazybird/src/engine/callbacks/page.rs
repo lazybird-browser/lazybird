@@ -1,4 +1,5 @@
 use super::*;
+use crate::frame_times;
 
 pub(super) unsafe extern "C" fn on_pointer_lock_changed(
     context: *mut c_void,
@@ -377,6 +378,7 @@ pub(super) unsafe extern "C" fn on_frame(
     if width == 0 || height == 0 || bgra.is_null() {
         return;
     }
+    let copy_started = frame_times::now();
     // SAFETY: The engine calls back with its context and a frame of `height` rows, `stride` bytes apart.
     let (shared, bgra) = unsafe {
         (
@@ -392,7 +394,11 @@ pub(super) unsafe extern "C" fn on_frame(
     };
     // Send `FrameReady` only for an empty slot. For a full slot, the engine already sent it, and the shell did not take
     // the frame yet.
-    if shared.frames.lock().insert(tab, frame).is_none() {
+    let mut frames = shared.frames.lock();
+    frame_times::copied(tab, width, height, copy_started);
+    let slot_was_empty = frames.insert(tab, frame).is_none();
+    drop(frames);
+    if slot_was_empty {
         shared.send(EngineEvent::FrameReady(tab));
     }
 }

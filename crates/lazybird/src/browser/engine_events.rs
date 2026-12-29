@@ -213,6 +213,7 @@ impl Browser {
                 let Some(image) = render_image(frame) else {
                     return;
                 };
+                crate::frame_times::accepted_by_window(tab);
                 let previous = if self.extension_popup_tab() == Some(tab) {
                     self.extension_buttons
                         .popup_frame
