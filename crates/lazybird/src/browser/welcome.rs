@@ -140,7 +140,7 @@ impl Browser {
     }
 
     /// The window shows the settings before the engine sends them back.
-    fn change_tab_settings(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
+    pub(super) fn change_tab_settings(&mut self, settings: TabSettings, cx: &mut Context<Self>) {
         if settings == self.tab_settings {
             return;
         }

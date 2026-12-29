@@ -1,5 +1,5 @@
-//! On macOS, what the picture-in-picture window and the ghost of a dragged tab need of AppKit that GPUI's window
-//! options lack.
+//! On macOS, what the picture-in-picture window, the ghost of a dragged tab and a browser window that stays on top need
+//! of AppKit that GPUI's window options lack.
 
 use gpui::{Size, Window};
 use objc2::{msg_send, runtime::AnyObject};
@@ -8,6 +8,10 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 // NSWindowStyleMask
 const STYLE_RESIZABLE: usize = 1 << 3;
+
+// NSWindowLevel
+const LEVEL_NORMAL: isize = 0;
+const LEVEL_FLOATING: isize = 3;
 
 // NSWindowButton
 const WINDOW_BUTTONS: [isize; 3] = [0, 1, 2];
@@ -40,6 +44,24 @@ pub fn set_up(window: &Window) {
                 let _: () = msg_send![button, setHidden: true];
             }
         }
+    }
+}
+
+pub const CAN_STAY_ON_TOP: bool = true;
+
+/// The window stays above the normal windows of every application.
+pub fn set_always_on_top(window: &Window, always_on_top: bool) {
+    let Some(native_window) = native_window(window) else {
+        return;
+    };
+    let level = if always_on_top {
+        LEVEL_FLOATING
+    } else {
+        LEVEL_NORMAL
+    };
+    // SAFETY: `native_window` is the window's live NSWindow, on the main thread.
+    unsafe {
+        let _: () = msg_send![native_window, setLevel: level];
     }
 }
 

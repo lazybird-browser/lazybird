@@ -1,6 +1,7 @@
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px};
 
-use super::BrowserTest;
+use super::{super::page_popups::Entry, BrowserTest};
+use crate::engine::Command;
 
 impl BrowserTest {
     /// The settings put the tabs in a strip at the top of the window.
@@ -117,12 +118,94 @@ fn no_closed_tab_can_reopen_before_one_closes(cx: &mut TestAppContext) {
     let strip = test.find("tab-strip").unwrap();
     test.right_click_at(point(strip.right() - px(6.), strip.center().y));
     assert_eq!(
-        test.menu_items(),
+        test.menu_items()[..2],
         [
             ("New Tab".to_owned(), true),
             ("Reopen Closed Tab".to_owned(), false),
         ]
     );
+}
+
+/// The checked items of the open menu, with those of its submenus.
+fn checked_items(test: &mut BrowserTest) -> Vec<String> {
+    fn collect(entries: &[Entry], checked_labels: &mut Vec<String>) {
+        for entry in entries {
+            match entry {
+                Entry::Item {
+                    label,
+                    checked: true,
+                    ..
+                } => checked_labels.push(label.to_string()),
+                Entry::Submenu { entries, .. } => collect(entries, checked_labels),
+                _ => {}
+            }
+        }
+    }
+    test.read(|browser, _| {
+        let mut checked_labels = Vec::new();
+        if let Some(popup) = &browser.page_popup {
+            collect(&popup.entries(), &mut checked_labels);
+        }
+        checked_labels
+    })
+}
+
+fn open_tab_list_menu(test: &mut BrowserTest) {
+    let selector = if test.shows("tab-strip") {
+        "tab-strip"
+    } else {
+        "sidebar-end"
+    };
+    let place = test.find(selector).unwrap();
+    test.right_click_at(point(place.right() - px(6.), place.center().y));
+}
+
+#[gpui::test]
+fn the_menu_beside_the_tabs_changes_their_layout(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::with_tab_strip(cx, &THREE);
+    let mut before = "Along the Top";
+    // Each choice gives whether the tabs are vertical, whether everything is in the sidebar, and whether the sidebar is
+    // on the right. The last two layouts keep the side that the user chose before.
+    for (label, expected) in [
+        ("Down the Left Side", (true, false, false)),
+        ("Down the Right Side", (true, false, true)),
+        ("In the Sidebar", (true, true, true)),
+        ("Along the Top", (false, false, true)),
+    ] {
+        open_tab_list_menu(&mut test);
+        assert_eq!(checked_items(&mut test), [before]);
+        test.commands();
+        test.choose_menu_item(&format!("Tab Layout > {label}"));
+        let commands = test.commands();
+        assert!(
+            matches!(&commands[..], [Command::SetTabSettings(settings), ..]
+                if (
+                    settings.vertical_tabs,
+                    settings.everything_in_sidebar,
+                    settings.vertical_tabs_on_right,
+                ) == expected),
+            "{label}: {commands:?}"
+        );
+        before = label;
+    }
+    open_tab_list_menu(&mut test);
+    assert_eq!(checked_items(&mut test), [before]);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn the_menu_beside_the_tabs_keeps_the_window_on_top(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::with_tab_strip(cx, &THREE);
+    for expected in [
+        &["Always on Top", "Along the Top"][..],
+        &["Along the Top"][..],
+    ] {
+        open_tab_list_menu(&mut test);
+        test.choose_menu_item("Always on Top");
+        open_tab_list_menu(&mut test);
+        assert_eq!(checked_items(&mut test), expected);
+        test.update(|browser, _, cx| browser.close_page_popup(cx));
+    }
 }
 
 #[gpui::test]

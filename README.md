@@ -192,6 +192,7 @@ To install an extension from a file, open Lazybird's extensions page and click "
 - Screen sharing
 - Automatic updates
 - macOS-only features, for now:
+  - Always on top
   - Look Up definitions
   - Pointer lock (i.e. when playing games)
   - Spellcheck

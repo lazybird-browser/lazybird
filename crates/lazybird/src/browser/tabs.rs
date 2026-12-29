@@ -18,11 +18,12 @@ use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, Reload, Tab,
+    Browser, Reload, Tab, TabLayout,
     page_popups::{Entry, Handler},
 };
 use crate::{
-    engine::{ExtensionMenuOwner, TabId, UnloadCheck},
+    engine::{ExtensionMenuOwner, TabId, TabSettings, UnloadCheck},
+    floating_window,
     theme::Theme,
 };
 
@@ -68,10 +69,10 @@ impl Browser {
         self.tabs.iter().take_while(|tab| tab.pinned).count()
     }
 
-    /// The menu of the empty place beside the tabs.
+    /// The menu of the empty place beside the tabs, with the items of Ladybird's.
     pub(super) fn show_tab_list_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let browser = cx.entity().downgrade();
-        let entries = vec![
+        let mut entries = vec![
             Entry::item(
                 "New Tab",
                 on_browser(&browser, |this, window, cx| this.open_tab("", window, cx)),
@@ -85,8 +86,61 @@ impl Browser {
             )
             .shortcut(super::ReopenClosedTab)
             .enabled(crate::hub::Hub::has_closed(cx)),
+            Entry::Separator,
         ];
+        if floating_window::CAN_STAY_ON_TOP {
+            entries.extend([
+                Entry::item(
+                    "Always on Top",
+                    on_browser(&browser, |this, window, _| {
+                        this.always_on_top = !this.always_on_top;
+                        floating_window::set_always_on_top(window, this.always_on_top);
+                    }),
+                )
+                .checked(self.always_on_top),
+                Entry::Separator,
+            ]);
+        }
+        entries.push(Entry::submenu(
+            "Tab Layout",
+            self.tab_layout_entries(&browser),
+        ));
         self.show_chrome_menu(entries, window, cx);
+    }
+
+    fn tab_layout_entries(&self, browser: &WeakEntity<Browser>) -> Vec<Entry> {
+        let current = (self.tab_layout(), self.sidebar_on_right());
+        [
+            ("Along the Top", TabLayout::Horizontal, false),
+            ("Down the Left Side", TabLayout::Vertical, false),
+            ("Down the Right Side", TabLayout::Vertical, true),
+            ("In the Sidebar", TabLayout::Sidebar, false),
+        ]
+        .into_iter()
+        .map(|(label, layout, on_right)| {
+            Entry::item(
+                label,
+                on_browser(browser, move |this, _, cx| {
+                    let settings = this.tab_settings;
+                    this.change_tab_settings(
+                        TabSettings {
+                            vertical_tabs: layout != TabLayout::Horizontal,
+                            everything_in_sidebar: layout == TabLayout::Sidebar,
+                            // The other layouts keep the side for when the tabs go back to one.
+                            vertical_tabs_on_right: if layout == TabLayout::Vertical {
+                                on_right
+                            } else {
+                                settings.vertical_tabs_on_right
+                            },
+                            ..settings
+                        },
+                        cx,
+                    )
+                }),
+            )
+            .checked(current == (layout, on_right))
+        })
+        .collect()
     }
 
     pub(super) fn show_tab_menu(

@@ -345,6 +345,7 @@ pub struct Browser {
     appearance_settings: AppearanceSettings,
     /// The settings also keep the sidebar's width and whether the sidebar is open.
     tab_settings: TabSettings,
+    always_on_top: bool,
     system_accent: gpui::Hsla,
     /// The settings that the welcome screen shows, while it shows.
     welcome: Option<crate::engine::WelcomeSettings>,
@@ -583,6 +584,7 @@ impl Browser {
                 vertical_tabs_width: saved_sidebar_width.map(|width| width as u32),
                 ..Default::default()
             },
+            always_on_top: false,
             system_accent: system_accent_color(),
             welcome: None,
             welcome_focus: cx.focus_handle(),
