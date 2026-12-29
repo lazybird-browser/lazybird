@@ -35,6 +35,8 @@ pub enum ServerError {
     SignupsClosed,
     /// Another machine pushed since the last pull.
     Conflict,
+    /// No answer came from the server, or a proxy in front of it says so.
+    Unreachable(String),
     Failed(String),
 }
 
@@ -46,7 +48,7 @@ impl fmt::Display for ServerError {
                 "This server accepts no new accounts. Paste the sync code of a machine that is connected."
             }
             Self::Conflict => "Other machines are syncing now. Lazybird tries again soon.",
-            Self::Failed(message) => message,
+            Self::Unreachable(message) | Self::Failed(message) => message,
         })
     }
 }
@@ -101,10 +103,9 @@ impl HttpServer {
             .header("Content-Type", "application/json")
             .body(body)
             .map_err(|_| failed("This is not the URL of a server.".into()))?;
-        let mut response = self
-            .agent
-            .run(request)
-            .map_err(|error| failed(format!("Unable to reach the server: {error}")))?;
+        let mut response = self.agent.run(request).map_err(|error| {
+            ServerError::Unreachable(format!("Unable to reach the server: {error}"))
+        })?;
         match response.status().as_u16() {
             200..=299 => response
                 .body_mut()
@@ -116,6 +117,9 @@ impl HttpServer {
             403 => Err(ServerError::SignupsClosed),
             409 => Err(ServerError::Conflict),
             404 => Err(failed("There is no Lazybird Sync at this URL.".into())),
+            status @ 502..=504 => Err(ServerError::Unreachable(format!(
+                "Unable to reach the server: its proxy answered with the error {status}."
+            ))),
             status => Err(failed(format!(
                 "The server answered with the error {status}."
             ))),
@@ -189,7 +193,7 @@ pub mod test_support {
             f: impl FnOnce(&mut Stored) -> Result<T, ServerError>,
         ) -> Result<T, ServerError> {
             if *self.offline.lock() {
-                return Err(ServerError::Failed("offline".into()));
+                return Err(ServerError::Unreachable("offline".into()));
             }
             f(self
                 .accounts

@@ -372,14 +372,31 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, AnyElement) {
+        // After another failure, the server can still delete the data.
+        let unreachable = SyncClient::server_is_unreachable(cx);
         let delete = button("sync-delete")
             .debug_selector(|| "sync-delete".into())
             .label("Delete sync data")
             .danger()
             .outline()
+            .disabled(unreachable)
+            .when(unreachable, |this| this.cursor_default())
             .on_click(
                 cx.listener(|this, _, _, cx| this.ask_about_sync(Some(Question::Delete), cx)),
             );
+        let delete = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap_1()
+            .child(delete)
+            .when(unreachable, |this| {
+                this.child(
+                    paragraph("Server currently unreachable. Try again later.", theme)
+                        .debug_selector(|| "sync-delete-unreachable".into())
+                        .italic(),
+                )
+            });
         let disconnect = button("sync-disconnect")
             .debug_selector(|| "sync-disconnect".into())
             .label("Disconnect from server")

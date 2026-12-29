@@ -264,6 +264,7 @@ fn deleted_data_stays_deleted_until_the_user_connects_again(
     assert_eq!(first.code(), Some(old.clone()));
 
     *server.offline.lock() = false;
+    first.sync();
     first.delete_data();
     assert!(first.test.shows("sync-address"));
     assert_eq!((first.code(), server.account_count()), (None, 0));
@@ -447,6 +448,32 @@ fn the_dialog_shows_whether_the_server_answers(cx: &mut TestAppContext) {
     assert!(machine.test.shows("sync-connected"));
     machine.test.click("sync-close");
     assert!(!machine.test.shows("sync-dialog"));
+}
+
+#[gpui::test]
+fn the_data_cannot_be_deleted_while_the_server_is_unreachable(cx: &mut TestAppContext) {
+    let server = Arc::new(FakeServer::default());
+    let mut machine = Machine::new(cx, &server, &["a"]);
+    machine.connect("sync.example.com");
+    assert!(!machine.test.shows("sync-delete-unreachable"));
+
+    *server.offline.lock() = true;
+    machine.sync();
+    let dialog = machine.test.find("sync-dialog").unwrap();
+    machine.test.scroll(dialog.center(), -2000.);
+    assert!(machine.test.shows("sync-delete-unreachable"));
+    machine.test.click("sync-delete");
+    assert!(!machine.test.shows("sync-delete-confirm"));
+
+    // The button does not blink while the next sync runs.
+    *server.offline.lock() = false;
+    machine.test.update(|_, _, cx| SyncClient::start(cx));
+    assert_eq!(machine.state(), SyncState::Busy);
+    assert!(machine.test.shows("sync-delete-unreachable"));
+    machine.engine.answer(&mut machine.test);
+    assert!(!machine.test.shows("sync-delete-unreachable"));
+    machine.delete_data();
+    assert_eq!((machine.code(), server.account_count()), (None, 0));
 }
 
 #[gpui::test]

@@ -108,6 +108,8 @@ pub struct SyncClient {
     state: SyncState,
     /// The last sync failed. Unlike `state`, this stays while the next one runs, so that a warning does not blink.
     last_failed: bool,
+    /// The last sync failed because the server did not answer. It stays while the next one runs, as `last_failed` does.
+    server_unreachable: bool,
     /// The user looked at the dialog since the syncs began to fail.
     problem_was_seen: bool,
     engine_is_ready: bool,
@@ -142,6 +144,7 @@ impl SyncClient {
             path,
             state: SyncState::Idle,
             last_failed: false,
+            server_unreachable: false,
             problem_was_seen: false,
             engine_is_ready: false,
             bookmarks: None,
@@ -166,6 +169,10 @@ impl SyncClient {
     pub fn has_problem(cx: &App) -> bool {
         let this = cx.global::<Self>();
         this.saved.is_some() && this.last_failed
+    }
+
+    pub fn server_is_unreachable(cx: &App) -> bool {
+        cx.global::<Self>().server_unreachable
     }
 
     /// The user can do nothing about some problems, such as a machine that is offline. So this ends once they saw it.
@@ -309,6 +316,7 @@ impl SyncClient {
                     let this = cx.global_mut::<Self>();
                     this.saved = Some(SavedSync::new(code));
                     this.last_failed = false;
+                    this.server_unreachable = false;
                     this.problem_was_seen = false;
                     this.save();
                     Self::set_state(SyncState::Idle, cx);
@@ -414,6 +422,7 @@ impl SyncClient {
         let this = cx.global_mut::<Self>();
         this.applied_bookmarks = None;
         this.last_failed = result.is_err();
+        this.server_unreachable = matches!(result, Err(ServerError::Unreachable(_)));
         this.problem_was_seen = this.last_failed && (this.problem_was_seen || dialog_shows);
         let again = std::mem::take(&mut this.syncs_again);
         if this.saved.is_none() {
