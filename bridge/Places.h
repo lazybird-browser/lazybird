@@ -14,6 +14,7 @@
 #include <LibRequests/Request.h>
 #include <LibWebView/Autocomplete.h>
 #include <LibWebView/AutocompleteService.h>
+#include <LibWebView/ExtensionPlaces.h>
 #include <LibWebView/FaviconStore.h>
 #include <LibWebView/HistoryStore.h>
 
@@ -66,6 +67,12 @@ private:
     virtual Function<void()> fetch_remote_suggestions(WebView::SearchEngine const&, String const& query, WebView::IsPrivate, Function<void(RemoteResponse)> on_response) override;
 
     void send_site_details(StringView address, URL::URL const&, Optional<String> const& title, Optional<ByteBuffer> const& favicon_png);
+    void answer_extensions();
+    void search_history_for_extension(WebView::ExtensionHistorySearch const&, Function<void(IPC::ReplyOr<Vector<WebView::ExtensionHistoryPage>>)>);
+    // Returns whether the history has the visit now.
+    bool record_visit_at(WebView::ExtensionHistoryVisit const&);
+    // Returns whether the history has no such page now.
+    bool remove_history_entry(URL::URL const&);
     void send_removed_history(ReadonlySpan<String> urls, Optional<UnixDateTime> cleared_since = {});
     void history_page_received_message(u64 web_ui_id, String const& name, JsonValue const& data);
     void send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const&, WebView::AutocompleteResultKind);

@@ -129,6 +129,7 @@ impl Browser {
                 serde_json::json!({
                     "id": extension.id.as_ref(),
                     "badge": extension.badge_text.as_ref(),
+                    "title": extension.title.as_ref(),
                 })
             })
             .collect()

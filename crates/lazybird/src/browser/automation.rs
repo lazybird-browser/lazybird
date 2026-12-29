@@ -58,7 +58,7 @@
 //!
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, the `suggestions` it
 //! shows, each with its `kind`, such as `Url` or `Search`, and the index of the highlighted one as `selected_suggestion`.
-//! It shows the extensions' toolbar buttons under `extensions`, each with its `id` and `badge`. It shows
+//! It shows the extensions' toolbar buttons under `extensions`, each with its `id`, `badge` and `title`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
 //! `size`, and lists the extensions whose sidebar the user can show under `extension_sidebars`.

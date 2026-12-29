@@ -117,6 +117,7 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
             m_private_history_pages.remove(id);
             m_bookmarks->page_closed(id); },
     });
+    answer_extensions();
     if (m_download_history) {
         m_download_history->on_earlier_download_removed = [this](u64 shown_id) {
             for (auto& [_, page] : m_downloads_pages)
@@ -127,11 +128,52 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
 
 Places::~Places()
 {
+    WebView::ExtensionPlaces::set_ui({});
     WebView::ApplicationWebUI::set_callbacks({});
     if (m_download_history)
         m_download_history->on_earlier_download_removed = {};
     for (auto& [_, request] : m_suggestion_requests)
         request->stop();
+}
+
+static WebView::HistoryListRange history_range(i64 visited_since, i64 visited_until)
+{
+    return {
+        .visited_since = UnixDateTime::from_milliseconds_since_epoch(visited_since),
+        .visited_until = UnixDateTime::from_milliseconds_since_epoch(visited_until),
+        .with_favicons = false,
+    };
+}
+
+void Places::answer_extensions()
+{
+    // The shell keeps the closed tabs, so extensions get an error for them.
+    WebView::ExtensionPlaces::set_ui({
+        .search_history = [this](auto const& search, auto on_done) { search_history_for_extension(search, move(on_done)); },
+        .add_history_visit = [this](auto const& visit, auto on_done) { on_done(record_visit_at(visit)); },
+        .remove_history_entry = [this](auto const& url, auto on_done) { on_done(remove_history_entry(url)); },
+        .read_bookmarks = [this](auto on_done) { on_done(m_bookmark_store->serialize_items().serialized()); },
+        .edit_bookmarks = [this](auto const& edit_json, auto on_done) { on_done(WebView::ExtensionPlaces::edit_bookmarks(*m_bookmark_store, edit_json)); },
+        .read_closed_tabs = {},
+        .restore_closed_tab = {},
+    });
+}
+
+void Places::search_history_for_extension(WebView::ExtensionHistorySearch const& search, Function<void(IPC::ReplyOr<Vector<WebView::ExtensionHistoryPage>>)> on_done)
+{
+    m_autocomplete_service->search_history(search, [this, search, on_done = move(on_done)](auto entries) mutable {
+        // Without a database, the thread of the location bar does not see the history.
+        if (!entries.has_value()) {
+            auto range = history_range(search.visited_since_in_milliseconds, search.visited_until_in_milliseconds);
+            range.match_each_word = true;
+            entries = m_history_store->list_entries(search.text, 0, search.max_results, range);
+        }
+        Vector<WebView::ExtensionHistoryPage> pages;
+        pages.ensure_capacity(entries->size());
+        for (auto const& entry : *entries)
+            pages.unchecked_append(WebView::ExtensionPlaces::history_page(entry));
+        on_done(move(pages));
+    });
 }
 
 WebView::Settings& Places::autocomplete_settings()
@@ -187,12 +229,22 @@ Function<void()> Places::fetch_remote_suggestions(WebView::SearchEngine const& e
 
 void Places::record_visit(URL::URL const& url, Optional<String> const& title, WebView::HistoryVisitTransition transition)
 {
-    m_history_store->record_visit(url, title, UnixDateTime::now(), transition);
+    record_visit_at({ url, title, UnixDateTime::now().milliseconds_since_epoch(), transition });
+}
+
+bool Places::record_visit_at(WebView::ExtensionHistoryVisit const& visit)
+{
+    auto recorded = m_history_store->record_visit(visit.url, visit.title, UnixDateTime::from_milliseconds_since_epoch(visit.time_in_milliseconds), visit.transition);
+    if (!recorded.entry.has_value())
+        return false;
+    WebView::ExtensionPlaces::history_page_visited(WebView::ExtensionPlaces::history_page(*recorded.entry), recorded.title_changed);
+    return true;
 }
 
 void Places::record_title(URL::URL const& url, String const& title)
 {
-    m_history_store->update_title(url, title);
+    if (auto changed_url = m_history_store->update_title(url, title); changed_url.has_value())
+        WebView::ExtensionPlaces::history_title_changed(*changed_url, title);
 }
 
 PageFavicon Places::record_favicon(URL::URL const& page_url, Gfx::Bitmap const& favicon, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources)
@@ -225,24 +277,37 @@ void Places::clear_history_since(UnixDateTime since)
     send_removed_history(urls, since);
 }
 
-// The shell hears only of what the user removes here, and not of what apply_synced_history() removes.
+static void tell_extensions_of_removed_history(ReadonlySpan<String> urls)
+{
+    if (urls.size() > WebView::ExtensionPlaces::max_removed_history_urls)
+        WebView::ExtensionPlaces::history_pages_removed(true, {});
+    else if (!urls.is_empty())
+        WebView::ExtensionPlaces::history_pages_removed(false, Vector<String> { urls });
+}
+
+bool Places::remove_history_entry(URL::URL const& url)
+{
+    // What the user typed to reach a bookmarked page stays. So the location bar keeps offering the page.
+    auto remove_engagements = m_bookmark_store->is_bookmarked(url, URL::ExcludeFragment::Yes) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
+    auto removal = m_history_store->remove_entry_for_url(url, remove_engagements);
+    if (removal == WebView::HistoryStore::Removal::Removed) {
+        // The history keeps the page without the fragment.
+        auto removed_url = url.serialize(URL::ExcludeFragment::Yes);
+        send_removed_history({ &removed_url, 1 });
+    }
+    return removal != WebView::HistoryStore::Removal::Failed;
+}
+
+// The shell hears only of what the user or an extension removes here, and not of what apply_synced_history() removes.
 void Places::send_removed_history(ReadonlySpan<String> urls, Optional<UnixDateTime> cleared_since)
 {
+    tell_extensions_of_removed_history(urls);
     JsonArray removed_urls;
     for (auto const& url : urls)
         removed_urls.must_append(url);
     auto json = removed_urls.serialized();
     auto since = cleared_since.has_value() ? max(static_cast<i64>(0), cleared_since->milliseconds_since_epoch()) : 0;
     m_callbacks.history_removed(m_callbacks.context, lb_string(json), cleared_since.has_value(), since);
-}
-
-static WebView::HistoryListRange history_range(i64 visited_since, i64 visited_until)
-{
-    return {
-        .visited_since = UnixDateTime::from_milliseconds_since_epoch(visited_since),
-        .visited_until = UnixDateTime::from_milliseconds_since_epoch(visited_until),
-        .with_favicons = false,
-    };
 }
 
 void Places::send_history_pages(u64 request_id, i64 visited_since, i64 visited_until)
@@ -261,9 +326,11 @@ void Places::send_history_pages(u64 request_id, i64 visited_since, i64 visited_u
 
 void Places::apply_synced_history(JsonObject const& changes)
 {
+    Vector<String> removed_urls;
     auto remove = [&](String const& url_string) {
-        if (auto url = URL::Parser::basic_parse(url_string); url.has_value())
-            m_history_store->remove_entry_for_url(*url);
+        auto url = URL::Parser::basic_parse(url_string);
+        if (url.has_value() && m_history_store->remove_entry_for_url(*url) == WebView::HistoryStore::Removal::Removed)
+            removed_urls.append(url->serialize(URL::ExcludeFragment::Yes));
     };
     if (auto cleared = changes.get_array("cleared"sv); cleared.has_value()) {
         cleared->for_each([&](JsonValue const& range) {
@@ -283,6 +350,7 @@ void Places::apply_synced_history(JsonObject const& changes)
                 remove(url.as_string());
         });
     }
+    tell_extensions_of_removed_history(removed_urls);
     if (auto visited = changes.get_array("visited"sv); visited.has_value()) {
         visited->for_each([&](JsonValue const& page) {
             if (!page.is_object())
@@ -486,13 +554,7 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
         return;
 
     if (name == "removeHistoryEntry"sv) {
-        // What the user typed to reach a bookmarked page stays. So the location bar keeps offering the page.
-        auto remove_engagements = m_bookmark_store->is_bookmarked(*parsed_url, URL::ExcludeFragment::Yes) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
-        if (m_history_store->remove_entry_for_url(*parsed_url, remove_engagements) == WebView::HistoryStore::Removal::Removed) {
-            // The history keeps the page without the fragment.
-            auto removed_url = parsed_url->serialize(URL::ExcludeFragment::Yes);
-            send_removed_history({ &removed_url, 1 });
-        }
+        remove_history_entry(*parsed_url);
     } else if (name == "forgetHistorySite"sv) {
         send_removed_history(m_history_store->remove_entries_for_same_site(*parsed_url));
     }

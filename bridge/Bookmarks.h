@@ -44,6 +44,7 @@ public:
 private:
     // ^WebView::BookmarkStoreObserver
     virtual void bookmarks_changed() override;
+    virtual void bookmark_changed(WebView::BookmarkChange const&) override;
 
     void update_autocomplete_bookmarks();
     void send_to_shell();

@@ -957,3 +957,69 @@ fn a_permission_prompt_goes_with_the_extension_that_asked() {
         state["extension_prompt"].is_null()
     });
 }
+
+/// Each word on the badge is a step that worked, and an error shows in its place.
+const PLACES_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Places Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "places-test@lazybird.org" } },
+  "browser_action": { "default_title": "Places Test" },
+  "permissions": ["bookmarks", "history"],
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const say = text => browser.browserAction.setTitle({ title: text });
+const events = [];
+browser.bookmarks.onCreated.addListener((id, item) => events.push("created " + item.title));
+browser.history.onVisitRemoved.addListener(removed => events.push("removed " + removed.urls.length));
+browser.browserAction.onClicked.addListener(async () => {
+  try {
+    const visited = await browser.history.search({ text: "one" });
+    await browser.history.addUrl({ url: "https://added.example/" });
+    const added = await browser.history.search({ text: "added.example" });
+    await browser.history.deleteUrl({ url: "https://added.example/" });
+    const left = await browser.history.search({ text: "added.example" });
+    const folder = await browser.bookmarks.create({ title: "Folder" });
+    await browser.bookmarks.create({ parentId: folder.id, title: "Inside", url: "https://inside.example/" });
+    const found = await browser.bookmarks.search("Inside");
+    say([visited.length, added.length, left.length, found.length, ...events].join());
+  } catch (error) {
+    say("failed: " + error);
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn extensions_read_and_change_the_history_and_the_bookmarks() {
+    let extension = extension_directory(PLACES_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "places-test@lazybird.org"
+    });
+    browser.request(json!({ "op": "extension_button", "extension": "places-test@lazybird.org" }));
+    let state = browser.wait_for("the extension to finish", |state| {
+        state["extensions"][0]["title"]
+            .as_str()
+            .is_some_and(|title| title != "Places Test")
+    });
+    assert_eq!(
+        state["extensions"][0]["title"],
+        "1,1,0,1,removed 1,created Folder,created Inside"
+    );
+
+    // The browser has the bookmarks too, not only the extension.
+    browser.action("lazybird::ShowBookmarks");
+    browser.wait_for_eval(
+        "[...document.querySelectorAll('.row .title')].map(title => title.textContent).join()",
+        json!("Folder"),
+    );
+}
