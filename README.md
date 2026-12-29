@@ -91,18 +91,6 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 
 ## Features
 
-### New tab page
-
-New tab page has a list of frequently visited sites.
-
-Sites can be removed from the list, or the list can be turned off completely.
-
-New tab page opacity can be controlled in its settings (bottom-right)
-
-An extension can replace the new tab page with its own. Private windows keep the built-in page.
-
-![New tab page](./screenshots/new-tab.png)
-
 ### Tab previews
 
 Hover over a tab to see a preview of its page.
@@ -120,6 +108,22 @@ Split the window in twain and see two websites at once.
 Drag tabs into groups to stay organized.
 
 ![The sidebar with three tab groups: Drinking bird research and Shopping open, and Read later folded with 6 tabs](./website/src/assets/screenshots/tab-groups.png)
+
+### New tab page
+
+New tab page has a list of frequently visited sites.
+
+Sites can be removed from the list, or the list can be turned off completely.
+
+New tab page opacity can be controlled in its settings (bottom-right)
+
+![The new tab page with the time, the date and four frequently visited sites](./website/src/assets/screenshots/new-tab.png)
+
+### Bookmark and history sync
+
+Sync bookmarks and history between your machines with [your own server](https://github.com/lazybird-browser/lazybird-sync). Your data is encrypted before it reaches the server.
+
+![The Lazybird Sync window, showing the server, 130 bookmarks and 1,309 history items syncing, and a button to copy the sync code](./website/src/assets/screenshots/sync.png)
 
 ### Screenshot tool
 
@@ -170,7 +174,6 @@ To install an extension from a file, open Lazybird's extensions page and click "
 
 - History, downloads, bookmarks
 - Bookmark import and export
-- Bookmark and history sync, with [your own server](https://github.com/lazybird-browser/lazybird-sync)
 - Find in page (with regex!)
 - Vertical tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs

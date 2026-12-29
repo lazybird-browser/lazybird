@@ -16,6 +16,7 @@ hero:
 import { Card, CardGrid } from '@astrojs/starlight/components';
 import { Image } from 'astro:assets';
 import overview from '../../assets/screenshots/overview.png';
+import new_tab from '../../assets/screenshots/new-tab.png';
 import tab_preview from '../../assets/screenshots/tab-preview.png';
 import tab_groups from '../../assets/screenshots/tab-groups.png';
 import split_view from '../../assets/screenshots/split-view.png';
@@ -26,6 +27,7 @@ import reader from '../../assets/screenshots/reader.png';
 import pip_button from '../../assets/screenshots/picture-in-picture-button.png';
 import pip_controls from '../../assets/screenshots/picture-in-picture-controls.png';
 import extensions from '../../assets/screenshots/extensions.png';
+import sync from '../../assets/screenshots/sync.png';
 import tabs_top from '../../assets/screenshots/tabs-top.png';
 import tabs_side from '../../assets/screenshots/tabs-side.png';
 import tabs_right from '../../assets/screenshots/tabs-right.png';
@@ -103,6 +105,30 @@ import tabs_full_sidebar from '../../assets/screenshots/tabs-full-sidebar.png';
 			src={tab_groups}
 			alt="The sidebar with three tab groups: Drinking bird research and Shopping open, and Read later folded with 6 tabs"
 			widths={[600, tab_groups.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="New tab page" icon="star">
+		New tab page has a list of frequently visited sites.
+
+		Sites can be removed from the list, or the list can be turned off completely.
+
+		Opacity can be controlled in its settings (bottom-right)
+
+		<Image
+			src={new_tab}
+			alt="The new tab page with the time, the date and four frequently visited sites"
+			widths={[600, new_tab.width]}
+			sizes="(max-width: 50rem) 100vw, 36rem"
+		/>
+	</Card>
+	<Card title="Bookmark and history sync" icon="random">
+		Sync bookmarks and history between your machines with [your own server](/sync/). Your data is encrypted before it reaches the server.
+
+		<Image
+			src={sync}
+			alt="The Lazybird Sync window, showing the server, 130 bookmarks and 1,309 history items syncing, and a button to copy the sync code"
+			widths={[600, sync.width]}
 			sizes="(max-width: 50rem) 100vw, 36rem"
 		/>
 	</Card>
