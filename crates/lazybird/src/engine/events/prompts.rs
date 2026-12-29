@@ -91,6 +91,7 @@ pub enum PageQuestion {
     Dialog,
     DatePicker,
     FilePicker,
+    ColorPicker,
 }
 
 /// `input_type` is `date`, `time`, `datetime-local`, `month` or `week`. The values have the format that the `<input>`

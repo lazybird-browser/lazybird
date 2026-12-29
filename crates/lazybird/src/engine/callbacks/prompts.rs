@@ -180,6 +180,7 @@ pub(super) unsafe extern "C" fn on_question_withdrawn(context: *mut c_void, tab:
     let question = match kind {
         sys::LB_PAGE_QUESTION_DATE_PICKER => PageQuestion::DatePicker,
         sys::LB_PAGE_QUESTION_FILE_PICKER => PageQuestion::FilePicker,
+        sys::LB_PAGE_QUESTION_COLOR_PICKER => PageQuestion::ColorPicker,
         _ => PageQuestion::Dialog,
     };
     shared.send(EngineEvent::QuestionWithdrawn(tab, question));

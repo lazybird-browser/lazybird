@@ -359,6 +359,27 @@ fn a_date_picker_goes_away_with_the_frame_that_asked(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn a_color_picker_goes_away_with_the_frame_that_asked(cx: &mut TestAppContext) {
+    let (mut test, tab) = BrowserTest::with_page(cx);
+    test.send(EngineEvent::ColorPicker(tab, 7, gpui::rgb(0x112233)));
+    test.commands();
+    test.send(EngineEvent::QuestionWithdrawn(
+        tab,
+        PageQuestion::DatePicker,
+    ));
+    assert!(
+        test.shows("page-dialog"),
+        "only a date picker was withdrawn"
+    );
+    test.send(EngineEvent::QuestionWithdrawn(
+        tab,
+        PageQuestion::ColorPicker,
+    ));
+    assert!(!test.shows("page-dialog"));
+    assert_eq!(colors(test.commands()), []);
+}
+
+#[gpui::test]
 fn files_chosen_for_a_frame_that_is_gone_go_nowhere(cx: &mut TestAppContext) {
     let (mut test, tab) = BrowserTest::with_page(cx);
     test.send(EngineEvent::FilePicker {

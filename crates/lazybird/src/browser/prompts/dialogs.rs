@@ -366,6 +366,7 @@ impl Browser {
             slot.take_if(|dialog| match question {
                 PageQuestion::Dialog => matches!(dialog, PageDialog::Message { .. }),
                 PageQuestion::DatePicker => matches!(dialog, PageDialog::Date { .. }),
+                PageQuestion::ColorPicker => matches!(dialog, PageDialog::Color { .. }),
                 PageQuestion::FilePicker => false,
             })
         });

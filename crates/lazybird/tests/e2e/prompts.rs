@@ -24,6 +24,10 @@ const CONTROLS: &str = r##"<!doctype html><title>controls</title>
 <button id=pick-time onclick="document.querySelector('#time').showPicker()">Pick</button>
 <input id=color type=color value="#112233">"##;
 
+/// The input fills the frame, so a click on the middle of the frame opens the picker.
+const COLOR_FRAME: &str = r#"<!doctype html><title>frame</title>
+<iframe id=frame srcdoc="<!doctype html><input type=color style='position:fixed;inset:0;width:100%;height:100%'>"></iframe>"#;
+
 const PRIVATE: &str = "<!doctype html><title>signed in</title>";
 const TO_PRIVATE: &str =
     r#"<!doctype html><title>start</title><a id=private href="/private/page.html">Private</a>"#;
@@ -207,4 +211,23 @@ fn the_controls_of_a_page_take_what_the_user_picks() {
         state["dialog"].is_null()
     });
     browser.wait_for_eval("document.querySelector('#color').value", json!("#112233"));
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_color_picker_closes_when_the_page_removes_its_frame() {
+    let pages = Pages::serve(&[("/frame.html", COLOR_FRAME)]);
+    let mut browser = Browser::start(&[pages.url("/frame.html")]);
+    browser.wait_for_eval(
+        "String(document.querySelector('#frame').contentDocument.querySelector('input') !== null)",
+        json!(true),
+    );
+    browser.click_page("#frame");
+    browser.wait_for("the color picker", |state| {
+        state["dialog"]["kind"] == "Color"
+    });
+    browser.eval("document.querySelector('#frame').remove()");
+    browser.wait_for("the color picker to close", |state| {
+        state["dialog"].is_null()
+    });
 }

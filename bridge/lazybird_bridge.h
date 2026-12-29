@@ -323,6 +323,7 @@ typedef enum {
     LB_PAGE_QUESTION_DIALOG = 0,
     LB_PAGE_QUESTION_DATE_PICKER = 1,
     LB_PAGE_QUESTION_FILE_PICKER = 2,
+    LB_PAGE_QUESTION_COLOR_PICKER = 3,
 } LbPageQuestion;
 
 typedef enum {
