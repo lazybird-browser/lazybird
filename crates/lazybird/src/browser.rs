@@ -40,7 +40,9 @@ mod windows;
 
 pub use automation::Automation;
 pub(crate) use extensions::is_firefox_add_on_file;
-pub use extensions::windows::{apply_requested_bounds, do_window_request, set_window_state};
+pub use extensions::windows::{
+    apply_requested_bounds, do_window_request, reopen_closed_tab_for_extension, set_window_state,
+};
 pub(crate) use new_tab_page::NEW_TAB_PAGE_URL;
 pub use tabs::closing::Leaving;
 pub use windows::{Privacy, WindowContents};

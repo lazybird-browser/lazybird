@@ -1129,6 +1129,18 @@ void lb_history_apply(char const* changes, size_t changes_length)
     });
 }
 
+void lb_engine_set_closed_tabs(char const* tabs, size_t tabs_length)
+{
+    run_on_engine([tabs = copy_string(tabs, tabs_length)](Lazybird::Engine& engine) {
+        engine.set_closed_tabs(MUST(String::from_byte_string(tabs)));
+    });
+}
+
+void lb_closed_tab_reopened(uint64_t request_id, LbTabId tab)
+{
+    run_on_engine([request_id, tab](Lazybird::Engine& engine) { engine.closed_tab_reopened(request_id, tab); });
+}
+
 static void send_to_bookmarks_page(uint64_t page_id, StringView message)
 {
     run_on_engine([page_id, message](Lazybird::Engine&) {

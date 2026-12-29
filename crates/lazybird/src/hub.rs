@@ -12,8 +12,8 @@ use crate::{
     browser::{Browser, Leaving, Privacy, WindowContents},
     downloads::Downloads,
     engine::{
-        AppearanceSettings, ClipboardContent, Engine, EngineEvent, ExtensionAction, TabId,
-        TabSettings, WelcomeSettings, WindowChange, WindowId,
+        AppearanceSettings, ClipboardContent, ClosedTab, Engine, EngineEvent, ExtensionAction,
+        TabId, TabSettings, WelcomeSettings, WindowChange, WindowId,
     },
     picture_in_picture::PictureInPicture,
     profile::profile_directory,
@@ -35,6 +35,8 @@ pub enum Closed {
         window: WindowId,
         index: usize,
         tab: SessionTab,
+        /// In milliseconds since 1970.
+        closed_at: i64,
     },
     Window(SessionWindow),
 }
@@ -450,7 +452,14 @@ impl Hub {
     }
 
     pub fn tab_closed(window: WindowId, index: usize, tab: SessionTab, cx: &mut App) {
-        cx.update_global(|hub: &mut Self, _| hub.push_closed(Closed::Tab { window, index, tab }));
+        cx.update_global(|hub: &mut Self, _| {
+            hub.push_closed(Closed::Tab {
+                window,
+                index,
+                tab,
+                closed_at: crate::sync::now(),
+            })
+        });
     }
 
     fn push_closed(&mut self, closed: Closed) {
@@ -461,6 +470,43 @@ impl Hub {
                 Closed::Window(window) => self.forget_closed_tabs(&window.tabs),
             }
         }
+        self.send_closed_tabs();
+    }
+
+    /// Extensions see the tabs that closed alone, as in Ladybird, and not the closed windows.
+    fn send_closed_tabs(&self) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        let tabs = self.closed.iter().rev().filter_map(|closed| match closed {
+            Closed::Tab {
+                index,
+                tab,
+                closed_at,
+                ..
+            } => Some(ClosedTab {
+                id: tab.engine_tab?,
+                url: tab.url.clone(),
+                index: *index,
+                pinned: tab.pinned,
+                closed_at: *closed_at,
+            }),
+            Closed::Window(_) => None,
+        });
+        engine.set_closed_tabs(tabs.collect());
+    }
+
+    /// Takes the closed tab, or the tab that closed last, out of what the user can reopen.
+    pub fn take_closed_tab(tab: Option<TabId>, cx: &mut App) -> Option<Closed> {
+        cx.update_global(|hub: &mut Self, _| {
+            let index = hub.closed.iter().rposition(|closed| match closed {
+                Closed::Tab { tab: saved, .. } => tab.is_none() || saved.engine_tab == tab,
+                Closed::Window(_) => false,
+            })?;
+            let closed = hub.closed.remove(index);
+            hub.send_closed_tabs();
+            Some(closed)
+        })
     }
 
     fn forget_closed_tabs(&self, tabs: &[SessionTab]) {
@@ -477,7 +523,13 @@ impl Hub {
     }
 
     pub fn pop_closed(cx: &mut App) -> Option<Closed> {
-        cx.update_global(|hub: &mut Self, _| hub.closed.pop())
+        cx.update_global(|hub: &mut Self, _| {
+            let closed = hub.closed.pop();
+            if matches!(closed, Some(Closed::Tab { .. })) {
+                hub.send_closed_tabs();
+            }
+            closed
+        })
     }
 
     pub fn has_window(&self, id: WindowId) -> bool {
@@ -1169,6 +1221,10 @@ impl Hub {
             | EngineEvent::SiteSettings(tab, _)
             | EngineEvent::Screenshot { tab, .. } => Self::send_to_owner(tab, event, cx),
             EngineEvent::WindowRequest(request) => crate::browser::do_window_request(request, cx),
+            EngineEvent::ReopenClosedTab {
+                request,
+                closed_tab,
+            } => crate::browser::reopen_closed_tab_for_extension(request, closed_tab, cx),
         }
     }
 

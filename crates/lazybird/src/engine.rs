@@ -57,6 +57,18 @@ impl Shared {
     }
 }
 
+/// A closed tab as extensions see it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClosedTab {
+    pub id: TabId,
+    pub url: String,
+    pub index: usize,
+    pub pinned: bool,
+    /// In milliseconds since 1970.
+    pub closed_at: i64,
+}
+
 /// What the engine does with the history of a tab that closes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClosedTabHistory {
@@ -404,6 +416,16 @@ impl Engine {
     /// The tab that `create_tab` opens later with the ID `tab` comes back with the history of the closed tab.
     pub fn restore_closed_tab_history(&self, closed_tab: TabId, tab: TabId) {
         self.send(Command::RestoreClosedTabHistory { closed_tab, tab });
+    }
+
+    /// The closed tabs that extensions see, the last closed first.
+    pub fn set_closed_tabs(&self, tabs: Vec<ClosedTab>) {
+        self.send(Command::SetClosedTabs(tabs));
+    }
+
+    /// Answers the [`EngineEvent::ReopenClosedTab`] after `create_tab` for the tab. `None` when no such tab was closed.
+    pub fn closed_tab_reopened(&self, request: u64, tab: Option<TabId>) {
+        self.send(Command::ClosedTabReopened { request, tab });
     }
 
     /// The tab that `create_tab` opens later with the ID `tab` starts as a copy of `source`, with its history.

@@ -161,3 +161,16 @@ pub(super) unsafe extern "C" fn on_remote_layer_changed(
         _ => EngineEvent::RemoteLayerChanged(window, context_id),
     });
 }
+
+pub(super) unsafe extern "C" fn on_reopen_closed_tab(
+    context: *mut c_void,
+    request: u64,
+    closed_tab: TabId,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ReopenClosedTab {
+        request,
+        closed_tab: (closed_tab != 0).then_some(closed_tab),
+    });
+}

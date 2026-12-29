@@ -546,10 +546,11 @@ impl Browser {
                 window: owner,
                 index,
                 tab,
+                ..
             }) if owner == self.window_id
                 || (!Hub::global(cx).has_window(owner) && !self.privacy.is_private()) =>
             {
-                self.reopen_tab(index, tab, window, cx)
+                self.reopen_tab(index, tab, window, cx);
             }
             // The tab's window closed, and this window is private. So the tab opens in a new normal window.
             Some(Closed::Tab {
@@ -566,9 +567,10 @@ impl Browser {
                 window: owner,
                 index,
                 tab,
+                ..
             }) => cx.defer(move |cx| {
                 Hub::with_browser(owner, cx, |browser, window, cx| {
-                    browser.reopen_tab(index, tab, window, cx)
+                    browser.reopen_tab(index, tab, window, cx);
                 })
             }),
             Some(Closed::Window(session)) => {
@@ -579,13 +581,13 @@ impl Browser {
     }
 
     /// The tab goes back into its group only when a tab next to it is still in that group.
-    fn reopen_tab(
+    pub(super) fn reopen_tab(
         &mut self,
         index: usize,
         saved: SessionTab,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<TabId> {
         let index = index.min(self.tabs.len());
         let before = index.checked_sub(1).and_then(|index| self.tabs.get(index));
         let after = self.tabs.get(index);
@@ -606,15 +608,15 @@ impl Browser {
             // The tab goes back to its own place, not to the end of its group.
             group: None,
         };
-        if let Some(tab) = self.open_tab_with(&saved.url, options, window, cx)
-            && let Some(tab) = self.tab_mut(tab)
-        {
+        let reopened = self.open_tab_with(&saved.url, options, window, cx)?;
+        if let Some(tab) = self.tab_mut(reopened) {
             tab.group = group;
             if !saved.title.is_empty() {
                 tab.title = saved.title.into();
             }
         }
         cx.notify();
+        Some(reopened)
     }
 
     /// Sends extensions what they see of the window when it changed. Extensions see a window only once it opened what

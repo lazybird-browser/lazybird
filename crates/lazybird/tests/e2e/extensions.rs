@@ -1023,3 +1023,76 @@ fn extensions_read_and_change_the_history_and_the_bookmarks() {
         json!("Folder"),
     );
 }
+
+/// A click stores a value on the tab. When another tab closes, the extension reopens it, and its title gives the page
+/// and the value that came back with the tab.
+const SESSIONS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Sessions Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "sessions-test@lazybird.org" } },
+  "browser_action": { "default_title": "Sessions Test" },
+  "permissions": ["sessions", "tabs"],
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const say = text => browser.browserAction.setTitle({ title: text });
+let reopening = false;
+browser.browserAction.onClicked.addListener(async tab => {
+  await browser.sessions.setTabValue(tab.id, "note", "kept");
+  say("stored");
+});
+browser.sessions.onChanged.addListener(async () => {
+  if (reopening) return;
+  reopening = true;
+  try {
+    const [closed] = await browser.sessions.getRecentlyClosed();
+    const { tab } = await browser.sessions.restore(closed.tab.sessionId);
+    const value = await browser.sessions.getTabValue(tab.id, "note");
+    say([new URL(closed.tab.url).pathname, value].join());
+  } catch (error) {
+    say("failed: " + error);
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_reopens_a_closed_tab_with_what_it_stored_there() {
+    let extension = extension_directory(SESSIONS_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(
+        &[pages.url("/one.html"), pages.url("/two.html")],
+        extension.path(),
+    );
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["id"] == "sessions-test@lazybird.org"
+    });
+    let before = browser.state();
+    let path = if before["active_tab"] == before["tabs"][0]["id"] {
+        "/one.html"
+    } else {
+        "/two.html"
+    };
+    browser.request(json!({ "op": "extension_button", "extension": "sessions-test@lazybird.org" }));
+    browser.wait_for("the stored value", |state| {
+        state["extensions"][0]["title"] == "stored"
+    });
+    browser.action("lazybird::CloseTab");
+    let state = browser.wait_for("the extension to reopen the tab", |state| {
+        state["extensions"][0]["title"]
+            .as_str()
+            .is_some_and(|title| title.contains(',') || title.starts_with("failed"))
+    });
+    assert_eq!(
+        state["extensions"][0]["title"],
+        json!(format!("{path},kept"))
+    );
+    assert_eq!(state["tabs"].as_array().map(Vec::len), Some(2));
+}

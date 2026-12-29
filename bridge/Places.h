@@ -56,6 +56,8 @@ public:
     void query_suggestions(u64 query_id, String text, WebView::IsPrivate);
     void cancel_suggestions();
     void record_location_bar_use(WebView::OmniboxEngagement);
+    // What extensions ask of the history and the bookmarks. The closed tabs are not here, as the shell keeps them.
+    WebView::ExtensionPlaces::UI ui_for_extensions();
     void send_top_sites(u64 request_id, size_t limit);
     void send_details_for_address(ByteString const& address);
 
@@ -67,7 +69,6 @@ private:
     virtual Function<void()> fetch_remote_suggestions(WebView::SearchEngine const&, String const& query, WebView::IsPrivate, Function<void(RemoteResponse)> on_response) override;
 
     void send_site_details(StringView address, URL::URL const&, Optional<String> const& title, Optional<ByteBuffer> const& favicon_png);
-    void answer_extensions();
     void search_history_for_extension(WebView::ExtensionHistorySearch const&, Function<void(IPC::ReplyOr<Vector<WebView::ExtensionHistoryPage>>)>);
     // Returns whether the history has the visit now.
     bool record_visit_at(WebView::ExtensionHistoryVisit const&);

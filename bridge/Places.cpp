@@ -117,7 +117,6 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
             m_private_history_pages.remove(id);
             m_bookmarks->page_closed(id); },
     });
-    answer_extensions();
     if (m_download_history) {
         m_download_history->on_earlier_download_removed = [this](u64 shown_id) {
             for (auto& [_, page] : m_downloads_pages)
@@ -128,7 +127,6 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
 
 Places::~Places()
 {
-    WebView::ExtensionPlaces::set_ui({});
     WebView::ApplicationWebUI::set_callbacks({});
     if (m_download_history)
         m_download_history->on_earlier_download_removed = {};
@@ -145,10 +143,9 @@ static WebView::HistoryListRange history_range(i64 visited_since, i64 visited_un
     };
 }
 
-void Places::answer_extensions()
+WebView::ExtensionPlaces::UI Places::ui_for_extensions()
 {
-    // The shell keeps the closed tabs, so extensions get an error for them.
-    WebView::ExtensionPlaces::set_ui({
+    return {
         .search_history = [this](auto const& search, auto on_done) { search_history_for_extension(search, move(on_done)); },
         .add_history_visit = [this](auto const& visit, auto on_done) { on_done(record_visit_at(visit)); },
         .remove_history_entry = [this](auto const& url, auto on_done) { on_done(remove_history_entry(url)); },
@@ -156,7 +153,7 @@ void Places::answer_extensions()
         .edit_bookmarks = [this](auto const& edit_json, auto on_done) { on_done(WebView::ExtensionPlaces::edit_bookmarks(*m_bookmark_store, edit_json)); },
         .read_closed_tabs = {},
         .restore_closed_tab = {},
-    });
+    };
 }
 
 void Places::search_history_for_extension(WebView::ExtensionHistorySearch const& search, Function<void(IPC::ReplyOr<Vector<WebView::ExtensionHistoryPage>>)> on_done)

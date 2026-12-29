@@ -68,6 +68,11 @@ pub enum Command {
         key: u64,
     },
     KeepTabHistories(Vec<u64>),
+    SetClosedTabs(Vec<ClosedTab>),
+    ClosedTabReopened {
+        request: u64,
+        tab: Option<TabId>,
+    },
     ForgetClosedTabHistory(TabId),
     SetTabActive {
         tab: TabId,
@@ -501,6 +506,14 @@ pub(super) fn run(shared: &Shared, command: Command) {
         }
         Command::RestoreClosedTabHistory { closed_tab, tab } => {
             sys::lb_tab_restore_closed_history(closed_tab, tab)
+        }
+        Command::SetClosedTabs(tabs) => {
+            let json = serde_json::to_string(&tabs).expect("the tabs are valid JSON");
+            // SAFETY: The string is valid for the call. The call copies it.
+            unsafe { sys::lb_engine_set_closed_tabs(json.as_ptr().cast(), json.len()) };
+        }
+        Command::ClosedTabReopened { request, tab } => {
+            sys::lb_closed_tab_reopened(request, tab.unwrap_or(0))
         }
         Command::CopyTab { source, tab } => sys::lb_tab_copy(source, tab),
         Command::ForgetClosedTabHistory(tab) => sys::lb_tab_forget_closed_history(tab),

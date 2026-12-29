@@ -9,7 +9,7 @@ use crate::{
         RequestedWindowState, TabId, TabMove, WindowChange, WindowId, WindowRequest,
         WindowRequestKind,
     },
-    hub::{Hub, WindowForRequest},
+    hub::{Closed, Hub, WindowForRequest},
 };
 
 type RequestResult = Result<Option<WindowId>, String>;
@@ -72,6 +72,43 @@ pub fn do_window_request(request: WindowRequest, cx: &mut App) {
     cx.defer(move |cx| {
         if let Some(engine) = Hub::global(cx).engine() {
             engine.window_request_done(id, result);
+        }
+    });
+}
+
+/// The tab opens in the window that it closed in, or else in the normal window that the user works in or that opened
+/// last. With only private windows, it stays closed.
+pub fn reopen_closed_tab_for_extension(request: u64, closed_tab: Option<TabId>, cx: &mut App) {
+    let hub = Hub::global(cx);
+    let normal_window = hub
+        .focused_window()
+        .into_iter()
+        .chain(hub.handles().into_iter().rev())
+        .filter_map(|handle| handle.read(cx).ok())
+        .find(|browser| !browser.privacy().is_private())
+        .map(|browser| browser.window_id);
+    let mut reopened = None;
+    if let Some(normal_window) = normal_window
+        && let Some(Closed::Tab {
+            window: owner,
+            index,
+            tab,
+            ..
+        }) = Hub::take_closed_tab(closed_tab, cx)
+    {
+        let window = if Hub::global(cx).has_window(owner) {
+            owner
+        } else {
+            normal_window
+        };
+        Hub::with_browser(window, cx, |browser, window, cx| {
+            reopened = browser.reopen_tab(index, tab, window, cx);
+        });
+    }
+    // Extensions get the tab with its place, which the window reports after this update.
+    cx.defer(move |cx| {
+        if let Some(engine) = Hub::global(cx).engine() {
+            engine.closed_tab_reopened(request, reopened);
         }
     });
 }

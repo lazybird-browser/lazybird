@@ -131,6 +131,8 @@ public:
     void restore_closed_tab_history(LbTabId closed_tab, LbTabId tab);
     void copy_tab(LbTabId source, LbTabId tab) { m_tabs_to_copy.set(tab, source); }
     void forget_closed_tab_history(LbTabId);
+    void set_closed_tabs(String json);
+    void closed_tab_reopened(u64 request_id, LbTabId);
     void discard_tab(View&, u64 generation);
     void unload_tab(LbTabId);
     // The number of other tabs that unload with the tab, or LB_UNLOAD_CHECK_KEPT.
@@ -285,6 +287,8 @@ private:
     void send_appearance_settings() const;
     void open_urls_from_another_browser(Vector<URL::URL>, WebView::IsPrivate);
     URL::URL new_tab_page_url(WebView::IsPrivate) const;
+    void keep_extension_values(View const&);
+    void answer_extensions_about_places();
     // Returns whether the view loads the page of the source.
     bool copy_tab_into(View&, LbTabId source);
     void window_requested(WebView::WindowRequest const&, WebView::ExtensionTabs::WindowRequestCallback);
@@ -332,6 +336,11 @@ private:
     bool m_startup_windows_reported { false };
     // The history of each tab that the user closed and may reopen, until the shell forgets it.
     HashMap<LbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
+    // What extensions store for a closed or unloaded tab, by the ID of the view that the tab had.
+    HashMap<LbTabId, u64> m_kept_extension_values;
+    String m_closed_tabs_json { "[]"_string };
+    HashMap<u64, Function<void(Optional<String> error, u64 view_id)>> m_reopen_callbacks;
+    u64 m_next_reopen_request_id { 1 };
     // The tab that each new tab starts as a copy of, until the new tab opens.
     HashMap<LbTabId, LbTabId> m_tabs_to_copy;
     OwnPtr<TabHistories> m_tab_histories;

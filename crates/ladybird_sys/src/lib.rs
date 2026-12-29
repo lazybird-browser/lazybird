@@ -701,6 +701,8 @@ pub struct LbCallbacks {
         unsafe extern "C" fn(context: *mut c_void, urls: LbString, cleared: bool, since: i64),
     pub site_details:
         unsafe extern "C" fn(context: *mut c_void, address: LbString, page: *const LbPage),
+    pub reopen_closed_tab:
+        unsafe extern "C" fn(context: *mut c_void, request_id: u64, closed_tab: LbTabId),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1505,6 +1507,8 @@ unsafe extern "C" {
     );
     pub safe fn lb_history_query(request_id: u64, visited_since: i64, visited_until: i64);
     pub unsafe fn lb_history_apply(changes: *const c_char, changes_length: usize);
+    pub unsafe fn lb_engine_set_closed_tabs(tabs: *const c_char, tabs_length: usize);
+    pub safe fn lb_closed_tab_reopened(request_id: u64, tab: LbTabId);
     pub safe fn lb_bookmarks_page_move_selection(page_id: u64);
     pub safe fn lb_bookmarks_page_delete_selection(page_id: u64);
     pub safe fn lb_engine_download_action(id: u64, action: u32);

@@ -18,6 +18,7 @@
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/ExtensionIdle.h>
+#include <LibWebView/ExtensionPlaces.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/Omnibox.h>
@@ -127,6 +128,7 @@ Engine::~Engine()
     WebView::ExtensionTabs::set_ui_window_request_handler({});
     WebView::ExtensionTabs::set_ui_tab_successor_handler({});
     WebView::ExtensionIdle::set_ui({});
+    WebView::ExtensionPlaces::set_ui({});
     // The application ends the windows only after the engine's own members are gone, which the windows use.
     WebView::PictureInPictureManager::the().destroy_all_windows();
     save_tab_histories();
@@ -529,6 +531,8 @@ void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, u32 
     if (active)
         set_tab_active(tab_id, true);
 
+    if (auto source = m_kept_extension_values.take(tab_id); source.has_value())
+        WebView::ExtensionPlaces::release_session_values(*source, false, view.view_id());
     if (auto source = m_tabs_to_copy.take(tab_id); source.has_value() && copy_tab_into(view, *source))
         return;
     if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value()) {
@@ -587,8 +591,10 @@ void Engine::close_tab(LbTabId tab_id, ClosedTabHistory history)
         forget_closed_tab_history(tab_id);
     if (auto* view = find_tab(tab_id)) {
         auto window = window_of(tab_id);
-        if (history == ClosedTabHistory::Keep && window.has_value() && window_is_private(*window) == WebView::IsPrivate::No)
+        if (history == ClosedTabHistory::Keep && window.has_value() && window_is_private(*window) == WebView::IsPrivate::No) {
             m_closed_tabs.set(tab_id, view->session_history_snapshot());
+            keep_extension_values(*view);
+        }
         view->close();
     } else {
         m_tabs_that_scripts_may_close.remove(tab_id);
@@ -644,6 +650,8 @@ void Engine::restore_closed_tab_history(LbTabId closed_tab, LbTabId tab_id)
 {
     if (auto history = m_closed_tabs.take(closed_tab); history.has_value())
         m_closed_tabs.set(tab_id, history.release_value());
+    if (auto source = m_kept_extension_values.take(closed_tab); source.has_value())
+        m_kept_extension_values.set(tab_id, *source);
     if (auto discarded = m_discarded_tabs.take(closed_tab); discarded.has_value())
         m_discarded_tabs.set(tab_id, discarded.release_value());
 }
@@ -651,6 +659,8 @@ void Engine::restore_closed_tab_history(LbTabId closed_tab, LbTabId tab_id)
 void Engine::forget_closed_tab_history(LbTabId tab_id)
 {
     m_closed_tabs.remove(tab_id);
+    if (auto source = m_kept_extension_values.take(tab_id); source.has_value())
+        WebView::ExtensionPlaces::release_session_values(*source, false, {});
     if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value())
         WebView::ViewImplementation::forget_state_of_discarded_tab(discarded->state_id);
 }
@@ -663,7 +673,43 @@ void Engine::discard_tab(View& view, u64 generation)
     if (!state_id.has_value())
         return;
     m_discarded_tabs.set(view.tab_id(), { .history = view.session_history_snapshot(), .state_id = *state_id });
+    keep_extension_values(view);
     view.close_to_discard();
+}
+
+void Engine::keep_extension_values(View const& view)
+{
+    WebView::ExtensionPlaces::keep_session_values(view.view_id(), false);
+    m_kept_extension_values.set(view.tab_id(), view.view_id());
+}
+
+void Engine::set_closed_tabs(String json)
+{
+    m_closed_tabs_json = move(json);
+    WebView::ExtensionPlaces::closed_tabs_changed();
+}
+
+void Engine::closed_tab_reopened(u64 request_id, LbTabId tab_id)
+{
+    auto on_done = m_reopen_callbacks.take(request_id);
+    if (!on_done.has_value())
+        return;
+    if (auto* view = find_tab(tab_id))
+        (*on_done)({}, view->view_id());
+    else
+        (*on_done)("Could not restore object using sessionId."_string, 0);
+}
+
+void Engine::answer_extensions_about_places()
+{
+    auto ui = m_places->ui_for_extensions();
+    ui.read_closed_tabs = [this](auto on_done) { on_done(m_closed_tabs_json); };
+    ui.restore_closed_tab = [this](Optional<u64> closed_tab, auto on_done) {
+        auto request_id = m_next_reopen_request_id++;
+        m_reopen_callbacks.set(request_id, move(on_done));
+        m_callbacks.reopen_closed_tab(m_callbacks.context, request_id, closed_tab.value_or(0));
+    };
+    WebView::ExtensionPlaces::set_ui(move(ui));
 }
 
 void Engine::unload_tab(LbTabId tab_id)
@@ -1260,6 +1306,7 @@ void Engine::did_start()
         }
         m_callbacks.tab_successor_changed(m_callbacks.context, *tab, successor.value_or(0));
     });
+    answer_extensions_about_places();
     WebView::ExtensionIdle::set_ui([](Function<void(IPC::ReplyOr<u64>)> on_reply) {
         query_system_idle_seconds([on_reply = move(on_reply)](u64 seconds) { on_reply(seconds); });
     });

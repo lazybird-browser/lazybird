@@ -471,3 +471,63 @@ fn an_extension_shows_a_tab(cx: &mut TestAppContext) {
         [(1, Ok(None)), (2, Err("The tab is gone".into()))]
     );
 }
+
+#[gpui::test]
+fn an_extension_sees_and_reopens_the_closed_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(
+        cx,
+        &[
+            "https://a.example",
+            "https://b.example",
+            "https://c.example",
+        ],
+    );
+    let tabs = test.tabs();
+    test.commands();
+    for tab in &tabs[..2] {
+        test.right_click(&format!("tab-{tab}"));
+        test.choose_menu_item("Close Tab");
+    }
+    let closed_tabs = |commands: Vec<Command>| {
+        commands
+            .into_iter()
+            .rev()
+            .find_map(|command| match command {
+                Command::SetClosedTabs(closed) => {
+                    Some(closed.iter().map(|tab| tab.id).collect::<Vec<_>>())
+                }
+                _ => None,
+            })
+            .expect("the engine hears of the closed tabs")
+    };
+    assert_eq!(closed_tabs(test.commands()), [tabs[1], tabs[0]]);
+
+    test.send(EngineEvent::ReopenClosedTab {
+        request: 1,
+        closed_tab: Some(tabs[0]),
+    });
+    let reopened = test.active_tab();
+    assert_eq!(test.tabs(), [reopened, tabs[2]]);
+    let commands = test.commands();
+    let position = |wanted: &dyn Fn(&Command) -> bool| commands.iter().position(wanted);
+    let created =
+        position(&|command| matches!(command, Command::CreateTab { tab, .. } if *tab == reopened));
+    let answered = position(&|command| {
+        *command
+            == Command::ClosedTabReopened {
+                request: 1,
+                tab: Some(reopened),
+            }
+    });
+    assert!(created.is_some() && created < answered, "{commands:?}");
+    assert_eq!(closed_tabs(commands), [tabs[1]]);
+
+    test.send(EngineEvent::ReopenClosedTab {
+        request: 2,
+        closed_tab: Some(tabs[0]),
+    });
+    assert!(test.commands().contains(&Command::ClosedTabReopened {
+        request: 2,
+        tab: None
+    }));
+}

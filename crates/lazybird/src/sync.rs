@@ -141,7 +141,8 @@ pub struct SyncClient {
 
 impl Global for SyncClient {}
 
-fn now() -> i64 {
+/// In milliseconds since 1970.
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_millis() as i64)

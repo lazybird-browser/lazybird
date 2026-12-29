@@ -73,6 +73,8 @@ the same Ladybird classes:
   `browser/extension_menus.rs` has the items that they add to the menus, which can change while a menu is open.
   `browser/scripts/firefox_add_ons_site.js` lets the Firefox add-ons site install its extensions: `Hub` passes an
   `.xpi` file downloaded from there to Ladybird, which asks the user.
+  `bridge/Places.cpp` answers what extensions ask of the history and the bookmarks, and `Hub` what they ask of the
+  closed tabs.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
 - **Bookmarks**: Ladybird's `BookmarkStore` keeps them. It is a part of Ladybird's Qt UI that doesn't use Qt, so

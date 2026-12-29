@@ -558,6 +558,7 @@ impl Browser {
             | EngineEvent::BookmarkIcon { .. }
             | EngineEvent::WriteClipboard(_)
             | EngineEvent::WindowRequest(_)
+            | EngineEvent::ReopenClosedTab { .. }
             | EngineEvent::PictureInPicture(_)
             | EngineEvent::NewTabPage(_)
             | EngineEvent::BookmarksToSync(_)
