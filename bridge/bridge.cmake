@@ -51,6 +51,7 @@ else()
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeLinux.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPromptNone.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLActivationToken.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLHandler.cpp"
     )

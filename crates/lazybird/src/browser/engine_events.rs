@@ -365,7 +365,9 @@ impl Browser {
             EngineEvent::QuestionWithdrawn(tab, question) => {
                 self.withdraw_page_question(tab, question, window, cx)
             }
-            EngineEvent::ColorPicker(tab, color) => self.show_color_picker(tab, color, window, cx),
+            EngineEvent::ColorPicker(tab, picker, color) => {
+                self.show_color_picker(tab, picker, color, window, cx)
+            }
             EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
             EngineEvent::SessionHistory { tab, back, entries } => {
                 self.session_history_arrived(tab, back, entries, window, cx)

@@ -928,8 +928,19 @@ impl Engine {
     }
 
     /// `color` is the color that the user chooses at the moment. `closed` is true when the user is done.
-    pub fn color_picker_update(&self, tab: TabId, color: Option<gpui::Rgba>, closed: bool) {
-        self.send(Command::ColorPickerUpdate { tab, color, closed });
+    pub fn color_picker_update(
+        &self,
+        tab: TabId,
+        picker: u64,
+        color: Option<gpui::Rgba>,
+        closed: bool,
+    ) {
+        self.send(Command::ColorPickerUpdate {
+            tab,
+            picker,
+            color,
+            closed,
+        });
     }
 
     /// [`EngineEvent::Suggestions`] answers with the same ID.

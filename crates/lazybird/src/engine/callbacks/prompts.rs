@@ -185,10 +185,15 @@ pub(super) unsafe extern "C" fn on_question_withdrawn(context: *mut c_void, tab:
     shared.send(EngineEvent::QuestionWithdrawn(tab, question));
 }
 
-pub(super) unsafe extern "C" fn on_color_picker(context: *mut c_void, tab: TabId, color: u32) {
+pub(super) unsafe extern "C" fn on_color_picker(
+    context: *mut c_void,
+    tab: TabId,
+    picker: u64,
+    color: u32,
+) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
-    shared.send(EngineEvent::ColorPicker(tab, gpui::rgba(color)));
+    shared.send(EngineEvent::ColorPicker(tab, picker, gpui::rgba(color)));
 }
 
 pub(super) unsafe extern "C" fn on_external_url_confirmation(

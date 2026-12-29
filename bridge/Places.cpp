@@ -153,8 +153,7 @@ Function<void()> Places::fetch_remote_suggestions(WebView::SearchEngine const& e
     if (url.has_value()) {
         auto headers = HTTP::HeaderList::create();
         headers->set({ "User-Agent"sv, Web::default_user_agent });
-        if (auto client = session.client(); !client.is_error())
-            request = client.value()->start_request("GET"sv, *url, HTTP::Cookie::SameSiteContext::same_site(), *headers, {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes);
+        request = session.start_request("GET"sv, *url, *headers, {}, HTTP::CacheMode::Default, HTTP::Cookie::IncludeCredentials::Yes);
     }
     if (!request) {
         Core::deferred_invoke([on_response = move(on_response)] {

@@ -59,7 +59,12 @@ fn colors(commands: Vec<Command>) -> Vec<(gpui::Rgba, bool)> {
     commands
         .into_iter()
         .filter_map(|command| match command {
-            Command::ColorPickerUpdate { color, closed, .. } => Some((color?, closed)),
+            Command::ColorPickerUpdate {
+                picker: 7,
+                color,
+                closed,
+                ..
+            } => Some((color?, closed)),
             _ => None,
         })
         .collect()
@@ -313,7 +318,7 @@ fn a_date_with_a_time_waits_for_ok(cx: &mut TestAppContext) {
 fn the_page_sees_a_color_before_the_user_accepts_it(cx: &mut TestAppContext) {
     let (mut test, tab) = BrowserTest::with_page(cx);
     let initial = gpui::rgb(0x112233);
-    test.send(EngineEvent::ColorPicker(tab, initial));
+    test.send(EngineEvent::ColorPicker(tab, 7, initial));
     test.commands();
     test.click("swatch-6");
     let swatch = gpui::rgb(0xe6194b);
@@ -328,7 +333,7 @@ fn the_page_sees_a_color_before_the_user_accepts_it(cx: &mut TestAppContext) {
     assert_eq!(colors(test.commands()), [(typed, true)]);
     assert!(!test.shows("page-dialog"));
 
-    test.send(EngineEvent::ColorPicker(tab, initial));
+    test.send(EngineEvent::ColorPicker(tab, 7, initial));
     test.click("swatch-6");
     test.commands();
     test.click("color-cancel");

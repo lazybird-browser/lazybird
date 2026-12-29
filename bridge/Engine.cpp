@@ -1410,7 +1410,7 @@ URL::URL Engine::new_tab_page_url(WebView::IsPrivate is_private) const
     if (!has_extension_registry())
         return settings().new_tab_page_url();
     // Ladybird picks the page of the newest extension that names one, unless the user chose a page.
-    return extension_registry().new_tab_page_url(is_private, settings().new_tab_page_url());
+    return extension_registry().resolve_new_tab_page_url(is_private, settings().new_tab_page_url());
 }
 
 void Engine::send_new_tab_page()

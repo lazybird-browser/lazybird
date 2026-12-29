@@ -54,6 +54,7 @@ pub(in crate::browser) enum PageDialog {
         _subscriptions: Vec<Subscription>,
     },
     Color {
+        picker: u64,
         initial: Rgba,
         current: Rgba,
         hex: Entity<InputState>,
@@ -459,6 +460,7 @@ impl Browser {
     pub(in crate::browser) fn show_color_picker(
         &mut self,
         tab: TabId,
+        picker: u64,
         color: Rgba,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -484,6 +486,7 @@ impl Browser {
         self.set_page_dialog(
             tab,
             PageDialog::Color {
+                picker,
                 initial: color,
                 current: color,
                 hex,
@@ -548,13 +551,16 @@ impl Browser {
     }
 
     fn preview_color(&mut self, tab: TabId, color: Rgba, cx: &mut Context<Self>) {
-        if let Some(PageDialog::Color { current, .. }) =
-            self.dialog_slot(tab).and_then(|dialog| dialog.as_mut())
-        {
-            *current = color;
-        }
+        let Some(PageDialog::Color {
+            picker, current, ..
+        }) = self.dialog_slot(tab).and_then(|dialog| dialog.as_mut())
+        else {
+            return;
+        };
+        *current = color;
+        let picker = *picker;
         if let Some(engine) = &self.engine {
-            engine.color_picker_update(tab, Some(color), false);
+            engine.color_picker_update(tab, picker, Some(color), false);
         }
         cx.notify();
     }
@@ -625,10 +631,14 @@ impl Browser {
                 engine.date_picker_closed(tab, value.as_deref());
             }
             PageDialog::Color {
-                initial, current, ..
+                picker,
+                initial,
+                current,
+                ..
             } => {
                 engine.color_picker_update(
                     tab,
+                    *picker,
                     Some(if accepted { *current } else { *initial }),
                     true,
                 );

@@ -1106,7 +1106,7 @@ impl Hub {
             | EngineEvent::FilePicker { tab, .. }
             | EngineEvent::DatePicker(tab, _)
             | EngineEvent::QuestionWithdrawn(tab, _)
-            | EngineEvent::ColorPicker(tab, _)
+            | EngineEvent::ColorPicker(tab, ..)
             | EngineEvent::PermissionPrompt(tab, _)
             | EngineEvent::PermissionPromptCancelled { tab, .. }
             | EngineEvent::InputMethodState(tab, _)

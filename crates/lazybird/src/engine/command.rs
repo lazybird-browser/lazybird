@@ -289,6 +289,7 @@ pub enum Command {
     },
     ColorPickerUpdate {
         tab: TabId,
+        picker: u64,
         color: Option<gpui::Rgba>,
         closed: bool,
     },
@@ -969,7 +970,12 @@ pub(super) fn run(shared: &Shared, command: Command) {
             // SAFETY: The value is valid for the call. The call copies it.
             unsafe { sys::lb_tab_date_picker_closed(tab, value.is_some(), characters, length) };
         }
-        Command::ColorPickerUpdate { tab, color, closed } => {
+        Command::ColorPickerUpdate {
+            tab,
+            picker,
+            color,
+            closed,
+        } => {
             let packed = color.map_or(0, |color| {
                 let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u32;
                 (channel(color.r) << 24)
@@ -977,7 +983,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
                     | (channel(color.b) << 8)
                     | channel(color.a)
             });
-            sys::lb_tab_color_picker_update(tab, color.is_some(), packed, closed);
+            sys::lb_tab_color_picker_update(tab, picker, color.is_some(), packed, closed);
         }
         Command::QuerySuggestions {
             query,

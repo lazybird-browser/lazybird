@@ -195,8 +195,8 @@ pub enum EngineEvent {
     DatePicker(TabId, DatePickerRequest),
     /// The page or the frame that asked is gone. The shell closes the question, and must not answer it.
     QuestionWithdrawn(TabId, PageQuestion),
-    /// The color is the initial color of the picker. The shell must answer with [`Engine::color_picker_update`].
-    ColorPicker(TabId, gpui::Rgba),
+    /// The ID and the initial color of the picker. The shell must answer with [`Engine::color_picker_update`].
+    ColorPicker(TabId, u64, gpui::Rgba),
     /// The answer to the [`Engine::query_suggestions`] call with the ID in `query`. The best suggestion is first.
     /// Until `is_final`, better suggestions come later and replace these.
     Suggestions {

@@ -1029,8 +1029,8 @@ typedef struct {
     // The values are in the format of the input. The shell answers with lb_tab_date_picker_closed().
     void (*date_picker)(void* context, LbTabId tab, LbString type, LbString value, LbString minimum, LbString maximum);
     // The page asks for a color, starting from `color`, as 0xRRGGBBAA. The shell answers with
-    // lb_tab_color_picker_update().
-    void (*color_picker)(void* context, LbTabId tab, uint32_t color);
+    // lb_tab_color_picker_update() and the same picker ID.
+    void (*color_picker)(void* context, LbTabId tab, uint64_t picker_id, uint32_t color);
     // Suggestions for the text of the lb_engine_query_suggestions() call with this ID, best first. More can follow,
     // until `final` is true.
     void (*suggestions)(void* context, uint64_t query_id, LbSuggestion const* suggestions, size_t suggestion_count, bool final);
@@ -1488,7 +1488,8 @@ LB_API void lb_tab_file_picker_closed(LbTabId tab, LbString const* paths, size_t
 // The value that the user picked, in the format of the input, or none when `has_value` is false.
 LB_API void lb_tab_date_picker_closed(LbTabId tab, bool has_value, char const* value, size_t value_length);
 // The color that the user is choosing, as 0xRRGGBBAA, or none when `has_color` is false. `closed` ends the picking.
-LB_API void lb_tab_color_picker_update(LbTabId tab, bool has_color, uint32_t color, bool closed);
+// The engine ignores the answer to a picker that is no longer open.
+LB_API void lb_tab_color_picker_update(LbTabId tab, uint64_t picker_id, bool has_color, uint32_t color, bool closed);
 
 // Where to save the download that `choose_save_path` asked about. When `path` is null, the engine does not save it.
 LB_API void lb_engine_save_path_chosen(uint64_t request_id, char const* path, size_t path_length);

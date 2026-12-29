@@ -465,7 +465,8 @@ pub struct LbCallbacks {
         minimum: LbString,
         maximum: LbString,
     ),
-    pub color_picker: unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, color: u32),
+    pub color_picker:
+        unsafe extern "C" fn(context: *mut c_void, tab: LbTabId, picker_id: u64, color: u32),
     pub suggestions: unsafe extern "C" fn(
         context: *mut c_void,
         query_id: u64,
@@ -1393,7 +1394,13 @@ unsafe extern "C" {
         value: *const c_char,
         value_length: usize,
     );
-    pub safe fn lb_tab_color_picker_update(tab: LbTabId, has_color: bool, color: u32, closed: bool);
+    pub safe fn lb_tab_color_picker_update(
+        tab: LbTabId,
+        picker_id: u64,
+        has_color: bool,
+        color: u32,
+        closed: bool,
+    );
     pub fn lb_engine_query_suggestions(
         query_id: u64,
         text: *const c_char,

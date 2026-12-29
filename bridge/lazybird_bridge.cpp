@@ -959,13 +959,13 @@ void lb_tab_date_picker_closed(LbTabId tab_id, bool has_value, char const* value
     });
 }
 
-void lb_tab_color_picker_update(LbTabId tab_id, bool has_color, uint32_t color, bool closed)
+void lb_tab_color_picker_update(LbTabId tab_id, uint64_t picker_id, bool has_color, uint32_t color, bool closed)
 {
     Optional<Color> picked;
     if (has_color)
         picked = Color(color >> 24, (color >> 16) & 0xff, (color >> 8) & 0xff, color & 0xff);
-    run_on_tab(tab_id, [picked, closed](Lazybird::View& view) {
-        view.color_picker_update(picked, closed ? Web::HTML::ColorPickerUpdateState::Closed : Web::HTML::ColorPickerUpdateState::Update);
+    run_on_tab(tab_id, [picker_id, picked, closed](Lazybird::View& view) {
+        view.color_picker_update(picker_id, picked, closed ? Web::HTML::ColorPickerUpdateState::Closed : Web::HTML::ColorPickerUpdateState::Update);
     });
 }
 

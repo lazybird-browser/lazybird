@@ -435,8 +435,8 @@ void View::install_picker_hooks()
     on_withdraw_file_picker = [this] { send_question_withdrawn(LB_PAGE_QUESTION_FILE_PICKER); };
     on_withdraw_date_picker = [this] { send_question_withdrawn(LB_PAGE_QUESTION_DATE_PICKER); };
 
-    on_request_color_picker = [this, &callbacks](Color current_color) {
-        callbacks.color_picker(callbacks.context, m_tab_id, color_of(current_color));
+    on_request_color_picker = [this, &callbacks](u64 picker_id, Color current_color) {
+        callbacks.color_picker(callbacks.context, m_tab_id, picker_id, color_of(current_color));
     };
 }
 
