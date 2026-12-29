@@ -536,6 +536,20 @@ impl Browser {
             .child(div().mx_1().my_1().h(px(1.)).bg(theme.border))
             .child(
                 div()
+                    .id("extensions-panel-get-more")
+                    .debug_selector(|| "extensions-panel-get-more".into())
+                    .px_2()
+                    .py_1p5()
+                    .rounded_md()
+                    .hover(|this| this.bg(theme.hover))
+                    .child("Get More Extensions\u{2026}")
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.close_extensions_panel(cx);
+                        this.open_firefox_add_ons_site(window, cx);
+                    })),
+            )
+            .child(
+                div()
                     .id("extensions-panel-manage")
                     .debug_selector(|| "extensions-panel-manage".into())
                     .px_2()

@@ -21,6 +21,7 @@ use crate::{
 };
 
 const FIREFOX_ADD_ONS_SITE: &str = "https://addons.mozilla.org/";
+const FIREFOX_ADD_ONS_HOME: &str = "https://addons.mozilla.org/en-US/firefox/";
 const FIREFOX_ADD_ONS_SITE_SCRIPT: &str = include_str!("scripts/firefox_add_ons_site.js");
 
 /// Whether the URL is that of an extension's file on the Firefox add-ons site. `url` is as the engine serialized it.
@@ -38,6 +39,14 @@ pub(super) struct ExtensionPromptState {
 }
 
 impl Browser {
+    pub(super) fn open_firefox_add_ons_site(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_tab(FIREFOX_ADD_ONS_HOME, window, cx);
+    }
+
     /// Lets the user install extensions from the page, if it is one of the Firefox add-ons site. The script does nothing
     /// on a page that has it already.
     pub(super) fn adapt_firefox_add_ons_site(&self, tab: TabId) {

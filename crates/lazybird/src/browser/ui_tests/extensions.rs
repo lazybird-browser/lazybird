@@ -86,6 +86,20 @@ fn the_panel_opens_an_extension_that_is_not_pinned(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_panel_opens_the_firefox_add_ons_site(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send_extensions();
+    test.click("extensions-button");
+    test.commands();
+    test.click("extensions-panel-get-more");
+    assert!(test.commands().iter().any(|command| matches!(
+        command,
+        Command::CreateTab { text, .. } if text == "https://addons.mozilla.org/en-US/firefox/"
+    )));
+    assert!(!test.shows("extensions-panel"));
+}
+
+#[gpui::test]
 fn only_the_firefox_add_ons_site_gets_the_script_that_offers_its_extensions(
     cx: &mut TestAppContext,
 ) {
