@@ -43,11 +43,11 @@ pub enum ServerError {
 impl fmt::Display for ServerError {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(match self {
-            Self::NoAccount => "The server doesn't know this sync code.",
+            Self::NoAccount => "The server doesn't know this sync key.",
             Self::SignupsClosed => {
-                "This server accepts no new accounts. Paste the sync code of a machine that is connected."
+                "This server accepts no new accounts. Paste the sync key of a device that is connected."
             }
-            Self::Conflict => "Other machines are syncing now. Lazybird tries again soon.",
+            Self::Conflict => "Other devices are syncing now. Lazybird tries again soon.",
             Self::Unreachable(message) | Self::Failed(message) => message,
         })
     }

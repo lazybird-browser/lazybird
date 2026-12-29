@@ -435,7 +435,7 @@ impl SyncClient {
                 cx.defer(|cx| {
                     let notice = EngineEvent::Notice {
                         title: "Lazybird Sync stopped".into(),
-                        text: "The server has no data for this machine's sync code any more. Connect again in Lazybird \
+                        text: "The server has no data for this device's sync key any more. Connect again in Lazybird \
                                Sync."
                             .into(),
                     };

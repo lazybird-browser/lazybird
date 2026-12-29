@@ -323,7 +323,7 @@ impl Browser {
         let error: Option<SharedString> = match SyncClient::state(cx) {
             SyncState::Failed(error) => Some(error.clone().into()),
             SyncState::NeedsCode => {
-                Some("The data of this sync code was deleted. Paste a new sync code, or enter the URL of your server.".into())
+                Some("The data of this sync key was deleted. Paste a new sync key, or enter the URL of your server.".into())
             }
             _ => None,
         };
@@ -333,7 +333,7 @@ impl Browser {
                 .text_size(px(12.))
                 .text_color(theme.muted_text)
                 .child(selectable(
-                    "Enter the URL of your server. If you have a sync code from another machine, paste it here.",
+                    "Enter the URL of your server. If you have a sync key from another device, paste it here.",
                 ))
                 .into_any_element(),
             div()
@@ -408,13 +408,13 @@ impl Browser {
             introduction(theme, cx),
             render_server(theme, cx),
             section(
-                "Sync code",
+                "Sync key",
                 &[
-                    "Paste the sync code into Lazybird on another machine to start syncing history and bookmarks.",
+                    "Paste the sync key into Lazybird on another device to start syncing history and bookmarks.",
                     "Any existing unsynced history and bookmarks will be synced. History items that you have removed will not \
                      be synced.",
-                    "Treat your sync code like a password and store it somewhere secure, such as in a password manager. \
-                     Do not share your sync code with anybody else.",
+                    "Treat your sync key like a password and store it somewhere secure, such as in a password manager. \
+                     Do not share your sync key with anybody else.",
                 ],
                 render_copy_button(dialog, cx),
                 theme,
@@ -422,8 +422,8 @@ impl Browser {
             section(
                 "Disconnect from server",
                 &[
-                    "This browser will stop syncing its data with the server.",
-                    "This will not delete the data on the server, and other browsers that use the sync code will \
+                    "This device will stop syncing its data with the server.",
+                    "This will not delete the data on the server, and other devices that use the sync key will \
                      continue to work.",
                 ],
                 disconnect,
@@ -433,8 +433,8 @@ impl Browser {
                 "Delete sync data",
                 &[
                     DELETE_EFFECT,
-                    "Your sync code will stop working in all of your Lazybird browsers. To sync again, connect to the \
-                     server and copy the new sync code to them.",
+                    "Your sync key will stop working on all of your devices. To sync again, connect to the \
+                     server and copy the new sync key to them.",
                 ],
                 delete,
                 theme,
@@ -459,7 +459,7 @@ impl Browser {
         let (before, not, after) = (
             "This will ",
             "not",
-            " delete the data on the server, and other browsers that use the sync code will continue to work.",
+            " delete the data on the server, and other devices that use the sync key will continue to work.",
         );
         let bold = gpui::HighlightStyle {
             color: Some(theme.text),
@@ -469,7 +469,7 @@ impl Browser {
         let keeps_data = selectable(format!("{before}{not}{after}"))
             .highlights([(before.len()..before.len() + not.len(), bold)]);
         let (reason, advice) = (
-            "To reconnect to the same data, you will need your sync code. ",
+            "To reconnect to the same data, you will need your sync key. ",
             "Copy it before you disconnect.",
         );
         let needs_code = selectable(format!("{reason}{advice}"))
@@ -482,7 +482,7 @@ impl Browser {
                 .child(paragraph("You are currently connected to:", theme))
                 .child(div().text_size(px(13.)).child(selectable(server)))
                 .into_any_element(),
-            paragraph("After disconnecting, this browser will stop syncing its data with the server.", theme)
+            paragraph("After disconnecting, this device will stop syncing its data with the server.", theme)
             .into_any_element(),
             muted(theme).child(keeps_data).into_any_element(),
             div()
@@ -525,8 +525,8 @@ impl Browser {
                 .text_size(px(13.))
                 .font_weight(gpui::FontWeight::SEMIBOLD)
                 .child(selectable(
-                    "Your sync code will stop working in all of your Lazybird browsers. To sync again, connect to the \
-                     server and copy the new sync code to them.",
+                    "Your sync key will stop working on all of your devices. To sync again, connect to the \
+                     server and copy the new sync key to them.",
                 ))
                 .into_any_element(),
             final_question("Delete sync data?"),
@@ -556,8 +556,8 @@ impl Browser {
     }
 }
 
-const DELETE_EFFECT: &str = "This will delete all of your data stored on the server and disconnect this browser. All \
-                             bookmarks and history on the current machine will stay in place.";
+const DELETE_EFFECT: &str = "This will delete all of your data stored on the server and disconnect this device. All \
+                             bookmarks and history on this device will stay in place.";
 
 const MORE_INFO: &str = "https://lazybirdbrowser.com/sync";
 
@@ -567,7 +567,7 @@ fn introduction(theme: Theme, cx: &mut Context<Browser>) -> AnyElement {
         .flex_col()
         .items_start()
         .gap_1()
-        .child(paragraph("Lazybird Sync is a self-hostable service that syncs bookmarks and history across machines.", theme))
+        .child(paragraph("Lazybird Sync is a self-hostable service that syncs bookmarks and history across devices.", theme))
         .child(
             div()
                 .id("sync-more-info")
@@ -594,7 +594,7 @@ fn render_copy_button(dialog: &SyncDialog, cx: &mut Context<Browser>) -> AnyElem
     let label = if dialog.copied.is_some() {
         "Copied"
     } else {
-        "Copy sync code"
+        "Copy sync key"
     };
     let copy = button("sync-copy")
         .debug_selector(|| "sync-copy".into())

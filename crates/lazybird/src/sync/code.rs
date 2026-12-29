@@ -1,5 +1,5 @@
 //! The sync code connects a machine: the server's URL, with the sync key after the `#`. A browser never sends that part
-//! of a URL to a server. Everything secret derives from the key.
+//! of a URL to a server. Everything secret derives from the key. The interface calls the whole code the sync key.
 
 use std::fmt;
 
@@ -63,7 +63,7 @@ impl Address {
             .decode(key)
             .ok()
             .and_then(|key| key.try_into().ok())
-            .context("This sync code is not complete. Copy all of it.")?;
+            .context("This sync key is not complete. Copy all of it.")?;
         Ok(Self::Code(SyncCode { server, key }))
     }
 }

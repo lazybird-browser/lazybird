@@ -5,7 +5,7 @@ sidebar:
   hidden: true
 ---
 
-Lazybird Sync is a small service that be self-hosted to sync bookmarks and history in the Lazybird browser across multiple machines.
+Lazybird Sync is a small service that be self-hosted to sync bookmarks and history in the Lazybird browser across multiple devices.
 
 The code is [on GitHub in the `lazybird-browser/lazybird-sync` repo](https://github.com/lazybird-browser/lazybird-sync).
 
@@ -39,22 +39,22 @@ Without mise, install [Rust](https://rustup.rs) 1.100 or newer and run `cargo bu
 
 The server listens on `http://127.0.0.1:8675`. It does not do HTTPS.
 
-To connect from other machines, put a reverse proxy such as [Caddy](https://caddyserver.com) or `tailscale serve` in front of it.
+To connect from other devices, put a reverse proxy such as [Caddy](https://caddyserver.com) or `tailscale serve` in front of it.
 
 ## Connect Lazybird
 
 1. Open **Lazybird Sync** in the browser menu (☰)
 2. Enter the URL of the server, and click **Connect**
-3. Click **Copy sync code**, and save the code in a password manager
-4. On each other machine, paste the sync code in place of the URL
+3. Click **Copy sync key**, and save the key in a password manager
+4. On each other device, paste the sync key in place of the URL
 
-Each user connects with the URL of the server and gets a separate account tied to a sync code. The sync code is the only key to the data.
+Each user connects with the URL of the server and gets a separate account tied to a sync key. The key is the only way to read the data.
 
-Lost codes cannot be recovered, but each machine keeps its own bookmarks and history.
+Lost keys cannot be recovered, but each device keeps its own bookmarks and history.
 
-To delete your data from the server, click **Delete sync data** in Lazybird. This also disconnects the browser, and the sync code will stop working on all machines. Each machine keeps its own bookmarks and history.
+To delete your data from the server, click **Delete sync data** in Lazybird. This also disconnects the device, and the sync key will stop working on all devices. Each device keeps its own bookmarks and history.
 
-If you lose a machine, delete the sync data from another machine, and then re-connect with the URL of the server. History and bookmarks will start syncing again with a new sync code.
+If you lose a device, delete the sync data from another device, and then re-connect with the URL of the server. History and bookmarks will start syncing again with a new sync key.
 
 ## Settings
 
@@ -67,7 +67,7 @@ If you lose a machine, delete the sync data from another machine, and then re-co
 
 If strangers can reach the server, set `SIGNUPS` to `off` after everybody has an account.
 
-If somebody needs to rotate their sync code, set `SIGNUPS` back to `on` so they can re-connect after they delete their data.
+If somebody needs to rotate their sync key, set `SIGNUPS` back to `on` so they can re-connect after they delete their data.
 
 ## Backups
 
@@ -93,9 +93,9 @@ To restore a backup, stop the server, delete the `-wal` and `-shm` files, and pu
 
 The server can see:
 
-- When a browser syncs and from which IP address
+- When a device syncs and from which IP address
 - How many records it has
 - How large those records are
 - Which records are history and which are bookmarks
 
-The server **cannot** see URLs, titles or a user's sync code.
+The server **cannot** see URLs, titles or a user's sync key.

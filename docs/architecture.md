@@ -115,7 +115,7 @@ bookmarks (`config/Bookmarks.json`) and extensions there. Lazybird's own files a
 | -------------------------------- | ----------------------------------------------- |
 | `lazybird-session.json`          | The windows, tabs and groups, to restore        |
 | `lazybird-ui.json`               | The interface's own state, such as the themes   |
-| `lazybird-sync.json`             | The sync code, and the state of the last sync   |
+| `lazybird-sync.json`             | The sync key, and the state of the last sync    |
 | `lazybird-themes/`               | Zed theme files and installed theme extensions  |
 | `data/lazybird-tab-histories.db` | The back and forward history of each tab        |
 | `data/lazybird-downloads.db`     | The downloads that ended                        |

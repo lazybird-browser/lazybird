@@ -124,7 +124,7 @@ New tab page opacity can be controlled in its settings (bottom-right)
 
 Sync bookmarks and history between your machines with [your own server](https://github.com/lazybird-browser/lazybird-sync). Your data is encrypted before it reaches the server.
 
-![The Lazybird Sync window, showing the server, 130 bookmarks and 1,309 history items syncing, and a button to copy the sync code](./website/src/assets/screenshots/sync.png)
+![The Lazybird Sync window, showing the server, 130 bookmarks and 1,309 history items syncing, and a button to copy the sync key](./website/src/assets/screenshots/sync.png)
 
 ### Screenshot tool
 

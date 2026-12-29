@@ -496,13 +496,13 @@ fn a_new_connection_offers_its_code_to_copy_again(cx: &mut TestAppContext) {
     let server = Arc::new(FakeServer::default());
     let mut machine = Machine::new(cx, &server, &["a"]);
     machine.connect("sync.example.com");
-    assert!(machine.test.shows("sync-copy: Copy sync code"));
+    assert!(machine.test.shows("sync-copy: Copy sync key"));
     machine.test.click("sync-copy");
     assert!(machine.test.shows("sync-copy: Copied"));
     machine.disconnect();
     machine.test.keys("enter");
     machine.engine.answer(&mut machine.test);
-    assert!(machine.test.shows("sync-copy: Copy sync code"));
+    assert!(machine.test.shows("sync-copy: Copy sync key"));
 }
 
 #[gpui::test]
@@ -581,7 +581,7 @@ fn the_copy_button_offers_the_code_again_after_a_moment(cx: &mut TestAppContext)
     machine.wait(2);
     assert!(machine.test.shows("sync-copy: Copied"));
     machine.wait(2);
-    assert!(machine.test.shows("sync-copy: Copy sync code"));
+    assert!(machine.test.shows("sync-copy: Copy sync key"));
 }
 
 #[gpui::test]
@@ -672,7 +672,7 @@ fn the_question_to_disconnect_offers_the_sync_code(cx: &mut TestAppContext) {
     machine.connect("sync.example.com");
     let code = machine.code().unwrap().to_string();
     machine.test.click("sync-disconnect");
-    assert!(machine.test.shows("sync-copy: Copy sync code"));
+    assert!(machine.test.shows("sync-copy: Copy sync key"));
     machine.test.click("sync-copy");
     assert!(machine.test.shows("sync-copy: Copied"));
     assert_eq!(machine.test.copied_text(), Some(code));
