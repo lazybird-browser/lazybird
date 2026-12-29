@@ -15,7 +15,7 @@ body:
     attributes:
       label: System info
       description: |
-        Choose **Copy System Info** in Lazybird's menu (☰, or **Lazybird** in the menu bar on macOS), and paste it here.
+        Open Lazybird's menu (☰), choose **Developer** > **Copy System Info**, and paste it here. On macOS, it is also in the **Lazybird** menu of the menu bar.
         If your version doesn't have it or Lazybird doesn't start, write your Lazybird version and operating system.
       placeholder: Lazybird 2026.53.0 (1a2b3c4d5e) | macOS 27.0 | …
     validations:

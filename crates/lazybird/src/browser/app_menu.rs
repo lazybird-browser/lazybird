@@ -8,9 +8,10 @@ use gpui_component::{Icon, menu::PopupMenu};
 use gpui_kit_assets::IconName;
 
 use super::{
-    Browser, CloseDevTools, CopySystemInfo, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools,
-    OpenSettings, Privacy, ReportIssue, ShowDownloads, ShowExtensions, ShowSync, TakeScreenshot,
-    ViewSource, page_popups::Entry, tabs::on_browser, toolbar_button,
+    Browser, CloseDevTools, CopySystemInfo, FindInPage, NewPrivateWindow, NewTab, NewWindow,
+    OpenDevTools, OpenSettings, Privacy, ReportIssue, ShowBookmarks, ShowDownloads, ShowExtensions,
+    ShowHistory, ShowSync, TakeScreenshot, ViewSource, page_popups::Entry, tabs::on_browser,
+    toolbar_button,
 };
 use crate::{
     engine::Zoom,
@@ -195,6 +196,13 @@ impl Browser {
         let theme = self.theme;
         let mut entries = vec![
             Entry::item(
+                "New Tab",
+                on_browser(&browser, |this, window, cx| {
+                    this.new_tab(&NewTab, window, cx)
+                }),
+            )
+            .shortcut(NewTab),
+            Entry::item(
                 "New Window",
                 on_browser(&browser, |this, window, cx| {
                     this.new_window(&NewWindow, window, cx)
@@ -210,28 +218,32 @@ impl Browser {
             .shortcut(NewPrivateWindow),
             Entry::Separator,
             Entry::item(
+                "History",
+                on_browser(&browser, |this, window, cx| {
+                    this.show_history(&ShowHistory, window, cx)
+                }),
+            )
+            .shortcut(ShowHistory),
+            Entry::item(
+                "Bookmarks",
+                on_browser(&browser, |this, window, cx| {
+                    this.show_bookmarks(&ShowBookmarks, window, cx)
+                }),
+            ),
+            Entry::item(
                 "Downloads",
                 on_browser(&browser, |this, window, cx| {
                     this.show_downloads(&ShowDownloads, window, cx)
                 }),
             )
             .shortcut(ShowDownloads),
-            Entry::Separator,
             Entry::item(
-                "Extensions",
+                "Lazybird Sync",
                 on_browser(&browser, |this, window, cx| {
-                    this.show_extensions(&ShowExtensions, window, cx)
+                    this.show_sync(&ShowSync, window, cx)
                 }),
             ),
-        ];
-        entries.extend(self.extension_sidebar_menu_entries(cx));
-        entries.push(Entry::item(
-            "Lazybird Sync",
-            on_browser(&browser, |this, window, cx| {
-                this.show_sync(&ShowSync, window, cx)
-            }),
-        ));
-        entries.extend([
+            Entry::Separator,
             Entry::item(
                 "Take Screenshot",
                 on_browser(&browser, |this, window, cx| {
@@ -248,46 +260,53 @@ impl Browser {
             .shortcut(FindInPage),
             Entry::Custom(Rc::new(move |_, cx| zoom_row(&zoom_browser, theme, cx))),
             Entry::Separator,
-            Entry::submenu(
-                "Developer",
-                vec![
-                    Entry::item(
-                        "View Page Source",
-                        on_browser(&browser, |this, window, cx| {
-                            this.view_source(&ViewSource, window, cx)
-                        }),
-                    )
-                    .enabled(self.active_tab.is_some())
-                    .shortcut(ViewSource),
-                    Entry::item(
-                        "Developer Tools",
-                        on_browser(&browser, |this, window, cx| {
-                            this.open_devtools(&OpenDevTools, window, cx)
-                        }),
-                    )
-                    .shortcut(OpenDevTools),
-                    Entry::item(
-                        "Stop Developer Tools",
-                        on_browser(&browser, |this, window, cx| {
-                            this.close_devtools(&CloseDevTools, window, cx)
-                        }),
-                    )
-                    .enabled(crate::hub::Hub::global(cx).devtools_port().is_some()),
-                ],
+            Entry::item(
+                "Extensions",
+                on_browser(&browser, |this, window, cx| {
+                    this.show_extensions(&ShowExtensions, window, cx)
+                }),
             ),
-        ]);
+        ];
+        entries.extend(self.extension_sidebar_menu_entries(cx));
+        entries.push(Entry::submenu(
+            "Developer",
+            vec![
+                Entry::item(
+                    "View Page Source",
+                    on_browser(&browser, |this, window, cx| {
+                        this.view_source(&ViewSource, window, cx)
+                    }),
+                )
+                .enabled(self.active_tab.is_some())
+                .shortcut(ViewSource),
+                Entry::item(
+                    "Developer Tools",
+                    on_browser(&browser, |this, window, cx| {
+                        this.open_devtools(&OpenDevTools, window, cx)
+                    }),
+                )
+                .shortcut(OpenDevTools),
+                Entry::item(
+                    "Stop Developer Tools",
+                    on_browser(&browser, |this, window, cx| {
+                        this.close_devtools(&CloseDevTools, window, cx)
+                    }),
+                )
+                .enabled(crate::hub::Hub::global(cx).devtools_port().is_some()),
+                Entry::item(
+                    "Copy System Info",
+                    on_browser(&browser, |this, window, cx| {
+                        this.copy_system_info(&CopySystemInfo, window, cx)
+                    }),
+                ),
+            ],
+        ));
         if Updates::can_check(cx) {
             entries.push(Entry::item(
                 "Check for Updates…",
                 Rc::new(|_, cx| Updates::check(cx)),
             ));
         }
-        entries.push(Entry::item(
-            "Copy System Info",
-            on_browser(&browser, |this, window, cx| {
-                this.copy_system_info(&CopySystemInfo, window, cx)
-            }),
-        ));
         entries.push(Entry::item(
             "Report an Issue",
             on_browser(&browser, |this, window, cx| {

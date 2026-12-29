@@ -553,11 +553,7 @@ fn a_menu_without_any_items_does_not_show(cx: &mut TestAppContext) {
 fn the_browser_menu_copies_the_system_info(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.click("app-menu-button");
-    assert_eq!(
-        test.menu_labels().last().map(String::as_str),
-        Some("Settings")
-    );
-    test.choose_menu_item("Copy System Info");
+    test.choose_menu_item("Developer > Copy System Info");
     let info = test
         .cx
         .platform()
@@ -617,4 +613,21 @@ fn the_menu_bar_opens_the_issue_templates_in_a_new_tab(cx: &mut TestAppContext) 
         Command::CreateTab { text, .. }
             if text == "https://github.com/lazybird-browser/lazybird/issues/new/choose"
     )));
+}
+
+#[gpui::test]
+fn the_browser_menu_shows_the_history_and_the_bookmarks_in_new_tabs(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.commands();
+    for (item, page) in [
+        ("History", "about:history"),
+        ("Bookmarks", "about:bookmarks"),
+    ] {
+        test.click("app-menu-button");
+        test.choose_menu_item(item);
+        assert_eq!(test.opened_tabs(), [page]);
+    }
+    test.click("app-menu-button");
+    test.choose_menu_item("New Tab");
+    assert_eq!(test.tabs().len(), 4);
 }
