@@ -11,6 +11,13 @@ license = "MIT"
 
 [workspace.dependencies]
 anyhow = "1.0.86"
+# These encrypt what Lazybird Sync sends. Use the versions that other crates of the build have.
+base64 = "0.22"
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+hkdf = "0.13"
+hmac = "0.13"
+sha2 = "0.11"
 bindgen = "0.73.2"
 # Use the same version as objc2. AppKit calls back with blocks of this crate.
 block2 = "0.6"
@@ -29,6 +36,10 @@ gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99
 ] }
 # Lazybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
 gpui-component = { version = "1.2.0", default-features = false, features = [
+    "gpui-pre",
+] }
+# For text that the user can select. gpui-component does not export the layer that its selectable text needs.
+gpui-base = { version = "1.2.0", default-features = false, features = [
     "gpui-pre",
 ] }
 # gpui-component draws icons from this crate, for example the check mark of the chosen item of a menu.

@@ -1,5 +1,8 @@
 use super::*;
-use crate::bookmarks::BookmarkId;
+use crate::{
+    bookmarks::BookmarkId,
+    sync::history::{HistoryChanges, TimeRange},
+};
 
 fn id_or_empty(id: &Option<BookmarkId>) -> &str {
     id.as_ref().map_or("", |id| &id.0)
@@ -385,6 +388,16 @@ pub enum Command {
         index: usize,
     },
     RemoveBookmark(BookmarkId),
+    /// Both are the JSON of all bookmarks. The bookmarks stay as they are when they are not `expected` any more.
+    ApplySyncedBookmarks {
+        expected: String,
+        items: String,
+    },
+    QueryHistory {
+        query: u64,
+        visited: TimeRange,
+    },
+    ApplySyncedHistory(HistoryChanges),
     MoveSelectionOfBookmarksPage(BookmarksPageId),
     DeleteSelectionOfBookmarksPage(BookmarksPageId),
     SetContentBlocking(bool),
@@ -1196,6 +1209,25 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::RemoveBookmark(BookmarkId(id)) => {
             // SAFETY: The ID is valid for the call. The call copies it.
             unsafe { sys::lb_bookmark_remove(id.as_ptr().cast(), id.len()) };
+        }
+        Command::ApplySyncedBookmarks { expected, items } => {
+            // SAFETY: The strings are valid for the call. The call copies them.
+            unsafe {
+                sys::lb_bookmarks_apply(
+                    expected.as_ptr().cast(),
+                    expected.len(),
+                    items.as_ptr().cast(),
+                    items.len(),
+                )
+            };
+        }
+        Command::QueryHistory { query, visited } => {
+            sys::lb_history_query(query, visited.since, visited.until)
+        }
+        Command::ApplySyncedHistory(changes) => {
+            let json = serde_json::to_string(&changes).expect("the changes are valid JSON");
+            // SAFETY: The string is valid for the call. The call copies it.
+            unsafe { sys::lb_history_apply(json.as_ptr().cast(), json.len()) };
         }
         Command::MoveSelectionOfBookmarksPage(page) => {
             sys::lb_bookmarks_page_move_selection(page.0)

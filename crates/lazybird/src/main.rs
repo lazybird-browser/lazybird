@@ -14,6 +14,7 @@ mod picture_in_picture;
 mod platform_text;
 mod profile;
 mod session;
+mod sync;
 mod system_info;
 mod tab_groups;
 mod theme;

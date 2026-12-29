@@ -35,6 +35,7 @@ mod sidebar;
 mod site_settings;
 mod split;
 mod swipe;
+mod sync;
 mod tab_drag;
 mod tab_groups;
 mod tab_strip;
@@ -504,6 +505,10 @@ impl BrowserTest {
         let item = gpui::ClipboardItem::new_string(text.to_owned());
         self.cx
             .update(|_, cx| cx.write_clipboard(gpui::ClipboardKind::Standard, item));
+    }
+
+    pub fn copied_text(&mut self) -> Option<String> {
+        self.cx.update(|_, cx| super::copied_text(cx))
     }
 
     pub fn type_text(&mut self, text: &str) {

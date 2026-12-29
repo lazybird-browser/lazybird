@@ -22,6 +22,9 @@ They need the Ladybird build and a session that can show windows: on Linux, an X
 Xvfb will do. The clipboard test needs text on the system clipboard. Each test's browser starts in a
 new profile that skips the welcome screen, unless it starts with `Browser::start_as_new_user`.
 
+The sync test has a small server of its own. Set `LAZYBIRD_SYNC_URL` to run it with a real Lazybird Sync server, which
+should have an empty database.
+
 ## The automation channel
 
 The end-to-end tests drive the browser through a JSON channel on a Unix socket, which is off unless

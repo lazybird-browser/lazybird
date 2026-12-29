@@ -26,6 +26,7 @@ mod screenshot;
 mod sidebar;
 mod site_settings;
 mod swipe;
+mod sync_dialog;
 mod tabs;
 mod text_input;
 mod theme_browser;
@@ -118,6 +119,7 @@ actions!(
         NeverShowBookmarksBar,
         SelectTheme,
         BrowseThemes,
+        ShowSync,
         OpenSettings,
         ShowHistory,
         ShowExtensions,
@@ -352,6 +354,7 @@ pub struct Browser {
     screenshot: Option<screenshot::Screenshot>,
     /// The value that the window got last. The new tab page shows the window's blur through the page.
     background_appearance: WindowBackgroundAppearance,
+    sync_dialog: Option<sync_dialog::SyncDialog>,
     notice: Option<page_popups::Notice>,
     tooltip: Option<page_bubbles::PageBubble>,
     validation_message: Option<page_bubbles::PageBubble>,
@@ -579,6 +582,7 @@ impl Browser {
             site_settings: None,
             screenshot: None,
             background_appearance: WindowBackgroundAppearance::Opaque,
+            sync_dialog: None,
             notice: None,
             tooltip: None,
             validation_message: None,
@@ -946,6 +950,7 @@ impl Browser {
             .on_action(cx.listener(Self::close_devtools))
             .on_action(cx.listener(Self::show_history))
             .on_action(cx.listener(Self::show_extensions))
+            .on_action(cx.listener(Self::show_sync))
             .on_action(
                 cx.listener(|this, _: &FindInPage, window, cx| this.open_find_bar(window, cx)),
             )
@@ -1137,6 +1142,7 @@ impl Render for Browser {
             .children(self.render_page_popup())
             .children(self.render_theme_picker(theme, window, cx))
             .children(self.render_bookmark_editor(theme, cx))
+            .children(self.render_sync_dialog(theme, cx))
             .children(self.render_extension_prompt(theme, cx))
     }
 }

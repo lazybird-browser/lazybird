@@ -18,6 +18,7 @@ use crate::{
     picture_in_picture::PictureInPicture,
     profile::profile_directory,
     session::{Session, SessionTab, SessionWindow},
+    sync::SyncClient,
     theme::ThemeRegistry,
     ui_state::UiState,
     zed_themes::{ThemeSource, ThemeStore, ZedExtensionApi},
@@ -175,6 +176,7 @@ impl Hub {
         tasks: Vec<Task<()>>,
         cx: &mut App,
     ) {
+        SyncClient::init(persist, cx);
         let downloads = cx.new(|_| Downloads::new(engine.clone()));
         cx.set_global(Self {
             engine,
@@ -919,6 +921,9 @@ impl Hub {
                     }
                 });
                 Self::broadcast(|| EngineEvent::Ready(result.clone()), cx);
+                if result.is_ok() {
+                    SyncClient::engine_started(cx);
+                }
             }
             EngineEvent::Stopped(exit_code) => {
                 cx.update_global(|hub: &mut Self, _| hub.running = false);
@@ -1003,6 +1008,14 @@ impl Hub {
                         .ok();
                 }
             }
+            EngineEvent::BookmarksToSync(json) => SyncClient::bookmarks_changed(json, cx),
+            EngineEvent::HistoryPages { query, pages } => {
+                SyncClient::history_pages(query, pages, cx)
+            }
+            EngineEvent::HistoryRemoved {
+                urls,
+                cleared_since,
+            } => SyncClient::history_removed(urls, cleared_since, cx),
             EngineEvent::BookmarkIcon { hash, icon } => {
                 Self::global(cx).bookmarks.borrow_mut().add_icon(hash, icon)
             }

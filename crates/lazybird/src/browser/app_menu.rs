@@ -9,8 +9,8 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, CloseDevTools, CopySystemInfo, FindInPage, NewPrivateWindow, NewWindow, OpenDevTools,
-    OpenSettings, Privacy, ReportIssue, ShowDownloads, ShowExtensions, TakeScreenshot, ViewSource,
-    page_popups::Entry, tabs::on_browser, toolbar_button,
+    OpenSettings, Privacy, ReportIssue, ShowDownloads, ShowExtensions, ShowSync, TakeScreenshot,
+    ViewSource, page_popups::Entry, tabs::on_browser, toolbar_button,
 };
 use crate::{
     engine::Zoom,
@@ -225,6 +225,12 @@ impl Browser {
             ),
         ];
         entries.extend(self.extension_sidebar_menu_entries(cx));
+        entries.push(Entry::item(
+            "Lazybird Sync",
+            on_browser(&browser, |this, window, cx| {
+                this.show_sync(&ShowSync, window, cx)
+            }),
+        ));
         entries.extend([
             Entry::item(
                 "Take Screenshot",

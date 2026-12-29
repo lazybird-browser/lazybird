@@ -1210,6 +1210,12 @@ typedef struct {
     // The extension that asked for more permissions stopped, or its page closed. The shell closes the prompt of
     // LB_EXTENSION_PROMPT_PERMISSIONS with this ID, and gives no answer.
     void (*extension_permission_prompt_withdrawn)(void* context, uint64_t request_id);
+    // The answer to lb_history_query(). `pages` is a JSON array of objects with a `url`, a `title` and the time of the
+    // last visit as `visited`.
+    void (*history_pages)(void* context, uint64_t request_id, LbString pages);
+    // The user removed pages from the history. `urls` is a JSON array of them. With `cleared`, the user cleared all pages
+    // visited since the time `since`. lb_history_apply() does not cause this.
+    void (*history_removed)(void* context, LbString urls, bool cleared, int64_t since);
 } LbCallbacks;
 
 typedef struct {
@@ -1579,6 +1585,18 @@ LB_API void lb_bookmark_rename_folder(char const* id, size_t id_length, char con
 // `index` is a place in the folder as it was before the move. A larger index than the folder has is its end.
 LB_API void lb_bookmark_move(char const* id, size_t id_length, char const* folder, size_t folder_length, size_t index);
 LB_API void lb_bookmark_remove(char const* id, size_t id_length);
+
+// These are for the sync with other machines. Times are in milliseconds since 1970.
+//
+// Makes the bookmarks equal to `items`, JSON as `bookmarks_changed` gives it, if they are still equal to `expected`, the
+// JSON that `bookmarks_changed` gave last.
+LB_API void lb_bookmarks_apply(char const* expected, size_t expected_length, char const* items, size_t items_length);
+// Asks for the pages that were last visited from `visited_since` to `visited_until`. `history_pages` answers after the
+// engine did everything that the shell asked for before.
+LB_API void lb_history_query(uint64_t request_id, int64_t visited_since, int64_t visited_until);
+// `changes` is a JSON object. In this order, it removes the pages last visited in the ranges of `cleared`, which have
+// `since` and `until`, removes the URLs of `removed`, and adds the pages of `visited`, as `history_pages` gives them.
+LB_API void lb_history_apply(char const* changes, size_t changes_length);
 // Tells an about:bookmarks page to move or to delete the items that it has selected. It asks the user first. A page that
 // has closed gets nothing.
 LB_API void lb_bookmarks_page_move_selection(uint64_t page_id);

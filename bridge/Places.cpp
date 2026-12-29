@@ -32,6 +32,7 @@ namespace Lazybird {
 
 static constexpr size_t DEFAULT_HISTORY_PAGE_SIZE = 50;
 static constexpr size_t MAX_HISTORY_PAGE_SIZE = 100;
+static constexpr size_t ALL_HISTORY_ENTRIES = NumericLimits<i32>::max();
 
 Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
     : m_callbacks(callbacks)
@@ -210,7 +211,91 @@ PageFavicon Places::record_favicon(URL::URL const& page_url, Gfx::Bitmap const& 
 
 void Places::clear_history_since(UnixDateTime since)
 {
+    auto entries = m_history_store->list_entries({}, 0, ALL_HISTORY_ENTRIES, { .visited_since = since, .with_favicons = false });
     m_history_store->remove_entries_accessed_since(since);
+    Vector<String> urls;
+    urls.ensure_capacity(entries.size());
+    for (auto& entry : entries)
+        urls.unchecked_append(move(entry.url));
+    send_removed_history(urls, since);
+}
+
+// The shell hears only of what the user removes here, and not of what apply_synced_history() removes.
+void Places::send_removed_history(ReadonlySpan<String> urls, Optional<UnixDateTime> cleared_since)
+{
+    JsonArray removed_urls;
+    for (auto const& url : urls)
+        removed_urls.must_append(url);
+    auto json = removed_urls.serialized();
+    auto since = cleared_since.has_value() ? max(static_cast<i64>(0), cleared_since->milliseconds_since_epoch()) : 0;
+    m_callbacks.history_removed(m_callbacks.context, lb_string(json), cleared_since.has_value(), since);
+}
+
+static WebView::HistoryListRange history_range(i64 visited_since, i64 visited_until)
+{
+    return {
+        .visited_since = UnixDateTime::from_milliseconds_since_epoch(visited_since),
+        .visited_until = UnixDateTime::from_milliseconds_since_epoch(visited_until),
+        .with_favicons = false,
+    };
+}
+
+void Places::send_history_pages(u64 request_id, i64 visited_since, i64 visited_until)
+{
+    JsonArray pages;
+    for (auto const& entry : m_history_store->list_entries({}, 0, ALL_HISTORY_ENTRIES, history_range(visited_since, visited_until))) {
+        JsonObject page;
+        page.set("url"sv, entry.url);
+        page.set("title"sv, entry.title.value_or(String {}));
+        page.set("visited"sv, entry.last_visited_time.milliseconds_since_epoch());
+        pages.must_append(move(page));
+    }
+    auto json = pages.serialized();
+    m_callbacks.history_pages(m_callbacks.context, request_id, lb_string(json));
+}
+
+void Places::apply_synced_history(JsonObject const& changes)
+{
+    auto remove = [&](String const& url_string) {
+        if (auto url = URL::Parser::basic_parse(url_string); url.has_value())
+            m_history_store->remove_entry_for_url(*url);
+    };
+    if (auto cleared = changes.get_array("cleared"sv); cleared.has_value()) {
+        cleared->for_each([&](JsonValue const& range) {
+            if (!range.is_object())
+                return;
+            auto since = range.as_object().get_integer<i64>("since"sv);
+            auto until = range.as_object().get_integer<i64>("until"sv);
+            if (!since.has_value() || !until.has_value())
+                return;
+            for (auto const& entry : m_history_store->list_entries({}, 0, ALL_HISTORY_ENTRIES, history_range(*since, *until)))
+                remove(entry.url);
+        });
+    }
+    if (auto removed = changes.get_array("removed"sv); removed.has_value()) {
+        removed->for_each([&](JsonValue const& url) {
+            if (url.is_string())
+                remove(url.as_string());
+        });
+    }
+    if (auto visited = changes.get_array("visited"sv); visited.has_value()) {
+        visited->for_each([&](JsonValue const& page) {
+            if (!page.is_object())
+                return;
+            auto url_string = page.as_object().get_string("url"sv);
+            auto visited_at = page.as_object().get_integer<i64>("visited"sv);
+            if (!url_string.has_value() || !visited_at.has_value())
+                return;
+            auto url = URL::Parser::basic_parse(*url_string);
+            if (!url.has_value())
+                return;
+            // A sync that did not finish applies its changes again, which must not count as another visit.
+            auto time = UnixDateTime::from_milliseconds_since_epoch(*visited_at);
+            if (auto entry = m_history_store->entry_for_url(*url); entry.has_value() && entry->last_visited_time >= time)
+                return;
+            m_history_store->record_visit(*url, page.as_object().get_string("title"sv).copy(), time);
+        });
+    }
 }
 
 void Places::query_suggestions(u64 query_id, String text, WebView::IsPrivate is_private)
@@ -363,9 +448,13 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
     if (name == "removeHistoryEntry"sv) {
         // What the user typed to reach a bookmarked page stays. So the location bar keeps offering the page.
         auto remove_engagements = m_bookmark_store->is_bookmarked(*parsed_url) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
+        // The history can keep the page under another form of the URL.
+        auto entry = m_history_store->entry_for_url(*parsed_url);
         m_history_store->remove_entry_for_url(*parsed_url, remove_engagements);
+        if (entry.has_value())
+            send_removed_history({ &entry->url, 1 });
     } else if (name == "forgetHistorySite"sv) {
-        (void)m_history_store->remove_entries_for_same_site(*parsed_url);
+        send_removed_history(m_history_store->remove_entries_for_same_site(*parsed_url));
     }
 }
 

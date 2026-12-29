@@ -6,6 +6,9 @@
 
 #include <AK/Atomic.h>
 #include <AK/ByteString.h>
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
+#include <AK/JsonValue.h>
 #include <AK/Mutex.h>
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
@@ -1088,6 +1091,29 @@ void lb_bookmark_remove(char const* id, size_t id_length)
     run_on_engine([id = copy_id(id, id_length)](Lazybird::Engine& engine) {
         if (id.has_value())
             engine.places().bookmarks().remove_item(*id);
+    });
+}
+
+void lb_bookmarks_apply(char const* expected, size_t expected_length, char const* items, size_t items_length)
+{
+    run_on_engine([expected = copy_string(expected, expected_length), items = copy_string(items, items_length)](Lazybird::Engine& engine) {
+        if (auto json = JsonValue::from_string(items); !json.is_error() && json.value().is_array())
+            engine.places().synced_bookmarks().apply_synced(expected, json.value().as_array());
+    });
+}
+
+void lb_history_query(uint64_t request_id, int64_t visited_since, int64_t visited_until)
+{
+    run_on_engine([=](Lazybird::Engine& engine) {
+        engine.places().send_history_pages(request_id, visited_since, visited_until);
+    });
+}
+
+void lb_history_apply(char const* changes, size_t changes_length)
+{
+    run_on_engine([changes = copy_string(changes, changes_length)](Lazybird::Engine& engine) {
+        if (auto json = JsonValue::from_string(changes); !json.is_error() && json.value().is_object())
+            engine.places().apply_synced_history(json.value().as_object());
     });
 }
 

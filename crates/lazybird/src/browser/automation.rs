@@ -63,7 +63,8 @@
 //! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path`,
 //! `status`, `status_text` and `bytes_per_second`. It shows what the system's media controls show under `now_playing`, on macOS only: the
 //! `title`, and whether it is `playing`. `welcome` is true while the window shows the welcome screen, and
-//! `bookmark_editor` while it shows the fields of a bookmark or a folder.
+//! `bookmark_editor` while it shows the fields of a bookmark or a folder. `sync` has the `state` of Lazybird Sync, such
+//! as `Idle` or `Busy`, the sync `code` of a connected browser, and whether it `has_synced`.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
 //! content.
@@ -123,6 +124,7 @@ use super::{Browser, page_popups::Entry, prompts::dialogs::PageDialog};
 use crate::{
     engine::{EngineEvent, PageCursor, PasskeyAnswer, PermissionOutcome},
     hub::Hub,
+    sync::SyncClient,
 };
 
 std::cfg_select! {
@@ -775,6 +777,11 @@ impl Browser {
             "page": page,
             "bookmarks_bar": self.shows_bookmarks_bar(cx),
             "bookmark_editor": self.edits_bookmark(),
+            "sync": {
+                "state": format!("{:?}", SyncClient::state(cx)),
+                "code": SyncClient::code(cx).map(ToString::to_string),
+                "has_synced": SyncClient::time_since_sync(cx).is_some(),
+            },
             "welcome": self.shows_welcome(),
             "reader_view": format!("{:?}", self.active_reader_view()),
             "location_bar": self.automation_location_bar(cx),

@@ -30,7 +30,7 @@ pub use settings::*;
 pub use windows::*;
 
 use super::{TabId, WindowId};
-use crate::bookmarks::BookmarkNode;
+use crate::{bookmarks::BookmarkNode, sync::history::VisitedPage};
 
 #[derive(Debug)]
 pub enum EngineEvent {
@@ -174,6 +174,18 @@ pub enum EngineEvent {
     PictureInPicture(PictureInPictureChange),
     /// All the bookmarks: once at the start, and then after each change.
     BookmarksChanged(Vec<BookmarkNode>),
+    /// The same bookmarks as JSON, with all that Ladybird keeps of them.
+    BookmarksToSync(String),
+    /// The answer to [`Engine::query_history`].
+    HistoryPages {
+        query: u64,
+        pages: Vec<VisitedPage>,
+    },
+    /// The user removed the pages. With `cleared_since`, the user cleared all pages visited since that time.
+    HistoryRemoved {
+        urls: Vec<String>,
+        cleared_since: Option<i64>,
+    },
     /// An icon that bookmarks name with the hash. It comes only once, before the bookmarks do.
     BookmarkIcon {
         hash: SharedString,

@@ -696,6 +696,9 @@ pub struct LbCallbacks {
     ),
     pub extension_permission_prompt_withdrawn:
         unsafe extern "C" fn(context: *mut c_void, request_id: u64),
+    pub history_pages: unsafe extern "C" fn(context: *mut c_void, request_id: u64, pages: LbString),
+    pub history_removed:
+        unsafe extern "C" fn(context: *mut c_void, urls: LbString, cleared: bool, since: i64),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1490,6 +1493,14 @@ unsafe extern "C" {
         index: usize,
     );
     pub unsafe fn lb_bookmark_remove(id: *const c_char, id_length: usize);
+    pub unsafe fn lb_bookmarks_apply(
+        expected: *const c_char,
+        expected_length: usize,
+        items: *const c_char,
+        items_length: usize,
+    );
+    pub safe fn lb_history_query(request_id: u64, visited_since: i64, visited_until: i64);
+    pub unsafe fn lb_history_apply(changes: *const c_char, changes_length: usize);
     pub safe fn lb_bookmarks_page_move_selection(page_id: u64);
     pub safe fn lb_bookmarks_page_delete_selection(page_id: u64);
     pub safe fn lb_engine_download_action(id: u64, action: u32);

@@ -3,8 +3,12 @@ use super::*;
 pub(super) unsafe extern "C" fn on_bookmarks_changed(context: *mut c_void, items: sys::LbString) {
     // SAFETY: The engine calls back with its context and a string that is valid for the call.
     let (shared, items) = unsafe { (shared(context), lb_string(items)) };
-    match serde_json::from_str(&items.unwrap_or_default()) {
-        Ok(items) => shared.send(EngineEvent::BookmarksChanged(items)),
+    let json = items.unwrap_or_default();
+    match serde_json::from_str(&json) {
+        Ok(items) => {
+            shared.send(EngineEvent::BookmarksChanged(items));
+            shared.send(EngineEvent::BookmarksToSync(json));
+        }
         Err(error) => log::error!("Unable to read the bookmarks of the engine: {error}"),
     }
 }

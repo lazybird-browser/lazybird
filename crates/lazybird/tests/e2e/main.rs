@@ -33,6 +33,7 @@ mod scripts;
 mod site_settings;
 mod suggestions;
 mod support;
+mod sync;
 // The test reads the settings of macOS.
 #[cfg(target_os = "macos")]
 mod system_preferences;

@@ -556,7 +556,10 @@ impl Browser {
             | EngineEvent::WriteClipboard(_)
             | EngineEvent::WindowRequest(_)
             | EngineEvent::PictureInPicture(_)
-            | EngineEvent::NewTabPage(_) => {}
+            | EngineEvent::NewTabPage(_)
+            | EngineEvent::BookmarksToSync(_)
+            | EngineEvent::HistoryPages { .. }
+            | EngineEvent::HistoryRemoved { .. } => {}
         }
         self.sync_location_bar(cx);
         cx.notify();

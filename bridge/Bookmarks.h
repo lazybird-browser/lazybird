@@ -7,6 +7,7 @@
 #pragma once
 
 #include <AK/HashTable.h>
+#include <AK/JsonArray.h>
 #include <AK/JsonValue.h>
 #include <LibWebView/Autocomplete.h>
 #include <LibWebView/AutocompleteRanker.h>
@@ -33,6 +34,10 @@ public:
     bool has_page(u64 page_id) const { return m_pages.contains(page_id); }
     void page_received_message(u64 page_id, String const& name, JsonValue const& data);
 
+    // Makes the bookmarks equal to `items`, which has the format of BookmarkStore::serialize_items(). Items that stay keep
+    // their icons. Does nothing when the bookmarks are no longer `expected`, because the user changed them.
+    void apply_synced(StringView expected, JsonArray const& items);
+
     // The bookmarks that match what the user typed in the location bar.
     Vector<WebView::AutocompleteSuggestion> suggestions_for(StringView query, size_t max_suggestions) const;
 
@@ -43,11 +48,13 @@ private:
     void update_autocomplete_bookmarks();
     void send_to_shell();
     void send_to_page(u64 page_id) const;
+    void arrange(JsonArray const& items, Optional<String> const& folder_id);
 
     LbCallbacks const& m_callbacks;
     Ladybird::BookmarkStore& m_store;
     Vector<WebView::AutocompleteBookmark> m_autocomplete_bookmarks;
     HashTable<u64> m_pages;
+    bool m_is_applying_sync { false };
     // The shell keeps each icon that it gets, so it gets each one only once.
     HashTable<String> m_icons_of_shell;
 };

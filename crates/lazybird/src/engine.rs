@@ -35,6 +35,7 @@ pub use omnibox::{Omnibox, OmniboxEvent};
 use crate::{
     bookmarks::BookmarkId,
     profile::{create_profile_directory, profile_directory},
+    sync::history::{HistoryChanges, TimeRange},
 };
 use callbacks::callbacks;
 use command::run;
@@ -1046,6 +1047,21 @@ impl Engine {
     /// The page asks the user first when the selection has more than one item.
     pub fn delete_selection_of_bookmarks_page(&self, page: BookmarksPageId) {
         self.send(Command::DeleteSelectionOfBookmarksPage(page));
+    }
+
+    /// `items` is the JSON of all bookmarks. The engine keeps its own when they are not `expected` any more.
+    pub fn apply_synced_bookmarks(&self, expected: String, items: String) {
+        self.send(Command::ApplySyncedBookmarks { expected, items });
+    }
+
+    /// Asks for the pages last visited in the time. [`EngineEvent::HistoryPages`] answers after the engine did the
+    /// commands before this one.
+    pub fn query_history(&self, query: u64, visited: TimeRange) {
+        self.send(Command::QueryHistory { query, visited });
+    }
+
+    pub fn apply_synced_history(&self, changes: HistoryChanges) {
+        self.send(Command::ApplySyncedHistory(changes));
     }
 
     pub fn set_show_bookmarks_bar(&self, show: ShowBookmarksBar) {

@@ -7,6 +7,8 @@
 
 #include <AK/JsonArray.h>
 #include <AK/JsonObject.h>
+#include <AK/TemporaryChange.h>
+#include <LibURL/Parser.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
 
 #include "Bookmarks.h"
@@ -25,6 +27,9 @@ Bookmarks::Bookmarks(LbCallbacks const& callbacks, Ladybird::BookmarkStore& stor
 
 void Bookmarks::bookmarks_changed()
 {
+    // The steps in between are not to be shown, and not to be synced.
+    if (m_is_applying_sync)
+        return;
     update_autocomplete_bookmarks();
     send_to_shell();
     for (auto page_id : m_pages)
@@ -82,6 +87,119 @@ void Bookmarks::send_to_page(u64 page_id) const
 {
     if (auto* page = WebView::ApplicationWebUI::find(page_id))
         page->send_to_page("loadBookmarks"_string, m_store.serialize_items([this](String const& hash) { return m_store.favicon_png(hash); }));
+}
+
+template<typename Callback>
+static void for_each_synced_item(JsonArray const& items, Callback const& callback)
+{
+    items.for_each([&](JsonValue const& value) {
+        if (!value.is_object())
+            return;
+        auto const& item = value.as_object();
+        auto id = item.get_string("id"sv);
+        if (!id.has_value())
+            return;
+        callback(*id, item);
+        if (auto children = item.get_array("children"sv); children.has_value())
+            for_each_synced_item(*children, callback);
+    });
+}
+
+static void collect_ids(ReadonlySpan<Ladybird::BookmarkItem> items, Vector<String>& ids)
+{
+    for (auto const& item : items) {
+        ids.append(item.id);
+        if (item.is_folder())
+            collect_ids(item.folder().children, ids);
+    }
+}
+
+// The order of the steps keeps every bookmark in the file at all times. So a crash between them loses none, and the next
+// sync does not take a missing one for one that the user removed.
+void Bookmarks::apply_synced(StringView expected, JsonArray const& items)
+{
+    if (m_store.serialize_items().serialized() != expected)
+        return;
+    {
+        TemporaryChange applying { m_is_applying_sync, true };
+
+        // Only an import keeps the IDs of new items. It puts them in a folder of its own, from where arrange() takes them.
+        HashTable<String> synced_ids;
+        JsonArray new_items;
+        for_each_synced_item(items, [&](String const& id, JsonObject const& item) {
+            synced_ids.set(id);
+            if (m_store.find_item_by_id(id).has_value())
+                return;
+            auto new_item = item;
+            new_item.remove("children"sv);
+            new_items.must_append(move(new_item));
+        });
+        m_store.import_items(new_items);
+        arrange(items, {});
+
+        Vector<String> removed_ids;
+        collect_ids(m_store.root_items(), removed_ids);
+        removed_ids.remove_all_matching([&](auto const& id) { return synced_ids.contains(id); });
+        m_store.remove_items(removed_ids);
+    }
+    bookmarks_changed();
+}
+
+// The folder is in its place already, so it is never inside of an item that moves into it.
+void Bookmarks::arrange(JsonArray const& items, Optional<String> const& folder_id)
+{
+    Vector<String> ids;
+    items.for_each([&](JsonValue const& value) {
+        if (!value.is_object())
+            return;
+        if (auto id = value.as_object().get_string("id"sv); id.has_value())
+            ids.append(*id);
+    });
+
+    auto is_arranged = [&] {
+        auto const* children = &m_store.root_items();
+        if (folder_id.has_value()) {
+            auto folder = m_store.find_item_by_id(*folder_id);
+            if (!folder.has_value() || !folder->is_folder())
+                return true;
+            children = &folder->folder().children;
+        }
+        if (children->size() < ids.size())
+            return false;
+        for (size_t i = 0; i < ids.size(); ++i) {
+            if (children->at(i).id != ids[i])
+                return false;
+        }
+        return true;
+    }();
+    if (!is_arranged)
+        m_store.move_items(ids, folder_id, 0);
+
+    items.for_each([&](JsonValue const& value) {
+        if (!value.is_object())
+            return;
+        auto const& synced = value.as_object();
+        auto id = synced.get_string("id"sv);
+        if (!id.has_value())
+            return;
+        auto item = m_store.find_item_by_id(*id);
+        if (!item.has_value())
+            return;
+        auto title = synced.get_string("title"sv).copy();
+        if (item->is_folder()) {
+            if (item->folder().title != title)
+                m_store.edit_folder(*id, title);
+            if (auto children = synced.get_array("children"sv); children.has_value())
+                arrange(*children, id.copy());
+            return;
+        }
+        auto url_string = synced.get_string("url"sv);
+        if (!url_string.has_value())
+            return;
+        auto url = URL::Parser::basic_parse(*url_string);
+        if (url.has_value() && (item->bookmark().url != *url || item->bookmark().title != title))
+            m_store.edit_bookmark(*id, url.release_value(), title, {});
+    });
 }
 
 static Vector<String> item_ids(JsonObject const& object)

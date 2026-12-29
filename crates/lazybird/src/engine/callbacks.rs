@@ -2,6 +2,7 @@ mod accessibility;
 mod bookmarks;
 mod downloads;
 mod extensions;
+mod history;
 mod location_bar;
 mod menus;
 mod page;
@@ -15,6 +16,7 @@ use accessibility::*;
 use bookmarks::*;
 use downloads::*;
 use extensions::*;
+use history::*;
 use location_bar::*;
 use menus::*;
 use page::*;
@@ -118,6 +120,8 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         tab_successor_changed: on_tab_successor_changed,
         extension_menu_changed: on_extension_menu_changed,
         extension_permission_prompt_withdrawn: on_extension_permission_prompt_withdrawn,
+        history_pages: on_history_pages,
+        history_removed: on_history_removed,
     }
 }
 

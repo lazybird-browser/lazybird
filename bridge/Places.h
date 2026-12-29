@@ -9,6 +9,7 @@
 
 #include <AK/HashMap.h>
 #include <AK/HashTable.h>
+#include <AK/JsonObject.h>
 #include <AK/OwnPtr.h>
 #include <LibRequests/Request.h>
 #include <LibWebView/Autocomplete.h>
@@ -46,6 +47,11 @@ public:
     PageFavicon record_favicon(URL::URL const& page_url, Gfx::Bitmap const&, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources);
     void clear_history_since(UnixDateTime);
 
+    // For the sync with other machines. The times are in milliseconds since 1970, both ends included.
+    void send_history_pages(u64 request_id, i64 visited_since, i64 visited_until);
+    void apply_synced_history(JsonObject const& changes);
+    Bookmarks& synced_bookmarks() { return *m_bookmarks; }
+
     void query_suggestions(u64 query_id, String text, WebView::IsPrivate);
     void cancel_suggestions();
     void record_location_bar_use(WebView::OmniboxEngagement);
@@ -58,6 +64,7 @@ private:
     virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
     virtual Function<void()> fetch_remote_suggestions(WebView::SearchEngine const&, String const& query, WebView::IsPrivate, Function<void(RemoteResponse)> on_response) override;
 
+    void send_removed_history(ReadonlySpan<String> urls, Optional<UnixDateTime> cleared_since = {});
     void history_page_received_message(u64 web_ui_id, String const& name, JsonValue const& data);
     void send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const&, WebView::AutocompleteResultKind);
 
