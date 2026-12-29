@@ -81,3 +81,46 @@ fn the_collapsed_sidebar_stays_closed_when_the_settings_say_so(cx: &mut TestAppC
     test.wait(Duration::from_secs(1));
     assert!(!test.shows("sidebar-peek"));
 }
+
+#[gpui::test]
+fn a_button_at_the_bottom_collapses_and_expands_the_sidebar(cx: &mut TestAppContext) {
+    for everything_in_sidebar in [false, true] {
+        let mut test = BrowserTest::new(cx, &["https://example.com"]);
+        test.change_tab_settings(|settings| {
+            settings.everything_in_sidebar = everything_in_sidebar;
+        });
+        let tab = test.active_tab();
+        let expanded = test
+            .find("toggle-sidebar-button")
+            .expect("the button shows");
+        assert!(expanded.top() > test.find("sidebar-end").unwrap().bottom());
+
+        test.click("toggle-sidebar-button");
+        test.wait(Duration::from_secs(1));
+        assert!(test.shows(&format!("rail-tab-{tab}")));
+        let collapsed = test.find("toggle-sidebar-button").unwrap();
+        assert_eq!(collapsed.left(), expanded.left(), "the button stays");
+
+        test.wait(Duration::from_secs(1));
+        assert!(
+            !test.shows("sidebar-peek"),
+            "the sidebar does not open over the button"
+        );
+        test.click("toggle-sidebar-button");
+        assert!(test.shows(&format!("tab-{tab}")));
+    }
+}
+
+#[gpui::test]
+fn the_sidebar_over_the_page_has_the_button_that_expands_it(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.change_tab_settings(|settings| settings.vertical_tabs_expanded = false);
+    let tab = test.active_tab();
+    test.hover(&format!("rail-tab-{tab}"));
+    test.wait(Duration::from_secs(1));
+    assert!(test.shows("sidebar-peek"));
+
+    test.click("toggle-sidebar-button");
+    assert!(!test.shows("sidebar-peek"));
+    assert!(test.shows(&format!("tab-{tab}")));
+}

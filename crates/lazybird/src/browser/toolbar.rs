@@ -1,20 +1,15 @@
-use gpui::{AnyElement, MouseButton, Window, canvas, div, prelude::*, px};
+use gpui::{AnyElement, AnyView, App, MouseButton, Window, canvas, div, prelude::*, px};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
 use super::{
     Browser, GoBack, GoForward, MAX_LOCATION_BAR_WIDTH, Reload, ReloadWithoutCache, ShowDownloads,
-    Stop, TOOLBAR_DRAG_GAP, TOOLBAR_HEIGHT, TRAFFIC_LIGHTS_WIDTH, ToggleSidebar, move_window,
+    Stop, TOOLBAR_DRAG_GAP, TOOLBAR_HEIGHT, TRAFFIC_LIGHTS_WIDTH, move_window,
 };
 use crate::theme::Theme;
 
 impl Browser {
-    pub(super) fn render_nav_buttons(
-        &self,
-        theme: Theme,
-        sidebar_button: bool,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
+    pub(super) fn render_nav_buttons(&self, theme: Theme, cx: &mut Context<Self>) -> gpui::Div {
         let tab = self.active_tab();
         let can_go_back = tab.is_some_and(|tab| tab.can_go_back);
         let can_go_forward = tab.is_some_and(|tab| tab.can_go_forward);
@@ -24,15 +19,6 @@ impl Browser {
             .flex()
             .items_center()
             .gap_1()
-            .when(sidebar_button, |this| {
-                this.child(
-                    toolbar_button("toggle-sidebar", IconName::PanelLeft, true, theme).on_click(
-                        cx.listener(|this, _, window, cx| {
-                            this.toggle_sidebar(&ToggleSidebar, window, cx)
-                        }),
-                    ),
-                )
-            })
             .child(
                 toolbar_button("back", IconName::ArrowLeft, can_go_back, theme)
                     .on_click(
@@ -150,7 +136,7 @@ impl Browser {
             // The location bar stays in the same place when the sidebar shows the list and when it shows the rail.
             .relative()
             .child(
-                self.render_nav_buttons(theme, !under_tab_strip, cx)
+                self.render_nav_buttons(theme, cx)
                     .when(!under_tab_strip, |this| this.pl(px(TRAFFIC_LIGHTS_WIDTH)))
                     .opacity(self.locked_opacity()),
             )
@@ -256,6 +242,12 @@ impl Browser {
     }
 }
 
+pub(super) const TOOLBAR_BUTTON_SIZE: f32 = 28.;
+
+pub(super) fn tooltip(text: &'static str) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    move |window, cx| gpui_component::tooltip::Tooltip::new(text).build(window, cx)
+}
+
 pub(super) fn toolbar_button(
     id: &'static str,
     icon: impl Into<Icon>,
@@ -265,7 +257,7 @@ pub(super) fn toolbar_button(
     div()
         .id(id)
         .debug_selector(move || format!("{id}-button"))
-        .size(px(28.))
+        .size(px(TOOLBAR_BUTTON_SIZE))
         .flex_none()
         .flex()
         .items_center()

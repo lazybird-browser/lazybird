@@ -80,9 +80,13 @@ impl Browser {
                     }
                 }))
                 .child(
-                    self.render_tab_list(theme, cx)
+                    div()
                         .w(px(self.sidebar.width))
-                        .flex_none(),
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .child(self.render_tab_list(theme, cx))
+                        .child(self.render_sidebar_footer(theme, cx)),
                 )
                 .with_animation(
                     ("sidebar-peek", self.sidebar.peek_count),
@@ -98,10 +102,11 @@ impl Browser {
 
     pub(super) fn render_rail(&self, theme: Theme, cx: &mut Context<Self>) -> AnyElement {
         let mut rail = div()
-            .id("sidebar-rail")
-            .w(px(RAIL_WIDTH))
-            .flex_none()
-            .h_full()
+            .id("rail-tabs")
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
             .py_2()
             .flex()
             .flex_col()
@@ -117,7 +122,14 @@ impl Browser {
                         .iter()
                         .map(|tab| self.render_pinned_tab(tab, Some(32.), theme, cx)),
                 )
-                .child(div().w(px(24.)).h(px(1.)).my_1().bg(theme.border));
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(24.))
+                        .h(px(1.))
+                        .my_1()
+                        .bg(theme.border),
+                );
         }
 
         for segment in self.segments() {
@@ -126,6 +138,7 @@ impl Browser {
                 Segment::Group(group, tabs) => {
                     let color = group.color.hsla();
                     let mut column = div()
+                        .flex_none()
                         .flex()
                         .flex_col()
                         .items_center()
@@ -149,29 +162,50 @@ impl Browser {
             }
         }
 
-        rail.child(
-            div()
-                .id("rail-new-tab")
-                .flex_none()
-                .size(px(32.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded_md()
-                .text_color(theme.muted_text)
-                .hover(|this| this.bg(theme.hover).text_color(theme.text))
-                .child("+")
-                .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
-        )
-        // A press on the empty rest of the rail moves the window, as on the toolbar.
-        .child(
-            div()
-                .id("rail-end")
-                .flex_1()
-                .w_full()
-                .on_mouse_down(MouseButton::Left, crate::browser::move_window),
-        )
-        .into_any_element()
+        let tabs = rail
+            .child(
+                div()
+                    .id("rail-new-tab")
+                    .flex_none()
+                    .size(px(32.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_md()
+                    .text_color(theme.muted_text)
+                    .hover(|this| this.bg(theme.hover).text_color(theme.text))
+                    .child("+")
+                    .on_click(cx.listener(|this, _, window, cx| this.new_tab(&NewTab, window, cx))),
+            )
+            // A press on the empty rest of the rail moves the window, as on the toolbar.
+            .child(
+                div()
+                    .id("rail-end")
+                    .flex_1()
+                    .w_full()
+                    .on_mouse_down(MouseButton::Left, crate::browser::move_window),
+            );
+        // The pointer on the footer does not open the sidebar over the page, which would cover the button under it.
+        let footer = div()
+            .flex_none()
+            .w_full()
+            .py(px((FOOTER_HEIGHT - TOOLBAR_BUTTON_SIZE) / 2.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .opacity(self.locked_opacity())
+            .child(self.render_sidebar_toggle(theme, cx));
+        div()
+            .id("sidebar-rail")
+            .w(px(RAIL_WIDTH))
+            .flex_none()
+            .h_full()
+            .flex()
+            .flex_col()
+            .child(tabs)
+            .child(footer)
+            .into_any_element()
     }
 
     pub(super) fn render_rail_tab(

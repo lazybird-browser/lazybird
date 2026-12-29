@@ -23,7 +23,8 @@ use tab_row::TabRow;
 
 use super::{
     Browser, DEFAULT_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH, MIN_SIDEBAR_WIDTH, NewTab, Tab,
-    ToggleSidebar, toolbar_button,
+    ToggleSidebar,
+    toolbar::{TOOLBAR_BUTTON_SIZE, toolbar_button, tooltip},
 };
 use crate::{
     engine::TabId,
@@ -38,8 +39,9 @@ const TAB_LIST_PADDING: f32 = 8.;
 const SIDEBAR_SLIDE: Duration = Duration::from_millis(220);
 const SIDEBAR_EDGE_FADE: Duration = Duration::from_millis(150);
 const SIDEBAR_EDGE_OPACITY: f32 = 0.35;
-/// The sidebar has a footer only when it holds the toolbar.
 pub(super) const FOOTER_HEIGHT: f32 = 40.;
+/// The button that collapses the sidebar stays in the same place when the sidebar becomes the rail.
+const FOOTER_PADDING: f32 = (RAIL_WIDTH - TOOLBAR_BUTTON_SIZE) / 2.;
 
 pub(super) struct Sidebar {
     /// `true` shows the full list. `false` shows the rail of icons.
@@ -131,9 +133,7 @@ impl Browser {
                     this.child(self.render_sidebar_header(theme, cx))
                 })
                 .child(self.render_tab_list(theme, cx))
-                .when(self.toolbar_in_sidebar(), |this| {
-                    this.child(self.render_sidebar_footer(theme, cx))
-                })
+                .child(self.render_sidebar_footer(theme, cx))
                 .child(self.render_sidebar_edge(theme, cx))
                 .into_any_element();
             (list, RAIL_WIDTH, self.sidebar.width)
@@ -185,9 +185,9 @@ impl Browser {
                     .items_center()
                     .overflow_hidden()
                     .opacity(self.locked_opacity())
-                    // The footer has the button that collapses the sidebar, the buttons of the extensions, and the
-                    // downloads button. So the header does not show them.
-                    .child(self.render_nav_buttons(theme, false, cx))
+                    // The footer has the buttons of the extensions and the downloads button. So the header does not
+                    // show them.
+                    .child(self.render_nav_buttons(theme, cx))
                     .child(div().flex_1())
                     .children(self.render_app_menu_button(theme, cx)),
             )
@@ -200,57 +200,77 @@ impl Browser {
             )
     }
 
-    /// When the sidebar holds the toolbar, there is no bookmarks bar. So the footer has a button that lists the
-    /// bookmarks.
-    fn render_sidebar_footer(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
-        let tooltip = |text: &'static str| {
-            move |window: &mut Window, cx: &mut gpui::App| {
-                gpui_component::tooltip::Tooltip::new(text).build(window, cx)
-            }
+    fn render_sidebar_toggle(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
+        let icon = if self.sidebar_on_right() {
+            IconName::PanelRight
+        } else {
+            IconName::PanelLeft
         };
+        let label = if self.sidebar.expanded {
+            "Collapse Sidebar"
+        } else {
+            "Expand Sidebar"
+        };
+        toolbar_button("toggle-sidebar", icon, true, theme)
+            .tooltip(tooltip(label))
+            .on_click(
+                cx.listener(|this, _, window, cx| this.toggle_sidebar(&ToggleSidebar, window, cx)),
+            )
+    }
+
+    /// When the sidebar holds the toolbar, the footer has the buttons of the toolbar that don't fit in the header. There
+    /// is no bookmarks bar then, so a button lists the bookmarks.
+    fn render_sidebar_footer(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("sidebar-footer")
             .opacity(self.locked_opacity())
             .flex_none()
             .h(px(FOOTER_HEIGHT))
-            .px_2()
+            .pl(px(FOOTER_PADDING))
+            .pr_2()
             .flex()
             .items_center()
             .gap_1()
             .overflow_hidden()
             .border_t_1()
             .border_color(theme.border)
-            .child(
-                toolbar_button("sidebar-collapse", IconName::PanelLeftClose, true, theme)
-                    .tooltip(tooltip("Collapse Sidebar"))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.toggle_sidebar(&ToggleSidebar, window, cx)
-                    })),
-            )
-            .child(
-                toolbar_button("sidebar-bookmarks", IconName::Bookmark, true, theme)
-                    .tooltip(tooltip("Bookmarks"))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        let pointer = window.mouse_position();
-                        let top_of_footer = window.viewport_size().height - px(FOOTER_HEIGHT);
-                        this.show_bookmarks_menu(
-                            point(pointer.x - px(14.), top_of_footer + px(4.)),
-                            Anchor::BottomLeft,
-                            window,
-                            cx,
-                        )
-                    })),
-            )
-            .child(div().flex_1())
-            .child(self.render_screenshot_button(theme, cx))
-            .children(self.render_extension_toolbar_buttons(theme, cx))
-            // The open panel hangs from the button.
-            .when(
-                self.downloads.read(cx).has_unseen()
-                    || self.downloads.read(cx).has_finished_unseen()
-                    || self.downloads_panel.is_some(),
-                |this| this.child(self.render_downloads_button(theme, cx)),
-            )
+            .child(self.render_sidebar_toggle(theme, cx))
+            .when(self.toolbar_in_sidebar(), |this| {
+                this.children(self.render_toolbar_buttons_in_footer(theme, cx))
+            })
+    }
+
+    fn render_toolbar_buttons_in_footer(
+        &self,
+        theme: Theme,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut buttons = vec![
+            toolbar_button("sidebar-bookmarks", IconName::Bookmark, true, theme)
+                .tooltip(tooltip("Bookmarks"))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let pointer = window.mouse_position();
+                    let top_of_footer = window.viewport_size().height - px(FOOTER_HEIGHT);
+                    this.show_bookmarks_menu(
+                        point(pointer.x - px(14.), top_of_footer + px(4.)),
+                        Anchor::BottomLeft,
+                        window,
+                        cx,
+                    )
+                }))
+                .into_any_element(),
+            div().flex_1().into_any_element(),
+            self.render_screenshot_button(theme, cx).into_any_element(),
+        ];
+        buttons.extend(self.render_extension_toolbar_buttons(theme, cx));
+        // The open panel hangs from the button.
+        if self.downloads.read(cx).has_unseen()
+            || self.downloads.read(cx).has_finished_unseen()
+            || self.downloads_panel.is_some()
+        {
+            buttons.push(self.render_downloads_button(theme, cx));
+        }
+        buttons
     }
 
     fn render_sidebar_edge(&self, theme: Theme, cx: &mut Context<Self>) -> impl IntoElement {
