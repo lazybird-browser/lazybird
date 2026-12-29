@@ -102,6 +102,26 @@ fn the_bar_shows_only_on_the_new_tab_page_when_the_settings_say_so(cx: &mut Test
 }
 
 #[gpui::test]
+fn the_bar_shows_on_the_new_tab_page_of_an_extension(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.set_show_bookmarks_bar(ShowBookmarksBar::OnNewTabPage);
+    let page = "extension://new-tab-extension/tab.html";
+    test.send(EngineEvent::NewTabPage(page.into()));
+    assert!(!test.shows("bookmarks-bar"));
+    test.keys("secondary-t");
+    assert!(test.shows("bookmarks-bar"));
+
+    let tab = test.active_tab();
+    test.load(tab, &format!("{page}#weather"), "New Tab");
+    assert!(
+        test.shows("bookmarks-bar"),
+        "it is the same page at another fragment"
+    );
+    test.load(tab, "extension://new-tab-extension/options.html", "Options");
+    assert!(!test.shows("bookmarks-bar"));
+}
+
+#[gpui::test]
 fn the_bookmarks_bar_key_changes_the_setting(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.set_show_bookmarks_bar(ShowBookmarksBar::Never);

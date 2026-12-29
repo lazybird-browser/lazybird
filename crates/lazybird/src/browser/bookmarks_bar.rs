@@ -5,7 +5,7 @@ use std::{
 };
 
 use gpui::{
-    Animation, AnimationExt as _, AnyElement, Bounds, Context, DragMoveEvent, Entity,
+    Animation, AnimationExt as _, AnyElement, App, Bounds, Context, DragMoveEvent, Entity,
     Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task,
     Window, div, ease_out_quint, img, point, prelude::*, px,
 };
@@ -886,11 +886,13 @@ impl Browser {
     }
 
     /// As in Ladybird, the bar also shows when there are no bookmarks. Then it shows a hint about what it is for.
-    pub(super) fn shows_bookmarks_bar(&self) -> bool {
+    pub(super) fn shows_bookmarks_bar(&self, cx: &App) -> bool {
         match self.appearance_settings.show_bookmarks_bar {
             ShowBookmarksBar::Always => true,
             ShowBookmarksBar::Never => false,
-            ShowBookmarksBar::OnNewTabPage => self.active_tab_is_new_tab_page(),
+            ShowBookmarksBar::OnNewTabPage => {
+                self.active_tab_is_new_tab_page() || self.active_tab_shows_custom_new_tab_page(cx)
+            }
             ShowBookmarksBar::OnHover => self.bookmarks_bar.hovered,
         }
     }
@@ -918,7 +920,7 @@ impl Browser {
     /// Slides the bar in or out when it starts or stops showing. A tab switch does not call this, as the page changes
     /// at once with it.
     pub(super) fn slide_bookmarks_bar(&mut self, was_shown: bool, cx: &mut Context<Self>) {
-        let shows = self.shows_bookmarks_bar();
+        let shows = self.shows_bookmarks_bar(cx);
         if shows == was_shown {
             return;
         }
@@ -1108,7 +1110,7 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let shows = self.shows_bookmarks_bar();
+        let shows = self.shows_bookmarks_bar(cx);
         if !shows && !self.bookmarks_bar_slides_out() {
             return None;
         }

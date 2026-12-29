@@ -508,7 +508,7 @@ impl Browser {
                 location_bar.suggestions_arrived(query, &suggestions, is_final, window, cx)
             }),
             EngineEvent::AppearanceSettings(settings) => {
-                let was_shown = self.shows_bookmarks_bar();
+                let was_shown = self.shows_bookmarks_bar(cx);
                 self.appearance_settings = settings;
                 if std::mem::replace(&mut self.has_appearance_settings, true) {
                     self.slide_bookmarks_bar(was_shown, cx);

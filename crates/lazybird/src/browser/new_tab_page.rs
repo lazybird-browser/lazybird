@@ -63,6 +63,13 @@ impl Browser {
         Hub::global(cx).custom_new_tab_page()
     }
 
+    /// The page of an extension can change the fragment of its address, as a page with views of its own does.
+    pub(super) fn active_tab_shows_custom_new_tab_page(&self, cx: &App) -> bool {
+        self.active_tab()
+            .zip(self.custom_new_tab_page(cx))
+            .is_some_and(|(tab, page)| without_fragment(&tab.url) == without_fragment(&page))
+    }
+
     pub(super) fn active_tab_shows_new_tab_page(&self) -> bool {
         self.active_tab()
             .is_some_and(|tab| is_new_tab_page(&tab.url))
@@ -496,6 +503,10 @@ fn opacity_row(slider: &Entity<SliderState>, theme: Theme, cx: &mut App) -> AnyE
 /// so treating it as the new tab page would flash that page.
 pub(super) fn is_new_tab_page(url: &str) -> bool {
     url == NEW_TAB_PAGE_URL
+}
+
+fn without_fragment(url: &str) -> &str {
+    url.split_once('#').map_or(url, |(address, _)| address)
 }
 
 pub(crate) const NEW_TAB_PAGE_URL: &str = "about:newtab";

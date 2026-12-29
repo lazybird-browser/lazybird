@@ -773,7 +773,7 @@ impl Browser {
             "menu": menu,
             "devtools_port": Hub::global(cx).devtools_port(),
             "page": page,
-            "bookmarks_bar": self.shows_bookmarks_bar(),
+            "bookmarks_bar": self.shows_bookmarks_bar(cx),
             "bookmark_editor": self.edits_bookmark(),
             "welcome": self.shows_welcome(),
             "reader_view": format!("{:?}", self.active_reader_view()),
