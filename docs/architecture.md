@@ -77,9 +77,8 @@ the same Ladybird classes:
   closed tabs.
 - **Notifications, media controls, location, clipboard, opening other apps, system colors, system preferences,
   spellcheck**: one bridge file per platform, such as `NotificationsMacOS.mm` and `NotificationsFreedesktop.cpp`.
-- **Bookmarks**: Ladybird's `BookmarkStore` keeps them. It is a part of Ladybird's Qt UI that doesn't use Qt, so
-  `bridge.cmake` compiles it into the bridge. `bridge/Bookmarks.cpp` sends each change to the shell, where `bookmarks.rs`
-  holds a copy to show, and answers Ladybird's about:bookmarks page, which also imports and exports them. What needs a
+- **Bookmarks**: Ladybird's `BookmarkStore` keeps them. `bridge/Bookmarks.cpp` sends each change to the shell,
+  where `bookmarks.rs` holds a copy to show, and answers Ladybird's about:bookmarks page, which also imports and exports them. What needs a
   window goes to `browser/bookmarks_page.rs`.
 - **Sync** of the bookmarks, the history and the open tabs (`sync.rs`), through a server that the user runs. The server is in its own
   repository, `lazybird-sync`. It gets only encrypted records, so the browser does all the merging:
