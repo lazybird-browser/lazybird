@@ -601,6 +601,7 @@ impl Browser {
             pinned: saved.pinned,
             background: false,
             closed_tab: saved.engine_tab,
+            copied_tab: None,
             history_key: saved.history_key,
             // The tab goes back to its own place, not to the end of its group.
             group: None,

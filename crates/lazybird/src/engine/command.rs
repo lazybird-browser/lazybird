@@ -59,6 +59,10 @@ pub enum Command {
         closed_tab: TabId,
         tab: TabId,
     },
+    CopyTab {
+        source: TabId,
+        tab: TabId,
+    },
     SetTabHistoryKey {
         tab: TabId,
         key: u64,
@@ -498,6 +502,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::RestoreClosedTabHistory { closed_tab, tab } => {
             sys::lb_tab_restore_closed_history(closed_tab, tab)
         }
+        Command::CopyTab { source, tab } => sys::lb_tab_copy(source, tab),
         Command::ForgetClosedTabHistory(tab) => sys::lb_tab_forget_closed_history(tab),
         Command::SetTabHistoryKey { tab, key } => sys::lb_tab_set_history_key(tab, key),
         Command::KeepTabHistories(keys) => {

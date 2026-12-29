@@ -237,6 +237,8 @@ struct OpenTab {
     background: bool,
     /// The new tab reopens this closed tab, with its history.
     closed_tab: Option<TabId>,
+    /// The new tab starts as a copy of this tab, with its history.
+    copied_tab: Option<TabId>,
     /// The key of the tab's kept history, for a tab that opens again.
     history_key: Option<u64>,
     /// The new tab goes at the end of this group.

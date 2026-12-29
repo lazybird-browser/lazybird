@@ -1206,6 +1206,7 @@ unsafe extern "C" {
     pub safe fn lb_tab_set_history_key(tab: LbTabId, key: u64);
     pub fn lb_engine_keep_tab_histories(keys: *const u64, key_count: usize);
     pub safe fn lb_tab_restore_closed_history(closed_tab: LbTabId, tab: LbTabId);
+    pub safe fn lb_tab_copy(source: LbTabId, tab: LbTabId);
     pub safe fn lb_tab_forget_closed_history(tab: LbTabId);
     pub safe fn lb_tab_set_active(tab: LbTabId, active: bool);
     pub safe fn lb_tab_set_pinned(tab: LbTabId, pinned: bool);

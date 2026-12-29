@@ -1336,6 +1336,9 @@ LB_API void lb_tab_set_history_key(LbTabId tab, uint64_t key);
 LB_API void lb_engine_keep_tab_histories(uint64_t const* keys, size_t key_count);
 // The tab that lb_tab_create() opens with the ID `tab` comes back with the history of the closed tab.
 LB_API void lb_tab_restore_closed_history(LbTabId closed_tab, LbTabId tab);
+// The tab that lb_tab_create() opens with the ID `tab` starts as a copy of the open or unloaded tab `source`: with its
+// history, its sessionStorage, whether it is muted, and what extensions keep for it.
+LB_API void lb_tab_copy(LbTabId source, LbTabId tab);
 LB_API void lb_tab_forget_closed_history(LbTabId tab);
 LB_API void lb_tab_set_active(LbTabId tab, bool active);
 // Ladybird does not discard a pinned tab.

@@ -557,7 +557,11 @@ impl Browser {
     ) {
         if let Some(original) = self.tabs.iter().find(|candidate| candidate.id == tab) {
             let url = original.url.to_string();
-            self.open_tab_beside(tab, &url, window, cx);
+            let copy = super::OpenTab {
+                copied_tab: Some(tab),
+                ..Default::default()
+            };
+            self.open_tab_beside_with(tab, &url, copy, window, cx);
         }
     }
 
@@ -566,6 +570,17 @@ impl Browser {
         &mut self,
         tab: TabId,
         url: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_tab_beside_with(tab, url, super::OpenTab::default(), window, cx);
+    }
+
+    fn open_tab_beside_with(
+        &mut self,
+        tab: TabId,
+        url: &str,
+        options: super::OpenTab,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -581,7 +596,7 @@ impl Browser {
             url,
             super::OpenTab {
                 placement: super::TabPlacement::After(tab),
-                ..Default::default()
+                ..options
             },
             window,
             cx,

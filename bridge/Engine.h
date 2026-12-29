@@ -129,6 +129,7 @@ public:
     void tab_history_changed(LbTabId);
     void save_tab_histories();
     void restore_closed_tab_history(LbTabId closed_tab, LbTabId tab);
+    void copy_tab(LbTabId source, LbTabId tab) { m_tabs_to_copy.set(tab, source); }
     void forget_closed_tab_history(LbTabId);
     void discard_tab(View&, u64 generation);
     void unload_tab(LbTabId);
@@ -284,6 +285,8 @@ private:
     void send_appearance_settings() const;
     void open_urls_from_another_browser(Vector<URL::URL>, WebView::IsPrivate);
     URL::URL new_tab_page_url(WebView::IsPrivate) const;
+    // Returns whether the view loads the page of the source.
+    bool copy_tab_into(View&, LbTabId source);
     void window_requested(WebView::WindowRequest const&, WebView::ExtensionTabs::WindowRequestCallback);
     bool remove_tab_for_extension(View&);
     void answer_window_request(u64 request_id, Optional<String> error, Optional<LbWindowId> new_window);
@@ -329,6 +332,8 @@ private:
     bool m_startup_windows_reported { false };
     // The history of each tab that the user closed and may reopen, until the shell forgets it.
     HashMap<LbTabId, WebView::SessionHistorySnapshot> m_closed_tabs;
+    // The tab that each new tab starts as a copy of, until the new tab opens.
+    HashMap<LbTabId, LbTabId> m_tabs_to_copy;
     OwnPtr<TabHistories> m_tab_histories;
     // Before m_places, whose about:downloads pages use it.
     OwnPtr<DownloadHistory> m_download_history;

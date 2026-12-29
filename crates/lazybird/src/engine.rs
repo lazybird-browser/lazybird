@@ -406,6 +406,11 @@ impl Engine {
         self.send(Command::RestoreClosedTabHistory { closed_tab, tab });
     }
 
+    /// The tab that `create_tab` opens later with the ID `tab` starts as a copy of `source`, with its history.
+    pub fn copy_tab(&self, source: TabId, tab: TabId) {
+        self.send(Command::CopyTab { source, tab });
+    }
+
     /// The engine keeps the history of the tab, which must be in a normal window, in the profile under `key`, below
     /// 2^63. A tab that `create_tab` opens with a key that has a kept history comes back with that history.
     pub fn set_tab_history_key(&self, tab: TabId, key: u64) {

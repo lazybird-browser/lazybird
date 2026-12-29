@@ -476,3 +476,31 @@ fn a_tab_reloads_without_the_cache(cx: &mut TestAppContext) {
     test.click_with("reload-button", MouseButton::Left, Modifiers::shift());
     assert_eq!(test.commands(), [Command::ReloadWithoutCache(tab)]);
 }
+
+#[gpui::test]
+fn a_duplicated_tab_starts_as_a_copy_of_the_original(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let original = test.active_tab();
+    test.commands();
+    test.right_click(&format!("tab-{original}"));
+    test.choose_menu_item("Duplicate");
+
+    let copy = test.active_tab();
+    assert_ne!(copy, original);
+    let commands: Vec<Command> = test
+        .commands()
+        .into_iter()
+        .filter(|command| matches!(command, Command::CopyTab { .. } | Command::CreateTab { .. }))
+        .collect();
+    assert_eq!(
+        commands[0],
+        Command::CopyTab {
+            source: original,
+            tab: copy
+        }
+    );
+    assert!(
+        matches!(&commands[1..], [Command::CreateTab { tab, .. }] if *tab == copy),
+        "the engine knows what to copy before it opens the tab: {commands:?}"
+    );
+}

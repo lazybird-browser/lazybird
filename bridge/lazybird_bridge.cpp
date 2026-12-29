@@ -386,6 +386,11 @@ void lb_engine_keep_tab_histories(uint64_t const* keys, size_t key_count)
     });
 }
 
+void lb_tab_copy(LbTabId source, LbTabId tab_id)
+{
+    run_on_engine([source, tab_id](Lazybird::Engine& engine) { engine.copy_tab(source, tab_id); });
+}
+
 void lb_tab_restore_closed_history(LbTabId closed_tab, LbTabId tab_id)
 {
     run_on_engine([closed_tab, tab_id](Lazybird::Engine& engine) {

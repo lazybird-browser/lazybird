@@ -529,6 +529,8 @@ void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, u32 
     if (active)
         set_tab_active(tab_id, true);
 
+    if (auto source = m_tabs_to_copy.take(tab_id); source.has_value() && copy_tab_into(view, *source))
+        return;
     if (auto discarded = m_discarded_tabs.take(tab_id); discarded.has_value()) {
         view.restore_state_of_discarded_tab(discarded->state_id);
         auto restored = view.restore_session_history_from_snapshot(move(discarded->history));
@@ -555,6 +557,28 @@ void Engine::create_tab(LbTabId tab_id, LbWindowId window, StringView text, u32 
     if (!text.is_empty())
         url = url_for_destination(text, destination_kind);
     view.load_from_browser_ui(url.value_or_lazy_evaluated([&] { return new_tab_page_url(view.is_private()); }));
+}
+
+bool Engine::copy_tab_into(View& view, LbTabId source_id)
+{
+    // The state goes first: the page must find its sessionStorage as it loads.
+    if (auto* source = find_tab(source_id)) {
+        view.copy_tab_state_from(source->view_id(), false);
+        return view.copy_session_history_from(*source);
+    }
+    Optional<WebView::SessionHistorySnapshot> history;
+    if (auto discarded = m_discarded_tabs.get(source_id); discarded.has_value()) {
+        view.copy_tab_state_from(discarded->state_id, true);
+        history = discarded->history;
+    } else if (auto key = m_history_keys.get(source_id); key.has_value() && m_tab_histories) {
+        history = m_tab_histories->load(*key);
+    }
+    if (!history.has_value())
+        return false;
+    auto restored = view.restore_session_history_from_snapshot(history.release_value());
+    if (restored.is_error())
+        warnln("Lazybird: Unable to copy the history of a tab: {}", restored.error());
+    return !restored.is_error();
 }
 
 void Engine::close_tab(LbTabId tab_id, ClosedTabHistory history)

@@ -52,6 +52,9 @@ impl Browser {
         if let Some(closed_tab) = options.closed_tab {
             engine.restore_closed_tab_history(closed_tab, tab);
         }
+        if let Some(source) = options.copied_tab {
+            engine.copy_tab(source, tab);
+        }
         let history_key = self.give_history_key(tab, options.history_key);
         engine.create_tab(
             tab,

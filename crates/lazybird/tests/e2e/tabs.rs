@@ -563,3 +563,26 @@ fn a_reload_can_bypass_the_cache() {
     let without_cache = reload("lazybird::ReloadWithoutCache", 3);
     assert_eq!(without_cache.cache_control, "no-cache");
 }
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_duplicated_tab_has_the_history_and_session_storage_of_the_original() {
+    let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
+    let mut browser = Browser::start(&[pages.url("/first.html")]);
+    browser.eval(&format!("location.href = '{}'", pages.url("/second.html")));
+    browser.wait_for("the second page", |state| {
+        state["tabs"][0]["title"] == "second" && state["tabs"][0]["can_go_back"] == true
+    });
+    browser.eval("sessionStorage.setItem('kept', 'yes')");
+
+    browser.request(json!({ "op": "tab_menu" }));
+    browser.request(json!({ "op": "menu", "item": "Duplicate" }));
+    browser.wait_for("the copy", |state| {
+        let copy = &state["tabs"][1];
+        state["active_tab"] == copy["id"]
+            && copy["title"] == "second"
+            && copy["loading"] == false
+            && copy["can_go_back"] == true
+    });
+    browser.wait_for_eval("sessionStorage.getItem('kept')", json!("yes"));
+}
