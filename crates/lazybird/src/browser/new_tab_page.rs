@@ -138,11 +138,15 @@ impl Browser {
         Hub::global(cx).custom_new_tab_page()
     }
 
-    /// The page of an extension can change the fragment of its address, as a page with views of its own does.
     pub(super) fn active_tab_shows_custom_new_tab_page(&self, cx: &App) -> bool {
         self.active_tab()
-            .zip(self.custom_new_tab_page(cx))
-            .is_some_and(|(tab, page)| without_fragment(&tab.url) == without_fragment(&page))
+            .is_some_and(|tab| self.is_custom_new_tab_page(&tab.url, cx))
+    }
+
+    /// The page of an extension can change the fragment of its address, as a page with views of its own does.
+    pub(super) fn is_custom_new_tab_page(&self, url: &str, cx: &App) -> bool {
+        self.custom_new_tab_page(cx)
+            .is_some_and(|page| without_fragment(url) == without_fragment(&page))
     }
 
     pub(super) fn active_tab_shows_new_tab_page(&self) -> bool {

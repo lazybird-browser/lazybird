@@ -27,6 +27,7 @@ const PANEL_WIDTH: f32 = 560.;
 const PANEL_MAX_HEIGHT: f32 = 560.;
 const ROW_HEIGHT: f32 = 34.;
 const MAX_SITE_WIDTH: f32 = 180.;
+const NO_MATCH: &str = "No tabs match.";
 const WINDOW_MARGIN: f32 = 8.;
 /// The room that the panel leaves above or below it for its button.
 const ROOM_FOR_BUTTON: f32 = 56.;
@@ -253,14 +254,23 @@ impl Browser {
         self.focus_active_tab(window, cx);
     }
 
+    /// The open tabs without those that show a new tab page.
+    fn listed_open_tabs(&self, cx: &App) -> impl Iterator<Item = &Tab> {
+        self.tabs.iter().filter(|tab| {
+            // A tab has no address until its first page starts to load.
+            !tab.url.is_empty()
+                && !is_new_tab_page(&tab.url)
+                && !self.is_custom_new_tab_page(&tab.url, cx)
+        })
+    }
+
     /// The tabs that match the query, in the order of the tab list. The name of a group finds its tabs.
     fn tabs_in_view(&self, cx: &gpui::App) -> Vec<&Tab> {
         let Some(view) = &self.tab_view else {
             return Vec::new();
         };
         let words = search_words(&view.query, cx);
-        self.tabs
-            .iter()
+        self.listed_open_tabs(cx)
             .filter(|tab| {
                 let group = tab.group.and_then(|id| self.group(id));
                 let group = group.map_or("", |group| &group.name);
@@ -269,7 +279,7 @@ impl Browser {
             .collect()
     }
 
-    /// The active tab, until the user selects another one.
+    /// The active tab, or the first one if the list leaves it out, until the user selects another one.
     fn selected_in_tab_view(&self, cx: &gpui::App) -> Option<TabId> {
         let tabs = self.tabs_in_view(cx);
         let selected = self.tab_view.as_ref()?.selected;
@@ -430,7 +440,7 @@ impl Browser {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let count = match mode {
-            Mode::OpenTabs => Some(self.tabs.len()),
+            Mode::OpenTabs => Some(self.listed_open_tabs(cx).count()),
             Mode::OtherDevices => other_devices::count(cx),
         };
         div()
@@ -487,13 +497,19 @@ impl Browser {
             .into_iter()
             .map(|tab| self.render_tab_view_row(tab, selected == Some(tab.id), theme, cx))
             .collect();
-        self.render_searched_list(view, rows, theme)
+        let empty_text = if self.listed_open_tabs(cx).next().is_none() {
+            "No open tabs."
+        } else {
+            NO_MATCH
+        };
+        self.render_searched_list(view, rows, empty_text, theme)
     }
 
     fn render_searched_list(
         &self,
         view: &TabView,
         rows: Vec<AnyElement>,
+        empty_text: &'static str,
         theme: Theme,
     ) -> Vec<AnyElement> {
         let has_no_match = rows.is_empty();
@@ -528,7 +544,7 @@ impl Browser {
                             .debug_selector(|| "tab-view-no-match".into())
                             .p_2()
                             .text_color(theme.muted_text)
-                            .child("No tabs match."),
+                            .child(empty_text),
                     )
                 })
                 .into_any_element(),
@@ -544,11 +560,7 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let pinned = tab.pinned;
-        let site = if is_new_tab_page(&tab.url) {
-            String::new()
-        } else {
-            tab.site().to_owned()
-        };
+        let site = tab.site().to_owned();
         let group = tab.group.and_then(|group| self.group(group));
 
         let group = group.map(|group| {

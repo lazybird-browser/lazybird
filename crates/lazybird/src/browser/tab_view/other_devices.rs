@@ -13,7 +13,7 @@ use gpui_component::{
 use gpui_kit_assets::IconName;
 
 use super::{
-    Mode, ROW_HEIGHT, TabView, group_mark, matches_query, pin_mark, row_site, row_title,
+    Mode, NO_MATCH, ROW_HEIGHT, TabView, group_mark, matches_query, pin_mark, row_site, row_title,
     search_words,
 };
 use crate::{
@@ -292,7 +292,7 @@ impl Browser {
                 ));
             }
         }
-        self.render_searched_list(view, rows, theme)
+        self.render_searched_list(view, rows, NO_MATCH, theme)
     }
 
     fn render_no_devices(&self, view: &TabView, theme: Theme, cx: &Context<Self>) -> AnyElement {

@@ -1,7 +1,7 @@
 use gpui::{Modifiers, MouseButton, TestAppContext, point, px, size};
 
 use super::{BrowserTest, closing::ask_to_stay};
-use crate::engine::{Command, TabId, TabSettings};
+use crate::engine::{Command, EngineEvent, TabId, TabSettings};
 
 const THREE: [&str; 3] = [
     "https://a.example/",
@@ -83,6 +83,36 @@ fn the_search_finds_tabs_by_title_and_address(cx: &mut TestAppContext) {
     assert!(test.shows("tab-view-no-match"));
     test.keys("down enter");
     assert_eq!(test.active_tab(), b);
+}
+
+#[gpui::test]
+fn new_tab_pages_are_left_out(cx: &mut TestAppContext) {
+    const CUSTOM: &str = "https://start.example/";
+    let mut test = BrowserTest::new(cx, &[THREE[0], "about:newtab", CUSTOM, THREE[1]]);
+    test.send(EngineEvent::NewTabPage(CUSTOM.into()));
+    let [a, new_tab, custom, b] = test.tabs()[..] else {
+        panic!("four tabs are open");
+    };
+    test.change_url(custom, &format!("{CUSTOM}#weather"));
+    test.update(|browser, window, cx| browser.activate_tab(new_tab, window, cx));
+    test.keys("secondary-shift-a");
+    assert_eq!(test.listed_tabs(), [a, b]);
+    test.keys("down enter");
+    assert_eq!(test.active_tab(), b, "the keyboard starts at the first tab");
+
+    test.change_url(new_tab, THREE[2]);
+    test.keys("secondary-shift-a");
+    assert_eq!(test.listed_tabs(), [a, new_tab, b]);
+}
+
+#[gpui::test]
+fn a_window_with_only_a_new_tab_page_lists_nothing(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["about:newtab"]);
+    test.keys("secondary-shift-a");
+    assert!(test.listed_tabs().is_empty());
+    assert!(test.shows("tab-view-no-match"));
+    test.keys("down enter");
+    assert!(test.shows("tab-view-panel"));
 }
 
 #[gpui::test]
