@@ -7,8 +7,9 @@ use std::{
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, Context, DragMoveEvent, Entity,
-    Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Stateful,
-    Subscription, Task, WeakEntity, Window, div, ease_out_quint, img, point, prelude::*, px,
+    FocusHandle, Focusable as _, KeyDownEvent, MouseButton, MouseMoveEvent, Pixels, Point,
+    SharedString, Stateful, Subscription, Task, WeakEntity, Window, div, ease_out_quint, img,
+    point, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -20,6 +21,7 @@ use gpui_kit_assets::IconName;
 
 use super::{
     Browser, ShowBookmarks, ToggleBookmark, ToggleBookmarksBar,
+    dialog_focus::move_focus_on_tab,
     page_popups::{Entry, MenuContents, RenderRow},
     tabs::on_browser,
 };
@@ -56,6 +58,8 @@ pub(super) enum EditorKind {
 
 pub(super) struct BookmarkEditor {
     kind: EditorKind,
+    /// Contains the fields and the buttons.
+    focus: FocusHandle,
     name: Entity<InputState>,
     /// `None` for a folder.
     url: Option<Entity<InputState>>,
@@ -1195,6 +1199,7 @@ impl Browser {
         name.update(cx, |field, cx| field.select_all(window, cx));
         self.bookmarks_bar.editor = Some(BookmarkEditor {
             kind,
+            focus: cx.focus_handle(),
             name,
             url,
             error: None,
@@ -1244,6 +1249,30 @@ impl Browser {
             }
         }
         self.close_bookmark_editor(window, cx);
+    }
+
+    /// The fields act on the keys that they know first. The buttons know neither Tab nor Escape.
+    fn bookmark_editor_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = &self.bookmarks_bar.editor else {
+            return;
+        };
+        let fields: Vec<_> = [&editor.name]
+            .into_iter()
+            .chain(&editor.url)
+            .cloned()
+            .collect();
+        if move_focus_on_tab(event, &editor.focus, &fields, window, cx) {
+            return;
+        }
+        if event.keystroke.key == "escape" {
+            cx.stop_propagation();
+            self.close_bookmark_editor(window, cx);
+        }
     }
 
     fn close_bookmark_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1621,6 +1650,8 @@ impl Browser {
                             .shadow_2xl()
                             .text_color(theme.text)
                             .key_context("BookmarkEditor")
+                            .track_focus(&editor.focus)
+                            .on_key_down(cx.listener(Self::bookmark_editor_key_down))
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
                                 this.close_bookmark_editor(window, cx)

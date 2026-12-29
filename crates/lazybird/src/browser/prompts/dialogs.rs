@@ -19,7 +19,7 @@ use gpui_component::{
 use jiff::civil;
 
 use super::click_delay::ClickDelay;
-use crate::browser::Browser;
+use crate::browser::{Browser, dialog_focus::move_focus_on_tab};
 use crate::{
     engine::{
         AuthenticationRequest, DatePickerRequest, Dialog, DialogKind, DialogSpeaker,
@@ -97,6 +97,18 @@ impl PageDialog {
             | PageDialog::Date { focus, .. }
             | PageDialog::Color { focus, .. }
             | PageDialog::ExternalUrl { focus, .. } => focus.clone(),
+        }
+    }
+
+    fn fields(&self) -> Vec<Entity<InputState>> {
+        match self {
+            PageDialog::Message { input, .. } => input.iter().cloned().collect(),
+            PageDialog::Date { time, .. } => time.iter().cloned().collect(),
+            PageDialog::Color { hex, .. } => vec![hex.clone()],
+            PageDialog::Authentication {
+                username, password, ..
+            } => vec![username.clone(), password.clone()],
+            PageDialog::ExternalUrl { .. } => Vec::new(),
         }
     }
 }
@@ -1089,9 +1101,10 @@ impl Browser {
                     (Some(origin.clone()), body, buttons)
                 }
             };
-        // Enter does not accept a request to open another application. A key press that the user meant for the page
-        // could otherwise open it.
-        let enter_accepts = !matches!(dialog, PageDialog::ExternalUrl { .. });
+        // The keyboard does not accept a request to open another application: Enter does not, and Tab does not go to the
+        // button. Key presses that the user meant for the page could otherwise open it.
+        let keyboard_accepts = !matches!(dialog, PageDialog::ExternalUrl { .. });
+        let fields = dialog.fields();
 
         let focus = match dialog {
             PageDialog::Message { focus, .. }
@@ -1121,9 +1134,15 @@ impl Browser {
                 this.close_page_dialog(tab_id, false, window, cx)
             }))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                if keyboard_accepts && move_focus_on_tab(event, &focus, &fields, window, cx) {
+                    return;
+                }
                 match event.keystroke.key.as_str() {
                     "escape" => this.close_page_dialog(tab_id, false, window, cx),
-                    "enter" if enter_accepts => this.close_page_dialog(tab_id, true, window, cx),
+                    // A button that has the keyboard prevents the default, and Enter presses it.
+                    "enter" if keyboard_accepts && !window.default_prevented() => {
+                        this.close_page_dialog(tab_id, true, window, cx)
+                    }
                     _ => return,
                 }
                 cx.stop_propagation();

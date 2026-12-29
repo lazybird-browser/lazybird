@@ -6,6 +6,7 @@ mod bookmarks_page;
 mod cancel_drag;
 mod context_menu;
 mod crash_screen;
+mod dialog_focus;
 mod downloads_panel;
 mod engine_events;
 mod extension_menus;

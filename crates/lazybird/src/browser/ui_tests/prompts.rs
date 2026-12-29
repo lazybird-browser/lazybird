@@ -316,7 +316,7 @@ fn enter_does_not_open_another_application(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     let tab = test.active_tab();
     test.send(external_url(tab, 1));
-    test.keys("enter");
+    test.keys("enter tab enter tab enter");
     assert_eq!(external_url_answers(test.commands()), vec![]);
     assert!(test.shows("page-dialog"));
     test.keys("escape");
@@ -404,6 +404,34 @@ fn alert(tab: TabId) -> EngineEvent {
             default_text: String::new(),
         },
     )
+}
+
+#[gpui::test]
+fn tab_moves_through_the_fields_and_buttons_of_the_sign_in(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    test.send(authentication(tab, 1));
+    test.type_text("alice");
+    test.keys("tab");
+    test.type_text("secret");
+    // Cancel, Sign In, and the user name again.
+    test.keys("tab tab tab");
+    test.type_text("bob");
+    test.keys("shift-tab enter");
+    assert_eq!(
+        authentication_answers(test.commands()),
+        vec![(1, Some(("bob".into(), "secret".into())))]
+    );
+
+    test.send(authentication(tab, 2));
+    test.type_text("alice");
+    test.keys("tab tab enter");
+    assert_eq!(
+        authentication_answers(test.commands()),
+        vec![(2, None)],
+        "Enter presses Cancel, and does not sign in"
+    );
+    assert!(!test.shows("page-dialog"));
 }
 
 #[gpui::test]

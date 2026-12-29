@@ -254,6 +254,46 @@ fn the_editor_stays_open_until_the_bookmark_has_a_url(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn tab_moves_through_the_fields_and_buttons_of_the_editor(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let edited = |url: &str, title: &str| {
+        [Command::EditBookmark {
+            id: "a".into(),
+            url: url.into(),
+            title: title.into(),
+        }]
+    };
+    let open = |test: &mut BrowserTest| {
+        test.right_click("bookmark-0");
+        test.choose_menu_item("Edit…");
+    };
+    // The text of the field that Tab goes to is selected, so typing replaces it.
+    open(&mut test);
+    test.keys("tab");
+    test.type_text("https://b.example/");
+    test.keys("shift-tab");
+    test.type_text("B");
+    test.keys("enter");
+    assert_eq!(test.bookmark_commands(), edited("https://b.example/", "B"));
+
+    // Name, URL, Cancel, Save, and the name again.
+    open(&mut test);
+    test.keys("tab tab tab tab");
+    test.type_text("C");
+    test.keys("shift-tab enter");
+    assert!(!test.shows("bookmark-editor"), "Enter presses Save");
+    assert_eq!(test.bookmark_commands(), edited("https://a.example/", "C"));
+
+    open(&mut test);
+    test.keys("tab tab escape");
+    assert!(
+        !test.shows("bookmark-editor"),
+        "Escape closes it from a button"
+    );
+    assert_eq!(test.bookmark_commands(), []);
+}
+
+#[gpui::test]
 fn a_folder_needs_a_name(cx: &mut TestAppContext) {
     let mut test = with_bookmarks(cx);
     test.right_click("bookmark-1");
