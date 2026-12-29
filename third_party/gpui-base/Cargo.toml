@@ -12,7 +12,7 @@
 [package]
 edition = "2024"
 name = "gpui-base"
-version = "1.1.0"
+version = "1.2.0"
 build = false
 exclude = ["examples/"]
 publish = true
@@ -108,7 +108,7 @@ version = "=0.3.0"
 optional = true
 
 [dependencies.gpui-fast]
-version = "0.1.24"
+version = "0.1.25"
 optional = true
 package = "gpui-fast"
 
@@ -145,7 +145,7 @@ version = "0.3.0"
 version = "0.2"
 
 [dependencies.regex]
-version = "1"
+version = "1.10"
 
 [dependencies.ropey]
 version = "=2.0.0-beta.1"
@@ -208,7 +208,7 @@ features = [
 ]
 
 [dev-dependencies.gpui-fast]
-version = "0.1.24"
+version = "0.1.25"
 features = [
     "test-support",
     "bench-support",
@@ -216,7 +216,7 @@ features = [
 package = "gpui-fast"
 
 [dev-dependencies.gpui-fast-platform]
-version = "0.1.24"
+version = "0.1.25"
 features = [
     "font-kit",
     "wayland",

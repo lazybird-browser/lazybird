@@ -96,6 +96,20 @@ fn the_panel_shows_the_sites_settings_and_changes_them(cx: &mut TestAppContext) 
 }
 
 #[gpui::test]
+fn a_menu_of_settings_opens_with_nothing_highlighted(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
+    test.open_site_settings(Some(settings()));
+    test.click("site-settings-autoplay");
+    test.commands();
+    test.keys("enter");
+    assert_eq!(
+        test.commands(),
+        [],
+        "Enter does not choose the checked item"
+    );
+}
+
+#[gpui::test]
 fn a_menu_changes_the_site_that_it_opened_for(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://www.example.com"]);
     let tab = test.active_tab();

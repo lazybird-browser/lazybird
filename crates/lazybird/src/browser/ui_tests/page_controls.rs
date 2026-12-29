@@ -153,6 +153,14 @@ fn typing_moves_to_the_option_that_starts_with_the_text(cx: &mut TestAppContext)
 }
 
 #[gpui::test]
+fn a_space_picks_the_highlighted_option(cx: &mut TestAppContext) {
+    let (mut test, tab) = BrowserTest::with_page(cx);
+    test.send(EngineEvent::SelectDropdown(tab, birds(5)));
+    test.keys("space");
+    assert_eq!(picks(test.commands()), [(5, Some(1))]);
+}
+
+#[gpui::test]
 fn closing_a_select_answers_with_no_pick(cx: &mut TestAppContext) {
     let (mut test, tab) = BrowserTest::with_page(cx);
     test.send(EngineEvent::SelectDropdown(tab, birds(5)));

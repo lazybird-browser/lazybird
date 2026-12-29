@@ -1059,7 +1059,6 @@ impl Render for Browser {
             .font_family(".SystemUIFont")
             .text_size(px(13.))
             .capture_key_down(cx.listener(Self::escape_pointer_lock))
-            .on_key_down(cx.listener(Self::handle_popup_typeahead))
             .capture_any_mouse_up(cx.listener(|this, _, _, _| this.bookmark_drag_ended()))
             .map(|this| self.follow_tab_drags(this, cx))
             // The welcome screen keeps the user until they start browsing.

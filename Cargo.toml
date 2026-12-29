@@ -28,11 +28,11 @@ gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99
     "x11",
 ] }
 # Lazybird does not use the themes, the syntax highlighting or the other extras of gpui-component.
-gpui-component = { version = "1.1.0", default-features = false, features = [
+gpui-component = { version = "1.2.0", default-features = false, features = [
     "gpui-pre",
 ] }
 # gpui-component draws icons from this crate, for example the check mark of the chosen item of a menu.
-gpui-kit-assets = "1.1.0"
+gpui-kit-assets = "1.2.0"
 # Use the same version as gpui-component. Its calendar takes dates of this crate.
 jiff = "1.1.1"
 ladybird_sys = { path = "crates/ladybird_sys" }
@@ -77,9 +77,9 @@ ureq = "3.6.0"
 # views that the release does not have.
 [patch.crates-io]
 gpui = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-# gpui-component 1.1.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
+# gpui-component 1.2.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
 gpui-component = { path = "third_party/gpui-component" }
-# gpui-base 1.1.0, which gpui-component is built on, with such changes too.
+# gpui-base 1.2.0, which gpui-component is built on, with such changes too.
 gpui-base = { path = "third_party/gpui-base" }
 gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
 

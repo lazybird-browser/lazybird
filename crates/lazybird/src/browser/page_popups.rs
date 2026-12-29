@@ -3,13 +3,12 @@ use std::{
     path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent,
-    Pixels, Point, SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div,
-    prelude::*, px,
+    Anchor, AnyElement, App, Bounds, Context, DismissEvent, Entity, Focusable as _, Pixels, Point,
+    SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div, prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -28,8 +27,6 @@ const POPUP_PRIORITY: usize = 2;
 /// allows fewer than 10 levels.
 const STACKED_POPUP_PRIORITY: usize = 120;
 const NOTICE_DURATION: Duration = Duration::from_secs(6);
-/// After this pause, the typed text in a `<select>` starts again, as in a native picker.
-const TYPEAHEAD_TIMEOUT: Duration = Duration::from_millis(1000);
 
 static NEXT_POPUP_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -42,8 +39,6 @@ pub(super) struct PagePopup {
     anchor: Anchor,
     /// The bounds of the drawn menu in the last paint, without its submenus, in window coordinates.
     bounds: Rc<Cell<Bounds<Pixels>>>,
-    typed: String,
-    typed_at: Option<Instant>,
     takes_focus: bool,
     contents: MenuContents,
     /// All the entries of `contents`. Tests and the automation channel read these entries and pick from them.
@@ -559,13 +554,9 @@ impl Browser {
                     if let Some(min_width) = min_width {
                         menu = menu.min_w(min_width);
                     }
-                    let menu = build_menu(menu, entries, &browser, window, cx);
                     // A picker opens with its chosen option highlighted. A context menu opens with nothing highlighted.
-                    if is_select {
-                        menu.select_checked_item()
-                    } else {
-                        menu
-                    }
+                    menu.set_opens_on_checked_item(is_select);
+                    build_menu(menu, entries, &browser, window, cx)
                 });
                 let dismissed =
                     cx.subscribe_in(&menu, window, move |_, _, _: &DismissEvent, window, cx| {
@@ -591,8 +582,6 @@ impl Browser {
             position,
             anchor,
             bounds: Rc::default(),
-            typed: String::new(),
-            typed_at: None,
             takes_focus,
             contents,
             entries: kept_entries,
@@ -770,63 +759,6 @@ impl Browser {
             self.page_popup = None;
             cx.notify();
         }
-    }
-
-    pub(super) fn handle_popup_typeahead(
-        &mut self,
-        event: &KeyDownEvent,
-        _: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(popup) = &mut self.page_popup else {
-            return;
-        };
-        if !matches!(popup.kind, PagePopupKind::Select { .. }) {
-            return;
-        }
-        let keystroke = &event.keystroke;
-        let modifiers = keystroke.modifiers;
-        if modifiers.control || modifiers.platform || modifiers.function {
-            return;
-        }
-        let Some(text) = keystroke
-            .key_char
-            .as_deref()
-            .filter(|text| !text.is_empty() && text.chars().all(|c| !c.is_control()))
-        else {
-            return;
-        };
-        // A space after other typed text is part of the text. A space on its own picks the option, as in a native
-        // picker.
-        if text == " " && popup.typed.is_empty() {
-            return;
-        }
-
-        let now = Instant::now();
-        if popup
-            .typed_at
-            .is_none_or(|typed_at| now.duration_since(typed_at) > TYPEAHEAD_TIMEOUT)
-        {
-            popup.typed.clear();
-        }
-        popup.typed_at = Some(now);
-        popup.typed.push_str(text);
-
-        // When the user types the same letter again, the selection moves to the next option that starts with it.
-        let mut chars = popup.typed.chars();
-        let first = chars.next();
-        let repeats_one_letter = first.is_some() && chars.all(|c| Some(c) == first);
-        let (prefix, after_selected) = if repeats_one_letter && popup.typed.chars().count() > 1 {
-            (first.map(String::from).unwrap_or_default(), true)
-        } else {
-            (popup.typed.clone(), false)
-        };
-        if let Presentation::Drawn { menu, .. } = &popup.presentation {
-            menu.update(cx, |menu, cx| {
-                menu.select_item_starting_with(&prefix, after_selected, cx);
-            });
-        }
-        cx.stop_propagation();
     }
 
     /// The bounds of the open menu, without its submenus.

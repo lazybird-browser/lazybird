@@ -14,7 +14,9 @@ Lazybird's UI is GPUI plus Longbridge's gpui-component. They are pinned in two w
 - **gpui-component** is a copy of its crates.io release in `third_party/gpui-component`, which `[patch.crates-io]`
   points to. It is not a submodule: it is committed source. The copy differs from the release in a few places, each
   marked with a `LAZYBIRD:` comment: changes for GPUI's main branch, which the release isn't written against, and
-  additions to its menu that Lazybird's `<select>` popups use. The crates it comes with (`gpui-kit-assets`,
+  additions to its menu: an overlay on a submenu's row, for the folders in a bookmarks menu (longbridge/gpui-kit#5250
+  asked for a part of it, and was declined for 1.x), the priority of a menu over another menu, and a public
+  `set_opens_on_checked_item`. The crates it comes with (`gpui-kit-assets`,
   `gpui-component-macros`) come from crates.io unchanged, at the versions in `Cargo.lock`.
 - **gpui-base**, which gpui-component is built on, is a copy of the same kind in `third_party/gpui-base`. It is there
   only for GPUI's `main`: since `520ce4d7`, `ScrollDelta` has pages and `pixel_delta` takes the viewport's size.
@@ -104,18 +106,6 @@ Then:
 - For each `LAZYBIRD:` change that applied, see whether the new release does the same thing itself. An addition applies
   cleanly even when the release made it unneeded, so no `.rej` file shows it. Delete such a change, and the code in
   Lazybird that calls it.
-
-From gpui-kit 1.2.0, `PopupMenu` highlights its checked item when it opens (longbridge/gpui-kit#4986), and highlights
-an item when the user types the start of its label (longbridge/gpui-kit#4987). Then:
-
-- Delete `select_checked_item` and `select_item_starting_with` from the copy's `popup_menu.rs`, and the call to
-  `select_checked_item` where `browser/page_popups.rs` builds the menu.
-- Delete Lazybird's typeahead from `browser/page_popups.rs`: the `typed` and `typed_at` fields, `TYPEAHEAD_TIMEOUT`
-  and the key handler that calls `select_item_starting_with`. If it stays, the menu and Lazybird both handle each
-  typed letter.
-- Keep the rule that a space on its own picks the option, if Lazybird still needs it. The menu does not do this: it
-  ignores a leading space and lets the key go on. Make sure with a UI test that presses `space` in an open `<select>`.
-- Run the `<select>` UI tests and `mise run test:e2e`, and type in a page's `<select>` popup by hand.
 
 ## 4. Build and fix
 

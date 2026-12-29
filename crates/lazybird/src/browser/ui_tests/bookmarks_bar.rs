@@ -621,6 +621,18 @@ fn the_menu_of_a_bookmark_moves_and_deletes_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn typing_finds_a_bookmark_in_a_folder_s_menu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    test.click("bookmark-1");
+    test.commands();
+    test.type_text("b");
+    test.keys("enter");
+    assert!(test.commands().iter().any(
+        |command| matches!(command, Command::Load { text, .. } if text == "https://b.example/")
+    ));
+}
+
+#[gpui::test]
 fn a_bookmark_in_a_folder_s_menu_opens_in_a_new_tab(cx: &mut TestAppContext) {
     let mut test = with_bookmarks(cx);
     let secondary = test.secondary_key();
