@@ -42,6 +42,8 @@
 //!   without an answer when it gets neither.
 //! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
+//! - `{"op": "edit_top_site", "index": 0}` opens the fields of the site on the new tab page, as its pencil does. `state`
+//!   lists the sites that the page has under `top_sites`, each with its `title`, its `url` and whether it `has_favicon`.
 //! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
 //!   `"visible"` saves the visible part of the page, and `"full_page"` saves the whole page. `"copy"`, `"download"` and
 //!   `"cancel"` do what the buttons of the selection or the picture do. `state` shows the screenshot under
@@ -63,7 +65,7 @@
 //! It lists the downloads that the engine reported under `downloads`, newest first, each with its `id`, `path`,
 //! `status`, `status_text` and `bytes_per_second`. It shows what the system's media controls show under `now_playing`, on macOS only: the
 //! `title`, and whether it is `playing`. `welcome` is true while the window shows the welcome screen, and
-//! `bookmark_editor` while it shows the fields of a bookmark or a folder. `sync` has the `state` of Lazybird Sync, such
+//! `bookmark_editor` while it shows the fields of a bookmark, a folder or a site of the new tab page. `sync` has the `state` of Lazybird Sync, such
 //! as `Idle` or `Busy`, the sync `code` of a connected browser, and whether it `has_synced`.
 //!
 //! These requests give the window input as a user does. Positions are in points, from the top left of the window's
@@ -382,6 +384,11 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 if request["menu"].as_str() == Some("autoplay") {
                     browser.show_autoplay_menu(window, cx);
                 }
+                Ok(Value::Null)
+            }
+            "edit_top_site" => {
+                let index = request["index"].as_u64().ok_or("the index is missing")?;
+                browser.edit_top_site(index as usize, window, cx);
                 Ok(Value::Null)
             }
             "page_screenshot" => request["action"]
@@ -790,6 +797,7 @@ impl Browser {
                 "result": bar.result_text(cx).as_ref(),
                 "markers": bar.marker_count(),
             })),
+            "top_sites": self.automation_top_sites(),
             "site_settings": self.automation_site_settings(),
             "screenshot": self.automation_screenshot(),
             "extensions": self.automation_extensions(),

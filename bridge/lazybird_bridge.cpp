@@ -1006,6 +1006,13 @@ void lb_engine_query_top_sites(uint64_t request_id, size_t limit)
     });
 }
 
+void lb_engine_query_site_details(char const* address, size_t address_length)
+{
+    run_on_engine([address = copy_string(address, address_length)](Lazybird::Engine& engine) {
+        engine.places().send_details_for_address(address);
+    });
+}
+
 void lb_engine_install_extension(char const* path, size_t path_length)
 {
     run_on_engine([path = copy_string(path, path_length)](Lazybird::Engine& engine) {

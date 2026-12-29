@@ -1216,6 +1216,10 @@ typedef struct {
     // The user removed pages from the history. `urls` is a JSON array of them. With `cleared`, the user cleared all pages
     // visited since the time `since`. lb_history_apply() does not cause this.
     void (*history_removed)(void* context, LbString urls, bool cleared, int64_t since);
+    // What the history knows about the page at an address. This is the answer to lb_engine_query_site_details(), with the
+    // address as it was asked for, and `page` is null when the address is not a URL. It also comes when a page outside
+    // private windows gets its favicon, once for the page's URL and once for each URL that redirected to it.
+    void (*site_details)(void* context, LbString address, LbPage const* page);
 } LbCallbacks;
 
 typedef struct {
@@ -1563,6 +1567,8 @@ LB_API void lb_omnibox_suggestions_arrived(LbOmnibox* omnibox, uint64_t query_id
 // Asks for the sites that the user visits most, with one page for each site. The answer comes through `top_sites` with
 // the same ID.
 LB_API void lb_engine_query_top_sites(uint64_t request_id, size_t limit);
+// Reads what the user typed as a URL. The answer comes through `site_details`.
+LB_API void lb_engine_query_site_details(char const* address, size_t address_length);
 
 // Installs the packed extension in the file. First this shows a prompt, and it installs only after the user accepts.
 LB_API void lb_engine_install_extension(char const* path, size_t path_length);

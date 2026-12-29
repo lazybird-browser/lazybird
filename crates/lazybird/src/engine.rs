@@ -979,6 +979,13 @@ impl Engine {
         self.send(Command::QueryTopSites { limit });
     }
 
+    /// Reads what the user typed as a URL. [`EngineEvent::SiteDetails`] answers with the same address.
+    pub fn query_site_details(&self, address: &str) {
+        self.send(Command::QuerySiteDetails {
+            address: address.to_owned(),
+        });
+    }
+
     /// Pages follow the appearance of the system, unless the settings say otherwise.
     pub fn set_system_appearance(&self, dark: bool) {
         self.send(Command::SetSystemAppearance { dark });

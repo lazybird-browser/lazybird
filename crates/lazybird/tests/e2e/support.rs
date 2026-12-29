@@ -35,7 +35,7 @@ pub struct PageRequest {
 
 impl Pages {
     /// Each page has a path, for example `/form.html`. The server ignores a query string. A page under `/private/` asks
-    /// for the user name and password of [`PRIVATE_USER`].
+    /// for the user name and password of [`PRIVATE_USER`]. A path under `/moved/` redirects to the path after it.
     pub fn serve(pages: &[(&str, &str)]) -> Self {
         Self::serve_with_files(pages, &[])
     }
@@ -108,7 +108,14 @@ impl Pages {
                             ("401 Unauthorized", "text/html", &[][..])
                         }
                         Some((content_type, body)) => ("200 OK", *content_type, body.as_slice()),
+                        None if path.starts_with("/moved/") => ("302 Found", "text/html", &[][..]),
                         None => ("404 Not Found", "text/html", &[][..]),
+                    };
+                    let location = match path.strip_prefix("/moved") {
+                        Some(target) if status.starts_with("302") => {
+                            format!("Location: {target}\r\n")
+                        }
+                        _ => String::new(),
                     };
                     let challenge = if status.starts_with("401") {
                         "WWW-Authenticate: Basic realm=\"Lazybird\"\r\n"
@@ -116,7 +123,7 @@ impl Pages {
                         ""
                     };
                     let head = format!(
-                        "HTTP/1.1 {status}\r\n{challenge}Content-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        "HTTP/1.1 {status}\r\n{challenge}{location}Content-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                         body.len()
                     );
                     stream.write_all(head.as_bytes()).ok();

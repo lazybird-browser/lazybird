@@ -22,13 +22,15 @@ use gpui_kit_assets::IconName;
 use super::{
     Browser, ShowBookmarks, ToggleBookmark, ToggleBookmarksBar,
     dialog_focus::move_focus_on_tab,
+    new_tab_page::encode_favicon,
     page_popups::{Entry, MenuContents, RenderRow},
     tabs::on_browser,
 };
 use crate::{
     bookmarks::{BookmarkId, BookmarkNode, Bookmarks},
-    engine::{ExtensionMenuOwner, ShowBookmarksBar},
+    engine::{ExtensionMenuOwner, HistoryPage, ShowBookmarksBar},
     theme::Theme,
+    ui_state::EditedTopSite,
 };
 
 pub const BOOKMARKS_BAR_HEIGHT: f32 = 30.;
@@ -52,8 +54,14 @@ pub(super) struct BarSlide {
 #[derive(Clone)]
 pub(super) enum EditorKind {
     Edit(BookmarkId),
-    NewBookmark { folder: Option<BookmarkId> },
-    NewFolder { parent: Option<BookmarkId> },
+    NewBookmark {
+        folder: Option<BookmarkId>,
+    },
+    NewFolder {
+        parent: Option<BookmarkId>,
+    },
+    /// A site of the new tab page, as it is before the edit.
+    TopSite(EditedTopSite),
 }
 
 pub(super) struct BookmarkEditor {
@@ -64,6 +72,8 @@ pub(super) struct BookmarkEditor {
     /// `None` for a folder.
     url: Option<Entity<InputState>>,
     error: Option<SharedString>,
+    /// The new address of a site of the new tab page, while the engine reads it as a URL.
+    checked_address: Option<String>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -1169,6 +1179,7 @@ impl Browser {
                 (tab.title.to_string(), Some(tab.url.to_string()))
             }
             EditorKind::NewFolder { .. } => (String::new(), None),
+            EditorKind::TopSite(site) => (site.title.clone(), Some(site.url.clone())),
         };
         let name = cx.new(|cx| {
             let mut field = InputState::new(window, cx).placeholder("Name");
@@ -1203,6 +1214,7 @@ impl Browser {
             name,
             url,
             error: None,
+            checked_address: None,
             _subscriptions: subscriptions,
         });
         cx.notify();
@@ -1223,6 +1235,9 @@ impl Browser {
             .map(|url| url.read(cx).value().to_string());
         let title = title.trim();
         let error = match url.as_deref().map(str::trim) {
+            Some("") if matches!(editor.kind, EditorKind::TopSite(_)) => {
+                Some("A site needs a URL.")
+            }
             Some("") => Some("A bookmark needs a URL."),
             None if title.is_empty() => Some("A folder needs a name."),
             _ => None,
@@ -1232,8 +1247,29 @@ impl Browser {
             cx.notify();
             return;
         }
+        if let EditorKind::TopSite(site) = &editor.kind {
+            let address = url.unwrap_or_default().trim().to_owned();
+            if address != site.url {
+                editor.error = None;
+                editor.checked_address = Some(address.clone());
+                if let Some(engine) = &self.engine {
+                    engine.query_site_details(&address);
+                }
+                return;
+            }
+            let edited = EditedTopSite {
+                title: title.to_owned(),
+                ..site.clone()
+            };
+            if edited != *site {
+                self.save_top_site(edited, cx);
+            }
+            self.close_bookmark_editor(window, cx);
+            return;
+        }
         if let Some(engine) = &self.engine {
             match (&editor.kind, url) {
+                (EditorKind::TopSite(_), _) => {}
                 (EditorKind::Edit(id), Some(url)) => engine.edit_bookmark(id.clone(), &url, title),
                 (EditorKind::Edit(id), None) => engine.rename_bookmark_folder(id.clone(), title),
                 (EditorKind::NewBookmark { folder }, url) => engine.add_bookmark(
@@ -1248,6 +1284,41 @@ impl Browser {
                 }
             }
         }
+        self.close_bookmark_editor(window, cx);
+    }
+
+    /// Saves the site of the new tab page whose new address the engine read, or shows that it is not a URL.
+    pub(super) fn top_site_address_checked(
+        &mut self,
+        address: &str,
+        page: Option<&HistoryPage>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(editor) = &mut self.bookmarks_bar.editor else {
+            return;
+        };
+        let EditorKind::TopSite(site) = &editor.kind else {
+            return;
+        };
+        if editor.checked_address.as_deref() != Some(address) {
+            return;
+        }
+        editor.checked_address = None;
+        let Some(page) = page else {
+            editor.error = Some("This is not a valid URL.".into());
+            cx.notify();
+            return;
+        };
+        let edited = EditedTopSite {
+            position: site.position,
+            replaced_site: site.replaced_site.clone(),
+            url: page.url.clone(),
+            site_key: page.site_key.clone(),
+            title: editor.name.read(cx).value().trim().to_owned(),
+            favicon_png: page.favicon_png.clone().map(encode_favicon),
+        };
+        self.save_top_site(edited, cx);
         self.close_bookmark_editor(window, cx);
     }
 
@@ -1617,6 +1688,7 @@ impl Browser {
             EditorKind::Edit(_) => "Edit Bookmark",
             EditorKind::NewBookmark { .. } => "Add Bookmark",
             EditorKind::NewFolder { .. } => "New Folder",
+            EditorKind::TopSite(_) => "Edit Site",
         };
         Some(
             gpui::deferred(
@@ -1656,6 +1728,9 @@ impl Browser {
                             .on_action(cx.listener(|this, _: &input::Escape, window, cx| {
                                 this.close_bookmark_editor(window, cx)
                             }))
+                            // The field already told of the key. If the key goes on, it types a new line over the
+                            // selected text while the fields wait for the engine.
+                            .on_action(|_: &input::Enter, _, _| {})
                             .child(
                                 div()
                                     .text_size(px(15.))

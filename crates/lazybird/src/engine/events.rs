@@ -218,6 +218,13 @@ pub enum EngineEvent {
     },
     /// The answer to [`Engine::query_top_sites`].
     TopSites(Vec<HistoryPage>),
+    /// What the history knows about the page at `address`: the answer to [`Engine::query_site_details`], where `page` is
+    /// `None` when the address is not a URL. It also comes when a page outside private windows gets its favicon, for the
+    /// page's URL and for each URL that redirected to it.
+    SiteDetails {
+        address: String,
+        page: Option<HistoryPage>,
+    },
     /// The answer to [`Engine::query_session_history`]: the pages that the tab can go to in the direction of `back`,
     /// the nearest first.
     SessionHistory {

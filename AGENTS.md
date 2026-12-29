@@ -65,7 +65,7 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
 - gpui-component's theme is global. Each window applies its own theme when it becomes active, since a
   private window's differs.
 - The browser's own controls keep the arrow cursor, as a native app's do: don't give them
-  `cursor_pointer()`. Pages set their own cursor.
+  `cursor_pointer()`. Pages set their own cursor. The sites of the new tab page are the exception.
 - An `absolute()` element without `top_0()` or `left_0()` stays at its static position.
 - Private windows (`Privacy::Private`) leave nothing behind: no session, no closed tabs. Their tabs
   move only to other private windows. Only extensions that the user allowed to run in private

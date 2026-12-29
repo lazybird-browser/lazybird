@@ -56,6 +56,7 @@ public:
     void cancel_suggestions();
     void record_location_bar_use(WebView::OmniboxEngagement);
     void send_top_sites(u64 request_id, size_t limit);
+    void send_details_for_address(ByteString const& address);
 
 private:
     // ^WebView::AutocompleteHost
@@ -64,6 +65,7 @@ private:
     virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
     virtual Function<void()> fetch_remote_suggestions(WebView::SearchEngine const&, String const& query, WebView::IsPrivate, Function<void(RemoteResponse)> on_response) override;
 
+    void send_site_details(StringView address, URL::URL const&, Optional<String> const& title, Optional<ByteBuffer> const& favicon_png);
     void send_removed_history(ReadonlySpan<String> urls, Optional<UnixDateTime> cleared_since = {});
     void history_page_received_message(u64 web_ui_id, String const& name, JsonValue const& data);
     void send_suggestions(u64 query_id, Vector<WebView::AutocompleteSuggestion> const&, WebView::AutocompleteResultKind);

@@ -312,6 +312,9 @@ pub enum Command {
     QueryTopSites {
         limit: usize,
     },
+    QuerySiteDetails {
+        address: String,
+    },
     SetSystemAppearance {
         dark: bool,
     },
@@ -1044,6 +1047,10 @@ pub(super) fn run(shared: &Shared, command: Command) {
             sys::lb_engine_answer_extension_prompt(kind, request, accepted);
         }
         Command::QueryTopSites { limit } => sys::lb_engine_query_top_sites(0, limit),
+        Command::QuerySiteDetails { address } => {
+            // SAFETY: The string is valid for the call. The call copies it.
+            unsafe { sys::lb_engine_query_site_details(address.as_ptr().cast(), address.len()) }
+        }
         Command::SetSystemAppearance { dark } => sys::lb_engine_set_system_appearance(dark),
         Command::SetShowBookmarksBar(show) => sys::lb_engine_set_show_bookmarks_bar(match show {
             ShowBookmarksBar::Always => sys::LB_SHOW_BOOKMARKS_BAR_ALWAYS,

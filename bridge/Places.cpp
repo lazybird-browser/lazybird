@@ -197,15 +197,20 @@ void Places::record_title(URL::URL const& url, String const& title)
 
 PageFavicon Places::record_favicon(URL::URL const& page_url, Gfx::Bitmap const& favicon, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources)
 {
-    auto favicon_png = Gfx::PNGWriter::encode(favicon);
-    if (favicon_png.is_error())
+    auto encoded_favicon = Gfx::PNGWriter::encode(favicon);
+    if (encoded_favicon.is_error())
         return {};
-    auto hash = m_favicon_store->add_favicon(favicon_png.release_value());
+    Optional<ByteBuffer> favicon_png = encoded_favicon.release_value();
+    auto hash = m_favicon_store->add_favicon(*favicon_png);
     if (!hash.has_value())
         return {};
     auto is_root = icon_url.has_value() && WebView::is_root_favicon(page_url, *icon_url);
     m_history_store->update_favicon(page_url, *hash, is_root);
     m_bookmark_store->update_favicon(page_url, *hash, icon_url, redirect_sources);
+    auto send = [&](URL::URL const& url) { send_site_details(url.serialize(), url, {}, favicon_png); };
+    send(page_url);
+    for (auto const& source : redirect_sources)
+        send(source);
     return { move(hash), is_root };
 }
 
@@ -369,6 +374,41 @@ void Places::send_top_sites(u64 request_id, size_t limit)
         });
     }
     m_callbacks.top_sites(m_callbacks.context, request_id, pages.data(), pages.size());
+}
+
+void Places::send_details_for_address(ByteString const& address)
+{
+    auto url = WebView::sanitize_url(address);
+    if (!url.has_value()) {
+        m_callbacks.site_details(m_callbacks.context, lb_string(address), nullptr);
+        return;
+    }
+    Optional<String> title;
+    Optional<ByteBuffer> favicon_png;
+    if (auto entry = m_history_store->entry_for_url(*url); entry.has_value()) {
+        title = move(entry->title);
+        favicon_png = move(entry->favicon_png);
+    }
+    if (!favicon_png.has_value())
+        favicon_png = m_history_store->root_favicon_for_url(*url);
+    if (!favicon_png.has_value())
+        favicon_png = m_history_store->favicon_for_origin(*url);
+    send_site_details(address, *url, title, favicon_png);
+}
+
+void Places::send_site_details(StringView address, URL::URL const& url, Optional<String> const& title, Optional<ByteBuffer> const& favicon_png)
+{
+    auto serialized_url = url.serialize();
+    auto site_key = WebView::favicon_site_key(url).value_or(String {});
+    auto page_title = title.value_or(String {});
+    LbPage page {
+        .url = lb_string(serialized_url),
+        .site_key = lb_string(site_key),
+        .title = lb_string(page_title),
+        .favicon_png = favicon_png.has_value() ? favicon_png->data() : nullptr,
+        .favicon_png_length = favicon_png.has_value() ? favicon_png->size() : 0,
+    };
+    m_callbacks.site_details(m_callbacks.context, lb_string(address), &page);
 }
 
 static Optional<String> site_key_for_entry(WebView::HistoryEntry const& entry)

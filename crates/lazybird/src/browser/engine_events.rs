@@ -369,7 +369,10 @@ impl Browser {
             EngineEvent::ColorPicker(tab, picker, color) => {
                 self.show_color_picker(tab, picker, color, window, cx)
             }
-            EngineEvent::TopSites(pages) => self.set_top_sites(pages, cx),
+            EngineEvent::TopSites(pages) => self.set_most_visited_sites(pages, cx),
+            EngineEvent::SiteDetails { address, page } => {
+                self.site_details_arrived(&address, page, window, cx)
+            }
             EngineEvent::SessionHistory { tab, back, entries } => {
                 self.session_history_arrived(tab, back, entries, window, cx)
             }

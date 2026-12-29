@@ -998,6 +998,13 @@ impl Hub {
             EngineEvent::TopSites(pages) => {
                 Self::broadcast(|| EngineEvent::TopSites(pages.clone()), cx)
             }
+            EngineEvent::SiteDetails { address, page } => Self::broadcast(
+                || EngineEvent::SiteDetails {
+                    address: address.clone(),
+                    page: page.clone(),
+                },
+                cx,
+            ),
             EngineEvent::BookmarksChanged(items) => {
                 Self::global(cx).bookmarks.borrow_mut().set_items(items);
                 for handle in Self::global(cx).handles() {

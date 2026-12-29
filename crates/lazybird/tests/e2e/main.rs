@@ -23,6 +23,7 @@ mod look_up;
 #[cfg(target_os = "macos")]
 mod media;
 mod menus;
+mod new_tab_page;
 mod notifications;
 mod page_address;
 mod pointer_lock;

@@ -19,18 +19,42 @@ pub(super) unsafe extern "C" fn on_top_sites(
     };
     let pages = pages
         .iter()
-        .map(|page| HistoryPage {
-            // SAFETY: The strings and the favicon of the page are valid for the call.
-            url: unsafe { lb_string(page.url) }.unwrap_or_default(),
-            site_key: unsafe { lb_string(page.site_key) }.unwrap_or_default(),
-            title: unsafe { lb_string(page.title) }.unwrap_or_default(),
-            favicon_png: (!page.favicon_png.is_null() && page.favicon_png_length > 0).then(|| {
-                // SAFETY: The favicon is `favicon_png_length` bytes.
-                unsafe { slice::from_raw_parts(page.favicon_png, page.favicon_png_length) }.to_vec()
-            }),
-        })
+        // SAFETY: The strings and the favicon of the page are valid for the call.
+        .map(|page| unsafe { history_page(page) })
         .collect();
     shared.send(EngineEvent::TopSites(pages));
+}
+
+/// # Safety
+///
+/// The strings and the favicon of the page must be valid.
+unsafe fn history_page(page: &sys::LbPage) -> HistoryPage {
+    // SAFETY: The caller passes a valid page. The favicon is `favicon_png_length` bytes.
+    unsafe {
+        HistoryPage {
+            url: lb_string(page.url).unwrap_or_default(),
+            site_key: lb_string(page.site_key).unwrap_or_default(),
+            title: lb_string(page.title).unwrap_or_default(),
+            favicon_png: (!page.favicon_png.is_null() && page.favicon_png_length > 0)
+                .then(|| slice::from_raw_parts(page.favicon_png, page.favicon_png_length).to_vec()),
+        }
+    }
+}
+
+pub(super) unsafe extern "C" fn on_site_details(
+    context: *mut c_void,
+    address: sys::LbString,
+    page: *const sys::LbPage,
+) {
+    // SAFETY: The engine calls back with its context, a valid string, and a page that is null or valid for the call.
+    let (shared, address, page) = unsafe {
+        (
+            shared(context),
+            lb_string(address).unwrap_or_default(),
+            page.as_ref().map(|page| history_page(page)),
+        )
+    };
+    shared.send(EngineEvent::SiteDetails { address, page });
 }
 
 pub(super) unsafe extern "C" fn on_suggestions(

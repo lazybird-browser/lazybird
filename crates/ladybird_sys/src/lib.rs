@@ -699,6 +699,8 @@ pub struct LbCallbacks {
     pub history_pages: unsafe extern "C" fn(context: *mut c_void, request_id: u64, pages: LbString),
     pub history_removed:
         unsafe extern "C" fn(context: *mut c_void, urls: LbString, cleared: bool, since: i64),
+    pub site_details:
+        unsafe extern "C" fn(context: *mut c_void, address: LbString, page: *const LbPage),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1451,6 +1453,7 @@ unsafe extern "C" {
         r#final: bool,
     );
     pub safe fn lb_engine_query_top_sites(request_id: u64, limit: usize);
+    pub unsafe fn lb_engine_query_site_details(address: *const c_char, address_length: usize);
     pub fn lb_engine_install_extension(path: *const c_char, path_length: usize);
     pub safe fn lb_engine_answer_extension_prompt(kind: u32, request_id: u64, accepted: bool);
     pub safe fn lb_engine_set_system_appearance(dark: bool);

@@ -122,6 +122,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         extension_permission_prompt_withdrawn: on_extension_permission_prompt_withdrawn,
         history_pages: on_history_pages,
         history_removed: on_history_removed,
+        site_details: on_site_details,
     }
 }
 

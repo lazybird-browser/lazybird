@@ -113,7 +113,7 @@ Drag tabs into groups to stay organized.
 
 New tab page has a list of frequently visited sites.
 
-Sites can be removed from the list, or the list can be turned off completely.
+Sites can be edited or removed. The list shows 4, 8 or 12 sites, or can be turned off completely.
 
 New tab page opacity can be controlled in its settings (bottom-right)
 

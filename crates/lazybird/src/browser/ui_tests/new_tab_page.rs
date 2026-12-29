@@ -125,6 +125,265 @@ fn the_new_tab_pages_menu_shows_removed_sites_again(cx: &mut TestAppContext) {
     assert!(test.shows("top-site-1"));
 }
 
+const EIGHT_SITES: [&str; 8] = [
+    "https://a.com/",
+    "https://b.com/",
+    "https://c.com/",
+    "https://d.com/",
+    "https://e.com/",
+    "https://f.com/",
+    "https://g.com/",
+    "https://h.com/",
+];
+
+fn site_queries(commands: Vec<Command>) -> Vec<String> {
+    commands
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::QuerySiteDetails { address } => Some(address),
+            _ => None,
+        })
+        .collect()
+}
+
+fn details(address: &str, url: &str, site_key: &str, favicon_png: Option<Vec<u8>>) -> EngineEvent {
+    EngineEvent::SiteDetails {
+        address: address.into(),
+        page: Some(HistoryPage {
+            url: url.into(),
+            site_key: site_key.into(),
+            title: "The title in the history".into(),
+            favicon_png,
+        }),
+    }
+}
+
+impl BrowserTest {
+    fn site_titles(&mut self) -> Vec<String> {
+        self.read(|browser, _| {
+            let sites = &browser.new_tab_page.top_sites;
+            sites.iter().map(|site| site.title.to_string()).collect()
+        })
+    }
+
+    fn site_has_favicon(&mut self, index: usize) -> bool {
+        self.read(|browser, _| browser.new_tab_page.top_sites[index].favicon.is_some())
+    }
+
+    fn type_site_url(&mut self, url: &str) {
+        self.click("bookmark-url");
+        self.keys("secondary-a");
+        self.type_text(url);
+    }
+}
+
+#[gpui::test]
+fn a_site_shows_the_title_of_its_page_or_else_its_host(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    let page = |site_key: &str, title: &str| HistoryPage {
+        url: format!("https://{site_key}/"),
+        site_key: site_key.into(),
+        title: title.into(),
+        favicon_png: None,
+    };
+    test.send(EngineEvent::TopSites(vec![
+        page("a.com", "Site A"),
+        page("b.com", ""),
+    ]));
+    assert_eq!(test.site_titles(), ["Site A", "b.com"]);
+}
+
+#[gpui::test]
+fn an_edited_site_keeps_its_place_and_replaces_the_site_that_was_there(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&[
+        "https://a.com/",
+        "https://b.com/",
+        "https://c.com/",
+    ]));
+    test.commands();
+
+    test.click("edit-top-site-1");
+    assert!(test.shows("bookmark-editor"));
+    // The name is selected, so typing replaces it.
+    test.type_text("My Site");
+    test.type_site_url("news.example");
+    test.click("bookmark-save");
+    let commands = test.commands();
+    assert_eq!(site_queries(commands.clone()), ["news.example"]);
+    assert_eq!(
+        loads(commands),
+        Vec::<String>::new(),
+        "the pencil opens nothing"
+    );
+    assert!(
+        test.shows("bookmark-editor"),
+        "the engine has not read the URL yet"
+    );
+
+    test.send(details(
+        "news.example",
+        "https://news.example/",
+        "news.example",
+        None,
+    ));
+    assert!(!test.shows("bookmark-editor"));
+    assert_eq!(test.site_titles(), ["a.com", "My Site", "c.com"]);
+
+    test.send(pages(&[
+        "https://c.com/",
+        "https://b.com/",
+        "https://news.example/",
+        "https://a.com/",
+    ]));
+    assert_eq!(test.site_titles(), ["c.com", "My Site", "a.com"]);
+    test.commands();
+    test.click("top-site-1");
+    assert_eq!(loads(test.commands()), ["https://news.example/"]);
+}
+
+#[gpui::test]
+fn a_new_name_alone_needs_no_answer_from_the_engine(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&["https://a.com/"]));
+    test.click("edit-top-site-0");
+    test.type_text("My Site");
+    test.keys("enter");
+    assert!(!test.shows("bookmark-editor"));
+    assert_eq!(test.site_titles(), ["My Site"]);
+    assert_eq!(site_queries(test.commands()), Vec::<String>::new());
+
+    test.click("edit-top-site-0");
+    test.keys("backspace enter");
+    assert_eq!(
+        test.site_titles(),
+        ["a.com"],
+        "without a name, the host shows"
+    );
+}
+
+#[gpui::test]
+fn the_fields_of_a_site_stay_open_until_it_has_a_valid_url(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&["https://a.com/"]));
+    test.commands();
+    test.click("edit-top-site-0");
+    test.click("bookmark-url");
+    test.keys("secondary-a backspace enter");
+    assert!(test.shows("bookmark-error"));
+    assert_eq!(site_queries(test.commands()), Vec::<String>::new());
+
+    test.type_text("not a url");
+    test.keys("enter");
+    assert!(!test.shows("bookmark-error"));
+    test.send(EngineEvent::SiteDetails {
+        address: "not a url".into(),
+        page: None,
+    });
+    assert!(test.shows("bookmark-error"));
+
+    test.keys("escape");
+    assert!(!test.shows("bookmark-editor"));
+    assert_eq!(test.site_titles(), ["a.com"]);
+}
+
+#[gpui::test]
+fn enter_in_the_name_field_keeps_the_name_while_the_engine_reads_the_url(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&["https://a.com/"]));
+    test.click("edit-top-site-0");
+    test.type_site_url("b.com");
+    test.click("bookmark-name");
+    test.keys("secondary-a");
+    test.type_text("My Site");
+    test.keys("secondary-a enter");
+    test.send(details("b.com", "https://b.com/", "b.com", None));
+    assert_eq!(test.site_titles(), ["My Site"]);
+}
+
+#[gpui::test]
+fn a_visit_gives_an_edited_site_its_favicon(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&["https://a.com/"]));
+    test.click("edit-top-site-0");
+    test.type_site_url("b.com#top");
+    test.keys("enter");
+    test.send(details("b.com#top", "https://b.com/#top", "b.com", None));
+    assert!(!test.site_has_favicon(0));
+
+    let favicon = Some(b"favicon".to_vec());
+    test.send(details(
+        "https://c.com/",
+        "https://c.com/",
+        "c.com",
+        favicon.clone(),
+    ));
+    assert!(!test.site_has_favicon(0), "this is another page");
+    test.send(details(
+        "https://b.com/",
+        "https://b.com/",
+        "b.com",
+        favicon,
+    ));
+    assert!(test.site_has_favicon(0));
+
+    test.send(pages(&[]));
+    assert!(test.site_has_favicon(0), "it stays without the history");
+}
+
+#[gpui::test]
+fn removing_an_edited_site_does_not_bring_back_the_one_it_replaced(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    let visited = ["https://a.com/", "https://b.com/", "https://c.com/"];
+    test.send(pages(&visited));
+    test.click("edit-top-site-0");
+    test.type_site_url("c.com");
+    test.keys("enter");
+    test.send(details("c.com", "https://c.com/", "c.com", None));
+    assert_eq!(test.site_titles(), ["a.com", "b.com"], "the name stays");
+
+    test.click("remove-top-site-0");
+    test.send(pages(&visited));
+    assert_eq!(test.site_titles(), ["b.com"]);
+
+    test.click("new-tab-page-settings");
+    test.choose_menu_item("Show Removed Sites Again");
+    test.send(pages(&visited));
+    assert_eq!(test.site_titles(), ["a.com", "b.com", "c.com"]);
+}
+
+#[gpui::test]
+fn the_new_tab_pages_menu_sets_the_number_of_sites(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &[""]);
+    test.send(pages(&EIGHT_SITES));
+    test.click("edit-top-site-5");
+    test.type_text("Edited");
+    test.keys("enter");
+    test.commands();
+
+    test.click("new-tab-page-settings");
+    test.choose_menu_item("Most Visited Sites > 4");
+    assert_eq!(test.site_titles(), ["a.com", "b.com", "c.com", "d.com"]);
+
+    test.click("new-tab-page-settings");
+    test.choose_menu_item("Most Visited Sites > None");
+    assert!(!test.shows("top-site-0"));
+
+    test.commands();
+    test.click("new-tab-page-settings");
+    test.choose_menu_item("Most Visited Sites > 12");
+    assert_eq!(
+        top_site_queries(test.commands()),
+        [13],
+        "the edited site hides one"
+    );
+    assert_eq!(test.site_titles()[5], "Edited");
+    let more: Vec<String> = (0..13).map(|site| format!("https://{site}.com/")).collect();
+    test.send(pages(&more.iter().map(String::as_str).collect::<Vec<_>>()));
+    assert!(test.shows("top-site-11"));
+    assert!(!test.shows("top-site-12"));
+}
+
 #[gpui::test]
 fn the_slider_in_the_new_tab_pages_menu_sets_its_opacity(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &[""]);
