@@ -1,5 +1,5 @@
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
@@ -7,8 +7,8 @@ use std::{
 };
 
 use gpui::{
-    Anchor, AnyElement, App, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent, Pixels,
-    Point, SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div,
+    Anchor, AnyElement, App, Bounds, Context, DismissEvent, Entity, Focusable as _, KeyDownEvent,
+    Pixels, Point, SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div,
     prelude::*, px,
 };
 use gpui_component::{
@@ -16,7 +16,7 @@ use gpui_component::{
     menu::{PopupMenu, PopupMenuItem},
 };
 
-use super::{Browser, extension_menus::ExtensionItems};
+use super::{Browser, bookmarks_bar::FolderMenu, extension_menus::ExtensionItems};
 use crate::{
     engine::{SelectDropdown, SelectItem, TabId},
     native_menu::{MenuItem, NativeMenu},
@@ -40,6 +40,8 @@ pub(super) struct PagePopup {
     /// The position of the `anchor` corner of the menu, in window coordinates.
     position: Point<Pixels>,
     anchor: Anchor,
+    /// The bounds of the drawn menu in the last paint, without its submenus, in window coordinates.
+    bounds: Rc<Cell<Bounds<Pixels>>>,
     typed: String,
     typed_at: Option<Instant>,
     takes_focus: bool,
@@ -49,6 +51,8 @@ pub(super) struct PagePopup {
     /// The menu whose row opened this one. It stays on screen, and takes over again when this one closes without a
     /// choice.
     under: Option<Box<PagePopup>>,
+    /// The bookmarks that the menu shows, for the menu of a folder.
+    pub(super) folder_menu: Option<FolderMenu>,
 }
 
 pub(super) struct MenuContents {
@@ -118,6 +122,7 @@ pub(super) struct Notice {
 }
 
 pub(super) type Handler = Rc<dyn Fn(&mut Window, &mut App)>;
+pub(super) type OnSubmenuBuild = Rc<dyn Fn(&Entity<PopupMenu>)>;
 pub(super) type RenderRow = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 
 /// Whether the user holds the key that opens a page in a new tab while they choose an item.
@@ -146,8 +151,10 @@ pub(super) enum Entry {
         label: SharedString,
         /// The system's menu shows no icon.
         icon: Option<Box<Icon>>,
-        /// The system's menu ignores right clicks.
-        on_right_click: Option<Handler>,
+        /// Drawn over the item. The system's menu shows none.
+        overlay: Option<RenderRow>,
+        /// Gets the submenu each time a drawn menu builds it.
+        on_build: Option<OnSubmenuBuild>,
         entries: Vec<Entry>,
     },
     Label(SharedString),
@@ -177,12 +184,14 @@ impl Clone for Entry {
             Self::Submenu {
                 label,
                 icon,
-                on_right_click,
+                overlay,
+                on_build,
                 entries,
             } => Self::Submenu {
                 label: label.clone(),
                 icon: icon.clone(),
-                on_right_click: on_right_click.clone(),
+                overlay: overlay.clone(),
+                on_build: on_build.clone(),
                 entries: entries.clone(),
             },
             Self::Label(label) => Self::Label(label.clone()),
@@ -208,7 +217,8 @@ impl Entry {
         Self::Submenu {
             label: label.into(),
             icon: None,
-            on_right_click: None,
+            overlay: None,
+            on_build: None,
             entries,
         }
     }
@@ -248,9 +258,16 @@ impl Entry {
         self
     }
 
-    pub(super) fn on_right_click(mut self, handler: Handler) -> Self {
-        if let Self::Submenu { on_right_click, .. } = &mut self {
-            *on_right_click = Some(handler);
+    pub(super) fn overlay(mut self, render: RenderRow) -> Self {
+        if let Self::Submenu { overlay, .. } = &mut self {
+            *overlay = Some(render);
+        }
+        self
+    }
+
+    pub(super) fn on_build(mut self, handler: OnSubmenuBuild) -> Self {
+        if let Self::Submenu { on_build, .. } = &mut self {
+            *on_build = Some(handler);
         }
         self
     }
@@ -259,6 +276,12 @@ impl Entry {
 impl PagePopup {
     pub(super) fn entries(&self) -> Rc<Vec<Entry>> {
         self.entries.clone()
+    }
+
+    /// The caller rebuilt the parts of the menu that changed.
+    pub(super) fn set_entries(&mut self, entries: Vec<Entry>) {
+        self.contents = entries.clone().into();
+        self.entries = Rc::new(entries);
     }
 
     pub(super) fn extension_items_mut(&mut self) -> Option<&mut ExtensionItems> {
@@ -270,6 +293,7 @@ impl PagePopup {
         let Presentation::Drawn { menu, .. } = &self.presentation else {
             return None;
         };
+        let bounds = self.bounds.clone();
         Some(
             deferred(
                 anchored()
@@ -278,6 +302,9 @@ impl PagePopup {
                     .snap_to_window_with_margin(px(8.))
                     .child(
                         div()
+                            .on_children_prepainted(move |children, _, _| {
+                                bounds.set(children.first().copied().unwrap_or_default())
+                            })
                             .debug_selector(move || selector.into())
                             .child(menu.clone()),
                     ),
@@ -563,14 +590,37 @@ impl Browser {
             presentation,
             position,
             anchor,
+            bounds: Rc::default(),
             typed: String::new(),
             typed_at: None,
             takes_focus,
             contents,
             entries: kept_entries,
             under: None,
+            folder_menu: None,
         });
         cx.notify();
+    }
+
+    /// Replaces the entries of the menu or submenu, and keeps the keyboard in it.
+    pub(super) fn rebuild_menu(
+        menu: &Entity<PopupMenu>,
+        entries: Vec<Entry>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let browser = cx.entity().downgrade();
+        let focus = menu.focus_handle(cx);
+        // An open submenu can have the focus, and it goes away.
+        let had_focus = focus.contains_focused(window, cx);
+        menu.update(cx, |menu, cx| {
+            menu.rebuild(window, cx, |menu, window, cx| {
+                build_menu(menu, entries, &browser, window, cx)
+            })
+        });
+        if had_focus {
+            window.focus(&focus, cx);
+        }
     }
 
     /// Shows the entries that the contents of the open menu have now.
@@ -779,6 +829,11 @@ impl Browser {
         cx.stop_propagation();
     }
 
+    /// The bounds of the open menu, without its submenus.
+    pub(super) fn page_popup_bounds(&self) -> Option<Bounds<Pixels>> {
+        self.page_popup.as_ref().map(|popup| popup.bounds.get())
+    }
+
     pub(super) fn page_popup_is_open(&self) -> bool {
         self.page_popup.is_some()
     }
@@ -940,18 +995,22 @@ fn build_menu(
             Entry::Submenu {
                 label,
                 icon,
-                on_right_click,
+                overlay,
+                on_build,
                 entries,
             } => {
                 let submenu = PopupMenu::build(window, cx, |menu, window, cx| {
                     build_menu(menu, entries, browser, window, cx)
                 });
+                if let Some(on_build) = on_build {
+                    on_build(&submenu);
+                }
                 let mut item = PopupMenuItem::submenu(label, submenu);
                 if let Some(icon) = icon {
                     item = item.icon(*icon);
                 }
-                if let Some(handler) = on_right_click {
-                    item = item.on_right_click(handler);
+                if let Some(render) = overlay {
+                    item = item.overlay(render);
                 }
                 menu = menu.item(item);
             }

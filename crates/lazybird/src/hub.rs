@@ -997,7 +997,9 @@ impl Hub {
                 Self::global(cx).bookmarks.borrow_mut().set_items(items);
                 for handle in Self::global(cx).handles() {
                     handle
-                        .update(cx, |browser, _, cx| browser.bookmarks_changed(cx))
+                        .update(cx, |browser, window, cx| {
+                            browser.bookmarks_changed(window, cx)
+                        })
                         .ok();
                 }
             }

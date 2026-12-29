@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::profile::{create_profile_directory, load_json, save_json};
 
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub struct BookmarkId(pub SharedString);
 
 #[cfg(test)]
@@ -153,6 +153,27 @@ impl Bookmarks {
             })
         }
         find(self.items(), id)
+    }
+
+    /// The items of the folder, or of the bar for `None`. `None` when the folder is gone.
+    pub fn children(&self, folder: Option<&BookmarkId>) -> Option<&[BookmarkNode]> {
+        let Some(folder) = folder else {
+            return Some(self.items());
+        };
+        match self.get(folder)? {
+            BookmarkNode::Folder { children, .. } => Some(children),
+            BookmarkNode::Bookmark { .. } => None,
+        }
+    }
+
+    /// Whether `folder` is `item` or is somewhere inside it.
+    pub fn is_within(&self, folder: &BookmarkId, item: &BookmarkId) -> bool {
+        fn contains(node: &BookmarkNode, id: &BookmarkId) -> bool {
+            node.id() == id
+                || matches!(node, BookmarkNode::Folder { children, .. }
+                    if children.iter().any(|child| contains(child, id)))
+        }
+        self.get(item).is_some_and(|item| contains(item, folder))
     }
 
     /// The folder where the menu of the item adds new items: a folder itself, or the folder that has the bookmark. `None`

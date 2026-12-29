@@ -1,18 +1,20 @@
 use std::{
     cell::{Cell, RefCell},
+    collections::HashMap,
     rc::Rc,
     time::Duration,
 };
 
 use gpui::{
     Animation, AnimationExt as _, AnyElement, App, Bounds, Context, DragMoveEvent, Entity,
-    Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Subscription, Task,
-    Window, div, ease_out_quint, img, point, prelude::*, px,
+    Focusable as _, MouseButton, MouseMoveEvent, Pixels, Point, SharedString, Stateful,
+    Subscription, Task, WeakEntity, Window, div, ease_out_quint, img, point, prelude::*, px,
 };
 use gpui_component::{
     Icon,
     button::{Button, ButtonVariants as _},
     input::{self, Input, InputEvent, InputState},
+    menu::PopupMenu,
 };
 use gpui_kit_assets::IconName;
 
@@ -164,12 +166,48 @@ enum DragSource {
     Address,
 }
 
-/// Where a dragged item of the bar goes when it is dropped.
+/// Where a dragged item goes when it is dropped.
 #[derive(Clone, Debug, PartialEq)]
 enum BookmarkDrop {
-    /// Before the item that has this index in the bar now. The number of items is the end of the bar.
-    At(usize),
+    /// Before the item that has this index in the folder now, or in the bar for `None`. The number of items is the end.
+    At {
+        folder: Option<BookmarkId>,
+        index: usize,
+    },
     IntoFolder(BookmarkId),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum DropArea {
+    Bar,
+    /// The row of this item in a folder's menu.
+    Row(BookmarkId),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct DropHint {
+    /// The place under the pointer. Every place hears of each move, and only this one takes the hint away.
+    area: DropArea,
+    drop: BookmarkDrop,
+}
+
+/// An item's place in a folder's menu.
+#[derive(Clone)]
+struct MenuRow {
+    item: DraggedBookmark,
+    folder: Option<BookmarkId>,
+    index: usize,
+    is_last: bool,
+}
+
+type Submenus = Rc<RefCell<HashMap<BookmarkId, WeakEntity<PopupMenu>>>>;
+
+/// The bookmarks that an open menu shows, to find what a change of the bookmarks changes in it.
+pub(super) struct FolderMenu {
+    /// `None` for all bookmarks.
+    folder: Option<BookmarkId>,
+    shown: Vec<BookmarkNode>,
+    submenus: Submenus,
 }
 
 #[derive(Default)]
@@ -185,7 +223,7 @@ pub(super) struct BookmarksBar {
     /// The bounds of the items in the last paint, in the order of the bar.
     item_bounds: Rc<RefCell<Vec<Bounds<Pixels>>>>,
     /// Where the item that is dragged over the bar would go.
-    drop_hint: Option<BookmarkDrop>,
+    drop_hint: Option<DropHint>,
     /// Where the bookmark that is being dragged comes from. `None` once the mouse button is up.
     drag_source: Option<DragSource>,
     editor: Option<BookmarkEditor>,
@@ -217,9 +255,126 @@ impl Browser {
     }
 
     /// The bookmarks that every window shares changed.
-    pub fn bookmarks_changed(&mut self, cx: &mut Context<Self>) {
+    pub fn bookmarks_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_location_bar(cx);
+        self.update_folder_menu(window, cx);
         cx.notify();
+    }
+
+    /// Shows the bookmarks as they are now in the open menu of a folder. Only the menus of changed folders are built
+    /// again, so that the other submenus stay open.
+    fn update_folder_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(FolderMenu {
+            folder,
+            shown,
+            submenus,
+        }) = self
+            .page_popup
+            .as_mut()
+            .and_then(|popup| popup.folder_menu.take())
+        else {
+            return;
+        };
+        let children = self
+            .bookmarks
+            .borrow()
+            .children(folder.as_ref())
+            .map(<[_]>::to_vec);
+        let (Some(children), Some(menu)) = (children, self.open_page_popup_menu().cloned()) else {
+            self.close_page_popup(cx);
+            window.focus(&self.page_focus, cx);
+            return;
+        };
+        let entries = self.folder_menu_entries(folder.as_ref(), &children, &submenus, cx);
+        self.update_changed_menus(&menu, &entries, &shown, &children, &submenus, window, cx);
+        if let Some(popup) = &mut self.page_popup {
+            popup.set_entries(entries);
+            popup.folder_menu = Some(FolderMenu {
+                folder,
+                shown: children,
+                submenus,
+            });
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn update_changed_menus(
+        &self,
+        menu: &Entity<PopupMenu>,
+        entries: &[Entry],
+        shown: &[BookmarkNode],
+        children: &[BookmarkNode],
+        submenus: &Submenus,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_same_item = |(old, new): (&BookmarkNode, &BookmarkNode)| match (old, new) {
+            (BookmarkNode::Folder { .. }, BookmarkNode::Folder { .. }) => {
+                old.id() == new.id() && old.label() == new.label()
+            }
+            _ => old == new,
+        };
+        if shown.len() != children.len() || !shown.iter().zip(children).all(is_same_item) {
+            Self::rebuild_menu(menu, entries.to_vec(), window, cx);
+            return;
+        }
+        // The entries of a folder's menu start with its items.
+        for ((old, new), entry) in shown.iter().zip(children).zip(entries) {
+            let (
+                BookmarkNode::Folder { children: old, .. },
+                BookmarkNode::Folder {
+                    id, children: new, ..
+                },
+                Entry::Submenu { entries, .. },
+            ) = (old, new, entry)
+            else {
+                continue;
+            };
+            let submenu = submenus.borrow().get(id).and_then(WeakEntity::upgrade);
+            if let Some(submenu) = submenu {
+                self.update_changed_menus(&submenu, entries, old, new, submenus, window, cx);
+            }
+        }
+    }
+
+    /// `None` when the drop would leave the dragged item where it is, or put a folder into itself. `fraction` is how far
+    /// the pointer is along the item `index` of the folder.
+    fn drop_beside_or_into(
+        &self,
+        folder: Option<&BookmarkId>,
+        index: usize,
+        fraction: f32,
+        dragged: Option<&BookmarkId>,
+    ) -> Option<BookmarkDrop> {
+        let bookmarks = self.bookmarks.borrow();
+        let goes_into_itself = |folder: &BookmarkId| {
+            dragged.is_some_and(|dragged| bookmarks.is_within(folder, dragged))
+        };
+        if folder.is_some_and(goes_into_itself) {
+            return None;
+        }
+        let items = bookmarks.children(folder)?;
+        let mut index = index;
+        if let Some(item) = items.get(index) {
+            if let BookmarkNode::Folder { id, children, .. } = item
+                && (0.3..=0.7).contains(&fraction)
+            {
+                let is_in_folder = children.iter().any(|child| Some(child.id()) == dragged);
+                return (!is_in_folder && !goes_into_itself(id))
+                    .then(|| BookmarkDrop::IntoFolder(id.clone()));
+            }
+            if fraction >= 0.5 {
+                index += 1;
+            }
+        }
+        let stays = items
+            .iter()
+            .position(|item| Some(item.id()) == dragged)
+            .is_some_and(|current| index == current || index == current + 1);
+        (!stays).then(|| BookmarkDrop::At {
+            folder: folder.cloned(),
+            index,
+        })
     }
 
     /// `None` when a drop at the position would leave the dragged item where it is. `dragged` is `None` for a page that
@@ -232,32 +387,17 @@ impl Browser {
         if !self.bookmarks_bar.bounds.get().contains(&position) {
             return None;
         }
-        let bookmarks = self.bookmarks.borrow();
-        let items = bookmarks.items();
+        let item_count = self.bookmarks.borrow().items().len();
         let item_bounds = self.bookmarks_bar.item_bounds.borrow();
-        let under_pointer = items
+        let (index, fraction) = item_bounds
             .iter()
-            .zip(item_bounds.iter())
+            .take(item_count)
             .enumerate()
-            .find(|(_, (_, bounds))| position.x < bounds.right());
-        let index = match under_pointer {
-            None => items.len(),
-            Some((index, (item, bounds))) => {
-                let fraction = (position.x - bounds.left()) / bounds.size.width;
-                if item.is_folder() && (0.3..=0.7).contains(&fraction) {
-                    let is_in_folder = matches!(item, BookmarkNode::Folder { children, .. }
-                        if children.iter().any(|child| Some(child.id()) == dragged));
-                    return (Some(item.id()) != dragged && !is_in_folder)
-                        .then(|| BookmarkDrop::IntoFolder(item.id().clone()));
-                }
-                if fraction < 0.5 { index } else { index + 1 }
-            }
-        };
-        let stays = items
-            .iter()
-            .position(|item| Some(item.id()) == dragged)
-            .is_some_and(|current| index == current || index == current + 1);
-        (!stays).then_some(BookmarkDrop::At(index))
+            .find(|(_, bounds)| position.x < bounds.right())
+            .map_or((item_count, 0.), |(index, bounds)| {
+                (index, (position.x - bounds.left()) / bounds.size.width)
+            });
+        self.drop_beside_or_into(None, index, fraction, dragged)
     }
 
     /// Returns whether a bookmark was being dragged. The caller ends GPUI's drag.
@@ -270,34 +410,113 @@ impl Browser {
         self.bookmarks_bar.drag_source = None;
     }
 
-    fn bookmark_dragged(&mut self, event: &DragMoveEvent<DraggedBookmark>, cx: &mut Context<Self>) {
-        let hint = self.bookmark_drop_at(event.event.position, Some(&event.drag(cx).id));
-        self.show_drop_hint(hint, cx);
+    fn bookmark_dragged(
+        &mut self,
+        event: &DragMoveEvent<DraggedBookmark>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let position = event.event.position;
+        // In a low window, a long menu moves up over the bar, and would take the drops there. The pointer left the menu, so
+        // the bookmark goes elsewhere.
+        if self.page_popup_bounds().is_some_and(|menu| {
+            menu.intersects(&self.bookmarks_bar.bounds.get()) && !menu.contains(&position)
+        }) {
+            self.close_page_popup(cx);
+            window.focus(&self.page_focus, cx);
+        }
+        let drop = self.bookmark_drop_at(position, Some(&event.drag(cx).id));
+        self.show_drop_hint(DropArea::Bar, drop, cx);
+    }
+
+    fn bookmark_dragged_over_menu(
+        &mut self,
+        row: &MenuRow,
+        event: &DragMoveEvent<DraggedBookmark>,
+        cx: &mut Context<Self>,
+    ) {
+        let position = event.event.position;
+        let drop = event.bounds.contains(&position).then(|| {
+            let fraction = (position.y - event.bounds.top()) / event.bounds.size.height;
+            let dragged = &event.drag(cx).id;
+            self.drop_beside_or_into(row.folder.as_ref(), row.index, fraction, Some(dragged))
+        });
+        self.show_drop_hint(DropArea::Row(row.item.id.clone()), drop.flatten(), cx);
+    }
+
+    /// The menu stays open, and shows the new order once the engine sends it.
+    fn drop_bookmark_on_menu(
+        &mut self,
+        row: &MenuRow,
+        dragged: &BookmarkId,
+        cx: &mut Context<Self>,
+    ) {
+        cx.notify();
+        let Some(hint) = self.bookmarks_bar.drop_hint.take() else {
+            return;
+        };
+        if hint.area == DropArea::Row(row.item.id.clone()) {
+            self.move_dragged_bookmark(dragged, hint.drop);
+        }
+    }
+
+    fn move_dragged_bookmark(&self, id: &BookmarkId, drop: BookmarkDrop) {
+        match drop {
+            BookmarkDrop::At { folder, index } => {
+                if let Some(engine) = &self.engine {
+                    engine.move_bookmark(id.clone(), folder, index);
+                }
+            }
+            BookmarkDrop::IntoFolder(folder) => self.move_bookmark_into(id, Some(&folder)),
+        }
     }
 
     fn page_dragged(&mut self, event: &DragMoveEvent<DraggedPage>, cx: &mut Context<Self>) {
-        let hint = self.bookmark_drop_at(event.event.position, None);
-        self.show_drop_hint(hint, cx);
+        let drop = self.bookmark_drop_at(event.event.position, None);
+        self.show_drop_hint(DropArea::Bar, drop, cx);
     }
 
-    fn show_drop_hint(&mut self, hint: Option<BookmarkDrop>, cx: &mut Context<Self>) {
+    fn drops(&self, drop: &BookmarkDrop) -> bool {
+        self.bookmarks_bar
+            .drop_hint
+            .as_ref()
+            .is_some_and(|hint| hint.drop == *drop)
+    }
+
+    /// `drop` is `None` when the pointer is not over the area, or when a drop there would change nothing.
+    fn show_drop_hint(
+        &mut self,
+        area: DropArea,
+        drop: Option<BookmarkDrop>,
+        cx: &mut Context<Self>,
+    ) {
+        let shown = self.bookmarks_bar.drop_hint.as_ref();
+        if drop.is_none() && shown.is_some_and(|hint| hint.area != area) {
+            return;
+        }
+        let hint = drop.map(|drop| DropHint { area, drop });
         if self.bookmarks_bar.drop_hint != hint {
             self.bookmarks_bar.drop_hint = hint;
             cx.notify();
         }
     }
 
-    fn drop_bookmark(&mut self, id: &BookmarkId, position: Point<Pixels>, cx: &mut Context<Self>) {
+    fn drop_bookmark(
+        &mut self,
+        id: &BookmarkId,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.bookmarks_bar.drop_hint = None;
         cx.notify();
-        match self.bookmark_drop_at(position, Some(id)) {
-            Some(BookmarkDrop::At(index)) => {
-                if let Some(engine) = &self.engine {
-                    engine.move_bookmark(id.clone(), None, index);
-                }
-            }
-            Some(BookmarkDrop::IntoFolder(folder)) => self.move_bookmark_into(id, Some(&folder)),
-            None => {}
+        let Some(drop) = self.bookmark_drop_at(position, Some(id)) else {
+            return;
+        };
+        self.move_dragged_bookmark(id, drop);
+        if self.page_popup_is_open() {
+            self.close_page_popup(cx);
+            window.focus(&self.page_focus, cx);
         }
     }
 
@@ -306,7 +525,7 @@ impl Browser {
         self.bookmarks_bar.drop_hint = None;
         cx.notify();
         let (folder, index) = match self.bookmark_drop_at(position, None) {
-            Some(BookmarkDrop::At(index)) => (None, index),
+            Some(BookmarkDrop::At { folder, index }) => (folder, index),
             Some(BookmarkDrop::IntoFolder(folder)) => (Some(folder), usize::MAX),
             None => return,
         };
@@ -323,7 +542,8 @@ impl Browser {
 
     /// The line in the gap before the item `index`, where the dragged item would go.
     fn render_bookmark_drop_line(&self, index: usize, theme: Theme) -> Option<AnyElement> {
-        (self.bookmarks_bar.drop_hint == Some(BookmarkDrop::At(index))).then(|| {
+        let folder = None;
+        self.drops(&BookmarkDrop::At { folder, index }).then(|| {
             div()
                 .debug_selector(move || format!("bookmark-drop-line-{index}"))
                 .absolute()
@@ -591,11 +811,43 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let items = self.bookmarks.borrow().items().to_vec();
-        let mut entries = if items.is_empty() {
+        let shown = self.bookmarks.borrow().items().to_vec();
+        let submenus = Submenus::default();
+        let entries = self.folder_menu_entries(None, &shown, &submenus, cx);
+        self.show_chrome_menu_anchored(entries, position, anchor, px(220.), window, cx);
+        self.set_folder_menu(None, shown, submenus);
+    }
+
+    fn set_folder_menu(
+        &mut self,
+        folder: Option<BookmarkId>,
+        shown: Vec<BookmarkNode>,
+        submenus: Submenus,
+    ) {
+        if let Some(popup) = &mut self.page_popup {
+            popup.folder_menu = Some(FolderMenu {
+                folder,
+                shown,
+                submenus,
+            });
+        }
+    }
+
+    /// The menu of a folder, or of all bookmarks for `None`.
+    fn folder_menu_entries(
+        &self,
+        folder: Option<&BookmarkId>,
+        children: &[BookmarkNode],
+        submenus: &Submenus,
+        cx: &mut Context<Self>,
+    ) -> Vec<Entry> {
+        if folder.is_some() {
+            return self.folder_entries(folder, children, submenus, cx);
+        }
+        let mut entries = if children.is_empty() {
             vec![Entry::Label("No Bookmarks".into())]
         } else {
-            self.folder_entries(&items, cx)
+            self.folder_entries(None, children, submenus, cx)
         };
         // Leave out the "Show Bookmarks Bar" submenu, because there is no bar here.
         let commands = self
@@ -604,7 +856,7 @@ impl Browser {
             .take_while(|entry| !matches!(entry, Entry::Submenu { .. }))
             .chain([self.all_bookmarks_entry(cx)]);
         entries.extend(commands);
-        self.show_chrome_menu_anchored(entries, position, anchor, px(220.), window, cx);
+        entries
     }
 
     fn show_bookmarks_bar_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -623,15 +875,114 @@ impl Browser {
         )
     }
 
-    /// The row of a bookmark in a folder's menu, which has a menu of its own and can be dragged to the bar. The folder's
-    /// menu closes when the drag starts, as it can cover the bar's place for the drop.
-    fn bookmark_row(&self, node: &BookmarkNode, cx: &mut Context<Self>) -> RenderRow {
-        let browser = cx.entity().downgrade();
-        let dragged = DraggedBookmark {
-            id: node.id().clone(),
-            title: node.label(),
-            theme: self.theme,
+    /// Lies over the row of an item in a folder's menu, and takes the items that are dropped there.
+    fn render_row_drop_area(
+        row: &MenuRow,
+        browser: &WeakEntity<Self>,
+        cx: &mut App,
+    ) -> Stateful<gpui::Div> {
+        let theme = row.item.theme;
+        let drops = |drop: BookmarkDrop| {
+            browser
+                .read_with(cx, |this, _| this.drops(&drop))
+                .unwrap_or(false)
         };
+        let drops_at = |index| {
+            drops(BookmarkDrop::At {
+                folder: row.folder.clone(),
+                index,
+            })
+        };
+        let line = |index: usize| {
+            div()
+                .debug_selector(move || format!("bookmark-row-drop-line-{index}"))
+                .absolute()
+                .left_0()
+                .right_0()
+                .h(px(2.))
+                .rounded_full()
+                .bg(theme.accent)
+        };
+        let line_above = drops_at(row.index).then(|| line(row.index).top_0());
+        let line_below =
+            (row.is_last && drops_at(row.index + 1)).then(|| line(row.index + 1).bottom_0());
+        let takes_drop = drops(BookmarkDrop::IntoFolder(row.item.id.clone()));
+        div()
+            .id("bookmark-drop-area")
+            .absolute()
+            .left_0()
+            .right_0()
+            // The rows are 2 apart. A drop between two rows must not miss both.
+            .top(px(-1.))
+            .bottom(px(-1.))
+            .when(takes_drop, |this| {
+                this.rounded_md().bg(theme.accent.opacity(0.25))
+            })
+            .on_drag_move({
+                let (row, browser) = (row.clone(), browser.clone());
+                move |event: &DragMoveEvent<DraggedBookmark>, _, cx| {
+                    browser
+                        .update(cx, |this, cx| {
+                            this.bookmark_dragged_over_menu(&row, event, cx)
+                        })
+                        .ok();
+                }
+            })
+            .on_drop({
+                let (row, browser) = (row.clone(), browser.clone());
+                move |dragged: &DraggedBookmark, _, cx| {
+                    browser
+                        .update(cx, |this, cx| {
+                            this.drop_bookmark_on_menu(&row, &dragged.id, cx)
+                        })
+                        .ok();
+                }
+            })
+            .children(line_above)
+            .children(line_below)
+    }
+
+    fn start_menu_drag(
+        browser: &WeakEntity<Self>,
+        dragged: &DraggedBookmark,
+        cx: &mut App,
+    ) -> Entity<DraggedBookmark> {
+        browser
+            .update(cx, |this, _| {
+                this.bookmarks_bar.drag_source = Some(DragSource::Menu)
+            })
+            .ok();
+        cx.new(|_| dragged.clone())
+    }
+
+    /// Lies over the row of a folder in a folder's menu. The menu draws the row itself.
+    fn folder_row_overlay(&self, row: MenuRow, cx: &mut Context<Self>) -> RenderRow {
+        let browser = cx.entity().downgrade();
+        let show_menu = on_browser(&browser, {
+            let id = row.item.id.clone();
+            move |this, window, cx| this.show_bookmark_menu_from_row(&id, window, cx)
+        });
+        Rc::new(move |_, cx| {
+            let id = row.item.id.clone();
+            let show_menu = show_menu.clone();
+            let browser = browser.clone();
+            Self::render_row_drop_area(&row, &browser, cx)
+                .debug_selector(move || format!("bookmark-row-{}", id.0))
+                .on_mouse_down(MouseButton::Right, move |_, window, cx| {
+                    cx.stop_propagation();
+                    show_menu(window, cx)
+                })
+                .on_drag(row.item.clone(), move |dragged, _, _, cx| {
+                    Self::start_menu_drag(&browser, dragged, cx)
+                })
+                .into_any_element()
+        })
+    }
+
+    /// The row of a bookmark in a folder's menu, which has a menu of its own and can be dragged.
+    fn bookmark_row(&self, node: &BookmarkNode, row: MenuRow, cx: &mut Context<Self>) -> RenderRow {
+        let browser = cx.entity().downgrade();
+        let dragged = row.item.clone();
         let bookmarks = self.bookmarks.clone();
         let node = node.clone();
         let open_in_new_tab = {
@@ -641,7 +992,8 @@ impl Browser {
                 this.open_all_in_tabs(&id, window, cx)
             })
         };
-        Rc::new(move |_, _| {
+        Rc::new(move |_, cx| {
+            let drop_area = Self::render_row_drop_area(&row, &browser, cx);
             let open_in_new_tab = open_in_new_tab.clone();
             let browser = browser.clone();
             let id = dragged.id.clone();
@@ -654,6 +1006,7 @@ impl Browser {
             div()
                 .id("bookmark")
                 .debug_selector(move || format!("bookmark-row-{}", id.0))
+                .relative()
                 // The drag must start anywhere in the row. So this covers the row's padding and its place for an icon.
                 .ml(-(MENU_ROW_PADDING + MENU_ICON_WIDTH + MENU_ICON_GAP))
                 .mr(-MENU_ROW_PADDING)
@@ -681,6 +1034,7 @@ impl Browser {
                         .text_ellipsis()
                         .child(dragged.title.clone()),
                 )
+                .child(drop_area)
                 .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
                     cx.stop_propagation();
                     open_in_new_tab(window, cx)
@@ -695,28 +1049,36 @@ impl Browser {
                         show_menu(window, cx)
                     }
                 })
-                .on_drag(dragged.clone(), move |dragged, _, window, cx| {
-                    let browser = browser.clone();
-                    window.defer(cx, move |window, cx| {
-                        browser
-                            .update(cx, |this, cx| {
-                                this.bookmarks_bar.drag_source = Some(DragSource::Menu);
-                                this.close_page_popup(cx);
-                                window.focus(&this.page_focus, cx);
-                            })
-                            .ok();
-                    });
-                    cx.new(|_| dragged.clone())
+                .on_drag(dragged.clone(), move |dragged, _, _, cx| {
+                    Self::start_menu_drag(&browser, dragged, cx)
                 })
                 .into_any_element()
         })
     }
 
-    fn folder_entries(&self, children: &[BookmarkNode], cx: &mut Context<Self>) -> Vec<Entry> {
+    /// The entries start with one for each item of the folder.
+    fn folder_entries(
+        &self,
+        folder: Option<&BookmarkId>,
+        children: &[BookmarkNode],
+        submenus: &Submenus,
+        cx: &mut Context<Self>,
+    ) -> Vec<Entry> {
         let browser = cx.entity().downgrade();
+        let row = |index: usize, child: &BookmarkNode| MenuRow {
+            item: DraggedBookmark {
+                id: child.id().clone(),
+                title: child.label(),
+                theme: self.theme,
+            },
+            folder: folder.cloned(),
+            index,
+            is_last: index + 1 == children.len(),
+        };
         let mut entries: Vec<Entry> = children
             .iter()
-            .map(|child| match child {
+            .enumerate()
+            .map(|(index, child)| match child {
                 BookmarkNode::Bookmark { url, .. } => {
                     let url = url.to_string();
                     Entry::item(
@@ -726,15 +1088,19 @@ impl Browser {
                             this.open_bookmark(&url, in_new_tab, window, cx)
                         }),
                     )
-                    .row(self.bookmark_row(child, cx))
+                    .row(self.bookmark_row(child, row(index, child), cx))
                 }
                 BookmarkNode::Folder { id, children, .. } => {
-                    let id = id.clone();
-                    Entry::submenu(child.label(), self.folder_entries(children, cx))
+                    let entries = self.folder_entries(Some(id), children, submenus, cx);
+                    Entry::submenu(child.label(), entries)
                         .icon(folder_icon(self.theme).mx(MENU_ICON_MARGIN))
-                        .on_right_click(on_browser(&browser, move |this, window, cx| {
-                            this.show_bookmark_menu_from_row(&id, window, cx)
-                        }))
+                        .overlay(self.folder_row_overlay(row(index, child), cx))
+                        .on_build({
+                            let (id, submenus) = (id.clone(), submenus.clone());
+                            Rc::new(move |menu| {
+                                submenus.borrow_mut().insert(id.clone(), menu.downgrade());
+                            })
+                        })
                 }
             })
             .collect();
@@ -772,8 +1138,10 @@ impl Browser {
         else {
             return;
         };
-        let entries = self.folder_entries(&children, cx);
+        let submenus = Submenus::default();
+        let entries = self.folder_menu_entries(Some(id), &children, &submenus, cx);
         self.show_chrome_menu_at(entries, position, window, cx);
+        self.set_folder_menu(Some(id.clone()), children, submenus);
     }
 
     pub(super) fn open_bookmark_editor(
@@ -1024,7 +1392,7 @@ impl Browser {
             format!("bookmark-icon-{index}"),
             theme,
         );
-        let takes_drop = self.bookmarks_bar.drop_hint == Some(BookmarkDrop::IntoFolder(id.clone()));
+        let takes_drop = self.drops(&BookmarkDrop::IntoFolder(id.clone()));
         let url = match node {
             BookmarkNode::Bookmark { url, .. } => Some(url.to_string()),
             BookmarkNode::Folder { .. } => None,
@@ -1150,13 +1518,13 @@ impl Browser {
             .border_b_1()
             .border_color(theme.border)
             .text_size(px(12.))
-            .on_drag_move(
-                cx.listener(|this, event: &DragMoveEvent<DraggedBookmark>, _, cx| {
-                    this.bookmark_dragged(event, cx)
-                }),
-            )
+            .on_drag_move(cx.listener(
+                |this, event: &DragMoveEvent<DraggedBookmark>, window, cx| {
+                    this.bookmark_dragged(event, window, cx)
+                },
+            ))
             .on_drop(cx.listener(|this, dragged: &DraggedBookmark, window, cx| {
-                this.drop_bookmark(&dragged.id, window.mouse_position(), cx)
+                this.drop_bookmark(&dragged.id, window.mouse_position(), window, cx)
             }))
             .on_drag_move(
                 cx.listener(|this, event: &DragMoveEvent<DraggedPage>, _, cx| {

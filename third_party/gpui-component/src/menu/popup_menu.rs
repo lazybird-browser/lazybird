@@ -80,8 +80,9 @@ pub enum PopupMenuItem {
         label: SharedString,
         disabled: bool,
         menu: Entity<PopupMenu>,
-        // LAZYBIRD: The menu draws this row itself, so only it can take a right click on a folder of bookmarks.
-        on_right_click: Option<Rc<dyn Fn(&mut Window, &mut App)>>,
+        // LAZYBIRD: Drawn over the row. The menu draws this row itself, so a folder of bookmarks needs this to take right
+        // clicks, drags and drops.
+        overlay: Option<Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>>,
     },
 }
 
@@ -128,14 +129,17 @@ impl PopupMenuItem {
             label: label.into(),
             disabled: false,
             menu,
-            on_right_click: None,
+            overlay: None,
         }
     }
 
     // LAZYBIRD: See `PopupMenuItem::Submenu`. The other items ignore this.
-    pub fn on_right_click(mut self, handler: Rc<dyn Fn(&mut Window, &mut App)>) -> Self {
-        if let PopupMenuItem::Submenu { on_right_click, .. } = &mut self {
-            *on_right_click = Some(handler);
+    pub fn overlay(
+        mut self,
+        render: Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>,
+    ) -> Self {
+        if let PopupMenuItem::Submenu { overlay, .. } = &mut self {
+            *overlay = Some(render);
         }
         self
     }
@@ -1664,7 +1668,7 @@ impl PopupMenu {
                 label,
                 menu,
                 disabled,
-                on_right_click,
+                overlay,
             } => this
                 .when(!disabled, |this| {
                     this.on_click(cx.listener(move |this, event, window, cx| {
@@ -1720,16 +1724,8 @@ impl PopupMenu {
                                 ),
                         ),
                 )
-                // LAZYBIRD: This covers the row's padding too.
-                .when_some(on_right_click.clone(), |this, on_right_click| {
-                    this.child(div().absolute().inset_0().on_mouse_down(
-                        gpui::MouseButton::Right,
-                        move |_, window, cx| {
-                            cx.stop_propagation();
-                            on_right_click(window, cx)
-                        },
-                    ))
-                })
+                // LAZYBIRD: See `PopupMenuItem::Submenu`.
+                .children(overlay.as_ref().map(|render| render(window, cx)))
                 .when(selected, |this| {
                     let menu = menu.clone();
                     let priority = gpui_base::layer_priority(self.priority + 1);

@@ -4,7 +4,7 @@ use gpui::{Image, ImageFormat, Modifiers, MouseButton, TestAppContext, point, px
 
 use super::BrowserTest;
 use crate::{
-    bookmarks::BookmarkNode,
+    bookmarks::{BookmarkId, BookmarkNode},
     browser::bookmarks_bar::BOOKMARKS_BAR_HEIGHT,
     engine::{AppearanceSettings, Command, EngineEvent, ShowBookmarksBar},
 };
@@ -334,9 +334,10 @@ fn a_drag_takes_a_bookmark_out_of_its_folder(cx: &mut TestAppContext) {
     let first = test.find("bookmark-0").unwrap();
     let start = point(first.left() + px(1.), first.center().y);
     test.start_drag(row, start);
-    assert!(!test.shows("page-popup"), "the menu closes");
+    assert!(test.shows("page-popup"), "the menu stays during the drag");
     assert!(test.shows("bookmark-drop-line-0"));
     test.end_drag(start);
+    assert!(!test.shows("page-popup"), "the menu closes after the move");
     let commands = test.commands();
     assert!(
         !commands
@@ -364,6 +365,141 @@ fn a_drag_takes_a_bookmark_out_of_its_folder(cx: &mut TestAppContext) {
     test.click("bookmark-1");
     drag_across(&mut test, "bookmark-row-b", "bookmark-1", 0.5);
     assert_eq!(test.bookmark_commands(), [], "the folder has it already");
+    assert!(test.shows("page-popup"), "nothing moved, so the menu stays");
+
+    let row = test.find("bookmark-row-b").unwrap().center();
+    test.drag(row, row + point(px(20.), px(0.)));
+    assert!(test.shows("page-popup"));
+    let commands = test.commands();
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::Load { .. })),
+        "a drop on the row itself is no click: {commands:?}"
+    );
+}
+
+/// The folder `f` with the page `b`, the folder `g` with the pages `c` and `d`, and the page `e`, in the order of `items`.
+fn send_nested_bookmarks(test: &mut BrowserTest, items: &[&'static str], in_g: &[&'static str]) {
+    let bookmark = |id: &'static str| BookmarkNode::Bookmark {
+        id: id.into(),
+        url: format!("https://{id}.example/").into(),
+        title: id.to_uppercase().into(),
+        icon_hash: None,
+    };
+    let folder = |id: &'static str, children| BookmarkNode::Folder {
+        id: id.into(),
+        title: id.to_uppercase().into(),
+        children,
+    };
+    let children = items
+        .iter()
+        .map(|id| match *id {
+            "g" => folder("g", in_g.iter().map(|id| bookmark(id)).collect()),
+            id => bookmark(id),
+        })
+        .collect();
+    test.send(EngineEvent::BookmarksChanged(vec![folder("f", children)]));
+}
+
+/// Drags the row to the place that is `fraction` of the height of the row `target` from its top.
+fn drag_row(test: &mut BrowserTest, row: &str, target: &str, fraction: f32) {
+    let from = test.find(row).unwrap().center();
+    let target = test.find(target).unwrap();
+    let y = target.top() + target.size.height * fraction;
+    test.drag(from, point(target.center().x, y));
+}
+
+#[gpui::test]
+fn a_drag_changes_the_order_in_a_folder_s_menu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    send_nested_bookmarks(&mut test, &["b", "g", "e"], &["c", "d"]);
+    test.click("bookmark-0");
+    test.commands();
+
+    let from = test.find("bookmark-row-b").unwrap().center();
+    let last = test.find("bookmark-row-e").unwrap();
+    let end = point(last.center().x, last.bottom() - px(2.));
+    test.start_drag(from, end);
+    assert!(test.shows("bookmark-row-drop-line-3"));
+    test.end_drag(end);
+    assert!(!test.shows("bookmark-row-drop-line-3"));
+    assert_eq!(test.commands(), moved("b", Some("f"), 3));
+
+    // The open menu shows the order that the engine sends.
+    send_nested_bookmarks(&mut test, &["g", "e", "b"], &["c", "d"]);
+    let top = |test: &mut BrowserTest, row: &str| test.find(row).unwrap().top();
+    assert!(top(&mut test, "bookmark-row-e") < top(&mut test, "bookmark-row-b"));
+    drag_row(&mut test, "bookmark-row-b", "bookmark-row-e", 0.1);
+    assert_eq!(test.bookmark_commands(), moved("b", Some("f"), 1));
+
+    // Beside a folder, into it, and the folder itself.
+    drag_row(&mut test, "bookmark-row-b", "bookmark-row-g", 0.1);
+    assert_eq!(test.bookmark_commands(), moved("b", Some("f"), 0));
+    drag_row(&mut test, "bookmark-row-b", "bookmark-row-g", 0.5);
+    assert_eq!(test.bookmark_commands(), moved("b", Some("g"), usize::MAX));
+    drag_row(&mut test, "bookmark-row-g", "bookmark-row-b", 0.9);
+    assert_eq!(test.bookmark_commands(), moved("g", Some("f"), 3));
+
+    // These change nothing.
+    drag_row(&mut test, "bookmark-row-e", "bookmark-row-b", 0.1);
+    drag_row(&mut test, "bookmark-row-g", "bookmark-row-g", 0.6);
+    assert_eq!(test.bookmark_commands(), []);
+    assert!(test.shows("page-popup"));
+
+    test.send(EngineEvent::BookmarksChanged(Vec::new()));
+    assert!(!test.shows("page-popup"), "the folder is gone");
+}
+
+#[gpui::test]
+fn a_drag_changes_the_order_in_an_open_submenu(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    send_nested_bookmarks(&mut test, &["b", "g", "e"], &["c", "d"]);
+    test.click("bookmark-0");
+    test.keys("down down right");
+    drag_row(&mut test, "bookmark-row-c", "bookmark-row-d", 0.9);
+    assert_eq!(test.bookmark_commands(), moved("c", Some("g"), 2));
+    send_nested_bookmarks(&mut test, &["b", "g", "e"], &["d", "c"]);
+    let first = test.find("bookmark-row-d").expect("the submenu stays open");
+    assert!(first.top() < test.find("bookmark-row-c").unwrap().top());
+
+    // A folder cannot go into itself.
+    drag_row(&mut test, "bookmark-row-g", "bookmark-row-c", 0.9);
+    assert_eq!(test.bookmark_commands(), []);
+    // Out of the submenu, into the menu that it opened from.
+    drag_row(&mut test, "bookmark-row-c", "bookmark-row-b", 0.1);
+    assert_eq!(test.bookmark_commands(), moved("c", Some("f"), 0));
+}
+
+#[gpui::test]
+fn a_folder_s_menu_over_the_bar_closes_when_the_drag_leaves_it(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let bookmarks = (0..15).map(|index| BookmarkNode::Bookmark {
+        id: BookmarkId(format!("b{index}").into()),
+        url: format!("https://b{index}.example/").into(),
+        title: format!("B{index}").into(),
+        icon_hash: None,
+    });
+    test.send(EngineEvent::BookmarksChanged(vec![BookmarkNode::Folder {
+        id: "f".into(),
+        title: "Birds".into(),
+        children: bookmarks.collect(),
+    }]));
+    test.cx.simulate_resize(gpui::size(px(1000.), px(400.)));
+    test.click("bookmark-0");
+    let bar = test.find("bookmarks-bar").unwrap();
+    let menu = test.find("page-popup").unwrap();
+    assert!(menu.intersects(&bar), "{menu:?} over {bar:?}");
+    let row = test.find("bookmark-row-b9").unwrap().center();
+    let beside = point(menu.right() + px(20.), row.y);
+    let end = point(menu.center().x, bar.center().y);
+    test.start_drag(row, row + point(px(0.), px(-40.)));
+    assert!(test.shows("page-popup"), "the order can change");
+    test.continue_drag(row, beside);
+    assert!(!test.shows("page-popup"));
+    test.continue_drag(beside, end);
+    test.end_drag(end);
+    assert_eq!(test.bookmark_commands(), moved("b9", None, 1));
 }
 
 #[gpui::test]
@@ -427,7 +563,11 @@ fn escape_cancels_the_drag_of_a_bookmark(cx: &mut TestAppContext) {
         );
     }
 
-    // The page has the keyboard since the last drag, and gets the key when nothing is dragged.
+    // The first key only cancelled the drag. The next one closes the folder's menu, and then the page gets the key.
+    assert!(test.shows("page-popup"));
+    test.keys("escape");
+    assert!(!test.shows("page-popup"));
+    assert!(!escape_reached_the_page(&test.commands()));
     test.keys("escape");
     assert!(escape_reached_the_page(&test.commands()));
 }
