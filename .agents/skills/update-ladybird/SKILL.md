@@ -1,6 +1,6 @@
 ---
 name: update-ladybird
-description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer commit of Ladybird's master branch or to one of its releases, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
+description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer Ladybird release (or to its master branch, only when the user asks for that), then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
 ---
 
 # Updating Ladybird
@@ -17,22 +17,39 @@ those touch what the bridge uses, and whether the vcpkg dependencies or the Rust
 
 ## 2. Choose what to move to
 
-Ladybird has two lines. Say which one you chose, and why, before moving the pin, and ask the user when they didn't say.
+Move to the newest **release**, and only forward: `2027.1.0` → `2027.1.1` → `2027.2.0`. Releases are tagged
+`YYYY.WW.N` on a `release/YYYY.WW` branch, which is cut from `master` and then gets fixes picked from it. Say which
+release you chose before moving the pin.
 
-- **`master`**: what the project has followed so far. Each update takes everything Ladybird merged since the pin.
-- **A release**, tagged `YYYY.WW.N` (as `2026.51.1`) on a `release/YYYY.WW` branch. A release branch is cut from
-  `master` and then only gets fixes picked from it. So a release can be **older than a pin on `master`**: the status
-  script's "commits the pin has that it lacks" counts what moving to it would drop. Dropping work can lose engine
-  features or APIs the bridge uses, and a profile that the newer Ladybird migrated may not open in the older one (see
-  step 6). Move to a release only when it is newer than the pin, or when the user asks for releases knowingly.
+Check that the release is ahead of the pin:
+
+- **The pin is on a release branch**: the release must have a higher version. The status script still counts commits
+  that a later release line lacks, because the picked fixes have other hashes there. List the ones without an
+  identical patch, and check that the release has each of them in another form:
+
+  ```sh
+  git -C third_party/ladybird log --oneline --cherry-pick --right-only RELEASE...HEAD
+  ```
+
+- **The pin is a commit of `master`**: the release must contain it. This command must succeed:
+
+  ```sh
+  git -C third_party/ladybird merge-base --is-ancestor HEAD RELEASE
+  ```
+
+If no release is ahead of the pin, leave the pin where it is, tell the user, and stop. Moving back can lose engine
+features or APIs the bridge uses, and a profile that the newer Ladybird migrated may not open in the older one (see
+step 6). Don't move to a newer `master` to get past this.
+
+Move to **`master`** only when the user asks for it. Tell them first that the pin then has to wait for a release that
+contains it.
 
 ## 3. Move the pin
 
 The checkout must be clean first: `git status` in the superproject and in `third_party/ladybird` shows nothing.
 
 ```sh
-git -C third_party/ladybird fetch --tags origin master
-git -C third_party/ladybird checkout --detach origin/master   # or: checkout --detach 2026.51.1
+git -C third_party/ladybird checkout --detach 2027.1.0   # the release from step 2, which status.sh fetched
 ```
 
 ## 4. Read what changed in what the bridge uses
