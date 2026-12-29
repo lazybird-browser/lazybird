@@ -710,7 +710,9 @@ impl RenderOnce for Input {
         state.set_editor_style(
             gpui_base::input::InputEditorStyle {
                 foreground: cx.theme().foreground,
-                muted_foreground: cx.theme().muted_foreground,
+                // LAZYBIRD: The placeholder has this color. In some themes, the muted text is so close to the normal
+                // text that a placeholder looks like typed text.
+                muted_foreground: cx.theme().muted_foreground.opacity(0.6),
                 background: cx.theme().editor_background(),
                 border: cx.theme().border,
                 selection: cx.theme().selection,
