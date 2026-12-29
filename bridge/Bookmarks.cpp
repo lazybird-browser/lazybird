@@ -16,7 +16,7 @@
 
 namespace Lazybird {
 
-Bookmarks::Bookmarks(LbCallbacks const& callbacks, Ladybird::BookmarkStore& store)
+Bookmarks::Bookmarks(LbCallbacks const& callbacks, WebView::BookmarkStore& store)
     : BookmarkStoreObserver(store)
     , m_callbacks(callbacks)
     , m_store(store)
@@ -36,7 +36,7 @@ void Bookmarks::bookmarks_changed()
         send_to_page(page_id);
 }
 
-static void append_autocomplete_bookmarks(Ladybird::BookmarkStore const& store, Vector<WebView::AutocompleteBookmark>& autocomplete_bookmarks, ReadonlySpan<Ladybird::BookmarkItem> items, Optional<String> const& parent_folder)
+static void append_autocomplete_bookmarks(WebView::BookmarkStore const& store, Vector<WebView::AutocompleteBookmark>& autocomplete_bookmarks, ReadonlySpan<WebView::BookmarkItem> items, Optional<String> const& parent_folder)
 {
     for (auto const& item : items) {
         if (item.is_bookmark()) {
@@ -105,7 +105,7 @@ static void for_each_synced_item(JsonArray const& items, Callback const& callbac
     });
 }
 
-static void collect_ids(ReadonlySpan<Ladybird::BookmarkItem> items, Vector<String>& ids)
+static void collect_ids(ReadonlySpan<WebView::BookmarkItem> items, Vector<String>& ids)
 {
     for (auto const& item : items) {
         ids.append(item.id);

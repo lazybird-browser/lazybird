@@ -40,7 +40,7 @@ public:
     virtual ~Places() override;
 
     WebView::HistoryStore& history() { return *m_history_store; }
-    Ladybird::BookmarkStore& bookmarks() { return *m_bookmark_store; }
+    WebView::BookmarkStore& bookmarks() { return *m_bookmark_store; }
 
     void record_visit(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition);
     void record_title(URL::URL const&, String const& title);
@@ -83,7 +83,7 @@ private:
     HashMap<u64, NonnullOwnPtr<DownloadsPage>> m_downloads_pages;
     // The open about:history pages of private windows, by the ID of their WebUI. They show and change no history.
     HashTable<u64> m_private_history_pages;
-    OwnPtr<Ladybird::BookmarkStore> m_bookmark_store;
+    OwnPtr<WebView::BookmarkStore> m_bookmark_store;
     OwnPtr<Bookmarks> m_bookmarks;
     u64 m_next_suggestion_request_id { 1 };
 };

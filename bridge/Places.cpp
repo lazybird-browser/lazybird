@@ -83,7 +83,7 @@ Places::Places(LbCallbacks const& callbacks, DownloadHistory* download_history)
     m_private_autocomplete = create_autocomplete(WebView::IsPrivate::Yes);
 
     auto bookmarks_path = LexicalPath::join(WebView::Application::profile().paths().config, "Bookmarks.json"sv).string();
-    m_bookmark_store = make<Ladybird::BookmarkStore>(Ladybird::BookmarkStore::create(move(bookmarks_path), *m_favicon_store));
+    m_bookmark_store = make<WebView::BookmarkStore>(WebView::BookmarkStore::create(move(bookmarks_path), *m_favicon_store));
     m_bookmarks = make<Bookmarks>(m_callbacks, *m_bookmark_store);
 
     // The history and the bookmarks share the favicons. So only now is it known which ones nothing uses any more.
@@ -487,12 +487,12 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
 
     if (name == "removeHistoryEntry"sv) {
         // What the user typed to reach a bookmarked page stays. So the location bar keeps offering the page.
-        auto remove_engagements = m_bookmark_store->is_bookmarked(*parsed_url) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
-        // The history can keep the page under another form of the URL.
-        auto entry = m_history_store->entry_for_url(*parsed_url);
-        m_history_store->remove_entry_for_url(*parsed_url, remove_engagements);
-        if (entry.has_value())
-            send_removed_history({ &entry->url, 1 });
+        auto remove_engagements = m_bookmark_store->is_bookmarked(*parsed_url, URL::ExcludeFragment::Yes) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
+        if (m_history_store->remove_entry_for_url(*parsed_url, remove_engagements) == WebView::HistoryStore::Removal::Removed) {
+            // The history keeps the page without the fragment.
+            auto removed_url = parsed_url->serialize(URL::ExcludeFragment::Yes);
+            send_removed_history({ &removed_url, 1 });
+        }
     } else if (name == "forgetHistorySite"sv) {
         send_removed_history(m_history_store->remove_entries_for_same_site(*parsed_url));
     }

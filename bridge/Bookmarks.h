@@ -11,7 +11,7 @@
 #include <AK/JsonValue.h>
 #include <LibWebView/Autocomplete.h>
 #include <LibWebView/AutocompleteRanker.h>
-#include <UI/Qt/BookmarkStore.h>
+#include <LibWebView/BookmarkStore.h>
 
 #include "lazybird_bridge.h"
 
@@ -19,14 +19,14 @@ namespace Lazybird {
 
 // Tells the shell and the open about:bookmarks pages of each change to the bookmarks. It answers the messages of the
 // pages as Ladybird's Qt UI does. Those that need a window go to the shell.
-class Bookmarks final : public Ladybird::BookmarkStoreObserver {
+class Bookmarks final : public WebView::BookmarkStoreObserver {
     AK_MAKE_NONCOPYABLE(Bookmarks);
     AK_MAKE_NONMOVABLE(Bookmarks);
 
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    Bookmarks(LbCallbacks const&, Ladybird::BookmarkStore&);
+    Bookmarks(LbCallbacks const&, WebView::BookmarkStore&);
     virtual ~Bookmarks() override = default;
 
     void page_opened(u64 page_id) { m_pages.set(page_id); }
@@ -42,7 +42,7 @@ public:
     Vector<WebView::AutocompleteSuggestion> suggestions_for(StringView query, size_t max_suggestions) const;
 
 private:
-    // ^Ladybird::BookmarkStoreObserver
+    // ^WebView::BookmarkStoreObserver
     virtual void bookmarks_changed() override;
 
     void update_autocomplete_bookmarks();
@@ -51,7 +51,7 @@ private:
     void arrange(JsonArray const& items, Optional<String> const& folder_id);
 
     LbCallbacks const& m_callbacks;
-    Ladybird::BookmarkStore& m_store;
+    WebView::BookmarkStore& m_store;
     Vector<WebView::AutocompleteBookmark> m_autocomplete_bookmarks;
     HashTable<u64> m_pages;
     bool m_is_applying_sync { false };

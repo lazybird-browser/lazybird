@@ -904,8 +904,6 @@ void Engine::tab_did_close(View& view)
         m_tabs_that_scripts_may_close.remove(tab_id);
     }
     if (view.is_discarding()) {
-        // The pages of the tab could write to its sessionStorage until they closed.
-        view.update_state_of_discarded_tab();
         m_callbacks.tab_discarded(m_callbacks.context, tab_id);
     } else {
         m_callbacks.tab_closed(m_callbacks.context, tab_id);
