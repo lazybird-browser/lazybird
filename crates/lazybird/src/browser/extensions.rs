@@ -16,9 +16,20 @@ use gpui_component::{
 
 use super::{Browser, prompts::click_delay::ClickDelay};
 use crate::{
-    engine::{ExtensionPrompt, ExtensionPromptKind},
+    engine::{ExtensionPrompt, ExtensionPromptKind, TabId},
     theme::Theme,
 };
+
+const FIREFOX_ADD_ONS_SITE: &str = "https://addons.mozilla.org/";
+const FIREFOX_ADD_ONS_SITE_SCRIPT: &str = include_str!("scripts/firefox_add_ons_site.js");
+
+/// Whether the URL is that of an extension's file on the Firefox add-ons site. `url` is as the engine serialized it.
+pub(crate) fn is_firefox_add_on_file(url: &str) -> bool {
+    url.strip_prefix(FIREFOX_ADD_ONS_SITE).is_some_and(|rest| {
+        let path = rest.split(['?', '#']).next().unwrap_or_default();
+        path.contains("downloads/") && path.ends_with(".xpi")
+    })
+}
 
 pub(super) struct ExtensionPromptState {
     prompt: ExtensionPrompt,
@@ -27,6 +38,18 @@ pub(super) struct ExtensionPromptState {
 }
 
 impl Browser {
+    /// Lets the user install extensions from the page, if it is one of the Firefox add-ons site. The script does nothing
+    /// on a page that has it already.
+    pub(super) fn adapt_firefox_add_ons_site(&self, tab: TabId) {
+        if let Some(engine) = &self.engine
+            && self.tabs.iter().any(|candidate| {
+                candidate.id == tab && candidate.url.starts_with(FIREFOX_ADD_ONS_SITE)
+            })
+        {
+            engine.run_script(tab, FIREFOX_ADD_ONS_SITE_SCRIPT);
+        }
+    }
+
     pub(super) fn choose_extension_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(engine) = self.engine.clone() else {
             return;

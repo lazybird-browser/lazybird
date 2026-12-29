@@ -86,6 +86,26 @@ fn the_panel_opens_an_extension_that_is_not_pinned(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn only_the_firefox_add_ons_site_gets_the_script_that_offers_its_extensions(
+    cx: &mut TestAppContext,
+) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let mut gets_script = |url: &str| {
+        test.commands();
+        test.load(tab, url, "Page");
+        test.commands().iter().any(|command| {
+            matches!(command, Command::RunScript { script, .. } if script.contains("Add to Lazybird"))
+        })
+    };
+    assert!(gets_script(
+        "https://addons.mozilla.org/en-US/firefox/addon/bird/"
+    ));
+    assert!(!gets_script("https://example.com/addons.mozilla.org/"));
+    assert!(!gets_script("https://addons.mozilla.org.example.com/"));
+}
+
+#[gpui::test]
 fn the_panel_pins_and_unpins(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.send_extensions();

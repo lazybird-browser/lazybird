@@ -8,6 +8,14 @@ use gpui_kit_assets::IconName;
 
 use crate::engine::{Download, DownloadAction, DownloadStatus, Engine};
 
+/// What an update of a download means for the browser. Both are false for the downloads of an earlier run.
+pub struct DownloadProgress {
+    /// The browser did not know the download yet.
+    pub started: bool,
+    /// The download is complete, and was not at the last update.
+    pub finished: bool,
+}
+
 /// The downloads stay in order, newest first.
 pub struct Downloads {
     items: Vec<Download>,
@@ -73,18 +81,17 @@ impl Downloads {
         &self.items
     }
 
-    /// Returns true when the download started in this run and the browser did not know it yet.
-    pub fn update(&mut self, download: Download, cx: &mut Context<Self>) -> bool {
+    pub fn update(&mut self, download: Download, cx: &mut Context<Self>) -> DownloadProgress {
         let is_new_this_run = download.created_time >= self.started_at;
         let was_finished = self
             .items
             .iter()
             .find(|item| item.id == download.id)
             .map(|item| item.status == DownloadStatus::Completed);
-        if is_new_this_run
+        let finished = is_new_this_run
             && download.status == DownloadStatus::Completed
-            && was_finished != Some(true)
-        {
+            && was_finished != Some(true);
+        if finished {
             self.finished_unseen.insert(download.id);
         }
         match self.items.iter_mut().find(|item| item.id == download.id) {
@@ -99,7 +106,10 @@ impl Downloads {
             }
         }
         cx.notify();
-        is_new_this_run && was_finished.is_none()
+        DownloadProgress {
+            started: is_new_this_run && was_finished.is_none(),
+            finished,
+        }
     }
 
     pub fn remove(&mut self, id: u64, cx: &mut Context<Self>) {

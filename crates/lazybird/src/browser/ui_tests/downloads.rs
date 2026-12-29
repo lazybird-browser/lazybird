@@ -262,6 +262,53 @@ fn a_new_download_opens_the_panel(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn an_extension_from_the_firefox_add_ons_site_installs_once_downloaded(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let with_url = |event, url: &str| {
+        let EngineEvent::DownloadChanged(mut download) = event else {
+            unreachable!()
+        };
+        download.url = url.into();
+        EngineEvent::DownloadChanged(download)
+    };
+    let installs = |test: &mut BrowserTest| {
+        test.commands()
+            .into_iter()
+            .filter(|command| matches!(command, Command::InstallExtension(_)))
+            .collect::<Vec<_>>()
+    };
+    let url = "https://addons.mozilla.org/firefox/downloads/file/1/bird-1.0.xpi";
+
+    test.send(with_url(new_download(1, DownloadStatus::InProgress), url));
+    assert_eq!(installs(&mut test), []);
+    test.send(with_url(new_download(1, DownloadStatus::Completed), url));
+    assert_eq!(
+        installs(&mut test),
+        [Command::InstallExtension("/tmp/file-1.zip".into())]
+    );
+    test.send(with_url(new_download(1, DownloadStatus::Completed), url));
+    assert_eq!(installs(&mut test), [], "the engine can report it again");
+
+    test.send(with_url(download(2, DownloadStatus::Completed), url));
+    assert_eq!(installs(&mut test), [], "it is from an earlier run");
+
+    for (id, url) in [
+        "https://example.com/downloads/bird.xpi",
+        "https://addons.mozilla.org.example.com/downloads/bird.xpi",
+        "https://addons.mozilla.org/firefox/downloads/bird.pdf",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        test.send(with_url(
+            new_download(3 + id as u64, DownloadStatus::Completed),
+            url,
+        ));
+        assert_eq!(installs(&mut test), [], "{url}");
+    }
+}
+
+#[gpui::test]
 fn a_finished_download_marks_the_button_until_the_panel_opens(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com"]);
     test.send(new_download(1, DownloadStatus::InProgress));

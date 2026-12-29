@@ -122,6 +122,9 @@ impl Browser {
                 if let Some(tab) = self.tab_mut(tab) {
                     tab.title = title.into();
                 }
+                // The title is the first news from the new page itself: the engine reports a new URL while the old page
+                // is still there. Waiting for the page to load would show its Firefox banner until then.
+                self.adapt_firefox_add_ons_site(tab);
             }
             EngineEvent::UrlChanged { tab, url, address } => {
                 // A new URL replaces the page. So a screenshot's still image of the old page shows nothing that is
@@ -168,6 +171,7 @@ impl Browser {
                     if let Some(engine) = &self.engine {
                         engine.run_script(tab, PICTURE_IN_PICTURE_BUTTON);
                     }
+                    self.adapt_firefox_add_ons_site(tab);
                     self.check_reader_view(tab, cx);
                 }
             }

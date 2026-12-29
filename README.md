@@ -159,9 +159,10 @@ Video speed and volume can be controlled from the popup.
 Most Firefox extensions will work out of the box.
 
 1. Find the extension in the [Firefox add-ons store](https://addons.mozilla.org/en-US/firefox/extensions/)
-2. Click "Download file"
-3. Open Lazybird's extensions page
-4. Click "Install from file..."
+2. Click "Add to Lazybird"
+3. Check what the extension can do, and click "Add"
+
+To install an extension from a file, open Lazybird's extensions page and click "Install from file...".
 
 ![Lazybird's extensions page with three extensions installed and the Install from file button](./website/src/assets/screenshots/extensions.png)
 

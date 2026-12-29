@@ -1006,8 +1006,18 @@ impl Hub {
             }
             EngineEvent::DownloadChanged(download) => {
                 let downloads = Self::global(cx).downloads.clone();
-                let started = downloads.update(cx, |downloads, cx| downloads.update(download, cx));
-                if started && let Some(handle) = Self::global(cx).focused_handle() {
+                let extension_file = crate::browser::is_firefox_add_on_file(&download.url)
+                    .then(|| download.path.clone());
+                let progress = downloads.update(cx, |downloads, cx| downloads.update(download, cx));
+                if progress.finished
+                    && let Some(path) = extension_file
+                    && let Some(engine) = &Self::global(cx).engine
+                {
+                    engine.install_extension(&path);
+                }
+                if progress.started
+                    && let Some(handle) = Self::global(cx).focused_handle()
+                {
                     handle
                         .update(cx, |browser, window, cx| {
                             browser.open_downloads_panel(window, cx)
