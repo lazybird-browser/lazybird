@@ -46,7 +46,7 @@ fn needs_code(cx: &App) -> bool {
 
 fn status(cx: &App) -> SharedString {
     match SyncClient::time_since_sync(cx) {
-        Some(time) => ago(time).into(),
+        Some(time) => format!("Last synced {}", ago(time)).into(),
         None if *SyncClient::state(cx) == SyncState::Busy => "Syncing…".into(),
         None => "Not synced yet".into(),
     }
@@ -55,13 +55,37 @@ fn status(cx: &App) -> SharedString {
 fn ago(time: Duration) -> String {
     let minutes = time.as_secs() / 60;
     let (count, unit) = match minutes {
-        0 => return "Last synced just now".into(),
+        0 => return "just now".into(),
         1..60 => (minutes, "minute"),
         60..1440 => (minutes / 60, "hour"),
         _ => (minutes / 1440, "day"),
     };
     let plural = if count == 1 { "" } else { "s" };
-    format!("Last synced {count} {unit}{plural} ago")
+    format!("{count} {unit}{plural} ago")
+}
+
+/// The time of the last sync or a warning, for the item of the browser menu.
+pub(super) fn sync_menu_status(theme: Theme, cx: &App) -> AnyElement {
+    if SyncClient::has_problem(cx) {
+        return div()
+            .debug_selector(|| "sync-menu-problem".into())
+            .text_color(cx.theme().danger)
+            .child(Icon::new(IconName::CircleX).size(px(14.)))
+            .into_any_element();
+    }
+    let Some(time) = SyncClient::time_since_sync(cx).map(ago) else {
+        return gpui::Empty.into_any_element();
+    };
+    div()
+        .debug_selector({
+            let time = time.clone();
+            move || format!("sync-menu-time: {time}")
+        })
+        .italic()
+        .text_size(px(12.))
+        .text_color(theme.muted_text)
+        .child(time)
+        .into_any_element()
 }
 
 fn counted(count: usize, noun: &str) -> String {
@@ -577,7 +601,7 @@ fn render_server(theme: Theme, cx: &App) -> AnyElement {
         _ => None,
     };
     let (icon, color, selector) = match state {
-        SyncState::Failed(_) => (IconName::CircleX, cx.theme().danger, "sync-failed"),
+        _ if SyncClient::has_problem(cx) => (IconName::CircleX, cx.theme().danger, "sync-failed"),
         _ if SyncClient::time_since_sync(cx).is_some() => {
             (IconName::CircleCheck, cx.theme().success, "sync-connected")
         }

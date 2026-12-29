@@ -140,6 +140,8 @@ pub(super) enum Entry {
         shortcut: Option<Box<dyn gpui::Action>>,
         /// Draws the item in place of its label, from the icon's place on. The system's menu shows the label.
         row: Option<RenderRow>,
+        /// Drawn at the end of the item, where the others have their shortcut. The system's menu shows none.
+        trailing: Option<RenderRow>,
         on_click: Handler,
     },
     Submenu {
@@ -167,6 +169,7 @@ impl Clone for Entry {
                 checked,
                 shortcut,
                 row,
+                trailing,
                 on_click,
             } => Self::Item {
                 label: label.clone(),
@@ -174,6 +177,7 @@ impl Clone for Entry {
                 checked: *checked,
                 shortcut: shortcut.as_ref().map(|action| action.boxed_clone()),
                 row: row.clone(),
+                trailing: trailing.clone(),
                 on_click: on_click.clone(),
             },
             Self::Submenu {
@@ -204,6 +208,7 @@ impl Entry {
             checked: false,
             shortcut: None,
             row: None,
+            trailing: None,
             on_click,
         }
     }
@@ -235,6 +240,13 @@ impl Entry {
     pub(super) fn shortcut(mut self, action: impl gpui::Action) -> Self {
         if let Self::Item { shortcut, .. } = &mut self {
             *shortcut = Some(Box::new(action));
+        }
+        self
+    }
+
+    pub(super) fn trailing(mut self, render: RenderRow) -> Self {
+        if let Self::Item { trailing, .. } = &mut self {
+            *trailing = Some(render);
         }
         self
     }
@@ -952,14 +964,31 @@ fn build_menu(
                 checked,
                 shortcut,
                 row,
+                trailing,
                 on_click,
             } => {
-                let mut item = match row {
+                let mut item = match (row, trailing) {
                     // The empty icon makes every item of the menu leave a place for an icon.
-                    Some(render) => PopupMenuItem::element(move |window, cx| render(window, cx))
-                        .icon(Icon::empty())
-                        .accessibility_label(label),
-                    None => PopupMenuItem::new(label),
+                    (Some(render), _) => {
+                        PopupMenuItem::element(move |window, cx| render(window, cx))
+                            .icon(Icon::empty())
+                            .accessibility_label(label)
+                    }
+                    (None, Some(render)) => PopupMenuItem::element({
+                        let label = label.clone();
+                        move |window, cx| {
+                            div()
+                                .flex_1()
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(label.clone())
+                                .child(render(window, cx))
+                        }
+                    })
+                    .accessibility_label(label),
+                    (None, None) => PopupMenuItem::new(label),
                 };
                 item = item.disabled(!enabled).checked(checked).on_click({
                     let browser = browser.clone();
@@ -1004,6 +1033,7 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
                 checked,
                 shortcut: _,
                 row: _,
+                trailing: _,
                 on_click,
             } => {
                 handlers.push(on_click.clone());

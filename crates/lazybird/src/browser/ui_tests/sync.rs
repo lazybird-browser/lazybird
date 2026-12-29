@@ -556,3 +556,68 @@ fn the_copy_button_offers_the_code_again_after_a_moment(cx: &mut TestAppContext)
     machine.wait(2);
     assert!(machine.test.shows("sync-copy: Copy sync code"));
 }
+
+#[gpui::test]
+fn the_browser_menu_shows_how_the_sync_goes(cx: &mut TestAppContext) {
+    let server = Arc::new(FakeServer::default());
+    let mut machine = Machine::new(cx, &server, &["a"]);
+    // A server that was never connected is no problem of the sync.
+    machine.connect("not a server");
+    machine.test.keys("escape");
+    assert!(!machine.test.shows("app-menu-problem"));
+
+    machine.connect("sync.example.com");
+    machine.test.keys("escape");
+    machine.test.click("app-menu-button");
+    assert!(machine.test.shows("sync-menu-time: just now"));
+    machine.test.click("app-menu-button");
+
+    *server.offline.lock() = true;
+    machine.sync();
+    assert!(machine.test.shows("app-menu-problem"));
+    machine.test.click("app-menu-button");
+    assert!(machine.test.shows("sync-menu-problem"));
+    machine.test.click("app-menu-button");
+
+    // The warning stays while the next sync runs, until one succeeds.
+    *server.offline.lock() = false;
+    machine.test.update(|_, _, cx| SyncClient::start(cx));
+    assert_eq!(machine.state(), SyncState::Busy);
+    assert!(machine.test.shows("app-menu-problem"));
+    machine.engine.answer(&mut machine.test);
+    assert!(!machine.test.shows("app-menu-problem"));
+
+    machine.test.click("app-menu-button");
+    machine.test.choose_menu_item("Lazybird Sync");
+    assert!(machine.test.shows("sync-dialog"));
+}
+
+#[gpui::test]
+fn the_menu_button_warns_until_the_user_opens_the_dialog(cx: &mut TestAppContext) {
+    let server = Arc::new(FakeServer::default());
+    let mut machine = Machine::new(cx, &server, &["a"]);
+    machine.connect("sync.example.com");
+    machine.test.keys("escape");
+    *server.offline.lock() = true;
+    machine.sync();
+    assert!(machine.test.shows("app-menu-problem"));
+
+    machine.test.click("app-menu-button");
+    machine.test.choose_menu_item("Lazybird Sync");
+    machine.engine.answer(&mut machine.test);
+    assert!(!machine.test.shows("app-menu-problem"));
+    machine.test.keys("escape");
+    // The next sync fails too, and that is nothing new.
+    machine.wait(5 * 60 + 1);
+    assert!(matches!(machine.state(), SyncState::Failed(_)));
+    assert!(!machine.test.shows("app-menu-problem"));
+    machine.test.click("app-menu-button");
+    assert!(machine.test.shows("sync-menu-problem"));
+    machine.test.click("app-menu-button");
+
+    *server.offline.lock() = false;
+    machine.sync();
+    *server.offline.lock() = true;
+    machine.sync();
+    assert!(machine.test.shows("app-menu-problem"));
+}

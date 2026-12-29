@@ -4,17 +4,18 @@ use gpui::{
     Anchor, AnyElement, App, Bounds, Context, MouseButton, Pixels, WeakEntity, Window, canvas, div,
     point, prelude::*, px,
 };
-use gpui_component::{Icon, menu::PopupMenu};
+use gpui_component::{ActiveTheme as _, Icon, menu::PopupMenu};
 use gpui_kit_assets::IconName;
 
 use super::{
     Browser, CloseDevTools, CopySystemInfo, FindInPage, NewPrivateWindow, NewTab, NewWindow,
     OpenDevTools, OpenSettings, Privacy, ReportIssue, ShowBookmarks, ShowDownloads, ShowExtensions,
-    ShowHistory, ShowSync, TakeScreenshot, ViewSource, page_popups::Entry, tabs::on_browser,
-    toolbar_button,
+    ShowHistory, ShowSync, TakeScreenshot, ViewSource, page_popups::Entry,
+    sync_dialog::sync_menu_status, tabs::on_browser, toolbar_button,
 };
 use crate::{
     engine::Zoom,
+    sync::SyncClient,
     theme::Theme,
     updates::{NIGHTLY_PAGE, UpdateState, Updates},
 };
@@ -85,6 +86,19 @@ impl Browser {
                         .left_0()
                         .size_full(),
                 )
+                .when(SyncClient::has_unseen_problem(cx), |this| {
+                    this.child(
+                        div()
+                            .debug_selector(|| "app-menu-problem".into())
+                            .absolute()
+                            .top(px(1.))
+                            .right(px(1.))
+                            .rounded_full()
+                            .bg(theme.chrome)
+                            .text_color(cx.theme().danger)
+                            .child(Icon::new(IconName::CircleX).size(px(12.))),
+                    )
+                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, _, _| {
@@ -242,7 +256,8 @@ impl Browser {
                 on_browser(&browser, |this, window, cx| {
                     this.show_sync(&ShowSync, window, cx)
                 }),
-            ),
+            )
+            .trailing(Rc::new(move |_, cx| sync_menu_status(theme, cx))),
             Entry::Separator,
             Entry::item(
                 "Take Screenshot",

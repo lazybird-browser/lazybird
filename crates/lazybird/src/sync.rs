@@ -106,6 +106,10 @@ pub struct SyncClient {
     path: Option<PathBuf>,
     saved: Option<SavedSync>,
     state: SyncState,
+    /// The last sync failed. Unlike `state`, this stays while the next one runs, so that a warning does not blink.
+    last_failed: bool,
+    /// The user looked at the dialog since the syncs began to fail.
+    problem_was_seen: bool,
     engine_is_ready: bool,
     bookmarks: Option<LocalBookmarks>,
     /// The bookmarks that a sync gives the engine now.
@@ -137,6 +141,8 @@ impl SyncClient {
             saved: path.as_deref().and_then(load_json),
             path,
             state: SyncState::Idle,
+            last_failed: false,
+            problem_was_seen: false,
             engine_is_ready: false,
             bookmarks: None,
             applied_bookmarks: None,
@@ -154,6 +160,22 @@ impl SyncClient {
 
     pub fn state(cx: &App) -> &SyncState {
         &cx.global::<Self>().state
+    }
+
+    /// Whether the user should look at the sync. An address that does not connect is no problem of the sync.
+    pub fn has_problem(cx: &App) -> bool {
+        let this = cx.global::<Self>();
+        this.saved.is_some() && this.last_failed
+    }
+
+    /// The user can do nothing about some problems, such as a machine that is offline. So this ends once they saw it.
+    pub fn has_unseen_problem(cx: &App) -> bool {
+        Self::has_problem(cx) && !cx.global::<Self>().problem_was_seen
+    }
+
+    fn dialog_shows(cx: &App) -> bool {
+        let mut windows = Hub::global(cx).handles().into_iter();
+        windows.any(|window| window.read(cx).is_ok_and(Browser::shows_sync))
     }
 
     /// `None` when this machine is not connected.
@@ -286,6 +308,8 @@ impl SyncClient {
                 Ok(code) => {
                     let this = cx.global_mut::<Self>();
                     this.saved = Some(SavedSync::new(code));
+                    this.last_failed = false;
+                    this.problem_was_seen = false;
                     this.save();
                     Self::set_state(SyncState::Idle, cx);
                     Self::start(cx);
@@ -298,6 +322,8 @@ impl SyncClient {
 
     /// The user looks at the sync, so its state should be the latest one.
     pub fn dialog_opened(cx: &mut App) {
+        let this = cx.global_mut::<Self>();
+        this.problem_was_seen = this.last_failed;
         if Self::code(cx).is_some() {
             if *Self::state(cx) == SyncState::Busy {
                 // The sync that runs can be too far to count the pages.
@@ -384,8 +410,11 @@ impl SyncClient {
     }
 
     fn finish(result: Result<(), ServerError>, cx: &mut App) {
+        let dialog_shows = Self::dialog_shows(cx);
         let this = cx.global_mut::<Self>();
         this.applied_bookmarks = None;
+        this.last_failed = result.is_err();
+        this.problem_was_seen = this.last_failed && (this.problem_was_seen || dialog_shows);
         let again = std::mem::take(&mut this.syncs_again);
         if this.saved.is_none() {
             return Self::set_state(SyncState::Idle, cx);
@@ -544,10 +573,7 @@ impl SyncClient {
         }
         // The engine answers this once it applied the changes. Without that, a crash now would lose them.
         // Only an open dialog shows the count, and a long history takes time to read. So other syncs ask for no pages.
-        let counts_pages = cx.update(|cx| {
-            let mut windows = Hub::global(cx).handles().into_iter();
-            windows.any(|window| window.read(cx).is_ok_and(Browser::shows_sync))
-        });
+        let counts_pages = cx.update(|cx| Self::dialog_shows(cx));
         let (since, last) = if counts_pages {
             (oldest, until)
         } else {
