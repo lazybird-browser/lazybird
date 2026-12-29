@@ -1,8 +1,9 @@
 # Releasing Lazybird
 
-A release is a GitHub release whose tag is `v` and the version: the year, the month and the number of the release in
-that month, as `v2026.12.0`, `v2026.12.1`, `v2027.1.0`. Write the month without a leading zero. The installed apps
-update to the latest release, and a pre-release is never the latest.
+A release is a GitHub release whose tag is `v` and the version: the year, the week and the number of the release in
+that week, from 0, as `v2026.53.0`, `v2026.53.1`, `v2027.1.0`. The week is the ISO week, which starts on Monday, and the
+year is the one that the week belongs to: January 1, 2027 is in week 53 of 2026. `date +%G.%V` prints both. Write the
+week without a leading zero. The installed apps update to the latest release, and a pre-release is never the latest.
 
 The keys are made once. The release workflow (`.github/workflows/release.yml`) builds a release when a tag is pushed;
 [a release can also be built on a Mac](#build-a-release-on-a-mac).
@@ -149,7 +150,7 @@ LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>
 1. Set the version in the root `Cargo.toml`, and commit it, with `Cargo.lock`:
 
    ```sh
-   version=2026.12.0
+   version=2026.53.0
    sed -i '' "s/^version = \".*\"/version = \"$version\"/" Cargo.toml
    cargo check
    git commit -am "Release $version"
@@ -206,7 +207,7 @@ release; the other uploads to it.
 The name of the disk image is part of the address that the feed gives Sparkle, so it is named before the build.
 
 ```sh
-version=2026.12.0
+version=2026.53.0
 dmg=Lazybird-$version-macos-arm64.dmg
 
 script/bundle-macos --dmg --updates $repo \

@@ -17,7 +17,7 @@ body:
       description: |
         Choose **Copy System Info** in Lazybird's menu (☰, or **Lazybird** in the menu bar on macOS), and paste it here.
         If your version doesn't have it or Lazybird doesn't start, write your Lazybird version and operating system.
-      placeholder: Lazybird 2026.12.0 (1a2b3c4d5e) | macOS 27.0 | …
+      placeholder: Lazybird 2026.53.0 (1a2b3c4d5e) | macOS 27.0 | …
     validations:
       required: true
   - type: textarea

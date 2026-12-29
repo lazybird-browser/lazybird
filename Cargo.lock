@@ -3562,7 +3562,7 @@ dependencies = [
 
 [[package]]
 name = "ladybird_sys"
-version = "2026.12.0"
+version = "2026.53.0"
 dependencies = [
  "bindgen",
  "quote",
@@ -3577,7 +3577,7 @@ checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "lazybird"
-version = "2026.12.0"
+version = "2026.53.0"
 dependencies = [
  "anyhow",
  "block2 0.6.2",

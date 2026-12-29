@@ -16,7 +16,7 @@ export interface Download {
 }
 
 export interface Release {
-	/** Such as `2026.12.0`: the year, the month, and the number of the release in that month. */
+	/** Such as `2026.53.0`: the year, the week, and the number of the release in that week. */
 	version: string;
 	publishedAt: Date;
 	url: string;
@@ -50,7 +50,7 @@ const ARCHITECTURES: { pattern: RegExp; name: string }[] = [
 	{ pattern: /x86_64|amd64/, name: 'x86-64' },
 ];
 
-/** What an asset of a release is, from its name, such as `Lazybird-2026.12.0-macos-arm64.dmg`; null for others. */
+/** What an asset of a release is, from its name, such as `Lazybird-2026.53.0-macos-arm64.dmg`; null for others. */
 function download(asset: GitHubAsset): Download | null {
 	const name = asset.name.toLowerCase();
 	const system = name.includes('macos') ? 'macos' : name.includes('linux') ? 'linux' : null;

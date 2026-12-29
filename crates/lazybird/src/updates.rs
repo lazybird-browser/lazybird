@@ -431,7 +431,7 @@ fn settings_of_installation() -> Option<UpdateSettings> {
         .ok()
 }
 
-/// Whether a version such as `2027.1.0` comes after another: the year, the month and the number of the release in it.
+/// Whether a version such as `2027.1.0` comes after another: the year, the week and the number of the release in it.
 pub fn is_newer(version: &str, than: &str) -> bool {
     match (parse_version(version), parse_version(than)) {
         (Some(version), Some(than)) => version > than,
@@ -673,14 +673,14 @@ pub mod tests {
     use super::{test_support::FakeReleases, *};
 
     #[test]
-    fn versions_compare_by_year_month_and_number() {
-        assert!(is_newer("2026.12.1", "2026.12.0"));
-        assert!(is_newer("2027.1.0", "2026.12.1"));
-        assert!(is_newer("v2027.1.0", "2026.12.1"));
-        assert!(!is_newer("2026.12.0", "2026.12.0"));
-        assert!(!is_newer("2026.9.0", "2026.12.0"));
-        assert!(!is_newer("nightly", "2026.12.0"));
-        assert!(!is_newer("2027.1.0-rc.1", "2026.12.0"));
+    fn versions_compare_by_year_week_and_number() {
+        assert!(is_newer("2026.53.1", "2026.53.0"));
+        assert!(is_newer("2027.1.0", "2026.53.1"));
+        assert!(is_newer("v2027.1.0", "2026.53.1"));
+        assert!(!is_newer("2026.53.0", "2026.53.0"));
+        assert!(!is_newer("2026.9.0", "2026.53.0"));
+        assert!(!is_newer("nightly", "2026.53.0"));
+        assert!(!is_newer("2027.1.0-rc.1", "2026.53.0"));
     }
 
     #[test]

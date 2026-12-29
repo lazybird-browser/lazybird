@@ -79,7 +79,7 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
   makes no packages. It starts from the nightly build's caches and saves none.
 - `nightly.yml` builds `main` each night, when it has changed, and replaces the files of the `nightly` pre-release. Run
   `mise run nightly` to build what is pushed to `main` now. It needs the GitHub CLI, `gh`, signed in.
-- `release.yml` runs when a tag such as `v2026.12.0` is pushed: the year, the month and the number of the release in
+- `release.yml` runs when a tag such as `v2026.53.0` is pushed: the year, the week and the number of the release in
   it. The tag must match the version in `Cargo.toml`. It makes a draft release, which you publish by hand. Mark it as a
   pre-release to keep it from the updates.
 
