@@ -1,6 +1,6 @@
 ---
 name: update-ladybird
-description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer Ladybird release (or to its master branch, only when the user asks for that), then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, or asks how far behind Ladybird the project is.
+description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer Ladybird release (or to its master branch, only when the user asks for that), or try the branch of the next release early, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, to try its next release, or asks how far behind Ladybird the project is.
 ---
 
 # Updating Ladybird
@@ -12,8 +12,9 @@ never edited: whatever breaks is worked around in `bridge/`.
 ## 1. See where the pin is
 
 Run `sh .agents/skills/update-ladybird/status.sh`. It fetches Ladybird's tags, `master` and release branches, and
-prints the pinned commit, the newest release and `master`, how many commits each is ahead of the pin and how many of
-those touch what the bridge uses, and whether the vcpkg dependencies or the Rust toolchain change.
+prints the pinned commit, the newest release, the release branch that has no release yet, if any, and `master`. It also
+prints how many commits each is ahead of the pin, how many of those touch what the bridge uses, and whether the vcpkg
+dependencies or the Rust toolchain change.
 
 ## 2. Choose what to move to
 
@@ -44,6 +45,39 @@ step 6). Don't move to a newer `master` to get past this.
 Move to **`master`** only when the user asks for it. Tell them first that the pin then has to wait for a release that
 contains it. Do it only while the branch of the next release (`release/YYYY.WW`) doesn't exist yet: a release that is
 cut later contains the pin, and one that is cut already doesn't.
+
+### Try the next release early
+
+Ladybird cuts a release branch a day or two before it tags `YYYY.WW.0` on it, usually on a Monday. When the status
+script shows a release branch without a release, and the user asks for an update or a trial, offer to try that branch, or
+do so when the user asked for the trial. A trial finds the breaks early, while Ladybird can still fix its own. `main`
+keeps its pin.
+
+1. The branch must be ahead of the pin, as a release must be: use `origin/release/YYYY.WW` for `RELEASE` above.
+2. Work on a branch in this checkout, which must be clean first, as in step 3. The trial replaces Ladybird's build, so
+   until `main` moves to the release, going back to `main` takes another `mise run ladybird`:
+
+   ```sh
+   git switch -c ladybird-YYYY.WW main
+   git -C third_party/ladybird checkout --detach origin/release/YYYY.WW
+   ```
+
+3. Do steps 4 to 6, and commit the pin and the bridge's fixes on the branch. Don't fill gaps yet, and don't push the
+   branch. Run the browser with `LAZYBIRD_PROFILE_DIR` set to a new directory: a development build otherwise uses the
+   same profile as the installed Lazybird, and the newer Ladybird could migrate its databases.
+4. Tell the user what broke, what you fixed, and which failures look like bugs of Ladybird, each with how to show it in
+   Ladybird's own browser. Report a bug to Ladybird only when the user asks.
+
+When `YYYY.WW.0` is tagged, take the trial to `main` without its commits, and move the pin to the release:
+
+```sh
+git switch main
+git merge --squash ladybird-YYYY.WW
+git -C third_party/ladybird checkout --detach YYYY.WW.0
+```
+
+Then go on with step 4, for what the release branch got since the trial. Once the update is committed, delete the
+trial's branch with `git branch -D ladybird-YYYY.WW`.
 
 ## 3. Move the pin
 
@@ -149,14 +183,28 @@ git diff OLD NEW -- UI/Qt
 - A new setting in `Settings.h` may need a control in Lazybird's settings. A new `about:` page may need a way to open
   it. A new process in `Services` must go into the bundle (`script/bundle-macos`).
 
-**New features in the commits.** Read the subject of every commit in the update, not only the ones in `LibWebView`:
+**New features in the commits.** A weekly release brings about 3,000 commits, so read them in two lists. OLD and NEW
+can be on different release branches: `--cherry-pick --right-only OLD...NEW` leaves out the fixes that both have.
+
+Read closely the commits in the parts that talk to a browser's interface, about 600 a week. Read every subject, and the
+diff of each commit that could need the shell:
 
 ```sh
-git log --no-merges --format='%h %s' OLD..NEW
+git log --no-merges --cherry-pick --right-only --format='%h %s' OLD...NEW -- \
+    Libraries/LibWebView UI/Qt Services/Hub Libraries/LibWeb/WebExtensions
+git diff --stat --diff-filter=A OLD NEW -- '*.idl'     # new Web APIs
 ```
 
-Read the diff of each commit that could need the shell, and decide if Lazybird must do something for it. Features that
-need the shell include:
+Skim the subjects of the others, for the changelog and for a feature that the first list missed. This leaves out tests,
+tooling and pure refactoring:
+
+```sh
+git log --no-merges --cherry-pick --right-only --format='%h %s' OLD...NEW -- . ':!Libraries/LibWebView' ':!UI/Qt' \
+    ':!Services/Hub' ':!Libraries/LibWeb/WebExtensions' |
+    grep -vE '^[0-9a-f]+ ([^:]*(Tests|Meta|CI|AK|LibGC|LibRegex|Documentation)[^:]*:|[^:]*: (Remove|Drop|Share|Port|Move|Rename|Split) )'
+```
+
+Decide for each feature if Lazybird must do something for it. Features that need the shell include:
 
 - A new Web API that asks the user for something: a permission prompt, a picker, a dialog.
 - A new item in Ladybird's context menus or menus, or a new keyboard shortcut in `UI/Qt`.
@@ -264,8 +312,10 @@ it, not as a list of commits:
 ```sh
 cd third_party/ladybird
 git log --no-merges --format='%s' OLD..NEW | sed 's/:.*//' | tr '+' '\n' | sort | uniq -c | sort -rn   # by part
-git log --no-merges --format='%s' OLD..NEW                                                          # every subject
 ```
+
+Take the changes from the two lists of step 7. For a weekly release, choose the ones that users feel most, and say that
+the list is a selection.
 
 - A heading with the old and new pin, what the pin moved to, and how many commits the update brings.
 - **Lazybird changes**: what the bridge and the shell changed and what a user notices of it.
