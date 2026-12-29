@@ -42,7 +42,8 @@ features or APIs the bridge uses, and a profile that the newer Ladybird migrated
 step 6). Don't move to a newer `master` to get past this.
 
 Move to **`master`** only when the user asks for it. Tell them first that the pin then has to wait for a release that
-contains it.
+contains it. Do it only while the branch of the next release (`release/YYYY.WW`) doesn't exist yet: a release that is
+cut later contains the pin, and one that is cut already doesn't.
 
 ## 3. Move the pin
 
