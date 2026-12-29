@@ -47,3 +47,32 @@ fn pages_follow_the_settings_of_the_system() {
     );
     browser.wait_for_eval("navigator.languages[0]", json!(first_system_language()));
 }
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn websites_follow_the_system_and_not_the_theme_of_the_browser() {
+    let output = Command::new("defaults")
+        .args(["read", "-g", "AppleInterfaceStyle"])
+        .output()
+        .expect("defaults runs");
+    let system_is_dark = String::from_utf8_lossy(&output.stdout).trim() == "Dark";
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let config = profile.path().join("config");
+    std::fs::create_dir_all(&config).expect("the profile's config directory");
+    let settings = json!({
+        "firstRunComplete": true,
+        "appearance": {
+            "interfaceTheme": if system_is_dark { "light" } else { "dark" },
+            "websiteColorScheme": "system",
+        },
+    });
+    std::fs::write(config.join("Settings.json"), settings.to_string())
+        .expect("the profile's settings");
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
+
+    browser.wait_for_eval(
+        "String(matchMedia('(prefers-color-scheme: dark)').matches)",
+        json!(system_is_dark),
+    );
+}

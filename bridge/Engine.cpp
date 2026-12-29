@@ -1264,8 +1264,6 @@ bool Engine::websites_prefer_dark() const
     auto const& appearance = settings().appearance();
     switch (appearance.website_color_scheme) {
     case WebView::ThemePreference::System:
-        if (appearance.interface_theme != WebView::ThemePreference::System)
-            return appearance.interface_theme == WebView::ThemePreference::Dark;
         return m_system_prefers_dark;
     case WebView::ThemePreference::Light:
         return false;
