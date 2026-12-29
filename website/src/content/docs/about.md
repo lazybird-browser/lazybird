@@ -16,11 +16,7 @@ This is mostly "feature complete" for my personal use, but [bug reports and feat
 
 I will try my best to keep this up with Ladybird's `master` branch via nightly builds, and to do weekly releases alongside Ladybird.
 
-Other things I might try and do here:
-
-- Self-hostable service to sync bookmarks, history, and settings
-- Android app
-- iOS app
+I might eventually try an Android app. Or even an iOS app, if anybody asks for one.
 
 # Why?
 
@@ -32,7 +28,7 @@ For the past few years, I've been making an effort to cut as much "big tech" out
 
 For web browsers, it's a lot harder; the only real options are from Google, Apple, or Mozilla, and Mozilla gets most of its funding directly from Google.
 
-Ladybird seems like the most promising way to break free of the hold that Google et al have on the browser market. Without the hard work of Ladybird and its sponsors, Lazybird would not be possible. That being said, I do **not** share the political views of Ladybird's founder or some of its sponsors.
+Ladybird seems like the most promising way to break free of the hold that Google et al have on the browser market.
 
 # AI?
 

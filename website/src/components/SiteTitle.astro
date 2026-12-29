@@ -1,7 +1,7 @@
 ---
 // Replaces Starlight's site title to show the logo from public/, which the favicon also uses.
-// Starlight's own `logo` option only takes an image from src/. The Download and Release notes links are here too, since
-// Starlight's top bar has no place for links to pages, and this is the part of it that shows on narrow screens as well.
+// Starlight's own `logo` option only takes an image from src/. The Download, Release notes and Sync links are here too,
+// since Starlight's top bar has no place for links to pages, and this is the part of it that shows on narrow screens as well.
 const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
 const path = Astro.url.pathname.replace(/\/$/, '');
 const links = [
@@ -11,6 +11,7 @@ const links = [
 		label: 'Release notes',
 		current: path.startsWith('/release-notes'),
 	},
+	{ href: '/sync/', label: 'Sync', current: path === '/sync' },
 ];
 ---
 
@@ -65,5 +66,19 @@ const links = [
 	.nav-link:hover,
 	.nav-link[aria-current='page'] {
 		color: var(--sl-color-white);
+	}
+
+	/* A phone has no room for the name beside the links. Screen readers still read it. */
+	@media (max-width: 28rem) {
+		.title {
+			gap: 1rem;
+		}
+
+		span {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			clip-path: inset(50%);
+		}
 	}
 </style>

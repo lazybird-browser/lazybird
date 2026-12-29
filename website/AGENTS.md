@@ -2,7 +2,8 @@
 
 This is the public website of Lazybird, made with Astro and Starlight. The landing page is
 `src/content/docs/index.mdx`, and `src/components/` overrides Starlight's hero and site title, which also
-holds the top bar's Download and Release notes links. The About page is
+holds the top bar's Download, Release notes and Sync links. The Sync page, `src/content/docs/sync.md`, follows the
+README of the `lazybird-sync` repository: change both together. The About page is
 `src/content/docs/about.md`, and `src/components/SocialIcons.astro` adds its link and Report an issue to the right
 of the top bar.
 `src/pages/downloads.astro` lists the files of the newest
