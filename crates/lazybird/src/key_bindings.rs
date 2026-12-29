@@ -7,8 +7,8 @@ use crate::{
         GoForward, Minimize, NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools,
         OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab, ResetZoom, SelectAll,
         SelectTheme, ShowDownloads, ShowHistory, Stop, TakeScreenshot, ToggleBookmark,
-        ToggleBookmarksBar, ToggleReaderView, ToggleSidebar, ToggleSplitView, Undo, ViewSource,
-        ZoomIn, ZoomOut,
+        ToggleBookmarksBar, ToggleReaderView, ToggleSidebar, ToggleSplitView, ToggleTabView, Undo,
+        ViewSource, ZoomIn, ZoomOut,
     },
 };
 
@@ -37,6 +37,7 @@ fn browser_bindings(is_mac: bool) -> Vec<Binding> {
         ("ctrl-shift-tab", Box::new(PreviousTab)),
         ("secondary-shift-[", Box::new(PreviousTab)),
         ("secondary-alt-s", Box::new(ToggleSidebar)),
+        ("secondary-shift-a", Box::new(ToggleTabView)),
         ("secondary-d", Box::new(ToggleBookmark)),
         ("secondary-shift-b", Box::new(ToggleBookmarksBar)),
         ("secondary-alt-r", Box::new(ToggleReaderView)),

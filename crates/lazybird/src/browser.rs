@@ -28,6 +28,7 @@ mod sidebar;
 mod site_settings;
 mod swipe;
 mod sync_dialog;
+mod tab_view;
 mod tabs;
 mod text_input;
 mod theme_browser;
@@ -100,6 +101,7 @@ actions!(
         NextTab,
         PreviousTab,
         ToggleSidebar,
+        ToggleTabView,
         ToggleBookmark,
         ToggleBookmarksBar,
         ShowBookmarks,
@@ -242,6 +244,14 @@ struct OpenTab {
 }
 
 impl Tab {
+    /// The host of the page, or the whole URL when it has none, as in `about:settings`.
+    fn site(&self) -> &str {
+        match self.url.split_once("://") {
+            Some((_, rest)) => rest.split(['/', '?', '#']).next().unwrap_or_default(),
+            None => &self.url,
+        }
+    }
+
     fn page_frame(&self) -> Option<PageFrame> {
         let (image, scale_factor) = self.frame.as_ref()?;
         Some(PageFrame {
@@ -391,6 +401,9 @@ pub struct Browser {
     scripts_may_close_first_tabs: bool,
     /// The extensions' requests to close the window. The window answers them as it closes.
     close_requests: Vec<u64>,
+    tab_view: Option<tab_view::TabView>,
+    /// The bounds of the tab view's button at the last paint.
+    tab_view_button: Rc<Cell<Bounds<Pixels>>>,
     downloads: Entity<crate::downloads::Downloads>,
     downloads_panel: Option<downloads_panel::DownloadsPanel>,
     /// The bounds of the downloads button at the last paint. The downloads panel hangs from these bounds.
@@ -607,6 +620,8 @@ impl Browser {
             open_request: None,
             scripts_may_close_first_tabs: false,
             close_requests: Vec::new(),
+            tab_view: None,
+            tab_view_button: Rc::default(),
             downloads,
             downloads_panel: None,
             downloads_button: Rc::default(),
@@ -814,6 +829,7 @@ impl Browser {
 
     /// When the page shows a dialog, the dialog gets the keyboard.
     pub(super) fn focus_page(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tab_view(cx);
         if self.shows_welcome() {
             window.focus(&self.welcome_focus, cx);
         } else if !self.focus_page_dialog(window, cx) {
@@ -832,6 +848,7 @@ impl Browser {
     }
 
     fn focus_location_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_tab_view(cx);
         if self.shows_welcome() {
             window.focus(&self.welcome_focus, cx);
             return;
@@ -938,6 +955,7 @@ impl Browser {
             .on_action(cx.listener(Self::next_tab))
             .on_action(cx.listener(Self::previous_tab))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_tab_view))
             .on_action(cx.listener(Self::toggle_bookmark))
             .on_action(cx.listener(Self::toggle_bookmarks_bar))
             .on_action(cx.listener(Self::show_bookmarks))
@@ -1029,6 +1047,7 @@ impl Render for Browser {
         let theme = self.theme;
         self.end_lost_pointer_lock(window, cx);
         self.request_accessibility_tree(window);
+        self.fit_tab_view(window);
 
         let title = self
             .active_tab()

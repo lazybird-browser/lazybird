@@ -148,16 +148,7 @@ impl Browser {
         } else {
             tab.title.clone()
         };
-        let site = tab
-            .url
-            .split_once("://")
-            .map(|(_, rest)| {
-                rest.split(['/', '?', '#'])
-                    .next()
-                    .unwrap_or_default()
-                    .to_owned()
-            })
-            .unwrap_or_else(|| tab.url.to_string());
+        let site = tab.site();
 
         let picture: Option<AnyElement> = tab.preview.clone().map(|preview| {
             let size = preview.size(0);
@@ -214,7 +205,7 @@ impl Browser {
                                                 .overflow_hidden()
                                                 .whitespace_nowrap()
                                                 .text_ellipsis()
-                                                .child(site),
+                                                .child(site.to_owned()),
                                         )
                                     }),
                             )

@@ -235,6 +235,7 @@ impl Browser {
             .border_t_1()
             .border_color(theme.border)
             .child(self.render_sidebar_toggle(theme, cx))
+            .child(self.render_tab_view_button(theme, cx))
             .when(self.toolbar_in_sidebar(), |this| {
                 this.children(self.render_toolbar_buttons_in_footer(theme, cx))
             })

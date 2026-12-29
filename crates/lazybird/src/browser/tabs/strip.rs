@@ -156,6 +156,17 @@ impl Browser {
                 this.open_files_dropped_on_tab_bar(files, window, cx)
             }))
             .relative()
+            .child(
+                div()
+                    .flex_none()
+                    .h_full()
+                    .pl_1p5()
+                    .pr_2()
+                    .flex()
+                    .items_center()
+                    .opacity(self.locked_opacity())
+                    .child(self.render_tab_view_button(theme, cx)),
+            )
             .child(tabs)
             .children(self.render_welcome_lock("tab-strip"))
             .into_any_element()

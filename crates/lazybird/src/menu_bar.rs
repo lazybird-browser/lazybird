@@ -10,7 +10,8 @@ use crate::{
         ReopenClosedTab, ReportIssue, ResetZoom, SelectAll, SelectTheme, ShowBookmarks,
         ShowBookmarksBarOnHover, ShowBookmarksBarOnNewTabPage, ShowDownloads, ShowExtensions,
         ShowHistory, ShowSync, Stop, TakeScreenshot, ToggleBookmark, ToggleBookmarksBar,
-        ToggleReaderView, ToggleSidebar, ToggleSplitView, Undo, ViewSource, ZoomIn, ZoomOut,
+        ToggleReaderView, ToggleSidebar, ToggleSplitView, ToggleTabView, Undo, ViewSource, ZoomIn,
+        ZoomOut,
     },
     engine::ShowBookmarksBar,
     updates,
@@ -78,6 +79,7 @@ pub fn set_menus(cx: &mut App, state: &MenuState) {
         ]),
         Menu::new("View").items([
             MenuItem::action("Toggle Sidebar", ToggleSidebar),
+            MenuItem::action("Tab View", ToggleTabView),
             MenuItem::action("Split View", ToggleSplitView),
             MenuItem::action("Reader View", ToggleReaderView),
             MenuItem::separator(),

@@ -541,6 +541,7 @@ impl Browser {
         *slot = Some(dialog);
         if is_shown {
             self.close_page_popup(cx);
+            self.close_tab_view(cx);
             window.focus(&focus, cx);
         }
         cx.notify();

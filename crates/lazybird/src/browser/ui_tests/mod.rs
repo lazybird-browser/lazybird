@@ -39,6 +39,7 @@ mod sync;
 mod tab_drag;
 mod tab_groups;
 mod tab_strip;
+mod tab_view;
 mod tabs;
 mod theme_browser;
 mod unloading;

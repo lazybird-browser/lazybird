@@ -555,11 +555,14 @@ impl Browser {
         let presentation = match native {
             Some((menu, handlers)) => Presentation::Native { menu, handlers },
             None => {
-                let page_focus = self.page_focus.clone();
+                // The focus goes back there when the menu closes.
+                let opener_focus = self
+                    .tab_view_focus(cx)
+                    .unwrap_or_else(|| self.page_focus.clone());
                 let is_select = matches!(kind, PagePopupKind::Select { .. });
                 let browser = cx.entity().downgrade();
                 let menu = PopupMenu::build(window, cx, move |mut menu, window, cx| {
-                    menu = menu.action_context(page_focus);
+                    menu = menu.action_context(opener_focus);
                     if placement == Placement::Pointer {
                         menu = menu.priority(STACKED_POPUP_PRIORITY);
                     }

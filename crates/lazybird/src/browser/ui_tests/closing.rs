@@ -25,7 +25,7 @@ fn asked_and_closed(test: &mut BrowserTest) -> (Vec<TabId>, Vec<TabId>) {
     (asked, closed)
 }
 
-fn ask_to_stay(tab: TabId) -> EngineEvent {
+pub(super) fn ask_to_stay(tab: TabId) -> EngineEvent {
     EngineEvent::Dialog(
         tab,
         Dialog {

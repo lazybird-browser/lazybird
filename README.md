@@ -74,6 +74,7 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 | ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0          | Zoom in / out / reset                |
 | ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab         | Next / previous tab                  |
 | ⌥⌘S          | Ctrl+Alt+S                        | Expand or collapse the sidebar       |
+| ⇧⌘A          | Ctrl+Shift+A                      | Search the open tabs                 |
 | ⌘D           | Ctrl+D                            | Add/remove bookmark                  |
 | ⇧⌘B          | Ctrl+Shift+B                      | Show or hide the bookmarks bar       |
 | ⌘Y           | Ctrl+Y                            | Show history                         |
@@ -177,6 +178,7 @@ To install an extension from a file, open Lazybird's extensions page and click "
 - Find in page (with regex!)
 - Vertical tabs, horizontal tabs, URL bar in the vertical tabs
 - Pinned tabs
+- Tab view with search
 - Built-in content blocking
   - You probably don't need ublock!
 - Built-in search engines

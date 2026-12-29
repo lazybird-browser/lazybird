@@ -195,6 +195,7 @@ impl Browser {
             .items_center()
             .gap_1()
             .opacity(self.locked_opacity())
+            .child(self.render_tab_view_button(theme, cx))
             .child(self.render_sidebar_toggle(theme, cx));
         div()
             .id("sidebar-rail")

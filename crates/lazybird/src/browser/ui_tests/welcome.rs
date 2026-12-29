@@ -310,3 +310,12 @@ fn turning_blocking_on_without_lists_turns_easylist_on(cx: &mut TestAppContext) 
         ]
     );
 }
+
+#[gpui::test]
+fn the_tab_view_stays_closed_on_the_welcome_screen(cx: &mut TestAppContext) {
+    let mut test = welcome(cx);
+    test.keys("secondary-shift-a");
+    assert!(!test.shows("tab-view-panel"));
+    test.click("tab-view-button");
+    assert!(!test.shows("tab-view-panel"));
+}
