@@ -155,21 +155,19 @@ impl Browser {
     }
 
     fn disconnect_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let code = SyncClient::code(cx).map(ToString::to_string);
+        self.keep_only_server_in_address(window, cx);
         SyncClient::disconnect(cx);
-        if let (Some(dialog), Some(code)) = (&mut self.sync_dialog, code) {
-            dialog.question = None;
-            dialog.copied = None;
-            // The user can change their mind. The URL of the server alone would connect to a new account, without the
-            // data of this one.
-            dialog
-                .address
-                .update(cx, |address, cx| address.set_value(code, window, cx));
-        }
+        self.ask_about_sync(None, cx);
     }
 
     fn delete_sync_data(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The deleted code connects to nothing, but the server can take a new account.
+        self.keep_only_server_in_address(window, cx);
+        SyncClient::delete_data(cx);
+        self.ask_about_sync(None, cx);
+    }
+
+    /// The field shows again without a connection. It must not show the sync code, which holds the secret key.
+    fn keep_only_server_in_address(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let server = SyncClient::code(cx).map(|code| code.server().to_owned());
         if let (Some(dialog), Some(server)) = (&mut self.sync_dialog, server) {
             dialog.copied = None;
@@ -177,8 +175,6 @@ impl Browser {
                 .address
                 .update(cx, |address, cx| address.set_value(server, window, cx));
         }
-        SyncClient::delete_data(cx);
-        self.ask_about_sync(None, cx);
     }
 
     fn connect_sync(&mut self, cx: &mut Context<Self>) {
@@ -201,7 +197,7 @@ impl Browser {
             ("Lazybird Sync", content, footer)
         } else if let Some(question) = dialog.question {
             let (content, footer) = match question {
-                Question::Disconnect => self.render_sync_disconnection(theme, cx),
+                Question::Disconnect => self.render_sync_disconnection(dialog, theme, cx),
                 Question::Delete => self.render_sync_deletion(theme, cx),
             };
             let title = match question {
@@ -376,33 +372,6 @@ impl Browser {
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, AnyElement) {
-        let copy_label = if dialog.copied.is_some() {
-            "Copied"
-        } else {
-            "Copy sync code"
-        };
-        let copy = button("sync-copy")
-            .label(copy_label)
-            .primary()
-            .on_click(cx.listener(|this, _, _, cx| {
-                let Some(code) = SyncClient::code(cx).map(ToString::to_string) else {
-                    return;
-                };
-                cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(code));
-                if let Some(dialog) = &mut this.sync_dialog {
-                    dialog.copied = Some(cx.spawn(async move |this, cx| {
-                        cx.background_executor().timer(COPIED_TIME).await;
-                        this.update(cx, |this, cx| {
-                            if let Some(dialog) = &mut this.sync_dialog {
-                                dialog.copied = None;
-                                cx.notify();
-                            }
-                        })
-                        .ok();
-                    }));
-                    cx.notify();
-                }
-            }));
         let delete = button("sync-delete")
             .debug_selector(|| "sync-delete".into())
             .label("Delete sync data")
@@ -430,9 +399,7 @@ impl Browser {
                     "Treat your sync code like a password and store it somewhere secure, such as in a password manager. \
                      Do not share your sync code with anybody else.",
                 ],
-                div()
-                    .debug_selector(move || format!("sync-copy: {copy_label}"))
-                    .child(copy.debug_selector(|| "sync-copy".into())),
+                render_copy_button(dialog, cx),
                 theme,
             ),
             section(
@@ -465,6 +432,7 @@ impl Browser {
 
     fn render_sync_disconnection(
         &self,
+        dialog: &SyncDialog,
         theme: Theme,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, AnyElement) {
@@ -483,6 +451,12 @@ impl Browser {
         };
         let keeps_data = selectable(format!("{before}{not}{after}"))
             .highlights([(before.len()..before.len() + not.len(), bold)]);
+        let (reason, advice) = (
+            "To reconnect to the same data, you will need your sync code. ",
+            "Copy it before you disconnect.",
+        );
+        let needs_code = selectable(format!("{reason}{advice}"))
+            .highlights([(reason.len()..reason.len() + advice.len(), bold)]);
         let content = vec![
             div()
                 .flex()
@@ -494,6 +468,14 @@ impl Browser {
             paragraph("After disconnecting, this browser will stop syncing its data with the server.", theme)
             .into_any_element(),
             muted(theme).child(keeps_data).into_any_element(),
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap_2()
+                .child(muted(theme).child(needs_code))
+                .child(render_copy_button(dialog, cx))
+                .into_any_element(),
             paragraph("If you wish to delete the sync data from the server, cancel this and instead choose “Delete sync \
                  data”.", theme)
             .into_any_element(),
@@ -588,6 +570,45 @@ fn introduction(theme: Theme, cx: &mut Context<Browser>) -> AnyElement {
                     this.open_urls(&[MORE_INFO.into()], window, cx);
                 })),
         )
+        .into_any_element()
+}
+
+fn render_copy_button(dialog: &SyncDialog, cx: &mut Context<Browser>) -> AnyElement {
+    let label = if dialog.copied.is_some() {
+        "Copied"
+    } else {
+        "Copy sync code"
+    };
+    let copy = button("sync-copy")
+        .debug_selector(|| "sync-copy".into())
+        .label(label)
+        // In the question, the main button is the one that answers it.
+        .map(|this| match dialog.question {
+            Some(_) => this.outline(),
+            None => this.primary(),
+        })
+        .on_click(cx.listener(|this, _, _, cx| {
+            let Some(code) = SyncClient::code(cx).map(ToString::to_string) else {
+                return;
+            };
+            cx.write_clipboard(ClipboardKind::Standard, ClipboardItem::new_string(code));
+            if let Some(dialog) = &mut this.sync_dialog {
+                dialog.copied = Some(cx.spawn(async move |this, cx| {
+                    cx.background_executor().timer(COPIED_TIME).await;
+                    this.update(cx, |this, cx| {
+                        if let Some(dialog) = &mut this.sync_dialog {
+                            dialog.copied = None;
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                }));
+                cx.notify();
+            }
+        }));
+    div()
+        .debug_selector(move || format!("sync-copy: {label}"))
+        .child(copy)
         .into_any_element()
 }
 

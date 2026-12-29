@@ -373,11 +373,11 @@ fn the_keyboard_follows_the_dialog(cx: &mut TestAppContext) {
     machine.connect("sync.example.com");
     let code = machine.code();
     machine.disconnect();
-    // The field still has the code, so Enter connects to the same account.
+    // The field has the URL of the server without the code, so Enter connects to a new account.
     machine.test.keys("enter");
     machine.engine.answer(&mut machine.test);
-    assert_eq!(machine.code(), code);
-    assert_eq!(server.account_count(), 1);
+    assert!(machine.code().is_some_and(|new| Some(new) != code));
+    assert_eq!(server.account_count(), 2);
     assert!(machine.test.shows("sync-dialog"));
     machine.test.keys("escape");
     assert!(!machine.test.shows("sync-dialog"));
@@ -505,7 +505,7 @@ fn a_canceled_question_changes_nothing(cx: &mut TestAppContext) {
         machine.test.click(action);
         assert_eq!(machine.code(), code, "{action} asks first");
         machine.test.click(&format!("{action}-cancel"));
-        assert!(machine.test.shows("sync-copy"));
+        assert!(machine.test.shows("sync-close"));
     }
     assert_eq!((machine.code(), server.account_count()), (code, 1));
 }
@@ -620,4 +620,35 @@ fn the_menu_button_warns_until_the_user_opens_the_dialog(cx: &mut TestAppContext
     *server.offline.lock() = true;
     machine.sync();
     assert!(machine.test.shows("app-menu-problem"));
+}
+
+#[gpui::test]
+fn the_field_shows_no_sync_code_after_disconnecting(cx: &mut TestAppContext) {
+    let server = Arc::new(FakeServer::default());
+    let mut machine = Machine::new(cx, &server, &["a"]);
+    machine.connect("sync.example.com");
+    let code = machine.code().unwrap();
+    machine.disconnect();
+    machine.test.keys("escape");
+    // A machine that connected with a code typed it into the field.
+    machine.connect(&code.to_string());
+    machine.disconnect();
+    machine.test.keys("secondary-a secondary-c");
+    let copied = machine.test.copied_text();
+    assert_eq!(copied.as_deref(), Some("https://sync.example.com"));
+}
+
+#[gpui::test]
+fn the_question_to_disconnect_offers_the_sync_code(cx: &mut TestAppContext) {
+    let server = Arc::new(FakeServer::default());
+    let mut machine = Machine::new(cx, &server, &["a"]);
+    machine.connect("sync.example.com");
+    let code = machine.code().unwrap().to_string();
+    machine.test.click("sync-disconnect");
+    assert!(machine.test.shows("sync-copy: Copy sync code"));
+    machine.test.click("sync-copy");
+    assert!(machine.test.shows("sync-copy: Copied"));
+    assert_eq!(machine.test.copied_text(), Some(code));
+    machine.test.click("sync-disconnect-confirm");
+    assert_eq!(machine.code(), None);
 }
