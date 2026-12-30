@@ -1,4 +1,4 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::support::{Browser, Pages};
 
@@ -69,5 +69,42 @@ fn the_systems_media_controls_command_the_page() {
         browser.wait_for("the page's handler", |state| {
             state["tabs"][0]["title"] == action
         });
+    }
+}
+
+const VIDEO: &str = r#"<!doctype html><title>video</title>
+<video id=video src="/video-with-sound.webm" loop muted></video>
+<button id=float>Float</button>
+<script>
+    const video = document.getElementById('video');
+    document.getElementById('float').onclick = () => video.requestPictureInPicture();
+    video.onloadeddata = () => document.title = 'loaded';
+    video.onenterpictureinpicture = () => document.title = 'floating';
+    video.onleavepictureinpicture = () => document.title = 'back';
+</script>"#;
+
+/// AppKit frees the window only after it closed, so a crash there comes after the page heard that the window closed.
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_browser_outlives_its_picture_in_picture_windows() {
+    let pages = Pages::serve_with_files(
+        &[("/video.html", VIDEO)],
+        &[(
+            "/video-with-sound.webm",
+            include_bytes!("fixtures/video-with-sound.webm"),
+        )],
+    );
+    let mut browser = Browser::start(&[pages.url("/video.html")]);
+    let title_is = |title: &'static str| move |state: &Value| state["tabs"][0]["title"] == title;
+    browser.wait_for("the video", title_is("loaded"));
+    // The second window opens after the first one is freed.
+    for _ in 0..2 {
+        browser.click_page("#float");
+        browser.wait_for("the window to open", title_is("floating"));
+        browser.eval("document.exitPictureInPicture().then(() => 'closed')");
+        browser.wait_for("the window to close", title_is("back"));
+        for width in [900, 1000] {
+            browser.request(json!({ "op": "resize", "width": width, "height": 700, "steps": 10 }));
+        }
     }
 }

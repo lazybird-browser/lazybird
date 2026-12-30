@@ -1,8 +1,15 @@
 //! On macOS, what the picture-in-picture window, the ghost of a dragged tab and a browser window that stays on top need
 //! of AppKit that GPUI's window options lack.
 
+use std::sync::Once;
+
 use gpui::{Size, Window};
-use objc2::{msg_send, runtime::AnyObject};
+use objc2::{
+    ffi::{class_replaceMethod, method_getTypeEncoding},
+    msg_send,
+    runtime::{AnyClass, AnyObject, Bool, Imp, Sel},
+    sel,
+};
 use objc2_core_foundation::CGSize;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -27,12 +34,47 @@ fn native_window(window: &Window) -> Option<*mut AnyObject> {
     (!native_window.is_null()).then_some(native_window)
 }
 
+extern "C" fn no(_: &AnyObject, _: Sel) -> Bool {
+    Bool::NO
+}
+
+/// GPUI's panel can take the keyboard focus, for example from a click. It would then keep the focus when the user comes
+/// back to Lazybird with a click on its Dock icon, where the browser window should get it.
+///
+/// This changes GPUI's class, which only Lazybird's floating windows use. Giving one panel a class of its own crashes
+/// when the panel closes: AppKit observes the panel, for which the system already replaced the panel's class.
+fn keep_panels_from_taking_focus() {
+    static CHANGED: Once = Once::new();
+    CHANGED.call_once(|| {
+        let Some(panel_class) = AnyClass::get(c"GPUIPanel") else {
+            log::error!("GPUI's panel class is missing, so floating windows can take the focus");
+            return;
+        };
+        let no: extern "C" fn(&AnyObject, Sel) -> Bool = no;
+        for selector in [sel!(canBecomeKeyWindow), sel!(canBecomeMainWindow)] {
+            let Some(method) = panel_class.instance_method(selector) else {
+                continue;
+            };
+            // SAFETY: `no` matches the signature of both selectors, whose types come from the method it replaces.
+            unsafe {
+                class_replaceMethod(
+                    std::ptr::from_ref(panel_class).cast_mut(),
+                    selector,
+                    std::mem::transmute::<extern "C" fn(&AnyObject, Sel) -> Bool, Imp>(no),
+                    method_getTypeEncoding(method),
+                );
+            }
+        }
+    });
+}
+
 /// GPUI's pop-up window is a panel, which AppKit hides while Lazybird is in the background, and which the user cannot
 /// resize. The window also shows no window buttons: Ladybird draws the window's controls over its page.
 pub fn set_up(window: &Window) {
     let Some(native_window) = native_window(window) else {
         return;
     };
+    keep_panels_from_taking_focus();
     // SAFETY: `native_window` is the window's live NSWindow, on the main thread.
     unsafe {
         let _: () = msg_send![native_window, setHidesOnDeactivate: false];
