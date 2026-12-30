@@ -1,6 +1,6 @@
 # Working on Lazybird
 
-Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird engine. Read
+Lazybird is a web browser for macOS and Linux, with a Windows build in the works: a GPUI shell around the Ladybird engine. Read
 [docs/architecture.md](docs/architecture.md) for how it is put together, and
 [docs/building.md](docs/building.md) for the build. This file has the rules and the traps.
 
@@ -8,6 +8,7 @@ Lazybird is a web browser for macOS and Linux: a GPUI shell around the Ladybird 
   interface elsewhere. A macOS build doesn't compile the Linux side: check a change there with a
   Linux build, and the bridge with Ladybird's Linux build. `mise run test:linux` does both in a
   container.
+- A macOS build doesn't compile the Windows side either. The workflow `windows-ladybird.yml` builds and tests it.
 
 ## Commands
 

@@ -1,7 +1,7 @@
-name: Build Ladybird for Windows
+name: Build for Windows
 
-# Builds Ladybird and the bridge for x64 Windows with script/build-ladybird, without the shell, which doesn't build there
-# yet.
+# Builds Ladybird, the bridge and Lazybird for x64 Windows, uploads the folder that script/bundle-windows makes, and tests
+# it. Nothing else runs this yet, since the Windows build is new.
 
 on:
   workflow_dispatch:
@@ -114,7 +114,8 @@ jobs:
         run: |
           df -h
           ccache -sv
-          head -n 80 "$CCACHE_LOGFILE"
+          # ccache caches nothing here yet, and the summary doesn't name the option it can't handle.
+          grep -m 5 -i -B 2 "unsupported\|not supported" "$CCACHE_LOGFILE" || true
           sccache --show-stats
           sccache --stop-server || true
 
@@ -131,3 +132,100 @@ jobs:
         with:
           path: .sccache
           key: sccache-windows-${{ steps.stamp.outputs.value }}
+
+      - name: Install Lazybird's Rust
+        run: |
+          rust_version=$(sed -n 's/^rust = { version = "\([^"]*\)".*/\1/p' "$GITHUB_WORKSPACE/mise.toml")
+          rustup toolchain install "${rust_version:?}" --profile minimal --component clippy
+          {
+            echo "RUSTUP_TOOLCHAIN=$rust_version"
+            # The step above built the bridge.
+            echo "LAZYBIRD_SKIP_BRIDGE_BUILD=1"
+            echo "LIBCLANG_PATH=C:/Program Files/LLVM/bin"
+          } >> "$GITHUB_ENV"
+
+      - name: Put Lazybird together
+        working-directory: .
+        shell: pwsh
+        run: python script/bundle-windows
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lazybird-windows
+          path: target/release/Lazybird/
+          if-no-files-found: error
+          retention-days: 14
+
+      # The folder has to run without the build. So this moves the build's DLLs away while the browser runs.
+      - name: Open a page
+        id: smoke
+        working-directory: .
+        shell: pwsh
+        timeout-minutes: 5
+        run: |
+          $out = "$env:RUNNER_TEMP\smoke"
+          $env:LAZYBIRD_PROFILE_DIR = "$out\profile é"
+          New-Item -ItemType Directory -Force "$env:LAZYBIRD_PROFILE_DIR\config" | Out-Null
+          '{ "firstRunComplete": true }' | Set-Content "$env:LAZYBIRD_PROFILE_DIR\config\Settings.json"
+          $env:RUST_LOG = "info,lazybird=debug"
+          Copy-Item -Recurse target\release\Lazybird "$out\Lazybird"
+          Rename-Item third_party\ladybird\Build\release\bin bin-away
+          try {
+            $browser = Start-Process -PassThru "$out\Lazybird\bin\lazybird.exe" -ArgumentList "https://example.com" `
+              -RedirectStandardOutput "$out\output.log" -RedirectStandardError "$out\error.log"
+            Start-Sleep 30
+            Get-Process | Where-Object { $_.Name -like "ladybird*" -or $_.Name -eq "lazybird" } |
+              Format-Table Name, Id, MainWindowTitle | Out-String | Tee-Object "$out\processes.txt"
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+            [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+            $image.Save("$out\screen.png")
+            $running = -not $browser.HasExited
+            if ($running) { taskkill /T /F /PID $browser.Id | Out-Null } else { "It ended with code $($browser.ExitCode)." }
+          } finally {
+            Rename-Item third_party\ladybird\Build\release\bin-away bin
+          }
+          Get-Content -Tail 80 "$out\error.log"
+          if (-not $running) { exit 1 }
+
+      - name: Upload what the browser showed
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke
+          path: |
+            ${{ runner.temp }}/smoke/*.png
+            ${{ runner.temp }}/smoke/*.log
+            ${{ runner.temp }}/smoke/*.txt
+          retention-days: 14
+
+      # A failure in one kind of test must not hide the results of the next.
+      - name: Lint and test
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        working-directory: .
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_INCREMENTAL: 0
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\third_party\ladybird\Build\release\bin;$env:PATH"
+          $failed = @()
+          cargo clippy --workspace --all-targets -- -D warnings; if ($LASTEXITCODE) { $failed += "clippy" }
+          cargo test -p ladybird_sys --test header; if ($LASTEXITCODE) { $failed += "header" }
+          cargo test -p lazybird --bins; if ($LASTEXITCODE) { $failed += "tests" }
+          if ($failed) { "Failed: $failed"; exit 1 }
+
+      # Some of these tests expect macOS or Linux, so their failures don't fail the build yet.
+      - name: End-to-end tests
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        continue-on-error: true
+        timeout-minutes: 60
+        working-directory: .
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+          CARGO_INCREMENTAL: 0
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\third_party\ladybird\Build\release\bin;$env:PATH"
+          cargo test -p lazybird --test e2e -- --ignored --test-threads=1

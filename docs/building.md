@@ -9,6 +9,8 @@ tools from `mise.toml`.
   your distribution, and GPUI's: on Fedora, `fontconfig-devel wayland-devel libxkbcommon-devel
   libxcb-devel libxkbcommon-x11-devel vulkan-loader`. The bridge also links GIO. Lazybird is tested
   on Fedora 45.
+- **Windows:** you also need Visual Studio's C++ build tools with the Windows SDK, and LLVM, whose `clang-cl` must be on
+  the `PATH`. The Windows build is new, and so far only GitHub's runner has made it.
 
 Then:
 
@@ -34,6 +36,7 @@ update, with `mise run ladybird`.
 | `ladybird`       | Builds Ladybird and the bridge                                      |
 | `bundle`         | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)   |
 | `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux); `--appimage`, `--deb`, `--rpm` and `--tarball` also package it |
+| `bundle:windows` | Makes `target/release/Lazybird`, with Ladybird inside (Windows); `--zip` also packages it |
 | `fmt`            | Formats the Rust and the bridge's C++                               |
 | `lint`           | Checks formatting and runs Clippy                                   |
 | `test`           | Runs the unit tests, the UI tests and the check of the bridge's bindings, which needs libclang (Xcode's, or Fedora's `clang`) |
@@ -82,8 +85,8 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
 - `release.yml` runs when a tag such as `v2026.53.0` is pushed: the year, the week and the number of the release in
   it. The tag must match the version in `Cargo.toml`. It makes a draft release, which you publish by hand. Mark it as a
   pre-release to keep it from the updates.
-- `windows-ladybird.yml` builds Ladybird and the bridge for x64 Windows, without the shell, which doesn't build there
-  yet. It runs only when started by hand.
+- `windows-ladybird.yml` builds Lazybird for x64 Windows, uploads it in the artifact `lazybird-windows`, opens a page
+  with it, and runs the tests. It runs only when started by hand.
 
 ### Updates
 
