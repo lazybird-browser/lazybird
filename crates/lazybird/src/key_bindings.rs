@@ -78,6 +78,18 @@ fn browser_bindings(is_mac: bool) -> Vec<Binding> {
             ("f5", Box::new(Reload)),
             ("ctrl-f5", Box::new(browser::ReloadWithoutCache)),
             ("f11", Box::new(browser::ToggleFullScreen)),
+            // The other browsers have these keys on Windows and Linux.
+            ("f3", Box::new(FindNext)),
+            ("shift-f3", Box::new(FindPrevious)),
+            ("f6", Box::new(FocusLocation)),
+            ("alt-d", Box::new(FocusLocation)),
+            ("f12", Box::new(OpenDevTools)),
+            ("ctrl-h", Box::new(ShowHistory)),
+            ("ctrl-j", Box::new(ShowDownloads)),
+            ("ctrl-u", Box::new(ViewSource)),
+            ("ctrl-f4", Box::new(CloseTab)),
+            ("ctrl-pageup", Box::new(PreviousTab)),
+            ("ctrl-pagedown", Box::new(NextTab)),
         ]);
     } else {
         bindings.push(("ctrl-cmd-f", Box::new(browser::ToggleFullScreen)));
@@ -132,6 +144,8 @@ fn extension_shortcut(keystroke: &str, is_mac: bool) -> Option<String> {
         "." => "Period".to_owned(),
         "left" => "Left".to_owned(),
         "right" => "Right".to_owned(),
+        "pageup" => "PageUp".to_owned(),
+        "pagedown" => "PageDown".to_owned(),
         _ if key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric() => key.to_uppercase(),
         _ if key
             .strip_prefix('f')
@@ -162,6 +176,7 @@ mod tests {
             ("secondary-1", Some("Ctrl+1"), Some("Ctrl+1")),
             ("alt-left", Some("Alt+Left"), Some("Alt+Left")),
             ("f11", Some("F11"), Some("F11")),
+            ("ctrl-pageup", Some("MacCtrl+PageUp"), Some("Ctrl+PageUp")),
             ("ctrl-tab", None, None),
             ("secondary--", None, None),
         ] {

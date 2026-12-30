@@ -59,36 +59,36 @@ Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, 
 
 ## Keyboard shortcuts
 
-| macOS        | Linux                             | Action                               |
-| ------------ | --------------------------------- | ------------------------------------ |
-| ⌘T / ⌘W      | Ctrl+T / Ctrl+W                   | New tab / close tab                  |
-| ⌘N           | Ctrl+N                            | New window                           |
-| ⇧⌘P          | Ctrl+Shift+P                      | New private window                   |
-| ⇧⌘T          | Ctrl+Shift+T                      | Reopen the last closed tab or window |
-| ⌘1 … ⌘8 / ⌘9 | Ctrl+1 … Ctrl+8 / Ctrl+9          | Quick tab switch                     |
-| ⌘L           | Ctrl+L                            | Focus the URL bar                    |
-| ⌘R           | Ctrl+R or F5                      | Reload                               |
-| ⇧⌘R          | Ctrl+Shift+R or Ctrl+F5           | Reload without the cache             |
-| ⌘.           | Ctrl+.                            | Stop loading                         |
-| ⌘[ / ⌘]      | Ctrl+[ / Ctrl+], or Alt+← / Alt+→ | Back / forward                       |
-| ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0          | Zoom in / out / reset                |
-| ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab         | Next / previous tab                  |
-| ⌥⌘S          | Ctrl+Alt+S                        | Expand or collapse the sidebar       |
-| ⇧⌘A          | Ctrl+Shift+A                      | Search the open tabs                 |
-| ⌘D           | Ctrl+D                            | Add/remove bookmark                  |
-| ⇧⌘B          | Ctrl+Shift+B                      | Show or hide the bookmarks bar       |
-| ⌘Y           | Ctrl+Y                            | Show history                         |
-| ⌘,           | Ctrl+,                            | Open settings                        |
-| ⌘K ⌘T        | Ctrl+K Ctrl+T                     | Open theme picker                    |
-| ⌘F           | Ctrl+F                            | Find in page                         |
-| ⌘G / ⇧⌘G     | Ctrl+G / Ctrl+Shift+G             | Next / previous match                |
-| ⌘\\          | Ctrl+\\                           | Open or close a split view           |
-| ⇧⌘J          | Ctrl+Shift+J                      | Show downloads                       |
-| ⇧⌘S          | Ctrl+Shift+S                      | Take a screenshot                    |
-| ⌥⌘R          | Ctrl+Alt+R                        | Open or close reader mode            |
-| ⌃⌘F          | F11                               | Enter or leave full screen           |
-| ⌥⌘U          | Ctrl+Alt+U                        | View page source                     |
-| ⌥⌘I          | Ctrl+Alt+I or Ctrl+Shift+I        | Open developer tools                 |
+| macOS        | Linux                                               | Action                               |
+| ------------ | --------------------------------------------------- | ------------------------------------ |
+| ⌘T / ⌘W      | Ctrl+T / Ctrl+W or Ctrl+F4                          | New tab / close tab                  |
+| ⌘N           | Ctrl+N                                              | New window                           |
+| ⇧⌘P          | Ctrl+Shift+P                                        | New private window                   |
+| ⇧⌘T          | Ctrl+Shift+T                                        | Reopen the last closed tab or window |
+| ⌘1 … ⌘8 / ⌘9 | Ctrl+1 … Ctrl+8 / Ctrl+9                            | Quick tab switch                     |
+| ⌘L           | Ctrl+L, Alt+D or F6                                 | Focus the URL bar                    |
+| ⌘R           | Ctrl+R or F5                                        | Reload                               |
+| ⇧⌘R          | Ctrl+Shift+R or Ctrl+F5                             | Reload without the cache             |
+| ⌘.           | Ctrl+.                                              | Stop loading                         |
+| ⌘[ / ⌘]      | Ctrl+[ / Ctrl+], or Alt+← / Alt+→                   | Back / forward                       |
+| ⌘= / ⌘- / ⌘0 | Ctrl+= / Ctrl+- / Ctrl+0                            | Zoom in / out / reset                |
+| ⌃Tab / ⌃⇧Tab | Ctrl+Tab / Ctrl+Shift+Tab, or Ctrl+PgDn / Ctrl+PgUp | Next / previous tab                  |
+| ⌥⌘S          | Ctrl+Alt+S                                          | Expand or collapse the sidebar       |
+| ⇧⌘A          | Ctrl+Shift+A                                        | Search the open tabs                 |
+| ⌘D           | Ctrl+D                                              | Add/remove bookmark                  |
+| ⇧⌘B          | Ctrl+Shift+B                                        | Show or hide the bookmarks bar       |
+| ⌘Y           | Ctrl+Y or Ctrl+H                                    | Show history                         |
+| ⌘,           | Ctrl+,                                              | Open settings                        |
+| ⌘K ⌘T        | Ctrl+K Ctrl+T                                       | Open theme picker                    |
+| ⌘F           | Ctrl+F                                              | Find in page                         |
+| ⌘G / ⇧⌘G     | Ctrl+G / Ctrl+Shift+G, or F3 / Shift+F3             | Next / previous match                |
+| ⌘\\          | Ctrl+\\                                             | Open or close a split view           |
+| ⇧⌘J          | Ctrl+Shift+J or Ctrl+J                              | Show downloads                       |
+| ⇧⌘S          | Ctrl+Shift+S                                        | Take a screenshot                    |
+| ⌥⌘R          | Ctrl+Alt+R                                          | Open or close reader mode            |
+| ⌃⌘F          | F11                                                 | Enter or leave full screen           |
+| ⌥⌘U          | Ctrl+Alt+U or Ctrl+U                                | View page source                     |
+| ⌥⌘I          | Ctrl+Alt+I, Ctrl+Shift+I or F12                     | Open developer tools                 |
 
 ## Features
 
