@@ -4,3 +4,6 @@ minimumReleaseAgeExclude:
 allowBuilds:
   esbuild: true
   workerd: true
+overrides:
+  # miniflare pins a vulnerable ws. Remove this when it pins 8.23.2 or later.
+  'miniflare>ws': 8.23.4
