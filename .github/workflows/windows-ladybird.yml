@@ -1,7 +1,7 @@
 name: Build Ladybird for Windows
 
-# Builds Ladybird by itself for x64 Windows, without the bridge or the shell, to see whether a standard runner can and
-# whether the result runs. Uploads it in the artifact `ladybird-windows`, which runs from wherever it is unpacked.
+# Builds Ladybird and the bridge for x64 Windows with script/build-ladybird, without the shell, which doesn't build there
+# yet.
 
 on:
   workflow_dispatch:
@@ -24,6 +24,7 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: "%compiler% -v"
+      CCACHE_LOGFILE: ${{ github.workspace }}/ccache.log
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
       SCCACHE_CACHE_SIZE: 2G
       SCCACHE_IDLE_TIMEOUT: "0"
@@ -79,79 +80,54 @@ jobs:
           key: vcpkg-windows-${{ hashFiles('third_party/ladybird/vcpkg.json', 'third_party/ladybird/Meta/CMake/vcpkg/**') }}
           restore-keys: vcpkg-windows-
 
-      # The time limits of this step and the next leave enough of the job's six hours to save the caches, so that
-      # another run can continue from them.
+      # The time limit leaves enough of the job's six hours to save the caches, so that another run can continue from
+      # them.
       #
       # This runs in PowerShell because Git Bash has a `link` of its own, which CMake could take for the linker.
-      #
-      # `ladybird.py vcpkg` takes a submodule for a Git worktree, and puts vcpkg in the wrong directory. So this calls the
-      # function behind it, with the directory where CMake looks.
-      - name: Build the dependencies and configure
-        id: configure
-        timeout-minutes: 140
+      - name: Build Ladybird and the bridge
+        id: build
+        timeout-minutes: 320
         shell: pwsh
         run: |
-          python -c "import sys, pathlib; sys.path.insert(0, 'Meta'); from Utils.build_vcpkg import build_vcpkg; build_vcpkg(pathlib.Path('Build/vcpkg-release').resolve())"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Without the baseline, Ladybird is compiled for the runner's own CPU, and may not run on another.
-          cmake --preset Release -B Build/release -DLADYBIRD_BASELINE_CPU_TARGET=ON
+          ccache -z
+          python ../../script/build-ladybird --portable
 
       # A cache under the exact key is never saved again, so an incomplete one gets a key of its own.
       - name: Save vcpkg's binary cache
-        if: ${{ !cancelled() && steps.configure.outcome != 'skipped' && steps.vcpkg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' && steps.vcpkg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
-          key: ${{ steps.configure.outcome == 'success' && steps.vcpkg.outputs.cache-primary-key || format('vcpkg-windows-partial-{0}', steps.stamp.outputs.value) }}
+          key: ${{ steps.build.outcome == 'success' && steps.vcpkg.outputs.cache-primary-key || format('vcpkg-windows-partial-{0}', steps.stamp.outputs.value) }}
 
       - name: Upload vcpkg's logs
-        if: ${{ failure() && steps.configure.outcome == 'failure' }}
+        if: ${{ failure() && steps.build.outcome == 'failure' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vcpkg-logs
           path: third_party/ladybird/Build/vcpkg-release/buildtrees/*/*.log
+          if-no-files-found: ignore
           retention-days: 7
 
-      # `ladybird` brings the helper processes. The install below also takes WebDriver.
-      - name: Build Ladybird
-        id: ladybird
-        timeout-minutes: 180
-        run: |
-          ccache -z
-          cmake --build Build/release --target ladybird WebDriver
-
       - name: Show the disk and the compiler caches
-        if: ${{ !cancelled() && steps.ladybird.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         run: |
           df -h
-          ccache -s
+          ccache -sv
+          head -n 80 "$CCACHE_LOGFILE"
           sccache --show-stats
           sccache --stop-server || true
 
       - name: Save ccache
-        if: ${{ !cancelled() && steps.ladybird.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-windows-${{ steps.stamp.outputs.value }}
 
       - name: Save sccache
-        if: ${{ !cancelled() && steps.ladybird.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sccache
           key: sccache-windows-${{ steps.stamp.outputs.value }}
-
-      # The component that Ladybird's own packages are made of: the browser, its helpers and DLLs, the Visual C++
-      # runtime and the resources.
-      - name: Put Ladybird together
-        run: |
-          cmake --install Build/release --component ladybird_Runtime --prefix "$GITHUB_WORKSPACE/dist"
-          du -sh "$GITHUB_WORKSPACE/dist"
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ladybird-windows
-          path: dist/
-          if-no-files-found: error
-          retention-days: 14
