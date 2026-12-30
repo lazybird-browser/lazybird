@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+
+"""
+Puts Lazybird together for Windows: the release build of Lazybird, with Ladybird's helper processes, libraries and
+resources from the Ladybird build, in one folder that runs wherever it is copied.
+
+Usage: python script/bundle-windows [--output DIR] [--zip] [--nightly]
+
+The folder is DIR/Lazybird (target/release/Lazybird by default), laid out as the Ladybird build is: the executables and
+the DLLs in bin, and the resources in share/Lagom. The Visual C++ runtime is in it too, since Windows doesn't come with
+it. --zip also makes DIR/Lazybird.zip of the folder.
+
+--nightly makes a build that tells the user when it is old.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from pathlib import Path
+
+LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
+LADYBIRD_BUILD = Path(os.environ.get("LAZYBIRD_LADYBIRD_BUILD_DIR", LAZYBIRD_ROOT / "third_party/ladybird/Build/release"))
+PROGRAM_FILES_X86 = Path(os.environ.get("ProgramFiles(x86)", "C:/Program Files (x86)"))
+
+# Ladybird's own UI and its Hub, whose place the engine in Lazybird's process takes.
+LEFT_OUT_EXECUTABLES = {"ladybird.exe", "ladybird-hub.exe"}
+
+# GPUI's build puts its own manifest in the executable, so this is merged in after the link. Ladybird passes paths to
+# Windows as UTF-8, which Windows takes only from a process with this code page.
+UTF8_MANIFEST = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>
+"""
+
+
+def output(*command):
+    return subprocess.check_output([str(part) for part in command], text=True, errors="replace")
+
+
+def run(*command, **kwargs):
+    subprocess.check_call([str(part) for part in command], **kwargs)
+
+
+def find_in_visual_studio(pattern):
+    """The newest files in Visual Studio that match the pattern."""
+    vswhere = PROGRAM_FILES_X86 / "Microsoft Visual Studio/Installer/vswhere.exe"
+    root = output(vswhere, "-latest", "-products", "*", "-property", "installationPath").strip()
+    found = sorted(Path(root).glob(pattern))
+    if not found:
+        sys.exit(f"Visual Studio in {root} has no {pattern}.")
+    return [path for path in found if path.parent == found[-1].parent]
+
+
+def manifest_tool():
+    found = sorted((PROGRAM_FILES_X86 / "Windows Kits/10/bin").glob("10.*/x64/mt.exe"))
+    if not found:
+        sys.exit("The Windows SDK, which has mt.exe, is not installed.")
+    return found[-1]
+
+
+def imported_dlls(dumpbin, binary):
+    """The DLLs that Windows loads with the binary, or when the binary first calls them."""
+    listing = output(dumpbin, "/nologo", "/dependents", binary)
+    return re.findall(r"^\s+(\S+\.dll)\s*$", listing, re.MULTILINE | re.IGNORECASE)
+
+
+def copy_dlls(bundle_bin):
+    """Copies the DLLs that the binaries in the folder need, and those that these need."""
+    [dumpbin] = find_in_visual_studio("VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe")
+    # The build's own DLLs go first. The runtime comes from Visual Studio, not from this machine's System32, which other
+    # machines may not have it in.
+    sources = {path.name.lower(): path for path in find_in_visual_studio("VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT/*.dll")}
+    sources.update((path.name.lower(), path) for path in (LADYBIRD_BUILD / "bin").glob("*.dll"))
+    system = Path(os.environ["SystemRoot"]) / "System32"
+
+    pending = list(bundle_bin.iterdir())
+    done = {path.name.lower() for path in pending}
+    while pending:
+        binary = pending.pop()
+        for name in imported_dlls(dumpbin, binary):
+            if name.lower() in done:
+                continue
+            done.add(name.lower())
+            if name.lower() in sources:
+                pending.append(Path(shutil.copy2(sources[name.lower()], bundle_bin)))
+            # Windows resolves these names itself; no such files need to exist.
+            elif not name.lower().startswith(("api-ms-", "ext-ms-")) and not (system / name).exists():
+                sys.exit(f"{binary.name} needs {name}, which neither the build nor Windows has.")
+
+
+def build_environment(nightly):
+    environment = dict(os.environ)
+    if nightly:
+        environment["LAZYBIRD_NIGHTLY_BUILT_AT"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    environment["LAZYBIRD_COMMIT"] = output("git", "-C", LAZYBIRD_ROOT, "rev-parse", "HEAD").strip()
+    return environment
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
+    parser.add_argument("--zip", action="store_true", help="also make Lazybird.zip")
+    parser.add_argument("--nightly", action="store_true", help="tell the user when the build is old")
+    args = parser.parse_args()
+
+    if sys.platform != "win32":
+        sys.exit("This makes the Windows build; use script/bundle-macos or script/bundle-linux here.")
+    helpers = [path for path in (LADYBIRD_BUILD / "bin").glob("ladybird-*.exe") if path.name not in LEFT_OUT_EXECUTABLES]
+    bridge = LADYBIRD_BUILD / "bin/lazybird_bridge.dll"
+    if not bridge.exists() or not any(helper.name == "ladybird-render.exe" for helper in helpers):
+        sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
+
+    print("Building Lazybird...")
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment(args.nightly))
+
+    bundle = args.output / "Lazybird"
+    print(f"Putting {bundle} together...")
+    if bundle.exists():
+        shutil.rmtree(bundle)
+    bundle_bin = bundle / "bin"
+    bundle_bin.mkdir(parents=True)
+
+    # Lazybird looks for the helper processes next to its executable, and Ladybird for its resources in ../share/Lagom
+    # from there.
+    executable = bundle_bin / "lazybird.exe"
+    for binary in [LAZYBIRD_ROOT / "target/release/lazybird.exe", bridge, *helpers]:
+        shutil.copy2(binary, bundle_bin)
+    copy_dlls(bundle_bin)
+    shutil.copytree(LADYBIRD_BUILD / "share/Lagom", bundle / "share/Lagom")
+    shutil.copy2(LAZYBIRD_ROOT / "LICENSE.md", bundle)
+
+    with tempfile.TemporaryDirectory() as directory:
+        manifest = Path(directory) / "utf8.manifest"
+        manifest.write_text(UTF8_MANIFEST, encoding="utf-8")
+        resource = f"{executable};#1"
+        run(
+            manifest_tool(), "-nologo", f"-inputresource:{resource}", "-manifest", manifest, f"-outputresource:{resource}"
+        )
+
+    size = sum(path.stat().st_size for path in bundle.rglob("*") if path.is_file())
+    print(f"Made {bundle} ({size // 1_000_000} MB). Run it with: {executable}")
+    if args.zip:
+        archive = shutil.make_archive(str(args.output / "Lazybird"), "zip", args.output, "Lazybird")
+        print(f"Made {archive} ({Path(archive).stat().st_size // 1_000_000} MB).")
+
+
+if __name__ == "__main__":
+    main()
