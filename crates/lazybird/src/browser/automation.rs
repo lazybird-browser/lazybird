@@ -42,6 +42,8 @@
 //!   without an answer when it gets neither.
 //! - `{"op": "site_settings"}` opens the site settings panel of the active tab, as its button does. With
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
+//! - `{"op": "media_command", "command": "pause"}` gives the browser a command of the system's media controls, as their
+//!   buttons and the media keys do, on macOS only. The other commands are `play`, `toggle`, `next` and `previous`.
 //! - `{"op": "edit_top_site", "index": 0}` opens the fields of the site on the new tab page, as its pencil does. `state`
 //!   lists the sites that the page has under `top_sites`, each with its `title`, its `url` and whether it `has_favicon`.
 //! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
@@ -407,6 +409,11 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 }
                 Ok(Value::Null)
             }
+            "media_command" => request["command"]
+                .as_str()
+                .ok_or_else(|| "the command is missing".to_owned())
+                .and_then(send_media_command)
+                .map(|()| Value::Null),
             "edit_top_site" => {
                 let index = request["index"].as_u64().ok_or("the index is missing")?;
                 browser.edit_top_site(index as usize, window, cx);
@@ -1269,6 +1276,57 @@ fn now_playing() -> Value {
 #[cfg(not(target_os = "macos"))]
 fn now_playing() -> Value {
     Value::Null
+}
+
+#[cfg(target_os = "macos")]
+fn send_media_command(command: &str) -> Result<(), String> {
+    use objc2::{
+        msg_send,
+        rc::Retained,
+        runtime::{AnyClass, AnyObject},
+        sel,
+    };
+
+    let center_class = AnyClass::get(c"MPRemoteCommandCenter").ok_or("MediaPlayer is missing")?;
+    // SAFETY: These are the documented messages of MPRemoteCommandCenter, on the main thread. The two private ones are
+    // checked for first. They take and return what their type encodings say, and a `new` method returns an object that
+    // the caller owns.
+    unsafe {
+        let center: Retained<AnyObject> = msg_send![center_class, sharedCommandCenter];
+        let command: Retained<AnyObject> = match command {
+            "play" => msg_send![&center, playCommand],
+            "pause" => msg_send![&center, pauseCommand],
+            "toggle" => msg_send![&center, togglePlayPauseCommand],
+            "next" => msg_send![&center, nextTrackCommand],
+            "previous" => msg_send![&center, previousTrackCommand],
+            _ => return Err(format!("no media command is named {command}")),
+        };
+        // MediaPlayer gives a disabled command to no one, but this private way in may not check.
+        let enabled: bool = msg_send![&command, isEnabled];
+        if !enabled {
+            return Err("the media command is disabled".to_owned());
+        }
+        // A real media key goes to the app that the system chose, which may be another one. MediaPlayer has no public
+        // way to give a command to this app alone.
+        for selector in [
+            sel!(newCommandEvent),
+            sel!(invokeCommandWithEvent:completion:),
+        ] {
+            let responds: bool = msg_send![&command, respondsToSelector: selector];
+            if !responds {
+                return Err(format!("MediaPlayer no longer has {selector}"));
+            }
+        }
+        let event: Retained<AnyObject> = msg_send![&command, newCommandEvent];
+        let completion = block2::RcBlock::new(|_status: *mut AnyObject| {});
+        let _: () = msg_send![&command, invokeCommandWithEvent: &*event, completion: &*completion];
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn send_media_command(_command: &str) -> Result<(), String> {
+    Err("media commands work on macOS only".to_owned())
 }
 
 #[cfg(test)]

@@ -301,7 +301,14 @@ void Engine::location_use_may_have_changed()
 
 OwnPtr<WebView::MediaSessionPlatformBackend> Engine::create_media_session_platform_backend()
 {
-    return create_media_controls_backend();
+    auto backend = create_media_controls_backend();
+    // Ladybird leaves the backend's commands to the application. Without this, the media keys do nothing.
+    if (backend) {
+        backend->on_action = [this](auto action, auto seek_offset, auto seek_time, auto fast_seek) {
+            media_session_coordinator().handle_action(action, seek_offset, seek_time, fast_seek);
+        };
+    }
+    return backend;
 }
 
 void Engine::focus_page_from_notification(WebView::WebContentPage& page)

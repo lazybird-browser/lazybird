@@ -1,3 +1,5 @@
+use serde_json::json;
+
 use crate::support::{Browser, Pages};
 
 /// A quiet tone of six seconds, made in the page, with the metadata of a media session. Ladybird shows only media that
@@ -36,4 +38,36 @@ fn playing_media_shows_in_the_systems_media_controls() {
     browser.wait_for("Now Playing to show the pause", |state| {
         state["now_playing"]["playing"] == false
     });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_systems_media_controls_command_the_page() {
+    let pages = Pages::serve(&[("/song.html", SONG)]);
+    let mut browser = Browser::start(&[pages.url("/song.html")]);
+    browser.wait_for("the page", |state| state["tabs"][0]["title"] == "song");
+    browser.eval(
+        "for (const action of ['nexttrack', 'previoustrack'])
+            navigator.mediaSession.setActionHandler(action, () => document.title = action);",
+    );
+    browser.click_page("#play");
+    browser.wait_for("the song in Now Playing", |state| {
+        state["now_playing"]["title"] == "Lazybird Song" && state["now_playing"]["playing"] == true
+    });
+
+    let paused = "JSON.stringify(document.getElementById('audio').paused)";
+    for (command, is_paused) in [("pause", true), ("play", false), ("toggle", true)] {
+        browser.request(json!({ "op": "media_command", "command": command }));
+        browser.wait_for_eval(paused, json!(is_paused));
+        // What a toggle does depends on the state that the controls show.
+        browser.wait_for("Now Playing to follow the page", |state| {
+            state["now_playing"]["playing"] == !is_paused
+        });
+    }
+    for (command, action) in [("next", "nexttrack"), ("previous", "previoustrack")] {
+        browser.request(json!({ "op": "media_command", "command": command }));
+        browser.wait_for("the page's handler", |state| {
+            state["tabs"][0]["title"] == action
+        });
+    }
 }
