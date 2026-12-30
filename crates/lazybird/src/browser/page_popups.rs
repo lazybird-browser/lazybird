@@ -19,6 +19,7 @@ use super::{Browser, bookmarks_bar::FolderMenu, extension_menus::ExtensionItems}
 use crate::{
     engine::{SelectDropdown, SelectItem, TabId},
     native_menu::{MenuItem, NativeMenu},
+    profile::downloads_directory,
     theme::Theme,
 };
 
@@ -800,7 +801,7 @@ impl Browser {
             .parent()
             .filter(|_| suggested_path.is_absolute())
             .map(Path::to_path_buf)
-            .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Downloads")))
+            .or_else(downloads_directory)
             .unwrap_or_else(|| PathBuf::from("/"));
         let name = suggested_path
             .file_name()

@@ -111,7 +111,7 @@ Lazybird adds some features Ladybird doesn't have:
 ## The profile
 
 The profile is in `~/Library/Application Support/Lazybird/Profile` on macOS and in
-`$XDG_DATA_HOME/Lazybird/Profile` on Linux. Ladybird keeps its settings, cookies, history,
+`$XDG_DATA_HOME/Lazybird/Profile` on Linux and in `%LOCALAPPDATA%\Lazybird\Profile` on Windows. Ladybird keeps its settings, cookies, history,
 bookmarks (`config/Bookmarks.json`) and extensions there. Lazybird's own files are named `lazybird-*`:
 
 | File                             | What it holds                                   |
@@ -137,6 +137,8 @@ Private windows leave nothing in the profile.
   pointer-constraints and relative-pointer protocols, or an X11 pointer grab.
 - On Linux, the system colors are the defaults, swipes between pages don't exist, and hidden and
   image cursors show as the arrow.
+- Windows has the gaps of Linux, as pages are copies of their frames there too. It also has no notifications, media
+  controls, links to other apps or updates yet. The browser draws the window's buttons itself (`window_controls.rs`).
 - The file picker is the system's, as GPUI opens it, and waits on GPUI for three things. It offers
   every file, whatever the page's `accept` or an extension's installation asks for
   ([GPUI discussion #939](https://github.com/zed-industries/gpui/discussions/939)). It stays open

@@ -40,6 +40,7 @@ tar.workspace = true
 ureq.workspace = true
 
 [build-dependencies]
+embed-resource.workspace = true
 png.workspace = true
 
 [dev-dependencies]
@@ -57,3 +58,8 @@ objc2-core-foundation.workspace = true
 objc2-core-graphics.workspace = true
 
 objc2-quartz-core.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows.workspace = true
+windows-sys.workspace = true
+windows-version.workspace = true

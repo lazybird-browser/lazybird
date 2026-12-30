@@ -521,6 +521,12 @@ fn replace_appimage(
     result
 }
 
+/// Only a Linux build replaces an AppImage.
+#[cfg(not(unix))]
+fn set_executable(_: &Path) -> Result<()> {
+    Ok(())
+}
+
 #[cfg(unix)]
 fn set_executable(path: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt as _;
@@ -721,12 +727,15 @@ pub mod tests {
         assert_eq!(appimage_of(mount.join("bin/lazybird"), Path::new("")), None);
 
         // The AppRun of an AppImage is a link, and so can the mount point be.
-        let link = directory.path().join("link");
-        std::os::unix::fs::symlink(&mount, &link).unwrap();
-        assert_eq!(
-            appimage_of(mount.join("bin/lazybird"), &link),
-            Some(appimage.clone())
-        );
+        #[cfg(unix)]
+        {
+            let link = directory.path().join("link");
+            std::os::unix::fs::symlink(&mount, &link).unwrap();
+            assert_eq!(
+                appimage_of(mount.join("bin/lazybird"), &link),
+                Some(appimage.clone())
+            );
+        }
     }
 
     /// A test key, as `minisign -G -W` makes, and its signatures of the AppImage `new`, as `minisign -S -t <name>` makes.

@@ -9,6 +9,8 @@
 
 mod accessibility;
 mod bookmarks;
+// The tests crash the pages with a signal.
+#[cfg(unix)]
 mod crash;
 mod devtools;
 mod downloads;

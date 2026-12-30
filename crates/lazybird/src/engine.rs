@@ -1309,13 +1309,16 @@ pub unsafe fn show_definition(ns_view: *mut c_void, lookup: &DictionaryLookup, x
     unsafe { sys::lb_show_definition(ns_view, &bridge_lookup, x, y) };
 }
 
-/// In an app bundle, Ladybird's helper processes are next to the executable, and its resources are in the bundle's
-/// `Resources`. Otherwise they are in the Ladybird build that the bridge was built with.
+/// In a bundle, Ladybird's helper processes are next to the executable, and Ladybird finds its resources from there. Otherwise they are in the Ladybird build that the bridge was built with.
 fn ladybird_app_directory() -> PathBuf {
     std::env::current_exe()
         .ok()
         .and_then(|executable| executable.parent().map(Path::to_path_buf))
-        .filter(|directory| directory.join("ladybird-render").exists())
+        .filter(|directory| {
+            directory
+                .join(format!("ladybird-render{}", std::env::consts::EXE_SUFFIX))
+                .exists()
+        })
         .unwrap_or_else(|| PathBuf::from(sys::LADYBIRD_APP_DIRECTORY))
 }
 

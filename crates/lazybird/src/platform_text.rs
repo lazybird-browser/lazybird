@@ -14,5 +14,6 @@ pub const SECONDARY_ALT_KEYS: &str = std::cfg_select! {
 
 pub const SHOW_IN_FILE_MANAGER: &str = std::cfg_select! {
     target_os = "macos" => "Show in Finder",
+    windows => "Show in File Explorer",
     _ => "Show in Folder",
 };

@@ -849,8 +849,8 @@ fn open(
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: None,
         focus: false,
-        // A pop-up floats above every window and on every space. Elsewhere it would be a window that the window manager
-        // neither decorates nor moves, so there it is a normal window.
+        // A pop-up floats above every window and on every space. On Linux it would be a window that the window manager
+        // neither decorates nor moves, and on Windows one that the user cannot resize. So there it is a normal window.
         kind: if cfg!(target_os = "macos") {
             WindowKind::PopUp
         } else {

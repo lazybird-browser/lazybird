@@ -1,9 +1,13 @@
 use std::{
     ffi::OsString,
-    fs::{self, DirBuilder, OpenOptions, Permissions},
+    fs::{self, DirBuilder, OpenOptions},
     io::{self, ErrorKind, Write as _},
-    os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _},
     path::{Path, PathBuf},
+};
+#[cfg(unix)]
+use std::{
+    fs::Permissions,
+    os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _, PermissionsExt as _},
 };
 
 use anyhow::{Context as _, Result};
@@ -14,20 +18,32 @@ pub fn profile_directory() -> Result<PathBuf> {
     if let Some(directory) = std::env::var_os("LAZYBIRD_PROFILE_DIR") {
         return Ok(PathBuf::from(directory));
     }
-    Ok(application_data_directory()?.join("Lazybird/Profile"))
+    Ok(application_data_directory()?
+        .join("Lazybird")
+        .join("Profile"))
 }
 
-/// Only the user can open the directory. A directory that exists keeps its mode.
+/// Only the user can open the directory. A directory that exists keeps its mode. On Windows, the user's own folder
+/// already keeps other users out.
 pub fn create_profile_directory(directory: &Path) -> io::Result<()> {
-    DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)
+    let mut builder = DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    builder.mode(0o700);
+    builder.create(directory)
 }
 
 /// The system's directory for the data of applications.
+#[cfg(windows)]
 fn application_data_directory() -> Result<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?);
+    let directory = std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?;
+    Ok(PathBuf::from(directory))
+}
+
+/// The system's directory for the data of applications.
+#[cfg(not(windows))]
+fn application_data_directory() -> Result<PathBuf> {
+    let home = std::env::home_dir().context("The home directory is unknown")?;
     Ok(std::cfg_select! {
         target_os = "macos" => home.join("Library/Application Support"),
         _ => std::env::var_os("XDG_DATA_HOME")
@@ -35,6 +51,17 @@ fn application_data_directory() -> Result<PathBuf> {
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/share")),
     })
+}
+
+/// Where a file goes that the user saves, unless they choose another place.
+pub fn downloads_directory() -> Option<PathBuf> {
+    // Ladybird finds the folder the same way.
+    if cfg!(not(windows))
+        && let Some(directory) = std::env::var_os("XDG_DOWNLOAD_DIR").filter(|it| !it.is_empty())
+    {
+        return Some(PathBuf::from(directory));
+    }
+    std::env::home_dir().map(|home| home.join("Downloads"))
 }
 
 /// Returns `None` when the file does not exist or cannot be read. A file that cannot be read moves aside, so that the
@@ -77,13 +104,13 @@ pub fn replace_file(path: &Path, contents: &[u8]) -> io::Result<()> {
     // Renaming onto a symbolic link would replace the link, not the file that the user keeps elsewhere.
     let path = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
     let partial = with_suffix(&path, ".partial");
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&partial)?;
+    let mut options = OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    options.mode(0o600);
+    let mut file = options.open(&partial)?;
     // A partial file that a crash left keeps the mode it has.
+    #[cfg(unix)]
     file.set_permissions(Permissions::from_mode(0o600))?;
     file.write_all(contents)?;
     // Without this, a power failure after the rename can leave an empty file.
@@ -122,10 +149,12 @@ mod tests {
         assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 1);
     }
 
+    #[cfg(unix)]
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().permissions().mode() & 0o777
     }
 
+    #[cfg(unix)]
     #[test]
     fn only_the_user_can_read_the_profile() {
         let directory = tempfile::tempdir().unwrap();
@@ -155,6 +184,7 @@ mod tests {
         assert_eq!(load_json::<Vec<String>>(&path), Some(vec!["old".into()]));
     }
 
+    #[cfg(unix)]
     #[test]
     fn a_save_through_a_symbolic_link_keeps_the_link() {
         let directory = tempfile::tempdir().unwrap();

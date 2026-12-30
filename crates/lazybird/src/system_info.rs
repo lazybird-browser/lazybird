@@ -3,7 +3,7 @@
 use gpui::{App, Window};
 
 pub fn system_info(window: &Window, cx: &App) -> String {
-    // `script/bundle-macos` and `script/bundle-linux` set the commit, which tells a nightly from the release of the
+    // The scripts that make the bundles set the commit, which tells a nightly from the release of the
     // same version.
     let build = option_env!("LAZYBIRD_COMMIT").map_or("local build", short_commit);
     let mut parts = vec![
@@ -51,7 +51,14 @@ pub fn computer_name() -> Option<String> {
     name.filter(|name| !name.trim().is_empty())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+pub fn computer_name() -> Option<String> {
+    std::env::var("COMPUTERNAME")
+        .ok()
+        .filter(|name| !name.is_empty())
+}
+
+#[cfg(target_os = "linux")]
 pub fn computer_name() -> Option<String> {
     let pretty_name = std::fs::read_to_string("/etc/machine-info")
         .ok()
@@ -95,7 +102,20 @@ fn operating_system() -> String {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(windows)]
+fn operating_system() -> String {
+    /// Windows 11 still calls itself version 10.
+    const FIRST_BUILD_OF_WINDOWS_11: u32 = 22000;
+    let build = windows_version::OsVersion::current().build;
+    let name = if build >= FIRST_BUILD_OF_WINDOWS_11 {
+        11
+    } else {
+        10
+    };
+    format!("Windows {name} (build {build})")
+}
+
+#[cfg(target_os = "linux")]
 fn operating_system() -> String {
     ["/etc/os-release", "/usr/lib/os-release"]
         .iter()
@@ -104,7 +124,7 @@ fn operating_system() -> String {
         .unwrap_or_else(|| "Linux".to_owned())
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 fn value_of(name: &str, assignments: &str) -> Option<String> {
     let value = assignments
         .lines()
@@ -113,7 +133,7 @@ fn value_of(name: &str, assignments: &str) -> Option<String> {
     (!value.is_empty()).then(|| value.to_owned())
 }
 
-#[cfg(all(test, not(target_os = "macos")))]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::value_of;
 

@@ -1,5 +1,5 @@
 [graph]
-targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+targets = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 # As the action of dependencies.yml runs it.
 all-features = true
 

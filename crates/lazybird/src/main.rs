@@ -1,3 +1,6 @@
+// A release build opens no console window. Its log still goes to a file that its output is redirected to.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod bookmarks;
 mod browser;
 mod downloads;
@@ -24,7 +27,7 @@ mod zed_themes;
 
 // The native page view, its synchronized resizes, the About panel, the menus at the pointer, the definition popover, the
 // picture-in-picture window's settings and Sparkle's updates use AppKit. Elsewhere, pages show copies of their frames,
-// and modules with the same interface stand in.
+// and modules with the same interface stand in. Windows has its own settings of the picture-in-picture window.
 std::cfg_select! {
     target_os = "macos" => {
         mod about_panel;
@@ -40,7 +43,8 @@ std::cfg_select! {
         mod about_panel;
         #[path = "definition_popover_unavailable.rs"]
         mod definition_popover;
-        #[path = "floating_window_unavailable.rs"]
+        #[cfg_attr(windows, path = "floating_window_windows.rs")]
+        #[cfg_attr(not(windows), path = "floating_window_unavailable.rs")]
         mod floating_window;
         #[path = "native_menu_unavailable.rs"]
         mod native_menu;

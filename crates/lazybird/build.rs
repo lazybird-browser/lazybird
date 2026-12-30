@@ -14,6 +14,9 @@ fn main() {
         println!("cargo:rustc-link-arg-bins=-Wl,-rpath,{library_dir}");
     }
 
+    if target_os == "windows" {
+        add_windows_resources();
+    }
     if target_os != "macos" {
         return;
     }
@@ -31,6 +34,21 @@ fn main() {
     println!("cargo:rerun-if-changed={}", icon.display());
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").unwrap());
     render_app_icon(&icon, &out_dir.join("lazybird.icns"));
+}
+
+/// The icon and the version that Windows shows for the executable.
+fn add_windows_resources() {
+    println!("cargo:rerun-if-changed=lazybird.rc");
+    println!("cargo:rerun-if-changed=../../icons/lazybird.ico");
+    let part = |name: &str| std::env::var(format!("CARGO_PKG_VERSION_{name}")).unwrap();
+    let (major, minor, patch) = (part("MAJOR"), part("MINOR"), part("PATCH"));
+    let macros = [
+        format!("LAZYBIRD_VERSION_NUMBERS={major},{minor},{patch},0"),
+        format!("LAZYBIRD_VERSION=\"{major}.{minor}.{patch}\""),
+    ];
+    embed_resource::compile("lazybird.rc", macros)
+        .manifest_required()
+        .unwrap();
 }
 
 /// An app outside a bundle has no asset catalog for macOS to render the icon from, and `actool`'s `.icns` stops at

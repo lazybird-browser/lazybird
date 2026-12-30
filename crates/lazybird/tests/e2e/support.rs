@@ -1,8 +1,9 @@
+#[cfg(unix)]
+use std::os::unix::net::UnixStream;
 use std::{
     collections::HashMap,
     io::{BufRead as _, BufReader, Read as _, Write as _},
     net::TcpListener,
-    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
@@ -10,8 +11,13 @@ use std::{
 };
 
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::UnixStream;
 
 pub const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// The variable that names the user's home directory.
+const HOME_VARIABLE: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
 
 /// The user name and password that the pages under `/private/` take.
 pub const PRIVATE_USER: (&str, &str) = ("alice", "secret");
@@ -307,9 +313,14 @@ impl Browser {
         }
         // On macOS, the path of a Unix socket has at most 104 bytes. The path of the temporary directory can be too
         // long. So the socket goes in `/tmp`.
+        let sockets = if cfg!(windows) {
+            std::env::temp_dir()
+        } else {
+            PathBuf::from("/tmp")
+        };
         let socket_directory = tempfile::Builder::new()
             .prefix("lb")
-            .tempdir_in("/tmp")
+            .tempdir_in(sockets)
             .expect("a directory for the socket");
         let socket = socket_directory.path().join("a.sock");
         let home = directory.path().join("home");
@@ -323,7 +334,7 @@ impl Browser {
             .args(urls)
             .env("LAZYBIRD_AUTOMATION_SOCKET", &socket)
             .env("LAZYBIRD_PROFILE_DIR", &profile)
-            .env("HOME", &home)
+            .env(HOME_VARIABLE, &home)
             .env("LAZYBIRD_COPY_FRAMES", copy_frames)
             .env("LAZYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
             .env("RUST_LOG", "info")
@@ -475,7 +486,7 @@ impl Browser {
         let mut other = Command::new(env!("CARGO_BIN_EXE_lazybird"))
             .arg(url)
             .env("LAZYBIRD_PROFILE_DIR", profile)
-            .env("HOME", self.home())
+            .env(HOME_VARIABLE, self.home())
             .env("LAZYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -492,6 +503,7 @@ impl Browser {
         }
     }
 
+    #[cfg(unix)]
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
@@ -718,15 +730,32 @@ pub fn profile_that_restores_sessions() -> tempfile::TempDir {
     profile
 }
 
-impl Drop for Browser {
-    fn drop(&mut self) {
-        // SIGTERM lets the engine stop its helper processes. `Child::kill` sends SIGKILL. So it comes only after a
-        // timeout.
+impl Browser {
+    /// SIGTERM lets the engine stop its helper processes. `Child::kill` sends SIGKILL. So it comes only after a timeout.
+    #[cfg(unix)]
+    fn ask_to_end(&self) {
         unsafe extern "C" {
             fn kill(pid: i32, signal: i32) -> i32;
         }
         // SAFETY: This test started the process and did not reap it yet. So the PID still belongs to the browser.
         unsafe { kill(self.child.id() as i32, 15) };
+    }
+
+    /// Windows has no such signal, so this ends the helper processes too.
+    #[cfg(windows)]
+    fn ask_to_end(&self) {
+        Command::new("taskkill")
+            .args(["/T", "/F", "/PID", &self.child.id().to_string()])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .ok();
+    }
+}
+
+impl Drop for Browser {
+    fn drop(&mut self) {
+        self.ask_to_end();
         let started = Instant::now();
         while started.elapsed() < Duration::from_secs(5) {
             if matches!(self.child.try_wait(), Ok(Some(_))) {

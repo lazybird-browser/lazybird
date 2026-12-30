@@ -16,7 +16,7 @@ use crate::{
         TabId, TabSettings, WelcomeSettings, WindowChange, WindowId,
     },
     picture_in_picture::PictureInPicture,
-    profile::profile_directory,
+    profile::{downloads_directory, profile_directory},
     session::{Session, SessionTab, SessionWindow},
     sync::SyncClient,
     theme::ThemeRegistry,
@@ -1319,12 +1319,4 @@ fn web_custom_data_of(item: &ClipboardItem) -> Option<Vec<u8>> {
             .map(|metadata| metadata.web_custom_data),
         _ => None,
     })
-}
-
-/// Ladybird finds the downloads folder the same way.
-fn downloads_directory() -> Option<PathBuf> {
-    std::env::var_os("XDG_DOWNLOAD_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Downloads")))
 }

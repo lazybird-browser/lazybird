@@ -12,7 +12,7 @@ use crate::{
     engine::{
         BookmarksPageId, BookmarksPageMenu, BookmarksPageMessage, Engine, ExtensionMenuOwner,
     },
-    profile::replace_file,
+    profile::{downloads_directory, replace_file},
 };
 
 const URL: &str = "about:bookmarks";
@@ -71,9 +71,7 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let directory = std::env::var_os("HOME")
-            .map(|home| PathBuf::from(home).join("Downloads"))
-            .unwrap_or_else(|| PathBuf::from("/"));
+        let directory = downloads_directory().unwrap_or_else(|| PathBuf::from("/"));
         let chosen = cx.prompt_for_new_path(&directory, Some("bookmarks.html"));
         cx.spawn_in(window, async move |this, cx| {
             let path = match chosen.await {

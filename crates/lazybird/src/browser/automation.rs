@@ -102,16 +102,14 @@
 //!   see the page in it. A window that is not on the screen can show a frame from before it went off the screen.
 
 use std::{
-    fs::Permissions,
     io::{self, BufRead as _, BufReader, Write as _},
-    os::unix::{
-        fs::{FileTypeExt as _, PermissionsExt as _},
-        net::{UnixListener, UnixStream},
-    },
     path::Path,
     sync::Arc,
     time::Duration,
 };
+
+#[cfg(unix)]
+use std::os::unix::net::{UnixListener, UnixStream};
 
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{
@@ -121,6 +119,8 @@ use gpui::{
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
+#[cfg(windows)]
+use uds_windows::{UnixListener, UnixStream};
 
 use super::{Browser, page_popups::Entry, prompts::dialogs::PageDialog};
 use crate::{
@@ -249,12 +249,33 @@ impl Automation {
 /// Listens at the path, which only the user can connect to. A socket that an earlier browser left there goes, but any
 /// other file stays, and listening fails.
 fn listen(path: &Path) -> io::Result<UnixListener> {
-    if std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_socket()) {
+    if std::fs::symlink_metadata(path).is_ok_and(|metadata| is_socket(&metadata)) {
         std::fs::remove_file(path)?;
     }
     let listener = UnixListener::bind(path)?;
-    std::fs::set_permissions(path, Permissions::from_mode(0o600))?;
+    // On Windows, the socket has the permissions of its directory.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+    }
     Ok(listener)
+}
+
+#[cfg(unix)]
+fn is_socket(metadata: &std::fs::Metadata) -> bool {
+    std::os::unix::fs::FileTypeExt::is_socket(&metadata.file_type())
+}
+
+/// Windows keeps a socket as an empty file with a reparse point.
+#[cfg(windows)]
+fn is_socket(metadata: &std::fs::Metadata) -> bool {
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    let attributes = std::os::windows::fs::MetadataExt::file_attributes(metadata);
+    attributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
+        && !metadata.is_dir()
+        && !metadata.is_symlink()
+        && metadata.len() == 0
 }
 
 fn serve(stream: UnixStream, requests: mpsc::UnboundedSender<Request>) {
@@ -1261,8 +1282,12 @@ mod tests {
         drop(listen(&socket).unwrap());
         assert!(socket.exists());
         listen(&socket).expect("the socket of an earlier browser goes");
-        let mode = std::fs::metadata(&socket).unwrap().permissions().mode();
-        assert_eq!(mode & 0o777, 0o600);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&socket).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
 
         let file = directory.path().join("notes.txt");
         std::fs::write(&file, "keep").unwrap();
