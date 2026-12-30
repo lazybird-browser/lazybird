@@ -6,7 +6,7 @@ use crate::{
     engine::{Command, EngineEvent, FilterList, SearchEngine, WelcomeSettings},
 };
 
-fn new_profile() -> WelcomeSettings {
+pub fn new_profile() -> WelcomeSettings {
     let search_engine = |name: &str, has_suggestions| SearchEngine {
         name: name.into(),
         has_suggestions,

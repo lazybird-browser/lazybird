@@ -36,6 +36,7 @@ mod theme_picker;
 mod theming;
 mod toolbar;
 mod welcome;
+mod window_controls;
 mod windows;
 
 pub use automation::Automation;
@@ -160,7 +161,8 @@ const TOOLBAR_HEIGHT: f32 = 44.;
 /// The smallest gap on each side of the location bar. The user drags these gaps to move the window.
 const TOOLBAR_DRAG_GAP: f32 = 28.;
 const MAX_LOCATION_BAR_WIDTH: f32 = 1400.;
-const TRAFFIC_LIGHTS_WIDTH: f32 = 78.;
+/// The room at the left end of the window's top row for the buttons of macOS. Windows has its buttons at the right end.
+const TRAFFIC_LIGHTS_WIDTH: f32 = if cfg!(windows) { 8. } else { 78. };
 /// Tabs start at this size until the page area is laid out for the first time.
 const DEFAULT_PAGE_SIZE: DeviceSize = DeviceSize {
     width: 1200,
@@ -354,6 +356,8 @@ pub struct Browser {
     /// The settings also keep the sidebar's width and whether the sidebar is open.
     tab_settings: TabSettings,
     always_on_top: bool,
+    /// Always so on Windows. A test sets it to see the window as on Windows.
+    draws_window_controls: bool,
     system_accent: gpui::Hsla,
     /// The settings that the welcome screen shows, while it shows.
     welcome: Option<crate::engine::WelcomeSettings>,
@@ -595,6 +599,7 @@ impl Browser {
                 ..Default::default()
             },
             always_on_top: false,
+            draws_window_controls: cfg!(windows),
             system_accent: system_accent_color(),
             welcome: None,
             welcome_focus: cx.focus_handle(),
@@ -1108,7 +1113,7 @@ impl Render for Browser {
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &ToggleFullScreen, window, _| window.toggle_fullscreen())
             .when(self.tab_layout() == TabLayout::Horizontal, |this| {
-                this.child(self.render_tab_strip(theme, cx))
+                this.child(self.render_tab_strip(theme, window, cx))
             })
             .when(!self.toolbar_in_sidebar(), |this| {
                 this.child(
@@ -1129,6 +1134,7 @@ impl Render for Browser {
                         .child(self.render_toolbar(
                             theme,
                             self.tab_layout() == TabLayout::Horizontal,
+                            window,
                             cx,
                         )),
                 )
@@ -1185,8 +1191,16 @@ impl Render for Browser {
 pub(super) const EXTENSIONS_ICON: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5h3a1.5 1.5 0 1 1 3 0h3v3a1.5 1.5 0 1 1 0 3v3h-9z"/></svg>"#;
 
 fn move_window(event: &gpui::MouseDownEvent, window: &mut Window, _: &mut gpui::App) {
+    if window.default_prevented() {
+        return;
+    }
     if event.click_count == 2 {
-        window.titlebar_double_click();
+        // GPUI does nothing for a double click on Windows.
+        if cfg!(windows) {
+            window.zoom_window();
+        } else {
+            window.titlebar_double_click();
+        }
     } else {
         window.start_window_move();
     }

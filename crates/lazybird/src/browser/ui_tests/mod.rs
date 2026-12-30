@@ -46,6 +46,7 @@ mod theme_browser;
 mod unloading;
 mod updates;
 mod welcome;
+mod window_controls;
 
 use std::{sync::Arc, time::Duration};
 
@@ -209,6 +210,11 @@ impl BrowserTest {
             self.update(|_, window, _| window.remove_window());
         }
         self.cx.run_until_parked_with_frame();
+    }
+
+    /// How often a press on the window's chrome started to move the window.
+    pub fn window_moves(&self) -> usize {
+        self.cx.platform_window().window_move_count()
     }
 
     pub fn commands(&self) -> Vec<Command> {

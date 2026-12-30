@@ -118,15 +118,20 @@ impl Browser {
         &self,
         theme: Theme,
         under_tab_strip: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        // Under a tab strip, the strip has them.
+        let window_controls = (!under_tab_strip)
+            .then(|| self.render_window_controls(theme, window))
+            .flatten();
         div()
             .id("toolbar")
             .h(px(TOOLBAR_HEIGHT))
             .flex_none()
             .flex()
             .items_center()
-            .pr_2()
+            .when(window_controls.is_none(), |this| this.pr_2())
             .when(under_tab_strip, |this| this.pl_2())
             .bg(theme.chrome)
             .border_b_1()
@@ -163,6 +168,8 @@ impl Browser {
                     .children(self.render_extension_buttons(theme, cx)),
             )
             .children(self.render_welcome_lock("toolbar"))
+            // Over the lock, so that the window can close while the welcome screen shows.
+            .children(window_controls.map(|controls| div().h_full().ml_2().child(controls)))
     }
 
     pub(super) fn render_extension_buttons(

@@ -1,4 +1,6 @@
-use gpui::{AnyElement, Context, ExternalPaths, MouseButton, SharedString, div, prelude::*, px};
+use gpui::{
+    AnyElement, Context, ExternalPaths, MouseButton, SharedString, Window, div, prelude::*, px,
+};
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
 
@@ -65,6 +67,7 @@ impl Browser {
     pub(in crate::browser) fn render_tab_strip(
         &self,
         theme: Theme,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let min_width = match self.tab_settings.horizontal_tab_width {
@@ -131,6 +134,7 @@ impl Browser {
                 ),
         );
 
+        let window_controls = self.render_window_controls(theme, window);
         div()
             .id("tab-strip")
             .debug_selector(|| "tab-strip".into())
@@ -139,7 +143,7 @@ impl Browser {
             .flex()
             .items_end()
             .pl(px(TRAFFIC_LIGHTS_WIDTH))
-            .pr_2()
+            .when(window_controls.is_none(), |this| this.pr_2())
             .bg(theme.sidebar)
             // The strip is the window's title bar. Without the strip, the toolbar is the title bar.
             .on_mouse_down(MouseButton::Left, crate::browser::move_window)
@@ -169,6 +173,8 @@ impl Browser {
             )
             .child(tabs)
             .children(self.render_welcome_lock("tab-strip"))
+            // Over the lock, so that the window can close while the welcome screen shows.
+            .children(window_controls.map(|controls| div().h_full().ml_2().child(controls)))
             .into_any_element()
     }
 
