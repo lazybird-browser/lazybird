@@ -1,4 +1,4 @@
-min_version = "2026.4.0"
+min_version = "2026.8.0"
 
 [tools]
 # The toolchain of GPUI. mise installs it through rustup and sets RUSTUP_TOOLCHAIN to it. This setting overrides a Rust
@@ -32,7 +32,9 @@ pnpm = "12.30.1"
 [env]
 # conda:libtool puts GNU libtool on the PATH, before Apple's libtool. Skia's build runs `libtool -static`, which only
 # Apple's libtool understands. Homebrew calls GNU libtool `glibtool` for this reason.
-_.path = "{{ config_root }}/script/apple-tools"
+#
+# On Windows, this is where the browser finds the DLLs of the bridge and of Ladybird.
+_.path = "{{ config_root }}/{% if os() == 'windows' %}third_party/ladybird/Build/release/bin{% else %}script/apple-tools{% endif %}"
 # Each conda tool is in a directory of its own, so aclocal does not find the macros of libtool, autoconf-archive and
 # pkg-config without this. The checks make the config load before `mise install`.
 ACLOCAL_PATH = { value = """{{
@@ -41,19 +43,21 @@ ACLOCAL_PATH = { value = """{{
 }}""", tools = true }
 _.file = { path = ".env", redact = true }
 
-[hooks]
+[hooks.postinstall]
 # Checks Ladybird out on the first `mise install`. A postinstall hook runs even when every tool is installed already;
 # a preinstall hook does not. The guard leaves an initialized submodule alone, so an update of Ladybird in progress
 # is not reset to the pinned commit, and skips a copy of the source without Git, as script/test-linux makes.
-postinstall = """
+run = """
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1 && [ ! -e third_party/ladybird/.git ]; then
     git submodule update --init
 fi
 """
+run_windows = "if not exist third_party\\ladybird\\.git git submodule update --init"
 
 [tasks.ladybird]
 description = "Build Ladybird and the bridge (the first build takes an hour or more)"
 run = "script/build-ladybird"
+run_windows = "python script/build-ladybird"
 
 # Only the first build of Ladybird is needed here: after it, the build script of ladybird_sys rebuilds the bridge. Running
 # script/build-ladybird each time would take long even with nothing to do. A build dir set by the environment is the
@@ -67,6 +71,9 @@ if [ -z "$LAZYBIRD_LADYBIRD_BUILD_DIR" ] && ! ls third_party/ladybird/Build/rele
     script/build-ladybird
 fi
 """
+run_windows = '''
+if not defined LAZYBIRD_LADYBIRD_BUILD_DIR if not exist third_party\ladybird\Build\release\bin\lazybird_bridge.dll python script/build-ladybird
+'''
 
 [tasks.build]
 description = "Build Lazybird, and the bridge if it changed"

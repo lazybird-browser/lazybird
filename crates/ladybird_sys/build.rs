@@ -19,6 +19,7 @@ fn main() {
         .join("../..")
         .canonicalize()
         .expect("the crate is in the Lazybird checkout");
+    let root = without_verbatim_prefix(root);
     let bridge_dir = root.join("bridge");
     rerun_if_changed_recursively(&bridge_dir);
 
@@ -29,7 +30,11 @@ fn main() {
     let library_dir = ["lib", "lib64"]
         .into_iter()
         .map(|name| build_dir.join(name))
-        .find(|dir| dir.join("liblagom-ak.so").exists() || dir.join("liblagom-ak.dylib").exists())
+        .find(|dir| {
+            ["liblagom-ak.so", "liblagom-ak.dylib", "lagom-ak.lib"]
+                .into_iter()
+                .any(|name| dir.join(name).exists())
+        })
         .unwrap_or_else(|| build_dir.join("lib"));
     // Ladybird finds its helper processes and resources from the directory of its executable.
     let (app_dir, bridge_library) = match env::var("CARGO_CFG_TARGET_OS").as_deref() {
@@ -38,14 +43,19 @@ fn main() {
             "liblazybird_bridge.dylib",
         ),
         Ok("linux") => (build_dir.join("bin"), "liblazybird_bridge.so"),
-        _ => panic!("Lazybird runs only on macOS and Linux so far"),
+        // The import library, which the linker reads. The DLL is in `bin`.
+        Ok("windows") => (build_dir.join("bin"), "lazybird_bridge.lib"),
+        _ => panic!("Lazybird runs only on macOS, Linux and Windows"),
     };
 
     if build_dir.join("build.ninja").exists() && env::var_os("LAZYBIRD_SKIP_BRIDGE_BUILD").is_none()
     {
         // script/build-ladybird holds this lock while it builds. A second Ninja run in the same directory would race
         // it, so leave the bridge to that build.
-        let lock = fs::File::create(build_dir.join(".lazybird-build.lock"))
+        let lock = fs::OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(build_dir.join(".lazybird-build.lock"))
             .expect("the Ladybird build directory is writable");
         match lock.try_lock() {
             Ok(()) => build_bridge(&build_dir),
@@ -73,6 +83,14 @@ fn main() {
     // Cargo does not give the link arguments of a library crate to the executables that use it. So the dependents add
     // this directory to the rpath of their executables.
     println!("cargo:lib_dir={}", library_dir.display());
+}
+
+/// `canonicalize` gives `\\?\C:\…` on Windows, which CMake and Ninja don't always accept.
+fn without_verbatim_prefix(path: PathBuf) -> PathBuf {
+    match path.to_str().and_then(|path| path.strip_prefix(r"\\?\")) {
+        Some(path) => PathBuf::from(path),
+        None => path,
+    }
 }
 
 fn build_bridge(build_dir: &Path) {

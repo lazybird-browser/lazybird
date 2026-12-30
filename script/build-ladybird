@@ -11,13 +11,18 @@ Usage: script/build-ladybird [--preset Release] [--jobs N] [--portable]
 """
 
 import argparse
-import fcntl
 import os
 import shutil
 import subprocess
 import sys
+import time
 
 from pathlib import Path
+
+if sys.platform == "win32":
+    import msvcrt
+else:
+    import fcntl
 
 LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent
 LADYBIRD_SOURCE_DIR = LAZYBIRD_ROOT / "third_party" / "ladybird"
@@ -33,8 +38,11 @@ def ensure_submodule():
 
 
 # Ladybird's build runs these commands. Ladybird's BuildInstructionsLadybird.md lists the tools, and mise.toml installs
-# them.
-REQUIRED_COMMANDS = ["aclocal", "autoreconf", "cmake", "libtoolize", "make", "nasm", "ninja", "pkg-config"]
+# them. On Windows, vcpkg downloads the others itself.
+if sys.platform == "win32":
+    REQUIRED_COMMANDS = ["clang-cl", "cmake", "ninja"]
+else:
+    REQUIRED_COMMANDS = ["aclocal", "autoreconf", "cmake", "libtoolize", "make", "nasm", "ninja", "pkg-config"]
 # vcpkg checks that aclocal finds this autoconf-archive macro.
 AUTOCONF_ARCHIVE_MACRO = "ax_check_compile_flag.m4"
 
@@ -48,7 +56,7 @@ def autoconf_archive_installed():
 
 def check_tools():
     missing = [command for command in REQUIRED_COMMANDS if shutil.which(command) is None]
-    if not missing and not autoconf_archive_installed():
+    if not missing and sys.platform != "win32" and not autoconf_archive_installed():
         missing.append("autoconf-archive")
     if missing:
         print(f"Ladybird's build needs tools that are not installed: {', '.join(missing)}.")
@@ -67,7 +75,7 @@ def cmake_cache_value(build_dir: Path, name: str):
     cache = build_dir / "CMakeCache.txt"
     if not cache.exists():
         return None
-    for line in cache.read_text().splitlines():
+    for line in cache.read_text(encoding="utf-8").splitlines():
         if line.startswith(f"{name}:"):
             return line.split("=", 1)[1]
     return None
@@ -79,14 +87,25 @@ def cmake_cache_value(build_dir: Path, name: str):
 BUILD_LOCK_NAME = ".lazybird-build.lock"
 
 
+def try_lock(file):
+    try:
+        if sys.platform == "win32":
+            # The build script of ladybird_sys locks the whole file, so one byte is enough to exclude it.
+            msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (BlockingIOError, PermissionError):
+        return False
+    return True
+
+
 def hold_build_lock(build_dir: Path):
     build_dir.mkdir(parents=True, exist_ok=True)
-    lock = open(build_dir / BUILD_LOCK_NAME, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    lock = open(build_dir / BUILD_LOCK_NAME, "a")
+    if not try_lock(lock):
         print(f"Another build of Ladybird in {build_dir} is running. Waiting for it to end...")
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        while not try_lock(lock):
+            time.sleep(1)
     return lock
 
 
@@ -125,13 +144,21 @@ def main():
     lock = hold_build_lock(build_dir)  # noqa: F841 (held until the process exits)
     ladybird.build_vcpkg(vcpkg_dir)
     cc, cxx = ladybird.pick_host_compiler(platform, cc, cxx)
-    triplet = ladybird.build_dependencies(platform, args.preset, build_dir, cc, cxx, args.jobs)
+    dependency_arguments = []
+    # Ladybird's build_dependencies can't run on Windows. There, vcpkg builds the dependencies when CMake configures.
+    if sys.platform != "win32":
+        triplet = ladybird.build_dependencies(platform, args.preset, build_dir, cc, cxx, args.jobs)
+        dependency_arguments = [
+            "-DVCPKG_MANIFEST_INSTALL=OFF",
+            f"-DVCPKG_TARGET_TRIPLET={triplet}",
+            f"-DVCPKG_HOST_TRIPLET={triplet}",
+        ]
 
     baseline_cpu = "ON" if args.portable else "OFF"
     configured = (build_dir / "build.ninja").exists()
     if (
         not configured
-        or cmake_cache_value(build_dir, INJECT_VARIABLE) != str(INJECT_FILE)
+        or cmake_cache_value(build_dir, INJECT_VARIABLE) != INJECT_FILE.as_posix()
         or cmake_cache_value(build_dir, "LADYBIRD_BASELINE_CPU_TARGET") != baseline_cpu
         or cmake_cache_value(build_dir, "LADYBIRD_ENABLE_UPDATE_CHECK") != "OFF"
     ):
@@ -146,10 +173,9 @@ def main():
             str(build_dir),
             f"-DCMAKE_C_COMPILER={cc}",
             f"-DCMAKE_CXX_COMPILER={cxx}",
-            "-DVCPKG_MANIFEST_INSTALL=OFF",
-            f"-DVCPKG_TARGET_TRIPLET={triplet}",
-            f"-DVCPKG_HOST_TRIPLET={triplet}",
-            f"-D{INJECT_VARIABLE}={INJECT_FILE}",
+            *dependency_arguments,
+            # CMake reads a backslash in this path as an escape.
+            f"-D{INJECT_VARIABLE}={INJECT_FILE.as_posix()}",
             f"-DLADYBIRD_BASELINE_CPU_TARGET={baseline_cpu}",
             # Ladybird would ask its own server for new versions of Ladybird, which counts Lazybird's users as
             # Ladybird's. Lazybird updates itself.

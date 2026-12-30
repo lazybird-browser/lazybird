@@ -40,6 +40,16 @@ if (APPLE)
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/DictionaryLookup.mm"
     )
     set_source_files_properties(${lazybird_bridge_platform_sources} PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+elseif (WIN32)
+    set(lazybird_bridge_platform_sources
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPromptNone.cpp"
+    )
 else()
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
@@ -80,7 +90,7 @@ target_link_libraries(lazybird_bridge PRIVATE
 )
 if (APPLE)
     target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit" "-framework CoreText")
-else()
+elseif (NOT WIN32)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
     target_link_libraries(lazybird_bridge PRIVATE PkgConfig::LAZYBIRD_GIO)

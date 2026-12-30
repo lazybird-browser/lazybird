@@ -5,12 +5,16 @@ use std::{
 
 fn main() {
     // The executable loads the bridge and Ladybird's libraries from the Ladybird build. So the rpath must point there.
+    // Windows has no rpath: there, mise.toml puts the DLLs on the PATH.
     println!("cargo:rerun-if-env-changed=DEP_LAZYBIRD_BRIDGE_LIB_DIR");
-    if let Ok(library_dir) = std::env::var("DEP_LAZYBIRD_BRIDGE_LIB_DIR") {
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap();
+    if target_os != "windows"
+        && let Ok(library_dir) = std::env::var("DEP_LAZYBIRD_BRIDGE_LIB_DIR")
+    {
         println!("cargo:rustc-link-arg-bins=-Wl,-rpath,{library_dir}");
     }
 
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos") {
+    if target_os != "macos" {
         return;
     }
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
