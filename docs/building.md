@@ -82,6 +82,8 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
 - `release.yml` runs when a tag such as `v2026.53.0` is pushed: the year, the week and the number of the release in
   it. The tag must match the version in `Cargo.toml`. It makes a draft release, which you publish by hand. Mark it as a
   pre-release to keep it from the updates.
+- `windows-ladybird.yml` builds Ladybird by itself for x64 Windows, without Lazybird, which doesn't build there yet. It
+  runs only when started by hand.
 
 ### Updates
 

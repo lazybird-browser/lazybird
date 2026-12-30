@@ -1,0 +1,154 @@
+name: Build Ladybird for Windows
+
+# Builds Ladybird by itself for x64 Windows, without the bridge or the shell, to see whether a standard runner can and
+# whether the result runs. Uploads it in the artifact `ladybird-windows`, which runs from wherever it is unpacked.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-ladybird
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 360
+    defaults:
+      run:
+        shell: bash
+        working-directory: third_party/ladybird
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: "%compiler% -v"
+      SCCACHE_DIR: ${{ github.workspace }}/.sccache
+      SCCACHE_CACHE_SIZE: 2G
+      SCCACHE_IDLE_TIMEOUT: "0"
+      VCPKG_CACHE_DIR: ${{ github.workspace }}/third_party/ladybird/Build/caches/vcpkg-binary-cache
+
+    steps:
+      - name: Show the runner's size
+        working-directory: .
+        shell: pwsh
+        run: |
+          "$env:NUMBER_OF_PROCESSORS processors, workspace in $env:GITHUB_WORKSPACE"
+          Get-PSDrive -PSProvider FileSystem | Format-Table Name, Used, Free
+          git config --global core.longpaths true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+
+      # Ladybird's setup action names the LLVM that its Rust toolchain is built on.
+      - name: Install LLVM, Rust and the compiler caches
+        run: |
+          llvm_version=$(sed -n 's/^ *LLVM_VERSION=//p' .github/actions/setup/action.yml)
+          choco install -y ccache sccache --no-progress
+          choco upgrade -y llvm --no-progress --allow-downgrade --version="${llvm_version:?}"
+          echo "C:/Program Files/LLVM/bin" >> "$GITHUB_PATH"
+          "/c/Program Files/LLVM/bin/clang-cl" --version | grep -F "clang version $llvm_version"
+          rustup toolchain install
+          rustc --version
+
+      - name: Date stamp
+        id: stamp
+        run: echo "value=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-windows-${{ steps.stamp.outputs.value }}
+          restore-keys: ccache-windows-
+
+      - name: Restore sccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sccache
+          key: sccache-windows-${{ steps.stamp.outputs.value }}
+          restore-keys: sccache-windows-
+
+      - name: Restore vcpkg's binary cache
+        id: vcpkg
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE_DIR }}
+          key: vcpkg-windows-${{ hashFiles('third_party/ladybird/vcpkg.json', 'third_party/ladybird/Meta/CMake/vcpkg/**') }}
+          restore-keys: vcpkg-windows-
+
+      # The time limits of this step and the next leave enough of the job's six hours to save the caches, so that
+      # another run can continue from them.
+      #
+      # This runs in PowerShell because Git Bash has a `link` of its own, which CMake could take for the linker.
+      - name: Build the dependencies and configure
+        id: configure
+        timeout-minutes: 140
+        shell: pwsh
+        run: |
+          python Meta/ladybird.py vcpkg --preset Release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Without the baseline, Ladybird is compiled for the runner's own CPU, and may not run on another.
+          cmake --preset Release -B Build/release -DLADYBIRD_BASELINE_CPU_TARGET=ON
+
+      # A cache under the exact key is never saved again, so an incomplete one gets a key of its own.
+      - name: Save vcpkg's binary cache
+        if: ${{ !cancelled() && steps.configure.outcome != 'skipped' && steps.vcpkg.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_CACHE_DIR }}
+          key: ${{ steps.configure.outcome == 'success' && steps.vcpkg.outputs.cache-primary-key || format('vcpkg-windows-partial-{0}', steps.stamp.outputs.value) }}
+
+      - name: Upload vcpkg's logs
+        if: ${{ failure() && steps.configure.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vcpkg-logs
+          path: third_party/ladybird/Build/vcpkg-release/buildtrees/*/*.log
+          retention-days: 7
+
+      # `ladybird` brings the helper processes. The install below also takes WebDriver.
+      - name: Build Ladybird
+        id: ladybird
+        timeout-minutes: 180
+        run: |
+          ccache -z
+          cmake --build Build/release --target ladybird WebDriver
+
+      - name: Show the disk and the compiler caches
+        if: ${{ !cancelled() && steps.ladybird.outcome != 'skipped' }}
+        run: |
+          df -h
+          ccache -s
+          sccache --show-stats
+          sccache --stop-server || true
+
+      - name: Save ccache
+        if: ${{ !cancelled() && steps.ladybird.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .ccache
+          key: ccache-windows-${{ steps.stamp.outputs.value }}
+
+      - name: Save sccache
+        if: ${{ !cancelled() && steps.ladybird.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .sccache
+          key: sccache-windows-${{ steps.stamp.outputs.value }}
+
+      # The component that Ladybird's own packages are made of: the browser, its helpers and DLLs, the Visual C++
+      # runtime and the resources.
+      - name: Put Ladybird together
+        run: |
+          cmake --install Build/release --component ladybird_Runtime --prefix "$GITHUB_WORKSPACE/dist"
+          du -sh "$GITHUB_WORKSPACE/dist"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ladybird-windows
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
