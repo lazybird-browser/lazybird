@@ -83,12 +83,15 @@ jobs:
       # another run can continue from them.
       #
       # This runs in PowerShell because Git Bash has a `link` of its own, which CMake could take for the linker.
+      #
+      # `ladybird.py vcpkg` takes a submodule for a Git worktree, and puts vcpkg in the wrong directory. So this calls the
+      # function behind it, with the directory where CMake looks.
       - name: Build the dependencies and configure
         id: configure
         timeout-minutes: 140
         shell: pwsh
         run: |
-          python Meta/ladybird.py vcpkg --preset Release
+          python -c "import sys, pathlib; sys.path.insert(0, 'Meta'); from Utils.build_vcpkg import build_vcpkg; build_vcpkg(pathlib.Path('Build/vcpkg-release').resolve())"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Without the baseline, Ladybird is compiled for the runner's own CPU, and may not run on another.
           cmake --preset Release -B Build/release -DLADYBIRD_BASELINE_CPU_TARGET=ON
