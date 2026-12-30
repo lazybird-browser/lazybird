@@ -26,7 +26,13 @@
 extern "C" {
 #endif
 
-#define LB_API __attribute__((visibility("default")))
+#if defined(_WIN32) && defined(lazybird_bridge_EXPORTS)
+#    define LB_API __declspec(dllexport)
+#elif defined(_WIN32)
+#    define LB_API
+#else
+#    define LB_API __attribute__((visibility("default")))
+#endif
 
 typedef uint64_t LbTabId;
 // The shell chooses the ID of a window and gives it to lb_window_open(). Each window shows its own tabs, in its own

@@ -10,6 +10,7 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/Mutex.h>
+#include <AK/ScopeGuard.h>
 #include <AK/Vector.h>
 #include <LibCore/EventLoop.h>
 #include <LibCore/Platform/ThreadQoS.h>
@@ -34,7 +35,11 @@
 #include <mutex>
 #include <signal.h>
 #include <string.h>
-#include <sys/resource.h>
+#if defined(AK_OS_WINDOWS)
+#    include <AK/Windows.h>
+#else
+#    include <sys/resource.h>
+#endif
 
 namespace {
 
@@ -175,6 +180,11 @@ extern "C" {
 
 int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
 {
+#if defined(AK_OS_WINDOWS)
+    // Ladybird does this in its own main(), which Lazybird does not run. Without it, the engine has no sockets.
+    windows_init();
+    ScopeGuard shut_windows_down = [] { windows_shutdown(); };
+#else
     // A write to the socket of a helper process that exited fails with SIGPIPE. That signal must not stop this process.
     signal(SIGPIPE, SIG_IGN);
 
@@ -182,6 +192,7 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
     // and a tab closes when its page crashes and no file is left to launch another process with.
     if (auto result = Core::System::set_resource_limits(RLIMIT_NOFILE, 65536); result.is_error())
         warnln("Lazybird: Unable to raise the limit of open files: {}", result.error());
+#endif
 
     // The main thread waits for this one while a window resizes, and each frame passes through it.
     if (auto result = Core::Platform::set_current_thread_qos(Core::Platform::ThreadQoS::UserInteractive); result.is_error())

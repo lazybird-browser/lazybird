@@ -43,12 +43,14 @@ if (APPLE)
 elseif (WIN32)
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesNone.cpp"
-        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPromptNone.cpp"
     )
 else()
     set(lazybird_bridge_platform_sources
@@ -101,7 +103,10 @@ set_target_properties(lazybird_bridge PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     OBJCXX_VISIBILITY_PRESET hidden
     VISIBILITY_INLINES_HIDDEN ON
+    # Ladybird turns this on for its own DLLs. With it, the bridge would export all its C++ too.
+    WINDOWS_EXPORT_ALL_SYMBOLS OFF
 )
+ladybird_copy_runtime_dlls(lazybird_bridge)
 
 # The shell runs the helper processes and reads the resources of the Ladybird bundle. So a build of the bridge also
 # builds the bundle.

@@ -120,7 +120,7 @@ void PictureInPictureInShell::send(LbPictureInPictureEvent event, Gfx::IntSize s
     auto minimum = minimum_size(m_video_size);
     auto maximum = maximum_size(m_video_size, m_screen_size);
     LbPictureInPicture update {
-        .event = event,
+        .event = static_cast<uint32_t>(event),
         .tab = m_view->tab_id(),
         .owner_tab = m_owner_tab,
         .width = static_cast<uint32_t>(size.width()),

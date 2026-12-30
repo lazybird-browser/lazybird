@@ -945,7 +945,7 @@ void View::send_shared_displays()
     shell_displays.ensure_capacity(displays.size());
     for (auto const& display : displays) {
         shell_displays.unchecked_append({
-            .kind = display.kind == ScreenCapture::SurfaceKind::Window ? LB_SHARED_DISPLAY_WINDOW : LB_SHARED_DISPLAY_SCREEN,
+            .kind = static_cast<uint32_t>(display.kind == ScreenCapture::SurfaceKind::Window ? LB_SHARED_DISPLAY_WINDOW : LB_SHARED_DISPLAY_SCREEN),
             .label = lb_string(display.label),
         });
     }
@@ -1004,7 +1004,7 @@ void View::send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector
     };
     auto add_item = [&](LbSelectItemKind kind, u32 id, bool selected, bool disabled, bool in_group, LbString label, LbString value) {
         shell_items.append({
-            .kind = kind,
+            .kind = static_cast<uint32_t>(kind),
             .id = id,
             .selected = selected,
             .disabled = disabled,

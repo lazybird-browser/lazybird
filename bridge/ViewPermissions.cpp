@@ -61,7 +61,7 @@ void View::send_permission_prompt(WebView::PermissionPromptRequest const& reques
 
     LbPermissionPrompt prompt {
         .request_id = id,
-        .permission = lb_permission_of(request.name),
+        .permission = static_cast<uint32_t>(lb_permission_of(request.name)),
         .requester = { requester.characters(), requester.length() },
         .system_denied_notice = request.kind == WebView::PermissionPromptKind::SystemDeniedNotice,
         .show_os_hint = request.show_os_hint,
