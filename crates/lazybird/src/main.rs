@@ -79,6 +79,9 @@ fn main() {
     arguments.next_if(|argument| argument == "--");
     let startup_urls: Vec<String> = arguments.collect();
 
+    #[cfg(windows)]
+    allow_running_browser_to_come_to_front();
+
     // macOS hands the app the URLs that it opens as the default browser, or with `open`, through its delegate: those
     // that the app launched to open come before the app runs.
     let (opened_urls, mut urls_to_open) = futures::channel::mpsc::unbounded::<Vec<String>>();
@@ -125,6 +128,16 @@ fn main() {
 
         cx.activate(true);
     });
+}
+
+/// Windows lets a process take the foreground only with the permission of the one that the user started last. That is this
+/// process when the user opens a link in another app, and the browser that already runs then shows the link.
+#[cfg(windows)]
+fn allow_running_browser_to_come_to_front() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{ASFW_ANY, AllowSetForegroundWindow};
+
+    // SAFETY: The function takes no pointers. It fails, without harm, when this process has no such permission itself.
+    unsafe { AllowSetForegroundWindow(ASFW_ANY) };
 }
 
 /// An app bundle's icon comes from its asset catalog, in the dark and tinted styles too, which the icon given at startup

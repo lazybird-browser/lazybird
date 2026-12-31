@@ -1297,12 +1297,18 @@ void Engine::open_urls_from_another_browser(Vector<URL::URL> urls, WebView::IsPr
 {
     if (urls.is_empty())
         urls.append(new_tab_page_url(is_private));
+    Optional<LbTabId> last_tab;
     for (auto const& url : urls) {
         auto view = View::create(*this, lb_allocate_tab_id(), is_private, m_last_viewport_size, m_last_device_pixel_ratio);
         if (view.is_error())
             continue;
-        adopt_tab(view.release_value(), {}, true).load_from_browser_ui(url);
+        auto& tab = adopt_tab(view.release_value(), {}, true);
+        tab.load_from_browser_ui(url);
+        last_tab = tab.tab_id();
     }
+    // The user is in the application that opened the link, so the window has to come to the front.
+    if (last_tab.has_value())
+        m_callbacks.show_tab(m_callbacks.context, *last_tab);
 }
 
 void Engine::did_start()
