@@ -17,6 +17,7 @@ pub async fn choose_files(
         files: true,
         directories: false,
         multiple: allow_multiple,
+        starting_directory: None,
         prompt: Some(prompt.to_owned().into()),
     };
     let Ok(receiver) = cx.update(|_, cx| cx.prompt_for_paths(options)) else {

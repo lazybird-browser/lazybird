@@ -25,10 +25,10 @@ env_logger = "0.11"
 # Theme extensions come from Zed's extension API as gzipped tar archives.
 flate2 = "1.1.11"
 futures = "0.3.34"
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
 # `runtime_shaders` compiles GPUI's Metal shaders when the app starts. So the build needs no Metal toolchain. On Linux,
 # GPUI has no display backend unless a feature names it, and then it runs without windows.
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72", features = [
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f", features = [
     "font-kit",
     "runtime_shaders",
     "wayland",
@@ -97,24 +97,24 @@ ureq = "3.6.0"
 # the build has only one GPUI, and the components are elements of Lazybird's GPUI. The pinned commit has fixes to native
 # views that the release does not have.
 [patch.crates-io]
-gpui = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
+gpui = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
 # gpui-component 1.2.0 with the changes that GPUI's main branch needs. A `LAZYBIRD:` comment marks each change.
 gpui-component = { path = "third_party/gpui-component" }
 # gpui-base 1.2.0, which gpui-component is built on, with such changes too.
 gpui-base = { path = "third_party/gpui-base" }
-gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
+gpui-macros = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
 
-gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
-gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "dae5f99965b8da7f845223060411f6ad9058de72" }
+gpui_http_client = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_platform = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_platform_apple = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_platform_macos = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_refineable = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_renderer_metal = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_renderer_wgpu = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_scheduler = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_shared_string = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_sum_tree = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
+gpui_util = { git = "https://github.com/zed-industries/gpui", rev = "941d56ef9da5ae21a2b4b3fb03d7d41d0e530c7f" }
 
 [profile.dev]
 debug = "line-tables-only"
