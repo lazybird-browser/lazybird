@@ -331,6 +331,7 @@ pub enum Command {
     ClickExtensionAction {
         tab: TabId,
         extension_id: String,
+        button: ExtensionButton,
     },
     OpenExtensionOptions {
         tab: TabId,
@@ -892,8 +893,11 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::OpenExtensionMenu { tab, menu, owner } => {
             let (owner, id) = match &owner {
                 ExtensionMenuOwner::Tab => (sys::LB_EXTENSION_MENU_OF_TAB, ""),
-                ExtensionMenuOwner::Button(extension) => {
+                ExtensionMenuOwner::Button(extension, ExtensionButton::Action) => {
                     (sys::LB_EXTENSION_MENU_OF_BUTTON, extension.as_str())
+                }
+                ExtensionMenuOwner::Button(extension, ExtensionButton::PageAction) => {
+                    (sys::LB_EXTENSION_MENU_OF_PAGE_ACTION, extension.as_str())
                 }
                 ExtensionMenuOwner::Bookmark(BookmarkId(id)) => {
                     (sys::LB_EXTENSION_MENU_OF_BOOKMARK, id.as_ref())
@@ -1076,13 +1080,21 @@ pub(super) fn run(shared: &Shared, command: Command) {
             ShowBookmarksBar::OnHover => sys::LB_SHOW_BOOKMARKS_BAR_ON_HOVER,
             ShowBookmarksBar::OnNewTabPage => sys::LB_SHOW_BOOKMARKS_BAR_ON_NEW_TAB_PAGE,
         }),
-        Command::ClickExtensionAction { tab, extension_id } => {
+        Command::ClickExtensionAction {
+            tab,
+            extension_id,
+            button,
+        } => {
             // SAFETY: The ID is valid for the call. The call copies it.
             unsafe {
                 sys::lb_tab_click_extension_action(
                     tab,
                     extension_id.as_ptr().cast(),
                     extension_id.len(),
+                    match button {
+                        ExtensionButton::Action => sys::LB_EXTENSION_BUTTON_ACTION,
+                        ExtensionButton::PageAction => sys::LB_EXTENSION_BUTTON_PAGE_ACTION,
+                    },
                 )
             };
         }

@@ -3,14 +3,15 @@ use gpui::TestAppContext;
 use super::BrowserTest;
 use crate::browser::Privacy;
 use crate::engine::{
-    Command, EngineEvent, ExtensionAction, ExtensionMenuItem, ExtensionMenuItemKind,
-    ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, TabId, TabSettings, WindowId,
-    WindowReport,
+    Command, EngineEvent, ExtensionAction, ExtensionButton, ExtensionMenuItem,
+    ExtensionMenuItemKind, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, TabId,
+    TabSettings, WindowId, WindowReport,
 };
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
         id: id.into(),
+        button: ExtensionButton::Action,
         name: name.into(),
         title: title.into(),
         badge_text: String::new(),
@@ -80,9 +81,61 @@ fn the_panel_opens_an_extension_that_is_not_pinned(cx: &mut TestAppContext) {
     test.click("extensions-panel-row-1");
     assert!(test.commands().contains(&Command::ClickExtensionAction {
         tab,
-        extension_id: "imagus@example".into()
+        extension_id: "imagus@example".into(),
+        button: ExtensionButton::Action,
     }));
     assert!(!test.shows("extensions-panel"));
+}
+
+#[gpui::test]
+fn each_button_of_an_extension_is_clicked_as_itself(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let stash = extension("stash@example", "Stash", "", true);
+    test.send(EngineEvent::ExtensionActions {
+        window: None,
+        actions: vec![
+            stash.clone(),
+            ExtensionAction {
+                button: ExtensionButton::PageAction,
+                ..stash
+            },
+        ],
+        has_extensions: true,
+    });
+    let tab = test.active_tab();
+    let click = |button| Command::ClickExtensionAction {
+        tab,
+        extension_id: "stash@example".into(),
+        button,
+    };
+    test.commands();
+
+    test.click("extension-0");
+    let commands = test.commands();
+    assert!(commands.contains(&click(ExtensionButton::Action)));
+    assert!(!commands.contains(&click(ExtensionButton::PageAction)));
+
+    test.click("extension-1");
+    assert!(
+        test.commands()
+            .contains(&click(ExtensionButton::PageAction))
+    );
+
+    test.click("extensions-button");
+    test.click("extensions-panel-row-1");
+    assert!(
+        test.commands()
+            .contains(&click(ExtensionButton::PageAction))
+    );
+
+    test.right_click("extension-1");
+    assert!(test.commands().iter().any(|command| matches!(
+        command,
+        Command::OpenExtensionMenu {
+            owner: ExtensionMenuOwner::Button(_, ExtensionButton::PageAction),
+            ..
+        }
+    )));
 }
 
 #[gpui::test]
@@ -164,6 +217,7 @@ fn a_private_window_shows_the_buttons_of_extensions_that_may_run_there(cx: &mut 
     assert!(test.commands().contains(&Command::ClickExtensionAction {
         tab,
         extension_id: "readeck@readeck.com".into(),
+        button: ExtensionButton::Action,
     }));
 }
 
@@ -343,7 +397,10 @@ fn the_menu_of_a_button_shows_the_items_of_its_extension(cx: &mut TestAppContext
         .into_iter()
         .find_map(|command| match command {
             Command::OpenExtensionMenu { menu, owner, .. } => {
-                assert_eq!(owner, ExtensionMenuOwner::Button(id.into()));
+                assert_eq!(
+                    owner,
+                    ExtensionMenuOwner::Button(id.into(), ExtensionButton::Action)
+                );
                 Some(menu)
             }
             _ => None,

@@ -162,6 +162,7 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
 
     struct Button {
         ByteString id;
+        WebView::ExtensionButton kind { WebView::ExtensionButton::Action };
         ByteString name;
         ByteString title;
         ByteString badge_text;
@@ -182,47 +183,49 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
         if (!extension->is_loaded() || !extension->may_run_in(is_private))
             continue;
         has_extensions = true;
-        if (!extension->has_browser_action() && !extension->has_page_action())
-            continue;
-        auto kind = extension->primary_button();
         load_serials.append(extension->load_serial());
-        auto state = extension->action_state(tab_view_id, kind);
-        if (!state.has_value())
-            continue;
+        for (auto kind : { WebView::ExtensionButton::Action, WebView::ExtensionButton::PageAction }) {
+            if (kind == WebView::ExtensionButton::Action ? !extension->has_browser_action() : !extension->has_page_action())
+                continue;
+            auto state = extension->action_state(tab_view_id, kind);
+            if (!state.has_value())
+                continue;
 
-        Button button {
-            .id = extension->id().to_byte_string(),
-            .name = extension->name().to_byte_string(),
-            .title = state->title.to_byte_string(),
-            .badge_text = state->badge_text.to_byte_string(),
-            .badge_background_color = rgba_of(state->badge_background_color),
-            .badge_text_color = rgba_of(state->badge_text_color),
-            .enabled = state->enabled,
-            .pinned = extension_registry().is_pinned_to_toolbar(extension->id()),
-            .has_options_page = extension->options_url().has_value(),
-            .icon_width = 0,
-            .icon_height = 0,
-            .icon = {},
-        };
-        // An icon that the extension set is RGBA, so swap red and blue for the shell. ExtensionToolbarIcons decodes the
-        // icon of the manifest once, in a separate process.
-        if (state->icon_serial != 0 && state->icon_rgba.size() == static_cast<size_t>(state->icon_width) * state->icon_height * 4) {
-            button.icon_width = state->icon_width;
-            button.icon_height = state->icon_height;
-            button.icon.resize(state->icon_rgba.size());
-            for (size_t index = 0; index < state->icon_rgba.size(); index += 4) {
-                button.icon[index + 0] = state->icon_rgba[index + 2];
-                button.icon[index + 1] = state->icon_rgba[index + 1];
-                button.icon[index + 2] = state->icon_rgba[index + 0];
-                button.icon[index + 3] = state->icon_rgba[index + 3];
+            Button button {
+                .id = extension->id().to_byte_string(),
+                .kind = kind,
+                .name = extension->name().to_byte_string(),
+                .title = state->title.to_byte_string(),
+                .badge_text = state->badge_text.to_byte_string(),
+                .badge_background_color = rgba_of(state->badge_background_color),
+                .badge_text_color = rgba_of(state->badge_text_color),
+                .enabled = state->enabled,
+                .pinned = extension_registry().is_pinned_to_toolbar(extension->id()),
+                .has_options_page = extension->options_url().has_value(),
+                .icon_width = 0,
+                .icon_height = 0,
+                .icon = {},
+            };
+            // An icon that the extension set is RGBA, so swap red and blue for the shell. ExtensionToolbarIcons decodes the
+            // icon of the manifest once, in a separate process.
+            if (state->icon_serial != 0 && state->icon_rgba.size() == static_cast<size_t>(state->icon_width) * state->icon_height * 4) {
+                button.icon_width = state->icon_width;
+                button.icon_height = state->icon_height;
+                button.icon.resize(state->icon_rgba.size());
+                for (size_t index = 0; index < state->icon_rgba.size(); index += 4) {
+                    button.icon[index + 0] = state->icon_rgba[index + 2];
+                    button.icon[index + 1] = state->icon_rgba[index + 1];
+                    button.icon[index + 2] = state->icon_rgba[index + 0];
+                    button.icon[index + 3] = state->icon_rgba[index + 3];
+                }
+            } else if (auto icon = m_toolbar_icons->icon_of(*extension, interface_color_scheme(), kind); icon.has_value() && icon->is_valid() && icon->bitmap()) {
+                auto const& bitmap = *icon->bitmap();
+                button.icon_width = bitmap.width();
+                button.icon_height = bitmap.height();
+                button.icon = bgra_pixels_of(bitmap);
             }
-        } else if (auto icon = m_toolbar_icons->icon_of(*extension, interface_color_scheme(), kind); icon.has_value() && icon->is_valid() && icon->bitmap()) {
-            auto const& bitmap = *icon->bitmap();
-            button.icon_width = bitmap.width();
-            button.icon_height = bitmap.height();
-            button.icon = bgra_pixels_of(bitmap);
+            buttons.append(move(button));
         }
-        buttons.append(move(button));
     }
     m_toolbar_icons->keep_only(load_serials);
 
@@ -231,6 +234,7 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
     for (auto const& button : buttons) {
         actions.append({
             .id = lb(button.id),
+            .button = to_underlying(button.kind),
             .name = lb(button.name),
             .title = lb(button.title),
             .badge_text = lb(button.badge_text),
@@ -265,18 +269,18 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
     m_callbacks.extension_sidebars_changed(m_callbacks.context, window_id, choices.data(), choices.size());
 }
 
-void Engine::click_extension_action(LbTabId tab_id, StringView extension_id)
+void Engine::click_extension_action(LbTabId tab_id, StringView extension_id, WebView::ExtensionButton button)
 {
     auto* view = find_tab(tab_id);
     if (!view)
         return;
     // The shell does not know of a popup that is not ready to show yet. Another click on its button cancels it, as it
     // would close the popup once shown.
-    if (auto* popup = m_popup; popup && !popup->is_ready_to_show() && popup->owner_view_id() == view->view_id() && popup->extension_id() == extension_id) {
+    if (auto* popup = m_popup; popup && !popup->is_ready_to_show() && popup->owner_view_id() == view->view_id() && popup->extension_id() == extension_id && popup->button() == button) {
         close_extension_popup(view->view_id());
         return;
     }
-    if (auto result = WebView::ExtensionActions::click(*view, extension_id); result.is_error()) {
+    if (auto result = WebView::ExtensionActions::click(*view, extension_id, 0, 0, button); result.is_error()) {
         auto message = result.error().to_byte_string();
         m_callbacks.error(m_callbacks.context, message.characters(), message.length());
     }

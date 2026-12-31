@@ -10,7 +10,6 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/ExtensionMenus.h>
-#include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/URL.h>
 
@@ -328,10 +327,10 @@ void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringVi
         switch (owner) {
         case LB_EXTENSION_MENU_OF_TAB:
             return WebView::ExtensionMenus::tab_menu_for(*this, menu_id);
-        case LB_EXTENSION_MENU_OF_BUTTON: {
-            auto extension = WebView::Application::extension_registry().find_by_id(owner_id);
-            return extension ? WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, extension->primary_button()) : Vector<WebView::ExtensionMenu> {};
-        }
+        case LB_EXTENSION_MENU_OF_BUTTON:
+            return WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, WebView::ExtensionButton::Action);
+        case LB_EXTENSION_MENU_OF_PAGE_ACTION:
+            return WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, WebView::ExtensionButton::PageAction);
         case LB_EXTENSION_MENU_OF_BOOKMARK:
             return WebView::ExtensionMenus::bookmark_menu_for(*this, menu_id, owner_id);
         }

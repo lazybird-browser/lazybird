@@ -136,9 +136,58 @@ fn an_extension_with_only_a_page_action_has_a_button() {
         state["extensions"][0]["title"] == "Page Action Test"
     });
     browser
-        .request(json!({ "op": "extension_button", "extension": "page-action-test@lazybird.org" }));
+        .request(json!({ "op": "extension_button", "extension": "page-action-test@lazybird.org", "page_action": true }));
     browser.wait_for("the popup's alert", |state| {
         state["popup_dialog"].is_object()
+    });
+}
+
+/// Each button tells of its own clicks in its title.
+const TWO_BUTTONS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Two Buttons Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "two-buttons-test@lazybird.org" } },
+  "browser_action": { "default_title": "browser action" },
+  "page_action": { "default_title": "page action", "show_matches": ["<all_urls>"] },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.browserAction.onClicked.addListener(() => browser.browserAction.setTitle({ title: "browser action clicked" }));
+browser.pageAction.onClicked.addListener(tab => browser.pageAction.setTitle({ tabId: tab.id, title: "page action clicked" }));"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_with_both_actions_has_two_buttons() {
+    let extension = extension_directory(TWO_BUTTONS_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    let titles = |state: &Value| {
+        [0, 1].map(|index| {
+            state["extensions"][index]["title"]
+                .as_str()
+                .map(str::to_owned)
+        })
+    };
+    let expect = |first: &str, second: &str| [Some(first.to_owned()), Some(second.to_owned())];
+    browser.wait_for("the two buttons", |state| {
+        titles(state) == expect("browser action", "page action")
+    });
+    let id = "two-buttons-test@lazybird.org";
+    browser.request(json!({ "op": "extension_button", "extension": id, "page_action": true }));
+    browser.wait_for("the click on the page action", |state| {
+        titles(state) == expect("browser action", "page action clicked")
+    });
+    browser.request(json!({ "op": "extension_button", "extension": id }));
+    browser.wait_for("the click on the browser action", |state| {
+        titles(state) == expect("browser action clicked", "page action clicked")
     });
 }
 

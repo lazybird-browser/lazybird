@@ -13,6 +13,7 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebCommon/UIEvents/MouseButton.h>
 #include <LibWebCommon/WebView/AccessibilityNodeData.h>
+#include <LibWebView/ExtensionButton.h>
 #include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/FileDownloader.h>
 #include <LibWebView/Settings.h>
@@ -29,6 +30,10 @@ CHECK_SAME(PermissionName::Camera, LB_PERMISSION_CAMERA);
 CHECK_SAME(PermissionName::Geolocation, LB_PERMISSION_GEOLOCATION);
 CHECK_SAME(PermissionName::Microphone, LB_PERMISSION_MICROPHONE);
 CHECK_SAME(PermissionName::Notifications, LB_PERMISSION_NOTIFICATIONS);
+
+using WebView::ExtensionButton;
+CHECK_SAME(ExtensionButton::Action, LB_EXTENSION_BUTTON_ACTION);
+CHECK_SAME(ExtensionButton::PageAction, LB_EXTENSION_BUTTON_PAGE_ACTION);
 
 using Web::HTML::AutoplayPolicy;
 CHECK_SAME(AutoplayPolicy::AllowAudioAndVideo, LB_AUTOPLAY_ALLOW);

@@ -21,10 +21,18 @@ pub struct ExtensionPrompt {
     pub accept_label: String,
 }
 
+/// An extension can have both buttons, each with a popup and a menu of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExtensionButton {
+    Action,
+    PageAction,
+}
+
 /// The values are for the active tab.
 #[derive(Clone, Debug)]
 pub struct ExtensionAction {
     pub id: String,
+    pub button: ExtensionButton,
     pub name: String,
     pub title: String,
     pub badge_text: String,
@@ -54,8 +62,8 @@ pub enum ExtensionPopupEvent {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ExtensionMenuOwner {
     Tab,
-    /// The toolbar button of the extension with the ID.
-    Button(String),
+    /// A toolbar button of the extension with the ID.
+    Button(String, ExtensionButton),
     Bookmark(BookmarkId),
 }
 

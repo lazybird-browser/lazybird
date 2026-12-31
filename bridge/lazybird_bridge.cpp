@@ -483,10 +483,12 @@ bool lb_tab_still_agrees_to_close(LbTabId tab_id, uint32_t timeout_ms)
     }).value_or(true);
 }
 
-void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length)
+void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length, uint32_t button)
 {
-    run_on_engine([tab_id, extension_id = copy_string(extension_id, extension_id_length)](Lazybird::Engine& engine) {
-        engine.click_extension_action(tab_id, extension_id);
+    if (button > LB_EXTENSION_BUTTON_PAGE_ACTION)
+        return;
+    run_on_engine([tab_id, button, extension_id = copy_string(extension_id, extension_id_length)](Lazybird::Engine& engine) {
+        engine.click_extension_action(tab_id, extension_id, static_cast<WebView::ExtensionButton>(button));
     });
 }
 
@@ -905,7 +907,7 @@ void lb_tab_click_extension_menu_item(LbTabId tab_id, uint64_t item_id, uint32_t
 
 void lb_tab_open_extension_menu(LbTabId tab_id, uint64_t menu_id, uint32_t owner, char const* owner_id, size_t owner_id_length)
 {
-    if (owner > LB_EXTENSION_MENU_OF_BOOKMARK)
+    if (owner > LB_EXTENSION_MENU_OF_PAGE_ACTION)
         return;
     run_on_tab(tab_id, [menu_id, owner, owner_id = copy_string(owner_id, owner_id_length)](Lazybird::View& view) {
         view.open_extension_menu(menu_id, static_cast<LbExtensionMenuOwner>(owner), owner_id);

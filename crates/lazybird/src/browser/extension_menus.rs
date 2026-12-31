@@ -42,7 +42,7 @@ impl ExtensionItems {
 
     /// The items come after the menu opened, with a change to it.
     fn open(engine: Engine, tab: TabId, owner: ExtensionMenuOwner) -> Self {
-        let grouped = !matches!(owner, ExtensionMenuOwner::Button(_));
+        let grouped = !matches!(owner, ExtensionMenuOwner::Button(..));
         let menu = engine.open_extension_menu(tab, owner);
         Self {
             engine,

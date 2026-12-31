@@ -190,6 +190,7 @@ typedef enum {
     LB_EXTENSION_MENU_OF_TAB = 0,
     LB_EXTENSION_MENU_OF_BUTTON = 1,
     LB_EXTENSION_MENU_OF_BOOKMARK = 2,
+    LB_EXTENSION_MENU_OF_PAGE_ACTION = 3,
 } LbExtensionMenuOwner;
 
 // An item that an extension adds to a context menu. lb_tab_click_extension_menu_item() clicks it by its ID.
@@ -498,9 +499,16 @@ typedef enum {
     LB_DOWNLOAD_REMOVE = 4,
 } LbDownloadAction;
 
-// The toolbar button of an extension, as it shows for the active tab.
+// The same values as WebView::ExtensionButton. An extension can have both buttons.
+typedef enum {
+    LB_EXTENSION_BUTTON_ACTION = 0,
+    LB_EXTENSION_BUTTON_PAGE_ACTION = 1,
+} LbExtensionButton;
+
+// A toolbar button of an extension, as it shows for the active tab.
 typedef struct {
     LbString id;
+    uint32_t button; // LbExtensionButton
     LbString name;
     // The tooltip of the button.
     LbString title;
@@ -1369,9 +1377,9 @@ LB_API int64_t lb_tab_unload_check(LbTabId tab, uint32_t timeout_ms);
 LB_API void lb_tab_set_focused(LbTabId tab, bool focused);
 // Shows the tab in the second pane of the split, beside the active tab. A `tab` of 0 ends the split.
 LB_API void lb_engine_set_split_tab(LbWindowId window, LbTabId tab);
-// Clicks the toolbar button of the extension for the tab. This opens the popup of the extension, or tells the extension
-// about the click.
-LB_API void lb_tab_click_extension_action(LbTabId tab, char const* extension_id, size_t extension_id_length);
+// Clicks a toolbar button of the extension for the tab. This opens the popup of the button, or tells the extension about
+// the click. `button` is a LbExtensionButton.
+LB_API void lb_tab_click_extension_action(LbTabId tab, char const* extension_id, size_t extension_id_length, uint32_t button);
 LB_API void lb_tab_open_extension_options(LbTabId tab, char const* extension_id, size_t extension_id_length);
 LB_API void lb_engine_set_extension_pinned(char const* extension_id, size_t extension_id_length, bool pinned);
 // The shell now shows the popup. From then on, the popup takes input.

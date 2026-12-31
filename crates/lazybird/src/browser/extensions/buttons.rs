@@ -24,8 +24,8 @@ use crate::browser::{
 };
 use crate::{
     engine::{
-        ExtensionAction, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, PageCursor,
-        TabId,
+        ExtensionAction, ExtensionButton, ExtensionMenuOwner, ExtensionPopupChange,
+        ExtensionPopupEvent, PageCursor, TabId,
     },
     page::{PageContents, PageFrame, PageSizing, PageState, page},
     page_view::PageView,
@@ -34,6 +34,7 @@ use crate::{
 
 pub(in crate::browser) struct ToolbarExtension {
     id: SharedString,
+    button: ExtensionButton,
     pub(in crate::browser) name: SharedString,
     title: SharedString,
     badge_text: SharedString,
@@ -153,6 +154,7 @@ impl Browser {
             .into_iter()
             .map(|action| ToolbarExtension {
                 id: action.id.into(),
+                button: action.button,
                 name: display_name(&action.name, &action.title),
                 title: action.title.into(),
                 badge_text: action.badge_text.into(),
@@ -327,6 +329,7 @@ impl Browser {
     pub(in crate::browser) fn click_extension(
         &mut self,
         id: &str,
+        button: ExtensionButton,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -336,19 +339,24 @@ impl Browser {
         // The popup opens from the button under the pointer.
         let anchor = self.extension_button_anchor(window);
         self.extension_buttons.last_anchor = Some(anchor);
-        engine.click_extension_action(tab, id);
+        engine.click_extension_action(tab, id, button);
         cx.notify();
     }
 
     /// A popup that opens from the panel hangs from the extensions button. A popup that opens from its own button hangs
     /// from that button.
-    fn click_extension_in_panel(&mut self, id: &str, cx: &mut Context<Self>) {
+    fn click_extension_in_panel(
+        &mut self,
+        id: &str,
+        button: ExtensionButton,
+        cx: &mut Context<Self>,
+    ) {
         let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
             return;
         };
         self.extension_buttons.last_anchor = Some(self.extensions_button_anchor());
         self.close_extensions_panel(cx);
-        engine.click_extension_action(tab, id);
+        engine.click_extension_action(tab, id, button);
     }
 
     /// In the toolbar, the panel and its popups hang under the button, with their right edges at the right edge of the
@@ -388,11 +396,15 @@ impl Browser {
         }
     }
 
-    pub(in crate::browser) fn extension_button_index(&self, id: &str) -> Option<usize> {
+    pub(in crate::browser) fn extension_button_index(
+        &self,
+        id: &str,
+        button: ExtensionButton,
+    ) -> Option<usize> {
         self.extension_buttons
             .extensions
             .iter()
-            .position(|extension| extension.id == id)
+            .position(|extension| extension.id == id && extension.button == button)
     }
 
     pub(in crate::browser) fn show_extension_menu(
@@ -407,7 +419,7 @@ impl Browser {
         let browser = cx.entity().downgrade();
         let id = extension.id.to_string();
         let pinned = extension.pinned;
-        let owner = ExtensionMenuOwner::Button(id.clone());
+        let owner = ExtensionMenuOwner::Button(id.clone(), extension.button);
         let entries = vec![
             Entry::Label(extension.name.clone()),
             Entry::Separator,
@@ -586,6 +598,16 @@ impl Browser {
         let id = extension.id.clone();
         let pinned = extension.pinned;
         let enabled = extension.enabled;
+        let button = extension.button;
+        // Two rows of one extension would otherwise read the same.
+        let is_second_button = index
+            .checked_sub(1)
+            .is_some_and(|previous| self.extension_buttons.extensions[previous].id == id);
+        let label: SharedString = if is_second_button {
+            format!("{} (Page Action)", extension.name).into()
+        } else {
+            extension.name.clone()
+        };
         let icon: AnyElement = match extension.icon.clone() {
             Some(icon) => img(icon).size(px(24.)).into_any_element(),
             None => Icon::default()
@@ -644,7 +666,7 @@ impl Browser {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
-                            .child(extension.name.clone()),
+                            .child(label),
                     )
                     .when(!enabled, |this| {
                         this.child(
@@ -694,7 +716,9 @@ impl Browser {
             )
             .when(enabled, |this| {
                 this.on_click(
-                    cx.listener(move |this, _, _, cx| this.click_extension_in_panel(&id, cx)),
+                    cx.listener(move |this, _, _, cx| {
+                        this.click_extension_in_panel(&id, button, cx)
+                    }),
                 )
             })
             .into_any_element()
@@ -705,77 +729,77 @@ impl Browser {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let buttons = &self.extension_buttons;
-        let mut elements: Vec<AnyElement> =
-            buttons
-                .extensions
-                .iter()
-                .enumerate()
-                .filter(|(_, extension)| extension.pinned)
-                .map(|(index, extension)| {
-                    let id = extension.id.clone();
-                    let title = if extension.title.is_empty() {
-                        extension.name.clone()
-                    } else {
-                        extension.title.clone()
-                    };
-                    let icon: AnyElement = match extension.icon.clone() {
-                        Some(icon) => img(icon).size(px(16.)).into_any_element(),
-                        None => Icon::default()
-                            .data(crate::browser::EXTENSIONS_ICON)
-                            .size(px(16.))
-                            .into_any_element(),
-                    };
-                    let badge = (!extension.badge_text.is_empty()).then(|| {
-                        div()
-                            .absolute()
-                            .right(px(-2.))
-                            .bottom(px(1.))
-                            .min_w(px(14.))
-                            .h(px(12.))
-                            .px(px(2.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .rounded_sm()
-                            .bg(extension.badge_background_color.unwrap_or(theme.accent))
-                            .text_color(extension.badge_text_color.unwrap_or(gpui::white()))
-                            .text_size(px(9.))
-                            .font_weight(gpui::FontWeight::BOLD)
-                            .child(extension.badge_text.clone())
-                    });
+        let mut elements: Vec<AnyElement> = buttons
+            .extensions
+            .iter()
+            .enumerate()
+            .filter(|(_, extension)| extension.pinned)
+            .map(|(index, extension)| {
+                let id = extension.id.clone();
+                let button = extension.button;
+                let title = if extension.title.is_empty() {
+                    extension.name.clone()
+                } else {
+                    extension.title.clone()
+                };
+                let icon: AnyElement = match extension.icon.clone() {
+                    Some(icon) => img(icon).size(px(16.)).into_any_element(),
+                    None => Icon::default()
+                        .data(crate::browser::EXTENSIONS_ICON)
+                        .size(px(16.))
+                        .into_any_element(),
+                };
+                let badge = (!extension.badge_text.is_empty()).then(|| {
                     div()
-                        .id(("extension", index))
-                        .debug_selector(move || format!("extension-{index}"))
-                        .relative()
-                        .size(px(28.))
-                        .flex_none()
+                        .absolute()
+                        .right(px(-2.))
+                        .bottom(px(1.))
+                        .min_w(px(14.))
+                        .h(px(12.))
+                        .px(px(2.))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded_md()
-                        .occlude()
-                        .when(extension.enabled, |this| {
-                            this.hover(|this| this.bg(theme.hover))
-                        })
-                        .when(!extension.enabled, |this| this.opacity(0.4))
-                        .child(icon)
-                        .children(badge)
-                        .tooltip(move |window, cx| {
-                            gpui_component::tooltip::Tooltip::new(title.clone()).build(window, cx)
-                        })
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            this.click_extension(&id, window, cx)
-                        }))
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(move |this, _, window, cx| {
-                                cx.stop_propagation();
-                                this.show_extension_menu(index, window, cx)
-                            }),
-                        )
-                        .into_any_element()
-                })
-                .collect();
+                        .rounded_sm()
+                        .bg(extension.badge_background_color.unwrap_or(theme.accent))
+                        .text_color(extension.badge_text_color.unwrap_or(gpui::white()))
+                        .text_size(px(9.))
+                        .font_weight(gpui::FontWeight::BOLD)
+                        .child(extension.badge_text.clone())
+                });
+                div()
+                    .id(("extension", index))
+                    .debug_selector(move || format!("extension-{index}"))
+                    .relative()
+                    .size(px(28.))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded_md()
+                    .occlude()
+                    .when(extension.enabled, |this| {
+                        this.hover(|this| this.bg(theme.hover))
+                    })
+                    .when(!extension.enabled, |this| this.opacity(0.4))
+                    .child(icon)
+                    .children(badge)
+                    .tooltip(move |window, cx| {
+                        gpui_component::tooltip::Tooltip::new(title.clone()).build(window, cx)
+                    })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.click_extension(&id, button, window, cx)
+                    }))
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            this.show_extension_menu(index, window, cx)
+                        }),
+                    )
+                    .into_any_element()
+            })
+            .collect();
         if buttons.has_extensions {
             let bounds = self.extension_buttons.button_bounds.clone();
             elements.push(

@@ -192,6 +192,10 @@ pub struct LbContextMenu {
 pub const LB_EXTENSION_MENU_OF_TAB: u32 = 0;
 pub const LB_EXTENSION_MENU_OF_BUTTON: u32 = 1;
 pub const LB_EXTENSION_MENU_OF_BOOKMARK: u32 = 2;
+pub const LB_EXTENSION_MENU_OF_PAGE_ACTION: u32 = 3;
+
+pub const LB_EXTENSION_BUTTON_ACTION: u32 = 0;
+pub const LB_EXTENSION_BUTTON_PAGE_ACTION: u32 = 1;
 
 pub const LB_EXTENSION_MENU_ITEM_NORMAL: u32 = 0;
 pub const LB_EXTENSION_MENU_ITEM_CHECKBOX: u32 = 1;
@@ -312,6 +316,7 @@ pub struct LbPictureInPicture {
 #[derive(Clone, Copy, Debug)]
 pub struct LbExtensionAction {
     pub id: LbString,
+    pub button: u32,
     pub name: LbString,
     pub title: LbString,
     pub badge_text: LbString,
@@ -1225,6 +1230,7 @@ unsafe extern "C" {
         tab: LbTabId,
         extension_id: *const c_char,
         extension_id_length: usize,
+        button: u32,
     );
     pub unsafe fn lb_tab_open_extension_options(
         tab: LbTabId,

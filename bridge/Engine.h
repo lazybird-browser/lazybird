@@ -220,7 +220,7 @@ public:
     // For each window.
     void send_extension_actions();
     void send_extension_actions_of(LbWindowId);
-    void click_extension_action(LbTabId, StringView extension_id);
+    void click_extension_action(LbTabId, StringView extension_id, WebView::ExtensionButton);
     void open_extension_options(LbTabId, StringView extension_id);
     void set_extension_pinned(StringView extension_id, bool pinned);
     void show_extension_popup_view(ExtensionPopupInShell&, LbWindowId);

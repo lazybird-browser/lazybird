@@ -1102,11 +1102,12 @@ impl Engine {
         self.send(Command::SetShowBookmarksBar(show));
     }
 
-    /// The engine opens the popup of the extension, or tells the extension about the click.
-    pub fn click_extension_action(&self, tab: TabId, extension_id: &str) {
+    /// The engine opens the popup of the button, or tells the extension about the click.
+    pub fn click_extension_action(&self, tab: TabId, extension_id: &str, button: ExtensionButton) {
         self.send(Command::ClickExtensionAction {
             tab,
             extension_id: extension_id.to_owned(),
+            button,
         });
     }
 

@@ -100,6 +100,11 @@ pub(super) unsafe extern "C" fn on_extension_actions_changed(
                     });
             ExtensionAction {
                 id: text(action.id),
+                button: if action.button == sys::LB_EXTENSION_BUTTON_PAGE_ACTION {
+                    ExtensionButton::PageAction
+                } else {
+                    ExtensionButton::Action
+                },
                 name: text(action.name),
                 title: text(action.title),
                 badge_text: text(action.badge_text),

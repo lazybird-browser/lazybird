@@ -32,6 +32,7 @@
 //!   `state` shows the bar under `find`: its `text`, its `result` as the bar says it, such as "2 of 5", and the number
 //!   of `markers` beside the scrollbar.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
+//!   With `"page_action": true`, it is the button of the extension's page action.
 //!   With `"menu": true`, it opens the menu of the button, as a right click does.
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
@@ -126,7 +127,7 @@ use uds_windows::{UnixListener, UnixStream};
 
 use super::{Browser, page_popups::Entry, prompts::dialogs::PageDialog};
 use crate::{
-    engine::{EngineEvent, PageCursor, PasskeyAnswer, PermissionOutcome},
+    engine::{EngineEvent, ExtensionButton, PageCursor, PasskeyAnswer, PermissionOutcome},
     hub::Hub,
     sync::SyncClient,
 };
@@ -436,13 +437,18 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 let id = request["extension"]
                     .as_str()
                     .ok_or("the extension is missing")?;
+                let button = if request["page_action"].as_bool() == Some(true) {
+                    ExtensionButton::PageAction
+                } else {
+                    ExtensionButton::Action
+                };
                 if request["menu"].as_bool() == Some(true) {
                     let index = browser
-                        .extension_button_index(id)
+                        .extension_button_index(id, button)
                         .ok_or_else(|| format!("the extension {id:?} has no button"))?;
                     browser.show_extension_menu(index, window, cx);
                 } else {
-                    browser.click_extension(id, window, cx);
+                    browser.click_extension(id, button, window, cx);
                 }
                 Ok(Value::Null)
             }
