@@ -38,7 +38,7 @@ Requirements:
 - [mise](https://mise.jdx.dev)
 - macOS: Xcode 26+
 - Linux: See [Ladybird's build instructions](third_party/ladybird/Documentation/BuildInstructionsLadybird.md)
-- Windows: Coming eventually
+- Windows: See [docs/building.md](docs/building.md)
 
 Then:
 
@@ -53,7 +53,7 @@ See [docs/building.md](docs/building.md) for more details.
 
 `mise run bundle` can be used on macOS to build a `Lazybird.app`
 
-Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, `~/.local/share/Lazybird/Profile` on Linux.
+Profiles are kept in `~/Library/Application Support/Lazybird/Profile` on macOS, `~/.local/share/Lazybird/Profile` on Linux and `%LOCALAPPDATA%\Lazybird\Profile` on Windows.
 
 **Note about Linux:** On Linux, GPUI can't directly display Ladybird's rendered pages, so for now Lazybird needs to copy each frame from GPU -> CPU -> GPUI. Expect scrolling and resizing to be a bit subpar on Linux for now.
 

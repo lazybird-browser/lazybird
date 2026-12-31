@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+
+"""
+Tests target/release/Lazybird-installer.exe: an installation, an update while the browser runs, an update that fails, and
+the uninstallation.
+
+Usage: python script/windows/test-installer
+
+It installs Lazybird for the current user, in place of a copy that is installed already, and removes it. So it runs only on
+GitHub's runner, unless LAZYBIRD_TEST_INSTALLER is set.
+"""
+
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import winreg
+
+from pathlib import Path
+
+LAZYBIRD_ROOT = Path(__file__).resolve().parent.parent.parent
+INSTALLER = LAZYBIRD_ROOT / "target/release/Lazybird-installer.exe"
+INSTALLATION = Path(os.environ["LOCALAPPDATA"]) / "Programs/Lazybird"
+APP = INSTALLATION / "app"
+EXECUTABLE = APP / "bin/lazybird.exe"
+SHORTCUT = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Lazybird.lnk"
+COMMAND_KEY = r"Software\Classes\LazybirdHTML\shell\open\command"
+# Only the version that was there before an update has this file.
+MARKER = APP / "old-version.txt"
+
+
+def check(condition, message):
+    print(("ok: " if condition else "FAILED: ") + message, flush=True)
+    if not condition:
+        sys.exit(1)
+
+
+def wait_for(condition, message, seconds=60):
+    deadline = time.monotonic() + seconds
+    while not condition() and time.monotonic() < deadline:
+        time.sleep(0.2)
+    check(condition(), message)
+
+
+def running_browsers():
+    listing = subprocess.check_output(
+        ["tasklist", "/FI", "IMAGENAME eq lazybird.exe", "/FO", "CSV", "/NH"], text=True, errors="replace"
+    )
+    return {int(line.split('","')[1]) for line in listing.splitlines() if line.startswith('"')}
+
+
+def end_browser(process_id):
+    subprocess.run(["taskkill", "/T", "/F", "/PID", str(process_id)], check=True, stdout=subprocess.DEVNULL)
+
+
+def install(log, *options):
+    return subprocess.Popen(
+        [INSTALLER, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/LOG={log}", *options],
+        cwd=tempfile.gettempdir(),
+    )
+
+
+def update(log, process_id):
+    return install(log, f"/DIR={INSTALLATION}", f"/UPDATE={process_id}", "/RELAUNCH=1")
+
+
+def registered_command():
+    try:
+        return winreg.QueryValue(winreg.HKEY_CURRENT_USER, COMMAND_KEY)
+    except FileNotFoundError:
+        return None
+
+
+def start_browser():
+    process = subprocess.Popen([EXECUTABLE], cwd=tempfile.gettempdir())
+    time.sleep(5)
+    check(process.poll() is None, "the installed browser runs")
+    return process.pid
+
+
+def main():
+    if not os.environ.get("CI") and not os.environ.get("LAZYBIRD_TEST_INSTALLER"):
+        sys.exit("This replaces and removes your installed Lazybird. Set LAZYBIRD_TEST_INSTALLER=1 to run it.")
+    check(not running_browsers(), "no browser runs yet")
+
+    logs = LAZYBIRD_ROOT / "target/installer-logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    profile = Path(tempfile.mkdtemp(prefix="lazybird-installer-test-"))
+    (profile / "config").mkdir()
+    (profile / "config/Settings.json").write_text('{ "firstRunComplete": true }')
+    # The browsers that the installer opens get this too.
+    os.environ["LAZYBIRD_PROFILE_DIR"] = str(profile)
+
+    check(install(logs / "install.log").wait(300) == 0, "it installs")
+    check(EXECUTABLE.exists() and SHORTCUT.exists(), "the browser and its shortcut are there")
+    check(str(EXECUTABLE).lower() in (registered_command() or "").lower(), "Windows knows the browser")
+
+    browser = start_browser()
+    check(install(logs / "running.log").wait(300) != 0, "an installer without /UPDATE refuses while the browser runs")
+
+    MARKER.write_text("")
+    installer = update(logs / "update.log", browser)
+    time.sleep(5)
+    check(installer.poll() is None and MARKER.exists(), "an update waits for the browser")
+    end_browser(browser)
+    check(installer.wait(300) == 0, "it updates once the browser ended")
+    check(EXECUTABLE.exists() and not MARKER.exists(), "the new version is in place of the old one")
+    check(not (INSTALLATION / "old").exists() and not (INSTALLATION / "new").exists(), "nothing is left over")
+    wait_for(running_browsers, "it opens the browser again")
+
+    [browser] = running_browsers()
+    MARKER.write_text("")
+    # Windows renames no folder with an open file.
+    with open(APP / "LICENSE.md", "rb"):
+        installer = update(logs / "failed-update.log", browser)
+        time.sleep(2)
+        end_browser(browser)
+        check(installer.wait(300) != 0, "an update fails when the files are in use")
+    check(EXECUTABLE.exists() and MARKER.exists(), "the old version is still there")
+    wait_for(running_browsers, "it opens the old version again")
+    for browser in running_browsers():
+        end_browser(browser)
+    wait_for(lambda: not running_browsers(), "the browser ended")
+
+    subprocess.run(
+        [INSTALLATION / "unins000.exe", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+        cwd=tempfile.gettempdir(),
+        check=True,
+    )
+    # The uninstaller goes on in a copy of itself.
+    wait_for(lambda: not INSTALLATION.exists(), "the uninstaller removes the files")
+    check(not SHORTCUT.exists() and registered_command() is None, "and the shortcut and the registration")
+
+
+if __name__ == "__main__":
+    main()

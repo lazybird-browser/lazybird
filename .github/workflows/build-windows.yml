@@ -1,13 +1,37 @@
 name: Build for Windows
 
-# Builds Lazybird for x64 Windows, uploads the folder that script/bundle-windows makes, and tests it. The nightly workflow
-# calls this one, but doesn't publish the build yet. The name of the artifact must not start with `lazybird-`, since the
-# nightly workflow publishes every artifact whose name does.
+# Builds Lazybird for x64 Windows, uploads the folder and the installer that script/bundle-windows makes, and tests them.
+# The nightly and release workflows call this one. With a name, the artifact `lazybird-windows` has the files to publish.
+# No other artifact's name may start with `lazybird-`, since those workflows publish every artifact whose name does.
 
 on:
   workflow_dispatch:
+    inputs:
+      caches:
+        description: Whether to start from the caches of earlier builds, and save them for later ones
+        type: boolean
+        default: true
   workflow_call:
     inputs:
+      name:
+        description: The name of the files to publish, without their extensions. Without it, there are none.
+        required: false
+        type: string
+        default: ""
+      updates:
+        description: >-
+          Whether the build checks this repository's releases for a newer version. An installed copy updates itself when
+          the repository variable LAZYBIRD_UPDATE_PUBLIC_KEY holds the minisign key that signs the installers.
+        required: false
+        type: boolean
+        default: false
+      caches:
+        description: >-
+          Whether to start from the caches of earlier builds, and save them for later ones. A release goes without, so
+          that nothing an earlier build left behind can end up in it.
+        required: false
+        type: boolean
+        default: false
       nightly:
         description: Whether this is a nightly build, which tells the user when it is old
         required: false
@@ -68,6 +92,7 @@ jobs:
         run: echo "value=$(date -u +%Y%m%d%H%M%S)" >> "$GITHUB_OUTPUT"
 
       - name: Restore ccache
+        if: ${{ inputs.caches }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
@@ -75,6 +100,7 @@ jobs:
           restore-keys: ccache-windows-
 
       - name: Restore sccache
+        if: ${{ inputs.caches }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sccache
@@ -83,6 +109,7 @@ jobs:
 
       - name: Restore vcpkg's binary cache
         id: vcpkg
+        if: ${{ inputs.caches }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
@@ -103,7 +130,7 @@ jobs:
 
       # A cache under the exact key is never saved again, so an incomplete one gets a key of its own.
       - name: Save vcpkg's binary cache
-        if: ${{ !cancelled() && steps.build.outcome != 'skipped' && steps.vcpkg.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && inputs.caches && steps.build.outcome != 'skipped' && steps.vcpkg.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.VCPKG_CACHE_DIR }}
@@ -127,14 +154,14 @@ jobs:
           sccache --stop-server || true
 
       - name: Save ccache
-        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        if: ${{ !cancelled() && inputs.caches && steps.build.outcome != 'skipped' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .ccache
           key: ccache-windows-${{ steps.stamp.outputs.value }}
 
       - name: Save sccache
-        if: ${{ !cancelled() && steps.build.outcome != 'skipped' }}
+        if: ${{ !cancelled() && inputs.caches && steps.build.outcome != 'skipped' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sccache
@@ -155,8 +182,19 @@ jobs:
         working-directory: .
         shell: pwsh
         env:
-          NIGHTLY: ${{ inputs.nightly && '--nightly' || '' }}
-        run: python script/bundle-windows $(if ($env:NIGHTLY) { $env:NIGHTLY })
+          NAME: ${{ inputs.name }}
+          NIGHTLY: ${{ inputs.nightly && 'true' || '' }}
+          UPDATES: ${{ inputs.updates && github.repository || '' }}
+          LAZYBIRD_UPDATE_PUBLIC_KEY: ${{ inputs.updates && vars.LAZYBIRD_UPDATE_PUBLIC_KEY || '' }}
+        run: |
+          $options = @("--installer")
+          if ($env:NAME) { $options += "--zip" }
+          if ($env:NIGHTLY) { $options += "--nightly" }
+          if ($env:UPDATES) { $options += "--updates", $env:UPDATES }
+          if ($env:UPDATES -and -not $env:LAZYBIRD_UPDATE_PUBLIC_KEY) {
+            "::warning::The variable LAZYBIRD_UPDATE_PUBLIC_KEY is not set, so Lazybird doesn't update itself on Windows."
+          }
+          python script/bundle-windows @options
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -164,6 +202,34 @@ jobs:
           path: target/release/Lazybird/
           if-no-files-found: error
           retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.name }}
+        with:
+          name: windows-installer
+          path: target/release/Lazybird-installer.exe
+          if-no-files-found: error
+          retention-days: 14
+
+      # The checksums have a name of their own, since the Linux build publishes a SHA256SUMS too.
+      - name: Name the files to publish
+        if: ${{ inputs.name }}
+        working-directory: .
+        env:
+          NAME: ${{ inputs.name }}
+        run: |
+          mkdir dist
+          cp target/release/Lazybird-installer.exe "dist/$NAME.exe"
+          mv target/release/Lazybird.zip "dist/$NAME.zip"
+          cd dist
+          sha256sum --text -- *.exe *.zip > SHA256SUMS-windows
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.name }}
+        with:
+          name: lazybird-windows
+          path: dist/
+          if-no-files-found: error
 
       # The folder has to run without the build. So this moves the build's DLLs away while the browser runs.
       - name: Open a page
@@ -217,6 +283,23 @@ jobs:
             ${{ runner.temp }}/smoke/*.png
             ${{ runner.temp }}/smoke/*.log
             ${{ runner.temp }}/smoke/*.txt
+          retention-days: 14
+
+      - name: Test the installer
+        id: installer
+        if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
+        working-directory: .
+        shell: pwsh
+        timeout-minutes: 15
+        run: python script/windows/test-installer
+
+      - name: Upload the installer's logs
+        if: ${{ !cancelled() && steps.installer.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-installer-logs
+          path: target/installer-logs/*.log
+          if-no-files-found: ignore
           retention-days: 14
 
       # A failure in one kind of test must not hide the results of the next.

@@ -63,13 +63,14 @@ jobs:
       nightly: true
       caches: true
 
-  # Only a build and its tests: the pre-release has no files for Windows yet, so `publish` doesn't wait for this.
+  # Only a build and its tests: the pre-release has no files for Windows, so `publish` doesn't wait for this.
   windows:
     needs: check
     if: ${{ needs.check.outputs.changed == 'true' }}
     uses: ./.github/workflows/build-windows.yml
     with:
       nightly: true
+      caches: true
 
   # A failed Linux build leaves the macOS one to publish, and the other way round.
   publish:

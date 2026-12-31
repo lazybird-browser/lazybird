@@ -11,7 +11,7 @@ tools from `mise.toml`.
   on Fedora 45.
 - **Windows:** you also need Visual Studio's C++ build tools with the Windows SDK, and LLVM, whose `clang-cl` must be on
   the `PATH`. The Windows build is new, and so far only GitHub's runner has made it. To run a build on
-  another PC, take the artifact of `build-windows.yml`.
+  another PC, take the artifact of `build-windows.yml`. The installer needs [Inno Setup](https://jrsoftware.org) 6.
 
 Then:
 
@@ -37,7 +37,7 @@ update, with `mise run ladybird`.
 | `ladybird`       | Builds Ladybird and the bridge                                      |
 | `bundle`         | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)   |
 | `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux); `--appimage`, `--deb`, `--rpm` and `--tarball` also package it |
-| `bundle:windows` | Makes `target/release/Lazybird`, with Ladybird inside (Windows); `--zip` also packages it |
+| `bundle:windows` | Makes `target/release/Lazybird`, with Ladybird inside (Windows); `--zip` and `--installer` also package it |
 | `fmt`            | Formats the Rust and the bridge's C++                               |
 | `lint`           | Checks formatting and runs Clippy                                   |
 | `test`           | Runs the unit tests, the UI tests and the check of the bridge's bindings, which needs libclang (Xcode's, or Fedora's `clang`) |
@@ -86,8 +86,10 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
 - `release.yml` runs when a tag such as `v2026.53.0` is pushed: the year, the week and the number of the release in
   it. The tag must match the version in `Cargo.toml`. It makes a draft release, which you publish by hand. Mark it as a
   pre-release to keep it from the updates.
-- `build-windows.yml` builds Lazybird for x64 Windows, opens a page with it, and runs all the tests, the end-to-end ones
-  too. Its artifact `windows-build` has the build. `nightly.yml` calls it, but publishes nothing for Windows yet.
+- `build-windows.yml` builds Lazybird for x64 Windows, opens a page with it, tests the installer
+  (`script/windows/test-installer`), and runs all the tests, the end-to-end ones too. Its artifacts `windows-build` and
+  `windows-installer` have the build. `release.yml` publishes the installer and a zip; `nightly.yml` calls it too, but
+  publishes nothing for Windows yet.
 
 ### Updates
 
@@ -99,6 +101,10 @@ Release builds update from the latest release on GitHub, which a pre-release nev
 - **Linux:** `script/bundle-linux --updates` writes `share/lazybird/update.json`, and the app asks GitHub's API for the
   latest release. An AppImage downloads the newer AppImage, checks its minisign signature, replaces itself and offers
   to restart. The other packages only show that a newer release is out.
+
+- **Windows:** `script/bundle-windows --updates` writes the same file. A copy that the installer installed downloads the
+  newer installer, checks its minisign signature, and offers to restart. The installer runs once the browser ended, also
+  when the user only quits. A copy from the zip only shows that a newer release is out.
 
 They need the update keys of [release.md](release.md); without them, the release builds have no updates, and the
 workflows warn.
@@ -132,7 +138,7 @@ left behind can end up in it, and takes hours.
 | `LAZYBIRD_NOTARY_PROFILE`     | The notarization credentials in the Keychain for it; CI sets `LAZYBIRD_NOTARY_APPLE_ID` and `LAZYBIRD_NOTARY_PASSWORD` |
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Sparkle's key, for `script/bundle-macos --updates` (release.md)  |
 | `LAZYBIRD_SPARKLE_PRIVATE_KEY` | The key that signs the feed, in place of the one in the Keychain |
-| `LAZYBIRD_UPDATE_PUBLIC_KEY`  | The AppImage's update key, for `script/bundle-linux --updates`   |
+| `LAZYBIRD_UPDATE_PUBLIC_KEY`  | The update key, for `--updates` of `script/bundle-linux` and `script/bundle-windows` |
 
 Set these in `.env`, which mise loads and Git ignores; `.env.example` lists the ones for signing.
 

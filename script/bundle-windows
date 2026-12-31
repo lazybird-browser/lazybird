@@ -4,16 +4,22 @@
 Puts Lazybird together for Windows: the release build of Lazybird, with Ladybird's helper processes, libraries and
 resources from the Ladybird build, in one folder that runs wherever it is copied.
 
-Usage: python script/bundle-windows [--output DIR] [--zip] [--nightly]
+Usage: python script/bundle-windows [--output DIR] [--zip] [--installer] [--updates REPOSITORY | --nightly]
 
 The folder is DIR/Lazybird (target/release/Lazybird by default), laid out as the Ladybird build is: the executables and
 the DLLs in bin, and the resources in share/Lagom. The Visual C++ runtime is in it too, since Windows doesn't come with
-it. --zip also makes DIR/Lazybird.zip of the folder.
+it. --zip also makes DIR/Lazybird.zip of the folder, and --installer makes DIR/Lazybird-installer.exe of it, with Inno
+Setup 6 and script/windows/installer.iss.
+
+--updates names the GitHub repository whose releases the app checks for a newer version, as
+lazybird-browser/lazybird. A copy that the installer installed updates itself when the build also has the key,
+with --update-public-key, or LAZYBIRD_UPDATE_PUBLIC_KEY: the minisign public key whose secret key signs the installers.
 
 --nightly makes a build that tells the user when it is old.
 """
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -99,6 +105,44 @@ def copy_dlls(bundle_bin):
                 sys.exit(f"{binary.name} needs {name}, which neither the build nor Windows has.")
 
 
+def inno_setup():
+    compiler = shutil.which("ISCC") or PROGRAM_FILES_X86 / "Inno Setup 6/ISCC.exe"
+    if not Path(compiler).exists():
+        sys.exit("Inno Setup 6, which makes the installer, is not installed. Get it from https://jrsoftware.org.")
+    return compiler
+
+
+def cargo_version():
+    manifest = (LAZYBIRD_ROOT / "Cargo.toml").read_text(encoding="utf-8")
+    return re.search(r'^version = "(.*)"', manifest, re.MULTILINE).group(1)
+
+
+def write_update_settings(bundle, package, repository, public_key):
+    """The file that tells the app where its updates are and how it was installed, or none, when it checks for none."""
+    path = bundle / "share/lazybird/update.json"
+    if not repository:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    settings = {"repository": repository, "package": package}
+    if public_key:
+        settings["public_key"] = public_key
+    path.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
+
+
+def make_installer(bundle, destination):
+    run(
+        inno_setup(),
+        "/Qp",
+        f"/DVersion={cargo_version()}",
+        f"/DBundle={bundle.resolve()}",
+        f"/DIcon={LAZYBIRD_ROOT / 'icons/lazybird.ico'}",
+        f"/DOutputDirectory={destination.parent.resolve()}",
+        f"/DOutputName={destination.stem}",
+        LAZYBIRD_ROOT / "script/windows/installer.iss",
+    )
+
+
 def build_environment(nightly):
     environment = dict(os.environ)
     if nightly:
@@ -111,8 +155,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
     parser.add_argument("--zip", action="store_true", help="also make Lazybird.zip")
+    parser.add_argument("--installer", action="store_true", help="also make Lazybird-installer.exe")
     parser.add_argument("--nightly", action="store_true", help="tell the user when the build is old")
+    parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
+    parser.add_argument(
+        "--update-public-key",
+        default=os.environ.get("LAZYBIRD_UPDATE_PUBLIC_KEY"),
+        help="the minisign public key that the app checks a newer installer's signature with",
+    )
     args = parser.parse_args()
+    if args.nightly and args.updates:
+        sys.exit("--nightly makes a build without updates, so it doesn't go with --updates.")
 
     if sys.platform != "win32":
         sys.exit("This makes the Windows build; use script/bundle-macos or script/bundle-linux here.")
@@ -150,9 +203,18 @@ def main():
 
     size = sum(path.stat().st_size for path in bundle.rglob("*") if path.is_file())
     print(f"Made {bundle} ({size // 1_000_000} MB). Run it with: {executable}")
+    made = []
+    if args.installer:
+        write_update_settings(bundle, "installer", args.updates, args.update_public_key)
+        # Not Lazybird.exe, which Windows takes for the same file as Cargo's lazybird.exe in target/release.
+        installer = args.output / "Lazybird-installer.exe"
+        make_installer(bundle, installer)
+        made.append(installer)
+    write_update_settings(bundle, "zip", args.updates, args.update_public_key)
     if args.zip:
-        archive = shutil.make_archive(str(args.output / "Lazybird"), "zip", args.output, "Lazybird")
-        print(f"Made {archive} ({Path(archive).stat().st_size // 1_000_000} MB).")
+        made.append(Path(shutil.make_archive(str(args.output / "Lazybird"), "zip", args.output, "Lazybird")))
+    for package in made:
+        print(f"Made {package} ({package.stat().st_size // 1_000_000} MB).")
 
 
 if __name__ == "__main__":
