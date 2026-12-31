@@ -337,7 +337,7 @@ impl Browser {
             .env(HOME_VARIABLE, &home)
             .env("LAZYBIRD_COPY_FRAMES", copy_frames)
             .env("LAZYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
-            .env("RUST_LOG", "info")
+            .env("RUST_LOG", "info,lazybird=debug")
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&log).expect("the log"))
             .spawn()
