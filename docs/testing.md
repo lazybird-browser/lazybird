@@ -5,8 +5,8 @@
 `mise run test` runs the unit tests and the tests of the browser window's interface, which take under
 a second once built. They start no engine and need no display or profile, but the app links the
 bridge, so the first run builds Ladybird if it isn't built yet. The nightly and release builds run
-them too, and pull requests run them on Linux. On Windows, `windows-ladybird.yml` runs them, and the
-end-to-end tests.
+them too, and pull requests run them on Linux. On Windows, `build-windows.yml` runs them, and the
+end-to-end tests, each night.
 
 The UI tests are in `crates/lazybird/src/browser/ui_tests/`. Each opens a browser window on GPUI's
 test platform with a fake engine. The test sends the window the events the engine would, drives it

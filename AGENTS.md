@@ -8,7 +8,8 @@ Lazybird is a web browser for macOS and Linux, with a Windows build in the works
   interface elsewhere. A macOS build doesn't compile the Linux side: check a change there with a
   Linux build, and the bridge with Ladybird's Linux build. `mise run test:linux` does both in a
   container.
-- A macOS build doesn't compile the Windows side either. The workflow `windows-ladybird.yml` builds and tests it.
+- A macOS build doesn't compile the Windows side either. The workflow `build-windows.yml` builds and tests it: run
+  `gh workflow run build-windows.yml --ref main` for what is pushed to `main`.
 
 ## Commands
 

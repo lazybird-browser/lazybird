@@ -10,7 +10,8 @@ tools from `mise.toml`.
   libxcb-devel libxkbcommon-x11-devel vulkan-loader`. The bridge also links GIO. Lazybird is tested
   on Fedora 45.
 - **Windows:** you also need Visual Studio's C++ build tools with the Windows SDK, and LLVM, whose `clang-cl` must be on
-  the `PATH`. The Windows build is new, and so far only GitHub's runner has made it.
+  the `PATH`. The Windows build is new, and so far only GitHub's runner has made it. To run a build on
+  another PC, take the artifact of `build-windows.yml`.
 
 Then:
 
@@ -85,8 +86,8 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
 - `release.yml` runs when a tag such as `v2026.53.0` is pushed: the year, the week and the number of the release in
   it. The tag must match the version in `Cargo.toml`. It makes a draft release, which you publish by hand. Mark it as a
   pre-release to keep it from the updates.
-- `windows-ladybird.yml` builds Lazybird for x64 Windows, uploads it in the artifact `lazybird-windows`, opens a page
-  with it, and runs the tests. It runs only when started by hand.
+- `build-windows.yml` builds Lazybird for x64 Windows, opens a page with it, and runs all the tests, the end-to-end ones
+  too. Its artifact `windows-build` has the build. `nightly.yml` calls it, but publishes nothing for Windows yet.
 
 ### Updates
 

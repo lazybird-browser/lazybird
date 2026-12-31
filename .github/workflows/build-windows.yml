@@ -1,19 +1,26 @@
 name: Build for Windows
 
-# Builds Ladybird, the bridge and Lazybird for x64 Windows, uploads the folder that script/bundle-windows makes, and tests
-# it. Nothing else runs this yet, since the Windows build is new.
+# Builds Lazybird for x64 Windows, uploads the folder that script/bundle-windows makes, and tests it. The nightly workflow
+# calls this one, but doesn't publish the build yet. The name of the artifact must not start with `lazybird-`, since the
+# nightly workflow publishes every artifact whose name does.
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      nightly:
+        description: Whether this is a nightly build, which tells the user when it is old
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-concurrency:
-  group: windows-ladybird
-
 jobs:
   build:
+    concurrency:
+      group: build-windows
     runs-on: windows-2025
     timeout-minutes: 360
     defaults:
@@ -147,11 +154,13 @@ jobs:
       - name: Put Lazybird together
         working-directory: .
         shell: pwsh
-        run: python script/bundle-windows
+        env:
+          NIGHTLY: ${{ inputs.nightly && '--nightly' || '' }}
+        run: python script/bundle-windows $(if ($env:NIGHTLY) { $env:NIGHTLY })
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lazybird-windows
+          name: windows-build
           path: target/release/Lazybird/
           if-no-files-found: error
           retention-days: 14
@@ -203,7 +212,7 @@ jobs:
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoke
+          name: windows-smoke
           path: |
             ${{ runner.temp }}/smoke/*.png
             ${{ runner.temp }}/smoke/*.log
@@ -228,10 +237,8 @@ jobs:
           cargo test -p lazybird --bins; if ($LASTEXITCODE) { $failed += "tests" }
           if ($failed) { "Failed: $failed"; exit 1 }
 
-      # Some of these tests expect macOS or Linux, so their failures don't fail the build yet.
       - name: End-to-end tests
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
-        continue-on-error: true
         timeout-minutes: 60
         working-directory: .
         shell: pwsh
@@ -241,3 +248,26 @@ jobs:
         run: |
           $env:PATH = "$env:GITHUB_WORKSPACE\third_party\ladybird\Build\release\bin;$env:PATH"
           cargo test -p lazybird --test e2e -- --ignored --test-threads=1
+
+  # Each run saves new caches. The old ones would push those of macOS and Linux out of the repository's limit. This is a job
+  # of its own because it may delete caches, and the build runs the code of many dependencies.
+  prune-caches:
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the newest of each cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for prefix in ccache-windows- sccache-windows- vcpkg-windows-; do
+            gh cache list --key "$prefix" --ref refs/heads/main --sort created_at --order desc --limit 100 \
+              --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
+              while read -r id key; do
+                echo "Deleting $key"
+                gh cache delete "$id"
+              done
+          done
