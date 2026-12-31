@@ -1378,8 +1378,9 @@ LB_API void lb_tab_set_focused(LbTabId tab, bool focused);
 // Shows the tab in the second pane of the split, beside the active tab. A `tab` of 0 ends the split.
 LB_API void lb_engine_set_split_tab(LbWindowId window, LbTabId tab);
 // Clicks a toolbar button of the extension for the tab. This opens the popup of the button, or tells the extension about
-// the click. `button` is a LbExtensionButton.
-LB_API void lb_tab_click_extension_action(LbTabId tab, char const* extension_id, size_t extension_id_length, uint32_t button);
+// the click. `button` is a LbExtensionButton. A middle click tells the extension even if the button has a popup.
+// `modifiers` are the LB_MOD_* bits of the keys that the user held.
+LB_API void lb_tab_click_extension_action(LbTabId tab, char const* extension_id, size_t extension_id_length, uint32_t button, bool is_middle_click, uint32_t modifiers);
 LB_API void lb_tab_open_extension_options(LbTabId tab, char const* extension_id, size_t extension_id_length);
 LB_API void lb_engine_set_extension_pinned(char const* extension_id, size_t extension_id_length, bool pinned);
 // The shell now shows the popup. From then on, the popup takes input.

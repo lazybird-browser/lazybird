@@ -331,7 +331,7 @@ pub enum Command {
     ClickExtensionAction {
         tab: TabId,
         extension_id: String,
-        button: ExtensionButton,
+        click: ExtensionClick,
     },
     OpenExtensionOptions {
         tab: TabId,
@@ -1083,7 +1083,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
         Command::ClickExtensionAction {
             tab,
             extension_id,
-            button,
+            click,
         } => {
             // SAFETY: The ID is valid for the call. The call copies it.
             unsafe {
@@ -1091,10 +1091,12 @@ pub(super) fn run(shared: &Shared, command: Command) {
                     tab,
                     extension_id.as_ptr().cast(),
                     extension_id.len(),
-                    match button {
+                    match click.button {
                         ExtensionButton::Action => sys::LB_EXTENSION_BUTTON_ACTION,
                         ExtensionButton::PageAction => sys::LB_EXTENSION_BUTTON_PAGE_ACTION,
                     },
+                    click.is_middle_click,
+                    click.modifiers,
                 )
             };
         }

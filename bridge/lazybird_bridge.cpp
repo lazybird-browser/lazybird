@@ -483,12 +483,12 @@ bool lb_tab_still_agrees_to_close(LbTabId tab_id, uint32_t timeout_ms)
     }).value_or(true);
 }
 
-void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length, uint32_t button)
+void lb_tab_click_extension_action(LbTabId tab_id, char const* extension_id, size_t extension_id_length, uint32_t button, bool is_middle_click, uint32_t modifiers)
 {
     if (button > LB_EXTENSION_BUTTON_PAGE_ACTION)
         return;
-    run_on_engine([tab_id, button, extension_id = copy_string(extension_id, extension_id_length)](Lazybird::Engine& engine) {
-        engine.click_extension_action(tab_id, extension_id, static_cast<WebView::ExtensionButton>(button));
+    run_on_engine([tab_id, button, is_middle_click, modifiers, extension_id = copy_string(extension_id, extension_id_length)](Lazybird::Engine& engine) {
+        engine.click_extension_action(tab_id, extension_id, static_cast<WebView::ExtensionButton>(button), is_middle_click, modifiers);
     });
 }
 

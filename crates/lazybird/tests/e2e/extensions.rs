@@ -191,6 +191,52 @@ fn an_extension_with_both_actions_has_two_buttons() {
     });
 }
 
+/// The title of the button says how it was clicked. The first click gives the button a popup.
+const CLICK_DETAILS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Click Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "click-test@lazybird.org" } },
+  "browser_action": { "default_title": "ready" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.browserAction.onClicked.addListener(async (tab, { button, modifiers }) => {
+  await browser.browserAction.setPopup({ popup: "popup.html" });
+  await browser.browserAction.setTitle({ title: `${button} ${modifiers.join()}` });
+});"#,
+    ),
+    ("popup.html", "<!doctype html><title>popup</title>popup"),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_hears_how_its_button_was_clicked() {
+    let extension = extension_directory(CLICK_DETAILS_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    let id = "click-test@lazybird.org";
+    browser.wait_for("the button", |state| {
+        state["extensions"][0]["title"] == "ready"
+    });
+    browser.request(
+        json!({ "op": "extension_button", "extension": id, "modifiers": ["shift", "alt"] }),
+    );
+    browser.wait_for("the click with keys held", |state| {
+        state["extensions"][0]["title"] == "0 Shift,Alt"
+    });
+    // The button has a popup by now, which a middle click does not open.
+    browser.request(json!({ "op": "extension_button", "extension": id, "middle": true }));
+    browser.wait_for("the middle click", |state| {
+        state["extensions"][0]["title"] == "1"
+    });
+}
+
 /// The badge says how many windows the extension sees, and then how many tabs each has.
 const WINDOWS_EXTENSION: &[(&str, &str)] = &[
     (

@@ -1231,6 +1231,8 @@ unsafe extern "C" {
         extension_id: *const c_char,
         extension_id_length: usize,
         button: u32,
+        is_middle_click: bool,
+        modifiers: u32,
     );
     pub unsafe fn lb_tab_open_extension_options(
         tab: LbTabId,

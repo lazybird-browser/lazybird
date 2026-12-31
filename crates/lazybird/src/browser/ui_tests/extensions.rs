@@ -1,12 +1,13 @@
-use gpui::TestAppContext;
+use gpui::{Modifiers, MouseButton, TestAppContext};
 
 use super::BrowserTest;
 use crate::browser::Privacy;
 use crate::engine::{
-    Command, EngineEvent, ExtensionAction, ExtensionButton, ExtensionMenuItem,
+    Command, EngineEvent, ExtensionAction, ExtensionButton, ExtensionClick, ExtensionMenuItem,
     ExtensionMenuItemKind, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, TabId,
     TabSettings, WindowId, WindowReport,
 };
+use crate::page::modifier_bits;
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
@@ -82,9 +83,62 @@ fn the_panel_opens_an_extension_that_is_not_pinned(cx: &mut TestAppContext) {
     assert!(test.commands().contains(&Command::ClickExtensionAction {
         tab,
         extension_id: "imagus@example".into(),
-        button: ExtensionButton::Action,
+        click: plain_click(ExtensionButton::Action),
     }));
     assert!(!test.shows("extensions-panel"));
+}
+
+fn plain_click(button: ExtensionButton) -> ExtensionClick {
+    ExtensionClick {
+        button,
+        is_middle_click: false,
+        modifiers: 0,
+    }
+}
+
+#[gpui::test]
+fn an_extension_hears_of_the_keys_and_the_middle_button(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send_extensions();
+    let tab = test.active_tab();
+    let clicks = |test: &mut BrowserTest| -> Vec<Command> {
+        test.commands()
+            .into_iter()
+            .filter(|command| matches!(command, Command::ClickExtensionAction { .. }))
+            .collect()
+    };
+    clicks(&mut test);
+    let shift = Modifiers::shift();
+    let command = |extension_id: &str, is_middle_click| Command::ClickExtensionAction {
+        tab,
+        extension_id: extension_id.into(),
+        click: ExtensionClick {
+            button: ExtensionButton::Action,
+            is_middle_click,
+            modifiers: modifier_bits(&shift),
+        },
+    };
+    for (button, is_middle_click) in [(MouseButton::Left, false), (MouseButton::Middle, true)] {
+        test.click_with("extension-0", button, shift);
+        assert_eq!(
+            clicks(&mut test),
+            [command("readeck@readeck.com", is_middle_click)]
+        );
+
+        test.click("extensions-button");
+        test.click_with("extensions-panel-row-1", button, shift);
+        assert_eq!(
+            clicks(&mut test),
+            [command("imagus@example", is_middle_click)]
+        );
+        assert!(!test.shows("extensions-panel"));
+    }
+
+    test.click("extensions-button");
+    for selector in ["extensions-panel-pin-1", "extensions-panel-more-1"] {
+        test.click_with(selector, MouseButton::Middle, Modifiers::none());
+        assert_eq!(clicks(&mut test), []);
+    }
 }
 
 #[gpui::test]
@@ -106,7 +160,7 @@ fn each_button_of_an_extension_is_clicked_as_itself(cx: &mut TestAppContext) {
     let click = |button| Command::ClickExtensionAction {
         tab,
         extension_id: "stash@example".into(),
-        button,
+        click: plain_click(button),
     };
     test.commands();
 
@@ -217,7 +271,7 @@ fn a_private_window_shows_the_buttons_of_extensions_that_may_run_there(cx: &mut 
     assert!(test.commands().contains(&Command::ClickExtensionAction {
         tab,
         extension_id: "readeck@readeck.com".into(),
-        button: ExtensionButton::Action,
+        click: plain_click(ExtensionButton::Action),
     }));
 }
 

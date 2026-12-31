@@ -28,6 +28,15 @@ pub enum ExtensionButton {
     PageAction,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExtensionClick {
+    pub button: ExtensionButton,
+    /// A middle click tells the extension even if the button has a popup.
+    pub is_middle_click: bool,
+    /// The bits of [`crate::page::modifier_bits`].
+    pub modifiers: u32,
+}
+
 /// The values are for the active tab.
 #[derive(Clone, Debug)]
 pub struct ExtensionAction {

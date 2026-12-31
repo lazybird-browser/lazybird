@@ -269,18 +269,18 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
     m_callbacks.extension_sidebars_changed(m_callbacks.context, window_id, choices.data(), choices.size());
 }
 
-void Engine::click_extension_action(LbTabId tab_id, StringView extension_id, WebView::ExtensionButton button)
+void Engine::click_extension_action(LbTabId tab_id, StringView extension_id, WebView::ExtensionButton button, bool is_middle_click, u32 modifiers)
 {
     auto* view = find_tab(tab_id);
     if (!view)
         return;
     // The shell does not know of a popup that is not ready to show yet. Another click on its button cancels it, as it
     // would close the popup once shown.
-    if (auto* popup = m_popup; popup && !popup->is_ready_to_show() && popup->owner_view_id() == view->view_id() && popup->extension_id() == extension_id && popup->button() == button) {
+    if (auto* popup = m_popup; !is_middle_click && popup && !popup->is_ready_to_show() && popup->owner_view_id() == view->view_id() && popup->extension_id() == extension_id && popup->button() == button) {
         close_extension_popup(view->view_id());
         return;
     }
-    if (auto result = WebView::ExtensionActions::click(*view, extension_id, 0, 0, button); result.is_error()) {
+    if (auto result = WebView::ExtensionActions::click(*view, extension_id, is_middle_click ? 1 : 0, modifiers, button); result.is_error()) {
         auto message = result.error().to_byte_string();
         m_callbacks.error(m_callbacks.context, message.characters(), message.length());
     }

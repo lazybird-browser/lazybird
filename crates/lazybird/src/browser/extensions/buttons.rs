@@ -13,8 +13,9 @@ use std::{
 };
 
 use gpui::{
-    Anchor, AnyElement, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, Pixels, Point,
-    RenderImage, SharedString, Window, anchored, canvas, deferred, div, img, point, prelude::*, px,
+    Anchor, AnyElement, Bounds, ClickEvent, Context, FocusHandle, KeyDownEvent, MouseButton,
+    MouseDownEvent, Pixels, Point, RenderImage, SharedString, Window, anchored, canvas, deferred,
+    div, img, point, prelude::*, px,
 };
 use gpui_component::Icon;
 use gpui_kit_assets::IconName;
@@ -24,10 +25,10 @@ use crate::browser::{
 };
 use crate::{
     engine::{
-        ExtensionAction, ExtensionButton, ExtensionMenuOwner, ExtensionPopupChange,
+        ExtensionAction, ExtensionButton, ExtensionClick, ExtensionMenuOwner, ExtensionPopupChange,
         ExtensionPopupEvent, PageCursor, TabId,
     },
-    page::{PageContents, PageFrame, PageSizing, PageState, page},
+    page::{PageContents, PageFrame, PageSizing, PageState, modifier_bits, page},
     page_view::PageView,
     theme::Theme,
 };
@@ -329,7 +330,7 @@ impl Browser {
     pub(in crate::browser) fn click_extension(
         &mut self,
         id: &str,
-        button: ExtensionButton,
+        click: ExtensionClick,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -339,7 +340,7 @@ impl Browser {
         // The popup opens from the button under the pointer.
         let anchor = self.extension_button_anchor(window);
         self.extension_buttons.last_anchor = Some(anchor);
-        engine.click_extension_action(tab, id, button);
+        engine.click_extension_action(tab, id, click);
         cx.notify();
     }
 
@@ -348,7 +349,7 @@ impl Browser {
     fn click_extension_in_panel(
         &mut self,
         id: &str,
-        button: ExtensionButton,
+        click: ExtensionClick,
         cx: &mut Context<Self>,
     ) {
         let (Some(engine), Some(tab)) = (self.engine.clone(), self.active_tab) else {
@@ -356,7 +357,7 @@ impl Browser {
         };
         self.extension_buttons.last_anchor = Some(self.extensions_button_anchor());
         self.close_extensions_panel(cx);
-        engine.click_extension_action(tab, id, button);
+        engine.click_extension_action(tab, id, click);
     }
 
     /// In the toolbar, the panel and its popups hang under the button, with their right edges at the right edge of the
@@ -680,6 +681,7 @@ impl Browser {
             .child(
                 small_button(("extensions-panel-pin", index), Icon::new(IconName::Pin))
                     .debug_selector(move || format!("extensions-panel-pin-{index}"))
+                    .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
                     .text_color(if pinned {
                         theme.accent
                     } else {
@@ -708,6 +710,7 @@ impl Browser {
                     Icon::new(IconName::Ellipsis),
                 )
                 .debug_selector(move || format!("extensions-panel-more-{index}"))
+                .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
                 .text_color(theme.muted_text)
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
@@ -715,9 +718,24 @@ impl Browser {
                 })),
             )
             .when(enabled, |this| {
-                this.on_click(
-                    cx.listener(move |this, _, _, cx| {
-                        this.click_extension_in_panel(&id, button, cx)
+                let middle_clicked_id = id.clone();
+                this.on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                    let click = ExtensionClick {
+                        button,
+                        is_middle_click: false,
+                        modifiers: modifier_bits(&event.modifiers()),
+                    };
+                    this.click_extension_in_panel(&id, click, cx)
+                }))
+                .on_mouse_down(
+                    MouseButton::Middle,
+                    cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                        let click = ExtensionClick {
+                            button,
+                            is_middle_click: true,
+                            modifiers: modifier_bits(&event.modifiers),
+                        };
+                        this.click_extension_in_panel(&middle_clicked_id, click, cx)
                     }),
                 )
             })
@@ -787,8 +805,27 @@ impl Browser {
                     .tooltip(move |window, cx| {
                         gpui_component::tooltip::Tooltip::new(title.clone()).build(window, cx)
                     })
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.click_extension(&id, button, window, cx)
+                    .when(extension.enabled, |this| {
+                        let id = id.clone();
+                        this.on_mouse_down(
+                            MouseButton::Middle,
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                let click = ExtensionClick {
+                                    button,
+                                    is_middle_click: true,
+                                    modifiers: modifier_bits(&event.modifiers),
+                                };
+                                this.click_extension(&id, click, window, cx)
+                            }),
+                        )
+                    })
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        let click = ExtensionClick {
+                            button,
+                            is_middle_click: false,
+                            modifiers: modifier_bits(&event.modifiers()),
+                        };
+                        this.click_extension(&id, click, window, cx)
                     }))
                     .on_mouse_down(
                         MouseButton::Right,

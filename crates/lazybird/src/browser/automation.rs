@@ -33,7 +33,8 @@
 //!   of `markers` beside the scrollbar.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
 //!   With `"page_action": true`, it is the button of the extension's page action.
-//!   With `"menu": true`, it opens the menu of the button, as a right click does.
+//!   With `"menu": true`, it opens the menu of the button, as a right click does. With `"middle": true`, it is a
+//!   middle click. `modifiers` lists the keys held, as for `mouse`.
 //!   `state` shows a dialog of its popup under `popup_dialog`, and the color of its page under `popup_background`.
 //! - `{"op": "answer", "prompt": "external_url", "accept": false}` answers a prompt of the page, as its buttons do.
 //!   `{"op": "answer", "prompt": "authentication", "accept": true, "username": "...", "password": "..."}` types the
@@ -127,8 +128,11 @@ use uds_windows::{UnixListener, UnixStream};
 
 use super::{Browser, page_popups::Entry, prompts::dialogs::PageDialog};
 use crate::{
-    engine::{EngineEvent, ExtensionButton, PageCursor, PasskeyAnswer, PermissionOutcome},
+    engine::{
+        EngineEvent, ExtensionButton, ExtensionClick, PageCursor, PasskeyAnswer, PermissionOutcome,
+    },
     hub::Hub,
+    page::modifier_bits,
     sync::SyncClient,
 };
 
@@ -448,7 +452,12 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                         .ok_or_else(|| format!("the extension {id:?} has no button"))?;
                     browser.show_extension_menu(index, window, cx);
                 } else {
-                    browser.click_extension(id, button, window, cx);
+                    let click = ExtensionClick {
+                        button,
+                        is_middle_click: request["middle"].as_bool() == Some(true),
+                        modifiers: modifier_bits(&held_modifiers(request)?),
+                    };
+                    browser.click_extension(id, click, window, cx);
                 }
                 Ok(Value::Null)
             }
@@ -597,8 +606,7 @@ fn position(request: &Value) -> Result<Point<Pixels>, String> {
     }
 }
 
-fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Value, String> {
-    let position = position(request)?;
+fn held_modifiers(request: &Value) -> Result<gpui::Modifiers, String> {
     let mut modifiers = gpui::Modifiers::default();
     for name in request["modifiers"]
         .as_array()
@@ -614,6 +622,12 @@ fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Valu
             other => return Err(format!("no modifier {other:?}")),
         }
     }
+    Ok(modifiers)
+}
+
+fn post_mouse(request: &Value, window: &mut Window, cx: &mut App) -> Result<Value, String> {
+    let position = position(request)?;
+    let modifiers = held_modifiers(request)?;
     let action = request["action"].as_str().unwrap_or("click");
     if action == "move" {
         // AppKit sends a view only the moves that its tracking areas see the real pointer make. So send a move to the
