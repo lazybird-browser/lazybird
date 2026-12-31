@@ -53,6 +53,25 @@ offer to pin that release in place of `main`:
 
 When Lazybird starts to need a fix that is only on `main`, add it to `main-only-fixes.txt`.
 
+### Accessibility of long pages
+
+GPUI takes every accessibility node of the window again on each draw, which made long pages scroll slowly. So
+`pages_are_read()` in `crates/lazybird/src/page_accessibility.rs` keeps pages out of the tree on Windows, and on macOS
+unless VoiceOver or Switch Control runs. `status.sh` prints the state of
+[GPUI #1013](https://github.com/zed-industries/gpui/pull/1013), which sends only the changed nodes to the system. As
+of 2026-12-31 it still collects all of them on each draw, so it may not be enough alone.
+
+When it is merged and the revision you move to has it, tell the user, and measure before you change anything: scroll
+https://en.wikipedia.org/wiki/List_of_stock_characters with `pages_are_read()` returning `true`, once with the native
+page view and once with copied frames (`LAZYBIRD_COPY_FRAMES=1 LAZYBIRD_FRAME_TIMES=1`). The log must say
+`Accessibility activated`, or the run measures nothing.
+
+- If it scrolls as well as with pages left out, offer to remove `pages_are_read()`, `accessibility_windows.rs` and the
+  known gap in `docs/architecture.md`, and delete this section and the check in `status.sh`.
+- If it doesn't, leave pages out, and write here what is still slow.
+
+If it is closed without a merge, tell the user, and look for what replaced it.
+
 ## 2. Move the GPUI revision
 
 Replace the old revision with the new one everywhere in `Cargo.toml`, then update the lock file:

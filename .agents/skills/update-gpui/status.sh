@@ -34,6 +34,16 @@ grep -v '^#' .agents/skills/update-gpui/main-only-fixes.txt | while read -r comm
     esac
     printf "                  %-3s %s %s\n" "$has" "$commit" "$title"
 done
+echo "                GPUI pull request that Lazybird waits for (see \"Accessibility of long pages\" in SKILL.md):"
+curl -s -A lazybird-update-gpui https://api.github.com/repos/zed-industries/gpui/pulls/1013 | python3 -c "
+import json, sys
+pr = json.load(sys.stdin)
+if pr.get('merged_at'):
+    state = 'MERGED ' + pr['merged_at'][:10] + ' as ' + pr['merge_commit_sha'][:8]
+else:
+    state = pr.get('state', 'unknown (' + pr.get('message', 'no answer') + ')')
+print('                  #1013', state + ':', pr.get('title', ''))
+"
 component=$(newest gpui-component | cut -d' ' -f1)
 target=$(curl -s -A lazybird-update-gpui "https://crates.io/api/v1/crates/gpui-component/$component/dependencies" |
     python3 -c "import json,sys; print(next((d['req'] for d in json.load(sys.stdin)['dependencies'] if d['crate_id'] == 'gpui'), 'none'))")
