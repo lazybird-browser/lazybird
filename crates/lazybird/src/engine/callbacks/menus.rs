@@ -87,9 +87,33 @@ unsafe fn extension_menu_items(
                 title: text(item.title),
                 enabled: item.enabled,
                 checked: item.checked,
+                icon: (!item.icon_png.is_null() && item.icon_png_length > 0).then(|| {
+                    // SAFETY: The icon is `icon_png_length` bytes, valid for the call.
+                    let png = unsafe { slice::from_raw_parts(item.icon_png, item.icon_png_length) };
+                    Arc::new(gpui::Image::from_bytes(
+                        gpui::ImageFormat::PNG,
+                        png.to_vec(),
+                    ))
+                }),
             }
         })
         .collect()
+}
+
+pub(super) unsafe extern "C" fn on_extension_menu_icons_changed(
+    context: *mut c_void,
+    tab: TabId,
+    menu: u64,
+    items: *const sys::LbExtensionMenuItem,
+    item_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `item_count` items. All strings are valid for the call.
+    let (shared, items) = unsafe { (shared(context), extension_menu_items(items, item_count)) };
+    let icons = items
+        .into_iter()
+        .filter_map(|item| Some((item.id, item.icon?)))
+        .collect();
+    shared.send(EngineEvent::ExtensionMenuIcons { tab, menu, icons });
 }
 
 pub(super) unsafe extern "C" fn on_extension_menu_changed(

@@ -10,22 +10,26 @@ use std::{
     ffi::{CString, c_void},
     ptr,
     rc::Rc,
+    sync::Arc,
 };
 
 use futures::channel::oneshot;
-use gpui::{Modifiers, Pixels, Point, SharedString, Window};
+use gpui::{Image, Modifiers, Pixels, Point, SharedString, Window};
 use objc2::{
     AnyThread, DefinedClass, class, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, Bool, NSObject},
     sel,
 };
-use objc2_core_foundation::{CGPoint, CGRect};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 // NSControlStateValue
 const STATE_ON: isize = 1;
 const STATE_OFF: isize = 0;
+
+/// The longer side of an item's image, in points.
+const IMAGE_SIZE: f64 = 16.;
 
 unsafe extern "C" {
     static NSRunLoopCommonModes: &'static AnyObject;
@@ -40,14 +44,66 @@ pub enum MenuItem {
         title: SharedString,
         enabled: bool,
         checked: bool,
+        image: Option<Arc<Image>>,
         index: usize,
     },
     Submenu {
         title: SharedString,
+        image: Option<Arc<Image>>,
         items: Vec<MenuItem>,
     },
     Header(SharedString),
     Separator,
+}
+
+impl MenuItem {
+    fn image(&self) -> Option<&Arc<Image>> {
+        match self {
+            Self::Action { image, .. } | Self::Submenu { image, .. } => image.as_ref(),
+            Self::Header(_) | Self::Separator => None,
+        }
+    }
+
+    fn differs_at_most_in_images(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Action {
+                    title,
+                    enabled,
+                    checked,
+                    image: _,
+                    index,
+                },
+                Self::Action {
+                    title: other_title,
+                    enabled: other_enabled,
+                    checked: other_checked,
+                    image: _,
+                    index: other_index,
+                },
+            ) => {
+                (title, enabled, checked, index)
+                    == (other_title, other_enabled, other_checked, other_index)
+            }
+            (
+                Self::Submenu { title, items, .. },
+                Self::Submenu {
+                    title: other_title,
+                    items: other_items,
+                    ..
+                },
+            ) => title == other_title && all_differ_at_most_in_images(items, other_items),
+            _ => self == other,
+        }
+    }
+}
+
+fn all_differ_at_most_in_images(items: &[MenuItem], others: &[MenuItem]) -> bool {
+    items.len() == others.len()
+        && items
+            .iter()
+            .zip(others)
+            .all(|(item, other)| item.differs_at_most_in_images(other))
 }
 
 define_class!(
@@ -186,12 +242,20 @@ impl NativeMenu {
         Some((menu, receiver))
     }
 
-    /// Changes the items of the open menu. The items at either end that stay the same are left alone, so a submenu that
+    /// Changes the items of the open menu. New images join the items that show already, and an open submenu stays open.
+    /// The items at either end that stay the same are left alone, so a submenu that
     /// is open there stays open. Returns `false`, and changes nothing, when the user already chose an item: its index is
     /// that of the old items.
     pub fn update(&mut self, items: Vec<MenuItem>) -> bool {
         if self.target.ivars().get().is_some() {
             return false;
+        }
+        if all_differ_at_most_in_images(&self.items, &items) {
+            // SAFETY: This runs on the main thread, where the menu was made. Its items are those of `self.items`, which
+            // `items` are too, apart from their images.
+            unsafe { update_images(&self.menu, &self.items, &items) };
+            self.items = items;
+            return true;
         }
         let same_at_start = self
             .items
@@ -267,6 +331,7 @@ unsafe fn build_item(item: &MenuItem, target: &MenuTarget) -> Retained<AnyObject
                 title,
                 enabled,
                 checked,
+                image,
                 index,
             } => {
                 let item = new_item(title, Some(sel!(chooseItem:)));
@@ -275,16 +340,75 @@ unsafe fn build_item(item: &MenuItem, target: &MenuTarget) -> Retained<AnyObject
                 let _: () = msg_send![&*item, setEnabled: *enabled];
                 let state = if *checked { STATE_ON } else { STATE_OFF };
                 let _: () = msg_send![&*item, setState: state];
+                set_image(&item, image.as_deref());
                 item
             }
-            MenuItem::Submenu { title, items } => {
+            MenuItem::Submenu {
+                title,
+                image,
+                items,
+            } => {
                 let item = new_item(title, None);
                 let submenu = build_menu(items, target);
                 let _: () = msg_send![&*submenu, setTitle: &*ns_string(title)];
                 let _: () = msg_send![&*item, setSubmenu: &*submenu];
+                set_image(&item, image.as_deref());
                 item
             }
         }
+    }
+}
+
+/// # Safety
+///
+/// The caller must be on the main thread. `old` are the items of the menu, and `new` differ from them only in images.
+unsafe fn update_images(menu: &AnyObject, old: &[MenuItem], new: &[MenuItem]) {
+    for (index, (old, new)) in old.iter().zip(new).enumerate() {
+        if old == new {
+            continue;
+        }
+        // SAFETY: The caller is on the main thread, and the menu has an item for each of `old`.
+        unsafe {
+            let item: *mut AnyObject = msg_send![menu, itemAtIndex: index as isize];
+            let item = Retained::retain(item).expect("the item of the menu");
+            if old.image() != new.image() {
+                set_image(&item, new.image().map(|image| &**image));
+            }
+            if let (MenuItem::Submenu { items: old, .. }, MenuItem::Submenu { items: new, .. }) =
+                (old, new)
+            {
+                let submenu: *mut AnyObject = msg_send![&*item, submenu];
+                let submenu = Retained::retain(submenu).expect("the submenu of the item");
+                update_images(&submenu, old, new);
+            }
+        }
+    }
+}
+
+/// # Safety
+///
+/// `item` must be an NSMenuItem, and the caller must be on the main thread.
+unsafe fn set_image(item: &AnyObject, image: Option<&Image>) {
+    let Some(image) = image else {
+        return;
+    };
+    // SAFETY: The caller is on the main thread. NSData copies the bytes. NSImage is null when it cannot read them.
+    unsafe {
+        let data: *mut AnyObject = msg_send![
+            class!(NSData),
+            dataWithBytes: image.bytes.as_ptr().cast::<c_void>(),
+            length: image.bytes.len()
+        ];
+        let ns_image: *mut AnyObject = msg_send![class!(NSImage), alloc];
+        let ns_image: *mut AnyObject = msg_send![ns_image, initWithData: data];
+        let Some(ns_image) = Retained::from_raw(ns_image) else {
+            return;
+        };
+        let size: CGSize = msg_send![&*ns_image, size];
+        let scale = IMAGE_SIZE / size.width.max(size.height).max(1.);
+        let size = CGSize::new(size.width * scale, size.height * scale);
+        let _: () = msg_send![&*ns_image, setSize: size];
+        let _: () = msg_send![item, setImage: &*ns_image];
     }
 }
 
@@ -354,5 +478,79 @@ fn ns_string(text: &str) -> Retained<AnyObject> {
         let string: *mut AnyObject = msg_send![class!(NSString), alloc];
         let string: *mut AnyObject = msg_send![string, initWithUTF8String: text.as_ptr()];
         Retained::from_raw(string).expect("NSString of a C string")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A PNG of one pixel.
+    const PNG: &[u8] = &[
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, b'I', b'H', b'D', b'R', 0, 0,
+        0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 13, b'I', b'D', b'A',
+        b'T', 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 5, 0, 1, 0xff, 0x89, 0x99, 0x3d,
+        0x1d, 0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    fn items(image: Option<Arc<Image>>) -> Vec<MenuItem> {
+        let action = |title: &'static str, image, index| MenuItem::Action {
+            title: title.into(),
+            enabled: true,
+            checked: false,
+            image,
+            index,
+        };
+        vec![
+            action("Reload", None, 0),
+            MenuItem::Submenu {
+                title: "Group".into(),
+                image: image.clone(),
+                items: vec![action("Child", image, 1)],
+            },
+        ]
+    }
+
+    /// The size of the image of the item, or `None` without one.
+    fn image_size(menu: &AnyObject, index: isize) -> Option<(f64, f64)> {
+        // SAFETY: The menu has an item at the index.
+        unsafe {
+            let item: *mut AnyObject = msg_send![menu, itemAtIndex: index];
+            let image: *mut AnyObject = msg_send![item, image];
+            let image = Retained::retain(image)?;
+            let size: CGSize = msg_send![&*image, size];
+            Some((size.width, size.height))
+        }
+    }
+
+    #[test]
+    fn new_images_join_the_items_of_the_menu() {
+        let target = MenuTarget::new();
+        let old = items(None);
+        // SAFETY: Only this thread uses the menu, which never opens.
+        let menu = unsafe { build_menu(&old, &target) };
+        // SAFETY: The second item has a submenu.
+        let submenu = unsafe {
+            let item: *mut AnyObject = msg_send![&*menu, itemAtIndex: 1isize];
+            let submenu: *mut AnyObject = msg_send![item, submenu];
+            Retained::retain(submenu).expect("the submenu")
+        };
+        assert_eq!(image_size(&menu, 1), None);
+
+        let image = Arc::new(Image::from_bytes(gpui::ImageFormat::PNG, PNG.to_vec()));
+        let mut menu = NativeMenu {
+            menu,
+            items: old,
+            target,
+            closed: Rc::new(Cell::new(true)),
+        };
+        assert!(menu.update(items(Some(image))));
+        assert_eq!(image_size(&menu.menu, 0), None);
+        assert_eq!(image_size(&menu.menu, 1), Some((IMAGE_SIZE, IMAGE_SIZE)));
+        assert_eq!(
+            image_size(&submenu, 0),
+            Some((IMAGE_SIZE, IMAGE_SIZE)),
+            "the item is in the submenu that was there, so it stays open"
+        );
     }
 }

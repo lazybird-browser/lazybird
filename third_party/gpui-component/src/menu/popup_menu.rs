@@ -928,6 +928,11 @@ impl PopupMenu {
         cx.notify();
     }
 
+    // LAZYBIRD: `rebuild` closes an open submenu, so the icons that extensions load late change the items in place.
+    pub fn items_mut(&mut self) -> &mut [PopupMenuItem] {
+        &mut self.menu_items
+    }
+
     fn add_menu_item(
         &mut self,
         label: impl Into<SharedString>,

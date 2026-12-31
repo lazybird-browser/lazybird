@@ -1,4 +1,7 @@
-use gpui::{ClipboardKind, MenuItem, Platform as _, TestAppContext};
+use std::sync::Arc;
+
+use gpui::{ClipboardKind, Entity, MenuItem, Platform as _, TestAppContext};
+use gpui_component::menu::{PopupMenu, PopupMenuItem};
 
 use super::BrowserTest;
 use crate::{
@@ -275,6 +278,7 @@ fn extension_item(extension: &str, id: u64, parent: Option<u64>, title: &str) ->
         title: title.into(),
         enabled: true,
         checked: false,
+        icon: None,
     }
 }
 
@@ -630,4 +634,99 @@ fn the_browser_menu_shows_the_history_and_the_bookmarks_in_new_tabs(cx: &mut Tes
     test.click("app-menu-button");
     test.choose_menu_item("New Tab");
     assert_eq!(test.tabs().len(), 4);
+}
+
+#[gpui::test]
+fn an_icon_that_comes_late_leaves_the_open_submenu_alone(cx: &mut TestAppContext) {
+    fn submenus(menu: &Entity<PopupMenu>, test: &mut BrowserTest) -> Vec<Entity<PopupMenu>> {
+        let menu = menu.clone();
+        test.update(move |_, _, cx| {
+            menu.update(cx, |menu, _| {
+                menu.items_mut()
+                    .iter()
+                    .filter_map(|item| match item {
+                        PopupMenuItem::Submenu { menu, .. } => Some(menu.clone()),
+                        _ => None,
+                    })
+                    .collect()
+            })
+        })
+    }
+    /// For each item with a label, whether it shows an icon.
+    fn icons(menu: &Entity<PopupMenu>, test: &mut BrowserTest) -> Vec<(String, bool)> {
+        let menu = menu.clone();
+        test.update(move |_, _, cx| {
+            menu.update(cx, |menu, _| {
+                menu.items_mut()
+                    .iter()
+                    .filter_map(|item| match item {
+                        PopupMenuItem::Item { label, icon, .. }
+                        | PopupMenuItem::Submenu { label, icon, .. } => {
+                            Some((label.to_string(), icon.is_some()))
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            })
+        })
+    }
+
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let tab = test.active_tab();
+    let items = vec![
+        extension_item("one", 1, None, "Group"),
+        extension_item("one", 2, Some(1), "Child"),
+        ExtensionMenuItem {
+            checked: true,
+            kind: ExtensionMenuItemKind::Checkbox,
+            ..extension_item("one", 3, Some(1), "Checked")
+        },
+    ];
+    test.send(EngineEvent::ContextMenu(
+        tab,
+        ContextMenu {
+            extension_menu: 7,
+            extension_items: items,
+            ..ContextMenu::default()
+        },
+    ));
+    let menu = test
+        .read(|browser, _| browser.open_page_popup_menu().cloned())
+        .expect("the drawn menu");
+    let submenu = submenus(&menu, &mut test).pop().expect("the submenu");
+    assert_eq!(
+        icons(&submenu, &mut test),
+        [("Child".into(), false), ("Checked".into(), false)]
+    );
+
+    let icon = Arc::new(gpui::Image::from_bytes(
+        gpui::ImageFormat::PNG,
+        b"png".to_vec(),
+    ));
+    let late_icons = |menu| EngineEvent::ExtensionMenuIcons {
+        tab,
+        menu,
+        icons: vec![(1, icon.clone()), (2, icon.clone()), (3, icon.clone())],
+    };
+    test.send(late_icons(6));
+    assert_eq!(
+        icons(&menu, &mut test).last(),
+        Some(&("Group".into(), false))
+    );
+
+    test.send(late_icons(7));
+    assert_eq!(
+        icons(&menu, &mut test).last(),
+        Some(&("Group".into(), true))
+    );
+    assert_eq!(
+        submenus(&menu, &mut test).pop(),
+        Some(submenu.clone()),
+        "the submenu is the same, so it stays open"
+    );
+    assert_eq!(
+        icons(&submenu, &mut test),
+        [("Child".into(), true), ("Checked".into(), false)],
+        "a checked item keeps its check mark"
+    );
 }

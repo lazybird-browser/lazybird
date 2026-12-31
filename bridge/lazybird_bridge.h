@@ -214,6 +214,9 @@ typedef struct {
     LbString title;
     bool enabled;
     bool checked;
+    // The icon as PNG data, or none. An icon that is not decoded yet comes later through `extension_menu_icons_changed`.
+    uint8_t const* icon_png;
+    size_t icon_png_length;
 } LbExtensionMenuItem;
 
 // The shell shows the menu and passes the item that the user picks to lb_tab_context_menu_action(). The engine then
@@ -1279,6 +1282,8 @@ typedef struct {
     void (*extension_keywords_changed)(void* context, LbExtensionKeyword const* keywords, size_t keyword_count);
     // All that the extension suggests so far for the lb_tab_extension_input_changed() call with this query ID.
     void (*extension_suggestions)(void* context, LbTabId tab, uint64_t extension_load, uint64_t query_id, LbExtensionSuggestion const* suggestions, size_t suggestion_count);
+    // These items of the open menu with the ID have an icon now. Nothing else about them changed.
+    void (*extension_menu_icons_changed)(void* context, LbTabId tab, uint64_t menu_id, LbExtensionMenuItem const* items, size_t item_count);
 } LbCallbacks;
 
 typedef struct {

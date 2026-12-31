@@ -66,6 +66,7 @@
 //!
 //! `state` shows the location bar under `location_bar`: its `text`, its `selected_text`, the `suggestions` it
 //! shows, each with its `kind`, such as `Url` or `Search`, its `text` and its `title`, and the index of the highlighted one as `selected_suggestion`.
+//! It lists the items of the open menu under `menu`, and those of them that have an image under `menu_images`.
 //! It shows the extensions' toolbar buttons under `extensions`, each with its `id`, `badge` and `title`. It shows
 //! whether the active tab's page has an article under `reader_view`: `Unavailable`, `Available`, `Opening` or `Open`.
 //! It shows the extension sidebar that the window shows under `extension_sidebar`: its `tab`, `extension`, `name` and
@@ -803,6 +804,10 @@ impl Browser {
             .page_popup
             .as_ref()
             .map(|popup| menu_labels(&popup.entries(), ""));
+        let menu_images = self
+            .page_popup
+            .as_ref()
+            .map(|popup| menu_labels_with_images(&popup.entries(), ""));
         let page = {
             let page_state = self.page_state.borrow();
             page_state
@@ -817,7 +822,7 @@ impl Browser {
                     })
                 })
         };
-        json!({
+        let mut state = json!({
             "window": self.window_id,
             "windows": Hub::global(cx).window_ids(),
             "private": self.privacy.is_private(),
@@ -883,7 +888,10 @@ impl Browser {
             "refresh_rate": self.display().map(|display| display.refresh_rate),
             "size": [window.viewport_size().width.as_f32(), window.viewport_size().height.as_f32()],
             "now_playing": now_playing(),
-        })
+        });
+        // One more field in the macro goes over the compiler's recursion limit.
+        state["menu_images"] = json!(menu_images);
+        state
     }
 
     fn automation_location_bar(&self, cx: &App) -> Value {
@@ -1225,6 +1233,32 @@ fn menu_labels(entries: &[Entry], prefix: &str) -> Vec<String> {
                 labels.extend(menu_labels(entries, &format!("{prefix}{label} > ")))
             }
             Entry::Label(_) | Entry::Custom(_) | Entry::Separator => {}
+        }
+    }
+    labels
+}
+
+fn menu_labels_with_images(entries: &[Entry], prefix: &str) -> Vec<String> {
+    let mut labels = Vec::new();
+    for entry in entries {
+        if let Entry::Item {
+            label,
+            image: Some(_),
+            ..
+        }
+        | Entry::Submenu {
+            label,
+            image: Some(_),
+            ..
+        } = entry
+        {
+            labels.push(format!("{prefix}{label}"));
+        }
+        if let Entry::Submenu { label, entries, .. } = entry {
+            labels.extend(menu_labels_with_images(
+                entries,
+                &format!("{prefix}{label} > "),
+            ));
         }
     }
     labels

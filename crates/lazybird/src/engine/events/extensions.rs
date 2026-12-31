@@ -89,6 +89,7 @@ pub struct ExtensionMenuItem {
     pub title: String,
     pub enabled: bool,
     pub checked: bool,
+    pub icon: Option<Arc<gpui::Image>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

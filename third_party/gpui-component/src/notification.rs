@@ -1221,7 +1221,7 @@ mod tests {
             let shown = |note: Notification, cx: &App| {
                 note.shown_icon(cx).map(|icon| match icon.source_ref() {
                     crate::icon::IconSource::Path(path) => path.clone(),
-                    crate::icon::IconSource::Data(_) => panic!("expected a path"),
+                    _ => panic!("expected a path"),
                 })
             };
             let star = shown(Notification::new().icon(IconName::Star), cx);

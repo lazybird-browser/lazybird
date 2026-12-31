@@ -334,6 +334,9 @@ impl Browser {
                 }
             }
             EngineEvent::ContextMenu(tab, menu) => self.show_context_menu(tab, menu, window, cx),
+            EngineEvent::ExtensionMenuIcons { tab, menu, icons } => {
+                self.extension_menu_icons_changed(tab, menu, &icons, cx)
+            }
             EngineEvent::ExtensionMenuChanged {
                 tab,
                 menu,

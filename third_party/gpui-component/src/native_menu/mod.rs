@@ -243,6 +243,7 @@ pub(super) fn resolve_icon_image(
 ) -> Option<Arc<Image>> {
     let path = match icon.source_ref() {
         IconSource::Path(path) => path,
+        IconSource::Image(image) => return Some(image.clone()),
         IconSource::Data(bytes) => {
             return Some(Arc::new(Image::from_bytes(
                 ImageFormat::Svg,

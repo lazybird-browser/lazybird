@@ -128,6 +128,7 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         extension_colors_changed: on_extension_colors_changed,
         extension_keywords_changed: on_extension_keywords_changed,
         extension_suggestions: on_extension_suggestions,
+        extension_menu_icons_changed: on_extension_menu_icons_changed,
     }
 }
 

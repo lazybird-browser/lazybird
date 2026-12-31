@@ -11,6 +11,7 @@
 #include <AK/NonnullOwnPtr.h>
 #include <LibCore/AnonymousBuffer.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/ContextMenuRequest.h>
 #include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/ExtensionToolbarIcons.h>
 #include <LibWebView/FileDownloader.h>
@@ -221,6 +222,9 @@ public:
     // For each window.
     void send_extension_actions();
     void send_extension_keywords();
+    void prepare_tools_item_icons();
+    // Returns false when the icon is not decoded. Once it is, View::tools_item_icons_did_change() asks again.
+    bool fill_tools_item_icon(WebView::ExtensionMenuItem&, WebView::Extension const&, String const& path);
     void answer_extensions_about_location_bar();
     void send_extension_actions_of(LbWindowId);
     void click_extension_action(LbTabId, StringView extension_id, WebView::ExtensionButton, bool is_middle_click, u32 modifiers);
@@ -398,6 +402,7 @@ private:
     // Ladybird owns the sidebars. The shell sends input to each by its tab ID.
     HashMap<LbTabId, ExtensionSidebarInShell*> m_sidebars;
     OwnPtr<WebView::ExtensionToolbarIcons> m_toolbar_icons;
+    OwnPtr<WebView::ExtensionToolbarIcons> m_tools_item_icons;
     Web::DevicePixelSize m_last_viewport_size { 800, 600 };
     double m_last_device_pixel_ratio { 1.0 };
     u32 m_remote_layer_context_id { 0 };

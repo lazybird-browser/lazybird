@@ -220,6 +220,8 @@ pub struct LbExtensionMenuItem {
     pub title: LbString,
     pub enabled: bool,
     pub checked: bool,
+    pub icon_png: *const u8,
+    pub icon_png_length: usize,
 }
 
 pub const LB_CONTEXT_MENU_OPEN_LINK_IN_NEW_TAB: u32 = 0;
@@ -736,6 +738,13 @@ pub struct LbCallbacks {
         query_id: u64,
         suggestions: *const LbExtensionSuggestion,
         suggestion_count: usize,
+    ),
+    pub extension_menu_icons_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        menu_id: u64,
+        items: *const LbExtensionMenuItem,
+        item_count: usize,
     ),
 }
 

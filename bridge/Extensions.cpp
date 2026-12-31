@@ -140,6 +140,34 @@ void Engine::extensions_did_change()
     send_new_tab_page();
 }
 
+// Ladybird tells only of the icons of the items that it put in a menu itself, which these items are not.
+void Engine::prepare_tools_item_icons()
+{
+    if (!m_tools_item_icons) {
+        auto on_icon_decoded = [this] {
+            for (auto& [_, view] : m_tabs)
+                view->tools_item_icons_did_change();
+        };
+        m_tools_item_icons = make<WebView::ExtensionToolbarIcons>(move(on_icon_decoded), WebView::ExtensionToolbarIcons::Use::Menu);
+    }
+    m_tools_item_icons->prepare_for_menu();
+}
+
+bool Engine::fill_tools_item_icon(WebView::ExtensionMenuItem& item, WebView::Extension const& extension, String const& path)
+{
+    auto icon = m_tools_item_icons->icon_for_path(extension, path, interface_color_scheme());
+    if (!icon.has_value() || !icon->is_valid() || !icon->bitmap())
+        return false;
+    auto const& bitmap = *icon->bitmap();
+    auto bgra = bgra_pixels_of(bitmap);
+    for (size_t index = 0; index < bgra.size(); index += 4)
+        swap(bgra[index], bgra[index + 2]);
+    item.icon_size = bitmap.size();
+    item.icon_is_premultiplied = bitmap.alpha_type() == Gfx::AlphaType::Premultiplied;
+    item.icon_rgba = MUST(ByteBuffer::copy(bgra.span()));
+    return true;
+}
+
 void Engine::send_extension_keywords()
 {
     Vector<LbExtensionKeyword> keywords;

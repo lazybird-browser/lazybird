@@ -1,8 +1,8 @@
 //! The items that extensions add to a menu, which they can change while the menu is open.
 
-use std::rc::Rc;
+use std::{rc::Rc, sync::Arc};
 
-use gpui::{Context, Window};
+use gpui::{Context, Image, Window};
 
 use super::{
     Browser,
@@ -95,6 +95,14 @@ impl ExtensionItems {
         self.items.splice(old, items);
         true
     }
+
+    fn set_icons(&mut self, icons: &[(u64, Arc<Image>)]) {
+        for item in &mut self.items {
+            if let Some((_, icon)) = icons.iter().find(|(id, _)| *id == item.id) {
+                item.icon = Some(icon.clone());
+            }
+        }
+    }
 }
 
 impl Drop for ExtensionItems {
@@ -145,6 +153,24 @@ impl Browser {
             .is_some_and(|extensions| extensions.replace(extension_id, items));
         if changed {
             self.update_page_popup_entries(window, cx);
+        }
+    }
+
+    pub(super) fn extension_menu_icons_changed(
+        &mut self,
+        tab: TabId,
+        menu: u64,
+        icons: &[(u64, Arc<Image>)],
+        cx: &mut Context<Self>,
+    ) {
+        let extensions = self
+            .page_popup
+            .as_mut()
+            .and_then(|popup| popup.extension_items_mut())
+            .filter(|extensions| extensions.tab == tab && extensions.menu == menu);
+        if let Some(extensions) = extensions {
+            extensions.set_icons(icons);
+            self.update_page_popup_images(cx);
         }
     }
 }
@@ -198,7 +224,8 @@ fn extension_item_entries(
                 return Entry::submenu(
                     item.title.clone(),
                     extension_item_entries(items, Some(item.id), engine, tab),
-                );
+                )
+                .image(item.icon.clone());
             }
             let engine = engine.clone();
             let id = item.id;
@@ -211,6 +238,7 @@ fn extension_item_entries(
             )
             .enabled(item.enabled)
             .checked(item.checked)
+            .image(item.icon.clone())
         })
         .collect()
 }

@@ -2,13 +2,17 @@ use std::{
     cell::{Cell, RefCell},
     path::{Path, PathBuf},
     rc::Rc,
-    sync::atomic::{AtomicU64, Ordering},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
     time::Duration,
 };
 
 use gpui::{
-    Anchor, AnyElement, App, Bounds, Context, DismissEvent, Entity, Focusable as _, Pixels, Point,
-    SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div, prelude::*, px,
+    Anchor, AnyElement, App, Bounds, Context, DismissEvent, Entity, Focusable as _, Image, Pixels,
+    Point, SharedString, Subscription, Task, WeakEntity, Window, anchored, deferred, div,
+    prelude::*, px,
 };
 use gpui_component::{
     Icon,
@@ -143,10 +147,13 @@ pub(super) enum Entry {
         row: Option<RenderRow>,
         /// Drawn at the end of the item, where the others have their shortcut. The system's menu shows none.
         trailing: Option<RenderRow>,
+        /// A drawn menu shows the check mark of a checked item in its place.
+        image: Option<Arc<Image>>,
         on_click: Handler,
     },
     Submenu {
         label: SharedString,
+        image: Option<Arc<Image>>,
         /// The system's menu shows no icon.
         icon: Option<Box<Icon>>,
         /// Drawn over the item. The system's menu shows none.
@@ -171,6 +178,7 @@ impl Clone for Entry {
                 shortcut,
                 row,
                 trailing,
+                image,
                 on_click,
             } => Self::Item {
                 label: label.clone(),
@@ -179,16 +187,19 @@ impl Clone for Entry {
                 shortcut: shortcut.as_ref().map(|action| action.boxed_clone()),
                 row: row.clone(),
                 trailing: trailing.clone(),
+                image: image.clone(),
                 on_click: on_click.clone(),
             },
             Self::Submenu {
                 label,
+                image,
                 icon,
                 overlay,
                 on_build,
                 entries,
             } => Self::Submenu {
                 label: label.clone(),
+                image: image.clone(),
                 icon: icon.clone(),
                 overlay: overlay.clone(),
                 on_build: on_build.clone(),
@@ -210,6 +221,7 @@ impl Entry {
             shortcut: None,
             row: None,
             trailing: None,
+            image: None,
             on_click,
         }
     }
@@ -217,6 +229,7 @@ impl Entry {
     pub(super) fn submenu(label: impl Into<SharedString>, entries: Vec<Entry>) -> Self {
         Self::Submenu {
             label: label.into(),
+            image: None,
             icon: None,
             overlay: None,
             on_build: None,
@@ -234,6 +247,13 @@ impl Entry {
     pub(super) fn checked(mut self, value: bool) -> Self {
         if let Self::Item { checked, .. } = &mut self {
             *checked = value;
+        }
+        self
+    }
+
+    pub(super) fn image(mut self, value: Option<Arc<Image>>) -> Self {
+        if let Self::Item { image, .. } | Self::Submenu { image, .. } = &mut self {
+            *image = value;
         }
         self
     }
@@ -667,6 +687,24 @@ impl Browser {
         cx.notify();
     }
 
+    /// Shows the images that the contents of the open menu have now. An open submenu stays open.
+    pub(super) fn update_page_popup_images(&mut self, cx: &mut Context<Self>) {
+        let Some(popup) = &mut self.page_popup else {
+            return;
+        };
+        let entries = popup.contents.all_entries();
+        match &mut popup.presentation {
+            Presentation::Native { menu, .. } => {
+                if let Some(items) = native_items(&entries, &mut Vec::new()) {
+                    menu.update(items);
+                }
+            }
+            Presentation::Drawn { menu, .. } => show_images(menu, &entries, cx),
+        }
+        popup.entries = Rc::new(entries);
+        cx.notify();
+    }
+
     /// Returns `None` where the system's menu cannot show the entries, for example a slider, or where there is no
     /// system's menu.
     fn show_native_menu(
@@ -942,6 +980,7 @@ fn build_menu(
             }
             Entry::Submenu {
                 label,
+                image,
                 icon,
                 overlay,
                 on_build,
@@ -954,8 +993,8 @@ fn build_menu(
                     on_build(&submenu);
                 }
                 let mut item = PopupMenuItem::submenu(label, submenu);
-                if let Some(icon) = icon {
-                    item = item.icon(*icon);
+                if let Some(icon) = icon.map(|icon| *icon).or(image.map(menu_image)) {
+                    item = item.icon(icon);
                 }
                 if let Some(render) = overlay {
                     item = item.overlay(render);
@@ -969,6 +1008,7 @@ fn build_menu(
                 shortcut,
                 row,
                 trailing,
+                image,
                 on_click,
             } => {
                 let mut item = match (row, trailing) {
@@ -1003,6 +1043,9 @@ fn build_menu(
                         on_click(window, cx)
                     }
                 });
+                if let Some(image) = image.filter(|_| !checked) {
+                    item = item.icon(menu_image(image));
+                }
                 if let Some(action) = shortcut {
                     item = item.action(action);
                 }
@@ -1011,6 +1054,53 @@ fn build_menu(
         }
     }
     menu
+}
+
+/// As large as a bookmark's icon in a menu, and centered on the narrower place that a menu has for an icon.
+fn menu_image(image: Arc<Image>) -> Icon {
+    Icon::image(image).size(px(14.)).mx(px(-1.))
+}
+
+/// `menu` is what `build_menu` made of the same entries without their images.
+fn show_images(menu: &Entity<PopupMenu>, entries: &[Entry], cx: &mut App) {
+    let mut submenus = Vec::new();
+    menu.update(cx, |menu, cx| {
+        let items = menu
+            .items_mut()
+            .iter_mut()
+            .filter(|item| !matches!(item, PopupMenuItem::Separator));
+        let entries = entries
+            .iter()
+            .filter(|entry| !matches!(entry, Entry::Separator));
+        for (item, entry) in items.zip(entries) {
+            match (item, entry) {
+                (
+                    PopupMenuItem::Item {
+                        icon,
+                        checked: false,
+                        ..
+                    },
+                    Entry::Item {
+                        image: Some(image), ..
+                    },
+                ) => *icon = Some(menu_image(image.clone())),
+                (
+                    PopupMenuItem::Submenu { icon, menu, .. },
+                    Entry::Submenu { image, entries, .. },
+                ) => {
+                    if let Some(image) = image {
+                        *icon = Some(menu_image(image.clone()));
+                    }
+                    submenus.push((menu.clone(), entries));
+                }
+                _ => {}
+            }
+        }
+        cx.notify();
+    });
+    for (submenu, entries) in submenus {
+        show_images(&submenu, entries, cx);
+    }
 }
 
 /// Returns `None` when an entry is something that only GPUI can draw. Each item's `index` is its handler's index in
@@ -1026,8 +1116,14 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
             },
             Entry::Label(label) => MenuItem::Header(label.clone()),
             Entry::Custom(_) => return None,
-            Entry::Submenu { label, entries, .. } => MenuItem::Submenu {
+            Entry::Submenu {
+                label,
+                image,
+                entries,
+                ..
+            } => MenuItem::Submenu {
                 title: label.clone(),
+                image: image.clone(),
                 items: native_items(entries, handlers)?,
             },
             // Mac menus that open at the pointer show no shortcuts, as in Ladybird's Mac frontend and Safari.
@@ -1038,6 +1134,7 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
                 shortcut: _,
                 row: _,
                 trailing: _,
+                image,
                 on_click,
             } => {
                 handlers.push(on_click.clone());
@@ -1045,6 +1142,7 @@ fn native_items(entries: &[Entry], handlers: &mut Vec<Handler>) -> Option<Vec<Me
                     title: label.clone(),
                     enabled: *enabled,
                     checked: *checked,
+                    image: image.clone(),
                     index: handlers.len() - 1,
                 }
             }

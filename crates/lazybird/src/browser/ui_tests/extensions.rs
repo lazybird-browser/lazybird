@@ -471,6 +471,7 @@ fn the_menu_of_a_button_shows_the_items_of_its_extension(cx: &mut TestAppContext
         title: title.into(),
         enabled: true,
         checked: false,
+        icon: None,
     };
     test.send(EngineEvent::ExtensionMenuChanged {
         tab,

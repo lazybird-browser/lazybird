@@ -1,8 +1,10 @@
 //! Outside macOS, GPUI draws every menu. So no [`NativeMenu`] is ever made, and this module has the macOS module's
 //! interface only so the callers need no conditions.
 
+use std::sync::Arc;
+
 use futures::channel::oneshot;
-use gpui::{Modifiers, Pixels, Point, SharedString, Window};
+use gpui::{Image, Modifiers, Pixels, Point, SharedString, Window};
 
 #[allow(dead_code, reason = "only macOS shows these items")]
 pub enum MenuItem {
@@ -10,10 +12,12 @@ pub enum MenuItem {
         title: SharedString,
         enabled: bool,
         checked: bool,
+        image: Option<Arc<Image>>,
         index: usize,
     },
     Submenu {
         title: SharedString,
+        image: Option<Arc<Image>>,
         items: Vec<MenuItem>,
     },
     Header(SharedString),

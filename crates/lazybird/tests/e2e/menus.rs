@@ -620,3 +620,65 @@ fn an_extension_replaces_the_menu_of_its_own_page() {
     let state = browser.wait_for("the menu", |state| state["menu"].is_array());
     assert_eq!(state["menu"], json!(["Own Item"]));
 }
+
+const ICONS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Icons Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "icons-test@lazybird.org" } },
+  "permissions": ["menus", "<all_urls>"],
+  "browser_action": { "default_title": "Icons Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const icons = { 16: "icon.svg" };
+const items = [
+  { id: "group", title: "Group", contexts: ["page", "browser_action"], icons },
+  { id: "child", parentId: "group", title: "Child", contexts: ["page", "browser_action"], icons },
+  { id: "plain", parentId: "group", title: "Plain", contexts: ["page", "browser_action"] },
+  { id: "tool", title: "Tool", contexts: ["tools_menu"], icons: { 16: "tool.svg" } },
+];
+for (const item of items) browser.menus.create(item);
+browser.browserAction.setBadgeText({ text: "ready" });"#,
+    ),
+    (
+        "icon.svg",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" fill="red"/></svg>"#,
+    ),
+    (
+        "tool.svg",
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="8" fill="blue"/></svg>"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn the_items_of_extensions_show_their_icons() {
+    let extension = extension_directory(ICONS_EXTENSION);
+    let pages = Pages::serve(&[("/text.html", TEXT)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/text.html")], extension.path());
+    browser.wait_for("the extension and the page", |state| {
+        state["extensions"][0]["badge"] == "ready" && state["tabs"][0]["title"] == "text"
+    });
+    // The extension's icons were not used before, so they come after the menu opened.
+    let words = browser.page_rect("#words");
+    let beside_the_words = (words.center().0, words.center().1 + 200.);
+    browser.mouse("click", beside_the_words, json!({ "button": "right" }));
+    browser.wait_for("the icons in the page's menu", |state| {
+        state["menu_images"] == json!(["Group", "Group > Child"])
+    });
+    browser.request(json!({ "op": "menu", "item": "Group > Plain" }));
+    browser.wait_for("the menu to close", |state| state["menu"].is_null());
+
+    browser.request(json!({
+        "op": "extension_button", "extension": "icons-test@lazybird.org", "menu": true
+    }));
+    browser.wait_for("the icons in the button's menu", |state| {
+        state["menu_images"] == json!(["Group", "Group > Child", "Tool"])
+    });
+}

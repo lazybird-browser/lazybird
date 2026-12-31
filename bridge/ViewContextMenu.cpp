@@ -9,6 +9,8 @@
 #include <AK/JsonObject.h>
 #include <AK/JsonValue.h>
 #include <AK/TemporaryChange.h>
+#include <LibGfx/Bitmap.h>
+#include <LibGfx/ImageFormats/PNGWriter.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebView/Application.h>
@@ -42,8 +44,30 @@ void View::open_in_new_window(Callback&& callback)
     callback();
 }
 
-// The strings of the items point into the menu.
-static void append_extension_items(Vector<LbExtensionMenuItem>& extension_items, WebView::ExtensionMenu const& extension_menu)
+static Optional<ByteBuffer> icon_png_of(WebView::ExtensionMenuItem const& item)
+{
+    if (item.icon_rgba.is_empty())
+        return {};
+    auto alpha_type = item.icon_is_premultiplied ? Gfx::AlphaType::Premultiplied : Gfx::AlphaType::Unpremultiplied;
+    auto pixels = const_cast<u8*>(item.icon_rgba.data());
+    auto bitmap = Gfx::Bitmap::create_wrapper(Gfx::BitmapFormat::RGBA8888, alpha_type, item.icon_size, item.icon_size.width() * sizeof(u32), pixels);
+    if (bitmap.is_error())
+        return {};
+    auto png = Gfx::PNGWriter::encode(bitmap.value());
+    if (png.is_error())
+        return {};
+    return png.release_value();
+}
+
+// The items of menus as the shell reads them. Their strings point into the menus, which must outlive them.
+struct ShellMenuItems {
+    void append(WebView::ExtensionMenu const&);
+
+    Vector<LbExtensionMenuItem> items;
+    Vector<NonnullOwnPtr<ByteBuffer>> icon_pngs;
+};
+
+void ShellMenuItems::append(WebView::ExtensionMenu const& extension_menu)
 {
     for (auto const& item : extension_menu.items) {
         auto type = LB_EXTENSION_MENU_ITEM_NORMAL;
@@ -53,7 +77,12 @@ static void append_extension_items(Vector<LbExtensionMenuItem>& extension_items,
             type = LB_EXTENSION_MENU_ITEM_RADIO;
         else if (item.type == "separator"sv)
             type = LB_EXTENSION_MENU_ITEM_SEPARATOR;
-        extension_items.append({
+        ByteBuffer const* icon_png = nullptr;
+        if (auto png = icon_png_of(item); png.has_value()) {
+            icon_pngs.append(make<ByteBuffer>(png.release_value()));
+            icon_png = icon_pngs.last().ptr();
+        }
+        items.append({
             .extension_id = lb_string(extension_menu.extension_id),
             .extension_name = lb_string(extension_menu.extension_name),
             .id = item.id,
@@ -63,6 +92,8 @@ static void append_extension_items(Vector<LbExtensionMenuItem>& extension_items,
             .title = lb_string(item.title),
             .enabled = item.enabled,
             .checked = item.checked,
+            .icon_png = icon_png ? icon_png->data() : nullptr,
+            .icon_png_length = icon_png ? icon_png->size() : 0,
         });
     }
 }
@@ -142,9 +173,9 @@ void View::did_request_context_menu(WebView::ContextMenuRequest new_request)
     if (request.overriding_extension.has_value())
         overriding_extension = request.overriding_extension->to_byte_string();
 
-    Vector<LbExtensionMenuItem> extension_items;
+    ShellMenuItems extension_items;
     for (auto const& extension_menu : request.extension_menus)
-        append_extension_items(extension_items, extension_menu);
+        extension_items.append(extension_menu);
 
     LbContextMenu menu {
         .kind = static_cast<uint32_t>(kind),
@@ -174,8 +205,8 @@ void View::did_request_context_menu(WebView::ContextMenuRequest new_request)
         .makes_link_to_highlight = request.makes_link_to_highlight,
         .media_playback_rate = media.playback_rate.value_or(0),
         .extension_menu_id = request.id,
-        .extension_items = extension_items.data(),
-        .extension_item_count = extension_items.size(),
+        .extension_items = extension_items.items.data(),
+        .extension_item_count = extension_items.items.size(),
         .overriding_extension = lb_string(overriding_extension),
         .hides_browser_items = request.hide_default_items,
         .look_up_text = request.dictionary_lookup.has_value() ? lb_string(request.dictionary_lookup->text) : LbString {},
@@ -330,6 +361,7 @@ static constexpr u64 tools_divider_id = NumericLimits<u64>::max();
 struct ItemOfExtension {
     String id_json;
     Optional<String> parent_id_json;
+    Optional<String> icon_path;
     WebView::ExtensionMenuItem item;
 };
 
@@ -364,6 +396,7 @@ static Vector<ItemOfExtension> items_of_extension(View const& view, WebView::Ext
         items.append({
             .id_json = object.get("id"sv).value_or(JsonValue {}).serialized(),
             .parent_id_json = move(parent_id_json),
+            .icon_path = object.get_string("iconPath"sv).copy(),
             .item = move(item),
         });
     }
@@ -383,9 +416,9 @@ void View::append_tools_items(WebView::ExtensionMenu& menu)
     auto location = m_button_menu->button == WebView::ExtensionButton::PageAction ? "page_action"sv : "button"sv;
     auto button_items = items_of_extension(*this, *extension, location);
 
-    auto& ids = m_button_menu->tools_item_ids;
+    auto& tools_items = m_button_menu->tools_items;
     HashMap<String, u64> shown;
-    for (auto& [id_json, parent_id_json, item] : items_of_extension(*this, *extension, "tools"sv)) {
+    for (auto& [id_json, parent_id_json, icon_path, item] : items_of_extension(*this, *extension, "tools"sv)) {
         // An item for both menus shows once.
         if (button_items.contains([&](auto const& other) { return other.id_json == id_json; }))
             continue;
@@ -401,27 +434,51 @@ void View::append_tools_items(WebView::ExtensionMenu& menu)
             menu.items.append(move(divider));
         }
         // An item keeps its ID when the extension changes the open menu.
-        auto index = ids.find_first_index(id_json).value_or_lazy_evaluated([&] {
-            ids.append(id_json);
-            return ids.size() - 1;
+        auto index = tools_items.find_first_index_if([&](auto const& other) { return other.id_json == id_json; }).value_or_lazy_evaluated([&] {
+            tools_items.append({ .id_json = id_json, .awaited_icon_path = {} });
+            return tools_items.size() - 1;
         });
         item.id = tools_item_flag | index;
+        tools_items[index].awaited_icon_path = {};
+        if (icon_path.has_value() && !m_engine.fill_tools_item_icon(item, *extension, *icon_path))
+            tools_items[index].awaited_icon_path = move(icon_path);
         shown.set(id_json, item.id);
         menu.items.append(move(item));
     }
 }
 
+void View::tools_item_icons_did_change()
+{
+    if (!m_button_menu.has_value())
+        return;
+    auto extension = WebView::Application::extension_registry().find_by_id(m_button_menu->extension_id);
+    if (!extension || !extension->is_loaded())
+        return;
+    WebView::ExtensionMenu icons { .extension_id = extension->id(), .extension_name = extension->name(), .items = {}, .icons_only = true };
+    for (size_t index = 0; index < m_button_menu->tools_items.size(); ++index) {
+        auto& path = m_button_menu->tools_items[index].awaited_icon_path;
+        WebView::ExtensionMenuItem item;
+        item.id = tools_item_flag | index;
+        if (path.has_value() && m_engine.fill_tools_item_icon(item, *extension, *path)) {
+            path = {};
+            icons.items.append(move(item));
+        }
+    }
+    if (!icons.items.is_empty())
+        send_extension_menu_icons(m_button_menu->menu_id, icons);
+}
+
 void View::click_tools_item(u64 item_id, u32 modifiers)
 {
     auto index = item_id & ~tools_item_flag;
-    if (!m_button_menu.has_value() || index >= m_button_menu->tools_item_ids.size())
+    if (!m_button_menu.has_value() || index >= m_button_menu->tools_items.size())
         return;
-    auto const& [menu_id, extension_id, button, ids] = *m_button_menu;
+    auto const& [menu_id, extension_id, button, tools_items] = *m_button_menu;
     auto extension = WebView::Application::extension_registry().find_by_id(extension_id);
     if (!extension || !extension->is_loaded())
         return;
     auto items = items_of_extension(*this, *extension, "tools"sv);
-    auto position = items.find_first_index_if([&](auto const& other) { return other.id_json == ids[index]; });
+    auto position = items.find_first_index_if([&](auto const& other) { return other.id_json == tools_items[index].id_json; });
     if (!position.has_value())
         return;
     for (auto const& menu : WebView::ExtensionMenus::tools_menu_for(*this, menu_id)) {
@@ -446,9 +503,10 @@ void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringVi
     m_button_menu.clear();
     m_tools_menu.clear();
     auto open_button_menu = [&](WebView::ExtensionButton button) {
+        m_engine.prepare_tools_item_icons();
         auto extension_id = MUST(String::from_utf8(owner_id));
         auto menus = WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, button);
-        m_button_menu = ButtonMenu { .menu_id = menu_id, .extension_id = extension_id, .button = button, .tools_item_ids = {} };
+        m_button_menu = ButtonMenu { .menu_id = menu_id, .extension_id = extension_id, .button = button, .tools_items = {} };
         if (menus.is_empty()) {
             auto extension = WebView::Application::extension_registry().find_by_id(extension_id);
             menus.append({ .extension_id = extension_id, .extension_name = extension ? extension->name() : String {}, .items = {}, .icons_only = false });
@@ -478,6 +536,10 @@ void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringVi
 void View::hide_extension_menu(u64 menu_id)
 {
     WebView::ExtensionMenus::hide(*this, menu_id);
+    if (m_button_menu.has_value() && m_button_menu->menu_id == menu_id) {
+        for (auto& item : m_button_menu->tools_items)
+            item.awaited_icon_path = {};
+    }
 }
 
 void View::send_extension_menu(u64 menu_id, WebView::ExtensionMenu menu)
@@ -487,10 +549,18 @@ void View::send_extension_menu(u64 menu_id, WebView::ExtensionMenu menu)
         return;
     if (m_button_menu.has_value() && m_button_menu->menu_id == menu_id)
         append_tools_items(menu);
-    Vector<LbExtensionMenuItem> items;
-    append_extension_items(items, menu);
+    ShellMenuItems items;
+    items.append(menu);
     auto const& callbacks = m_engine.callbacks();
-    callbacks.extension_menu_changed(callbacks.context, m_tab_id, menu_id, lb_string(menu.extension_id), items.data(), items.size());
+    callbacks.extension_menu_changed(callbacks.context, m_tab_id, menu_id, lb_string(menu.extension_id), items.items.data(), items.items.size());
+}
+
+void View::send_extension_menu_icons(u64 menu_id, WebView::ExtensionMenu const& menu)
+{
+    ShellMenuItems items;
+    items.append(menu);
+    auto const& callbacks = m_engine.callbacks();
+    callbacks.extension_menu_icons_changed(callbacks.context, m_tab_id, menu_id, items.items.data(), items.items.size());
 }
 
 }

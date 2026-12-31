@@ -77,6 +77,7 @@ public:
     bool has_tools_items(WebView::Extension const&) const;
     void open_extension_menu(u64 menu_id, LbExtensionMenuOwner, StringView owner_id);
     void hide_extension_menu(u64 menu_id);
+    void tools_item_icons_did_change();
     void look_up(Gfx::IntPoint position);
 
     // Sends the whole accessibility tree to the shell, and from then on each change to it.
@@ -187,6 +188,7 @@ private:
     Optional<ByteString> frame_origin_for_dialog(URL::Origin const&) const;
     void send_dictionary_lookup(WebView::DictionaryLookup const&, Gfx::IntPoint position);
     void send_extension_menu(u64 menu_id, WebView::ExtensionMenu);
+    void send_extension_menu_icons(u64 menu_id, WebView::ExtensionMenu const&);
     void append_tools_items(WebView::ExtensionMenu&);
     void click_tools_item(u64 item_id, u32 modifiers);
     void send_select_dropdown(u64 request_id, Gfx::IntRect select_rect, Vector<Web::HTML::SelectItem> const&);
@@ -226,13 +228,19 @@ private:
     // to create_view_for_new_tab_or_window(). So the view remembers what the last click was.
     bool m_last_click_opens_background_tab { false };
     Optional<WebView::ContextMenuRequest> m_context_menu;
+    struct ToolsItem {
+        // The extension's own ID of the item, as JSON.
+        String id_json;
+        // The path of the item's icon until the icon is decoded.
+        Optional<String> awaited_icon_path;
+    };
     // The last menu of an extension's button.
     struct ButtonMenu {
         u64 menu_id { 0 };
         String extension_id;
         WebView::ExtensionButton button { WebView::ExtensionButton::Action };
-        // The extension's own IDs, as JSON, of the items for the Tools menu that the button's menu showed.
-        Vector<String> tools_item_ids;
+        // The items for the Tools menu that the button's menu showed.
+        Vector<ToolsItem> tools_items;
     };
     Optional<ButtonMenu> m_button_menu;
     struct ToolsMenu {

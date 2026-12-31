@@ -330,8 +330,9 @@ void View::install_pointer_hooks()
     };
 
     on_refresh_extension_menu = [this](u64 menu_id, WebView::ExtensionMenu const& menu) {
-        // The shell shows no icons in these menus, and an update would close an open submenu.
-        if (!menu.icons_only)
+        if (menu.icons_only)
+            send_extension_menu_icons(menu_id, menu);
+        else
             send_extension_menu(menu_id, menu);
     };
 

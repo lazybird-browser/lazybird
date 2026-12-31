@@ -3,7 +3,7 @@ use std::{rc::Rc, sync::Arc};
 use crate::{ActiveTheme, Sizable, Size};
 use gpui::{
     AnyElement, App, AppContext, Context, Entity, Global, Hsla, IntoElement, Pixels, Radians,
-    Render, RenderOnce, SharedString, StyleRefinement, Styled, Svg, Transformation, Window,
+    Render, RenderOnce, SharedString, StyleRefinement, Styled, Svg, Transformation, Window, img,
     prelude::FluentBuilder as _, svg,
 };
 pub use gpui_kit_assets::IconNamed;
@@ -140,6 +140,8 @@ fn warn_missing_icon(path: &SharedString, cx: &App) {
 pub(crate) enum IconSource {
     Path(SharedString),
     Data(Arc<[u8]>),
+    // LAZYBIRD: The menu items of extensions have raster icons.
+    Image(Arc<gpui::Image>),
 }
 
 #[derive(Clone, IntoElement)]
@@ -200,6 +202,14 @@ impl Icon {
         self
     }
 
+    // LAZYBIRD: See `IconSource::Image`. The text color and the transformation do not change an image.
+    pub fn image(image: Arc<gpui::Image>) -> Self {
+        Self {
+            source: IconSource::Image(image),
+            ..Self::default()
+        }
+    }
+
     #[cfg(any(target_os = "macos", target_os = "windows", test))]
     pub(crate) fn source_ref(&self) -> &IconSource {
         &self.source
@@ -249,6 +259,29 @@ impl Icon {
         self
     }
 
+    // LAZYBIRD: See `IconSource::Image`.
+    fn drawn(self, text_size: Pixels, fallback_color: Hsla) -> AnyElement {
+        let IconSource::Image(image) = self.source else {
+            return self.into_svg(text_size, fallback_color).into_any_element();
+        };
+        let has_base_size = self.style.size.width.is_some() || self.style.size.height.is_some();
+        img(image)
+            .map(|mut this| {
+                *this.style() = self.style;
+                this
+            })
+            .flex_shrink_0()
+            .when(!has_base_size, |this| this.size(text_size))
+            .when_some(self.size, |this, size| match size {
+                Size::Size(px) => this.size(px),
+                Size::XSmall => this.size_3(),
+                Size::Small => this.size_3p5(),
+                Size::Medium => this.size_4(),
+                Size::Large => this.size_6(),
+            })
+            .into_any_element()
+    }
+
     fn into_svg(self, text_size: Pixels, fallback_color: Hsla) -> Svg {
         let text_color = self.text_color.unwrap_or(fallback_color);
         let has_base_size = self.style.size.width.is_some() || self.style.size.height.is_some();
@@ -271,6 +304,7 @@ impl Icon {
             .map(|this| match self.source {
                 IconSource::Path(path) => this.path(path),
                 IconSource::Data(data) => this.data(&data),
+                IconSource::Image(_) => this,
             })
             .when_some(self.transformation, |this, transformation| {
                 this.with_transformation(transformation)
@@ -300,7 +334,7 @@ impl RenderOnce for Icon {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let text_size = window.text_style().font_size.to_pixels(window.rem_size());
         self.resolved(cx)
-            .into_svg(text_size, window.text_style().color)
+            .drawn(text_size, window.text_style().color)
     }
 }
 
@@ -315,7 +349,7 @@ impl Render for Icon {
         let text_size = window.text_style().font_size.to_pixels(window.rem_size());
         self.clone()
             .resolved(cx)
-            .into_svg(text_size, cx.theme().foreground)
+            .drawn(text_size, cx.theme().foreground)
     }
 }
 

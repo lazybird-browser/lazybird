@@ -1267,6 +1267,7 @@ impl Hub {
             | EngineEvent::LinkHovered(tab, _)
             | EngineEvent::ContextMenu(tab, _)
             | EngineEvent::ExtensionMenuChanged { tab, .. }
+            | EngineEvent::ExtensionMenuIcons { tab, .. }
             | EngineEvent::ExtensionSuggestions { tab, .. }
             | EngineEvent::SelectDropdown(tab, _)
             | EngineEvent::SelectDropdownClosed(tab)

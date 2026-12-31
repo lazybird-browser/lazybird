@@ -256,6 +256,12 @@ pub enum EngineEvent {
         extension_id: String,
         items: Vec<ExtensionMenuItem>,
     },
+    /// These items of the open menu, by their IDs, have an icon now.
+    ExtensionMenuIcons {
+        tab: TabId,
+        menu: u64,
+        icons: Vec<(u64, Arc<gpui::Image>)>,
+    },
     /// What the tab shares changed. It shares nothing once the indicator goes off.
     DisplaySharing {
         tab: TabId,
