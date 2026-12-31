@@ -169,7 +169,7 @@ LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>
    `gh run view --repo $repo --web`, and choose **Review deployments**.
 
 4. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages, the Windows
-   installer and zip, `SHA256SUMS` and `SHA256SUMS-windows`, and the `.minisig` signatures. [Check it](#check-a-download), then publish it:
+   installer, zip and symbols, `SHA256SUMS` and `SHA256SUMS-windows`, and the `.minisig` signatures. [Check it](#check-a-download), then publish it:
 
    ```sh
    gh release view v$version --repo $repo
@@ -196,6 +196,15 @@ with `SHA256SUMS-windows` in the same way. The nightly build's
 ```sh
 minisign -V -P RWTqq/Vz82eceOJt+7z0/WfzLVA28JvMWqzLwu9ESYj7fppbpyLWD+1I -m SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
+```
+
+## Read a crash report from Windows
+
+A report from Windows names each binary by a build ID, and has only addresses. `Lazybird-<version>-symbols.zip` of the same
+release has a folder for each build ID. With LLVM's tools, this prints the function and the line of an address:
+
+```sh
+llvm-symbolizer --obj=<build ID>/<binary> --relative-address <address>
 ```
 
 ## Build a release on a Mac

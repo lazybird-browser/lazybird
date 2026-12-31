@@ -37,7 +37,7 @@ update, with `mise run ladybird`.
 | `ladybird`       | Builds Ladybird and the bridge                                      |
 | `bundle`         | Makes `target/release/Lazybird.app`, with Ladybird inside (macOS)   |
 | `bundle:linux`   | Makes `target/release/Lazybird`, with Ladybird inside (Linux); `--appimage`, `--deb`, `--rpm` and `--tarball` also package it |
-| `bundle:windows` | Makes `target/release/Lazybird`, with Ladybird inside (Windows); `--zip` and `--installer` also package it |
+| `bundle:windows` | Makes `target/release/Lazybird`, with Ladybird inside (Windows); `--zip` and `--installer` also package it, and `--symbols` keeps its PDBs |
 | `fmt`            | Formats the Rust and the bridge's C++                               |
 | `lint`           | Checks formatting and runs Clippy                                   |
 | `test`           | Runs the unit tests, the UI tests and the check of the bridge's bindings, which needs libclang (Xcode's, or Fedora's `clang`) |
@@ -88,7 +88,7 @@ formatting. A failure stops that platform's package. The end-to-end tests don't 
   pre-release to keep it from the updates.
 - `build-windows.yml` builds Lazybird for x64 Windows, opens a page with it, tests the installer
   (`script/windows/test-installer`), and runs all the tests, the end-to-end ones too. Its artifacts `windows-build` and
-  `windows-installer` have the build. `release.yml` publishes the installer and a zip; `nightly.yml` calls it too, but
+  `windows-installer` have the build. `release.yml` publishes the installer, a zip and the symbols; `nightly.yml` calls it too, but
   publishes nothing for Windows yet.
 
 ### Updates

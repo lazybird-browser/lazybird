@@ -4,12 +4,16 @@
 Puts Lazybird together for Windows: the release build of Lazybird, with Ladybird's helper processes, libraries and
 resources from the Ladybird build, in one folder that runs wherever it is copied.
 
-Usage: python script/bundle-windows [--output DIR] [--zip] [--installer] [--updates REPOSITORY | --nightly]
+Usage: python script/bundle-windows [--output DIR] [--zip] [--installer] [--symbols]
+                                        [--updates REPOSITORY | --nightly]
 
 The folder is DIR/Lazybird (target/release/Lazybird by default), laid out as the Ladybird build is: the executables and
 the DLLs in bin, and the resources in share/Lagom. The Visual C++ runtime is in it too, since Windows doesn't come with
 it. --zip also makes DIR/Lazybird.zip of the folder, and --installer makes DIR/Lazybird-installer.exe of it, with Inno
 Setup 6 and script/windows/installer.iss.
+
+--symbols makes DIR/Lazybird-symbols.zip, which reading the crash reports of this build needs: each binary and its PDB, in
+a folder named by the build ID that the reports give. It needs a Ladybird that `script/build-ladybird --symbols` built.
 
 --updates names the GitHub repository whose releases the app checks for a newer version, as
 lazybird-browser/lazybird. A copy that the installer installed updates itself when the build also has the key,
@@ -143,8 +147,32 @@ def make_installer(bundle, destination):
     )
 
 
-def build_environment(nightly):
+def make_symbols(bundle, destination):
+    if not (LADYBIRD_BUILD / "bin/ladybird-render.pdb").exists():
+        sys.exit("Ladybird was built without symbols. Run `python script/build-ladybird --symbols` first.")
+    with tempfile.TemporaryDirectory() as directory:
+        symbols = Path(directory) / "symbols"
+        run(
+            sys.executable,
+            LAZYBIRD_ROOT / "third_party/ladybird/Meta/write-windows-symbol-files.py",
+            "--output",
+            symbols,
+            "--pdb-directory",
+            LADYBIRD_BUILD / "bin",
+            "--pdb-directory",
+            LAZYBIRD_ROOT / "target/release",
+            bundle,
+        )
+        for name in ("lazybird.pdb", "lazybird_bridge.pdb", "ladybird-render.pdb"):
+            if not any(symbols.glob(f"*/{name}")):
+                sys.exit(f"The symbols lack {name}.")
+        shutil.make_archive(str(destination.with_suffix("")), "zip", symbols)
+
+
+def build_environment(nightly, symbols):
     environment = dict(os.environ)
+    if symbols:
+        environment["CARGO_PROFILE_RELEASE_DEBUG"] = "line-tables-only"
     if nightly:
         environment["LAZYBIRD_NIGHTLY_BUILT_AT"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     environment["LAZYBIRD_COMMIT"] = output("git", "-C", LAZYBIRD_ROOT, "rev-parse", "HEAD").strip()
@@ -156,6 +184,7 @@ def main():
     parser.add_argument("--output", default=LAZYBIRD_ROOT / "target/release", type=Path)
     parser.add_argument("--zip", action="store_true", help="also make Lazybird.zip")
     parser.add_argument("--installer", action="store_true", help="also make Lazybird-installer.exe")
+    parser.add_argument("--symbols", action="store_true", help="also make Lazybird-symbols.zip")
     parser.add_argument("--nightly", action="store_true", help="tell the user when the build is old")
     parser.add_argument("--updates", metavar="REPOSITORY", help="the GitHub repository whose releases the app updates to")
     parser.add_argument(
@@ -175,7 +204,8 @@ def main():
         sys.exit("Ladybird is not built. Run `mise run ladybird` first.")
 
     print("Building Lazybird...")
-    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=build_environment(args.nightly))
+    environment = build_environment(args.nightly, args.symbols)
+    run("cargo", "build", "--release", "-p", "lazybird", cwd=LAZYBIRD_ROOT, env=environment)
 
     bundle = args.output / "Lazybird"
     print(f"Putting {bundle} together...")
@@ -213,6 +243,10 @@ def main():
     write_update_settings(bundle, "zip", args.updates, args.update_public_key)
     if args.zip:
         made.append(Path(shutil.make_archive(str(args.output / "Lazybird"), "zip", args.output, "Lazybird")))
+    if args.symbols:
+        symbols = args.output / "Lazybird-symbols.zip"
+        make_symbols(bundle, symbols)
+        made.append(symbols)
     for package in made:
         print(f"Made {package} ({package.stat().st_size // 1_000_000} MB).")
 
