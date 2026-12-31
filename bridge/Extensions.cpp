@@ -9,6 +9,7 @@
 #include <LibWebView/Application.h>
 #include <LibWebView/Extension.h>
 #include <LibWebView/ExtensionActions.h>
+#include <LibWebView/ExtensionOmnibox.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/ExtensionToolbarIcons.h>
@@ -134,8 +135,46 @@ static u32 rgba_of(Optional<Array<u8, 4>> const& color)
 void Engine::extensions_did_change()
 {
     send_extension_actions();
+    send_extension_keywords();
     // Ladybird tells of an extension that loads or unloads here, after it took the extension's new tab page or let it go.
     send_new_tab_page();
+}
+
+void Engine::send_extension_keywords()
+{
+    Vector<LbExtensionKeyword> keywords;
+    for (auto const& extension : extension_registry().extensions()) {
+        if (!extension->is_loaded() || extension->omnibox_keyword().is_empty())
+            continue;
+        keywords.append({
+            .extension_load = extension->load_serial(),
+            .keyword = lb_string(extension->omnibox_keyword()),
+            .description = lb_string(extension->omnibox_description()),
+            .runs_in_private_windows = extension->may_run_in(WebView::IsPrivate::Yes),
+        });
+    }
+    m_callbacks.extension_keywords_changed(m_callbacks.context, keywords.data(), keywords.size());
+}
+
+void Engine::answer_extensions_about_location_bar()
+{
+    WebView::ExtensionOmnibox::set_ui({
+        .set_default_suggestion = [this](u64, String const&) { send_extension_keywords(); },
+        .show_suggestions = [this](u64 view_id, u64 extension_load, u64 query_id, Vector<WebView::ExtensionOmnibox::Suggestion> suggestions) {
+            auto tab = tab_of_view(view_id);
+            if (!tab.has_value())
+                return;
+            Vector<LbExtensionSuggestion> shell_suggestions;
+            for (auto const& suggestion : suggestions) {
+                shell_suggestions.append({
+                    .id = suggestion.id,
+                    .content = lb_string(suggestion.content),
+                    .description = lb_string(suggestion.description),
+                    .is_deletable = suggestion.deletable,
+                });
+            }
+            m_callbacks.extension_suggestions(m_callbacks.context, *tab, extension_load, query_id, shell_suggestions.data(), shell_suggestions.size()); },
+    });
 }
 
 void Engine::send_extension_actions()

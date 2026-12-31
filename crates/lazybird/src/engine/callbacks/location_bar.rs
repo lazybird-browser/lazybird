@@ -128,3 +128,58 @@ pub(in crate::engine) unsafe fn suggestions_from_bridge(
         })
         .collect()
 }
+
+pub(super) unsafe extern "C" fn on_extension_keywords_changed(
+    context: *mut c_void,
+    keywords: *const sys::LbExtensionKeyword,
+    keyword_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `keyword_count` keywords that are valid for the call.
+    let (shared, keywords) = unsafe { (shared(context), slice_or_empty(keywords, keyword_count)) };
+    // SAFETY: The strings of the keywords are valid for the call.
+    let string = |string| unsafe { lb_string(string) }.unwrap_or_default();
+    let keywords = keywords
+        .iter()
+        .map(|keyword| ExtensionKeyword {
+            extension_load: keyword.extension_load,
+            keyword: string(keyword.keyword),
+            description: string(keyword.description),
+            runs_in_private_windows: keyword.runs_in_private_windows,
+        })
+        .collect();
+    shared.send(EngineEvent::ExtensionKeywords(keywords));
+}
+
+pub(super) unsafe extern "C" fn on_extension_suggestions(
+    context: *mut c_void,
+    tab: TabId,
+    extension_load: u64,
+    query: u64,
+    suggestions: *const sys::LbExtensionSuggestion,
+    suggestion_count: usize,
+) {
+    // SAFETY: The engine calls back with its context and `suggestion_count` suggestions that are valid for the call.
+    let (shared, suggestions) = unsafe {
+        (
+            shared(context),
+            slice_or_empty(suggestions, suggestion_count),
+        )
+    };
+    // SAFETY: The strings of the suggestions are valid for the call.
+    let string = |string| unsafe { lb_string(string) }.unwrap_or_default();
+    let suggestions = suggestions
+        .iter()
+        .map(|suggestion| ExtensionSuggestion {
+            id: suggestion.id,
+            content: string(suggestion.content),
+            description: string(suggestion.description),
+            is_deletable: suggestion.is_deletable,
+        })
+        .collect();
+    shared.send(EngineEvent::ExtensionSuggestions {
+        tab,
+        extension_load,
+        query,
+        suggestions,
+    });
+}

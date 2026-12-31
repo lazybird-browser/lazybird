@@ -13,6 +13,8 @@ pub enum SuggestionKind {
     ChooseSearchEngine,
     /// An address that the search engine suggests.
     RemoteUrl,
+    /// Text for an extension, after its keyword.
+    Extension,
 }
 
 impl SuggestionKind {
@@ -24,6 +26,7 @@ impl SuggestionKind {
             sys::LB_SUGGESTION_SEARCH => Self::Search,
             sys::LB_SUGGESTION_CHOOSE_SEARCH_ENGINE => Self::ChooseSearchEngine,
             sys::LB_SUGGESTION_REMOTE_URL => Self::RemoteUrl,
+            sys::LB_SUGGESTION_EXTENSION => Self::Extension,
             _ => Self::Url,
         }
     }
@@ -37,6 +40,7 @@ impl SuggestionKind {
             Self::Search => sys::LB_SUGGESTION_SEARCH,
             Self::ChooseSearchEngine => sys::LB_SUGGESTION_CHOOSE_SEARCH_ENGINE,
             Self::RemoteUrl => sys::LB_SUGGESTION_REMOTE_URL,
+            Self::Extension => sys::LB_SUGGESTION_EXTENSION,
         }
     }
 }
@@ -78,4 +82,24 @@ pub struct LocationBarUse {
     pub destination_kind: LocationBarDestination,
     /// The user chose the suggestion themselves, not by taking the completion or the first suggestion.
     pub was_explicit: bool,
+}
+
+/// The user types the keyword and a space in the location bar to give text to the extension.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtensionKeyword {
+    /// Names the extension until it reloads.
+    pub extension_load: u64,
+    pub keyword: String,
+    /// What the extension does with the text.
+    pub description: String,
+    pub runs_in_private_windows: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtensionSuggestion {
+    pub id: u64,
+    /// The text after the keyword.
+    pub content: String,
+    pub description: String,
+    pub is_deletable: bool,
 }

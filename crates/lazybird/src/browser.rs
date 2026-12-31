@@ -85,6 +85,7 @@ use crate::{
     theme::{Theme, ThemeRegistry},
     ui_state::UiState,
 };
+pub(crate) use location_bar::DeleteSuggestion;
 use location_bar::{BookmarkState, LocationBar, LocationBarEvent, ReaderView};
 use page_popups::{Entry, PagePopupKind, Placement, chosen_for_new_tab};
 use tabs::on_browser;
@@ -587,8 +588,10 @@ impl Browser {
         });
         let theme = Theme::default();
         subscriptions.push(cx.observe(&downloads, |_, _, cx| cx.notify()));
-        location_bar.update(cx, |location_bar, _| {
-            location_bar.set_engine(engine.clone())
+        let extension_keywords = Hub::global(cx).extension_keywords();
+        location_bar.update(cx, |location_bar, cx| {
+            location_bar.set_engine(engine.clone());
+            location_bar.set_extension_keywords(&extension_keywords, window, cx);
         });
         let sidebar_collapsed = ui_state.borrow().sidebar_collapsed;
         let saved_sidebar_width = ui_state.borrow().sidebar_width;

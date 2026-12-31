@@ -1047,6 +1047,43 @@ impl Engine {
         self.send(Command::CancelSuggestions);
     }
 
+    /// The user types `text` for an extension, which starts with the keyword. It is empty when the user stops.
+    /// [`EngineEvent::ExtensionSuggestions`] answers with the same `query`.
+    pub fn change_extension_input(&self, tab: TabId, extension_load: u64, query: u64, text: &str) {
+        self.send(Command::ChangeExtensionInput {
+            tab,
+            extension_load,
+            query,
+            text: text.to_owned(),
+        });
+    }
+
+    /// Gives the extension `text`, or the suggestion with the ID when `suggestion` is not 0.
+    pub fn enter_extension_input(
+        &self,
+        tab: TabId,
+        extension_load: u64,
+        suggestion: u64,
+        text: &str,
+        in_new_tab: bool,
+    ) {
+        self.send(Command::EnterExtensionInput {
+            tab,
+            extension_load,
+            suggestion,
+            text: text.to_owned(),
+            in_new_tab,
+        });
+    }
+
+    pub fn delete_extension_suggestion(&self, tab: TabId, extension_load: u64, suggestion: u64) {
+        self.send(Command::DeleteExtensionSuggestion {
+            tab,
+            extension_load,
+            suggestion,
+        });
+    }
+
     /// The engine installs the extension only after the user accepts the prompt that this shows.
     pub fn install_extension(&self, path: &std::path::Path) {
         self.send(Command::InstallExtension(path.to_path_buf()));

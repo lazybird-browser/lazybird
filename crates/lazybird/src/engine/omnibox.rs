@@ -27,6 +27,25 @@ pub enum OmniboxEvent {
         /// `None` when there is nothing to learn, as when the user goes to choose a search engine.
         used: Option<LocationBarUse>,
     },
+    /// For [`Engine::change_extension_input`].
+    ExtensionInputChanged {
+        extension_load: u64,
+        query: u64,
+        text: String,
+    },
+    /// For [`Engine::enter_extension_input`].
+    ExtensionInputEntered {
+        extension_load: u64,
+        suggestion: u64,
+        text: String,
+    },
+    /// For [`Engine::delete_extension_suggestion`].
+    DeleteExtensionSuggestion {
+        extension_load: u64,
+        suggestion: u64,
+    },
+    /// The user pressed Enter on text for an extension, which can be gone. The editing ends.
+    ExtensionInputAccepted,
 }
 
 /// The state of a location bar that the user edits, which is Ladybird's. It needs no engine, and each call answers at
@@ -54,6 +73,10 @@ impl Omnibox {
             popup_changed: on_popup_changed,
             used: on_used,
             committed: on_committed,
+            extension_input_changed: on_extension_input_changed,
+            extension_input_entered: on_extension_input_entered,
+            delete_extension_suggestion: on_delete_extension_suggestion,
+            extension_input_accepted: on_extension_input_accepted,
         };
         // SAFETY: The bridge copies the callbacks. Their context lives until the omnibox is destroyed.
         let handle = unsafe { sys::lb_omnibox_create(&callbacks) };
@@ -137,11 +160,60 @@ impl Omnibox {
         unsafe { sys::lb_omnibox_suggestion_clicked(self.handle.as_ptr(), index) };
     }
 
-    pub fn suggestions_arrived(&self, query: u64, suggestions: &[Suggestion], is_final: bool) {
-        let bridge_string = |text: &str| sys::LbString {
-            characters: text.as_ptr().cast(),
-            length: text.len(),
+    /// Leave out the keywords of extensions that do not run in this window.
+    pub fn set_extension_keywords<'a>(&self, keywords: impl Iterator<Item = &'a ExtensionKeyword>) {
+        let keywords: Vec<_> = keywords
+            .map(|keyword| sys::LbExtensionKeyword {
+                extension_load: keyword.extension_load,
+                keyword: bridge_string(&keyword.keyword),
+                description: bridge_string(&keyword.description),
+                runs_in_private_windows: keyword.runs_in_private_windows,
+            })
+            .collect();
+        // SAFETY: The omnibox lives. It copies the keywords, whose strings outlive the call.
+        unsafe {
+            sys::lb_omnibox_set_extension_keywords(
+                self.handle.as_ptr(),
+                keywords.as_ptr(),
+                keywords.len(),
+            )
         };
+    }
+
+    pub fn extension_suggestions_arrived(
+        &self,
+        extension_load: u64,
+        query: u64,
+        suggestions: &[ExtensionSuggestion],
+    ) {
+        let suggestions: Vec<_> = suggestions
+            .iter()
+            .map(|suggestion| sys::LbExtensionSuggestion {
+                id: suggestion.id,
+                content: bridge_string(&suggestion.content),
+                description: bridge_string(&suggestion.description),
+                is_deletable: suggestion.is_deletable,
+            })
+            .collect();
+        // SAFETY: The omnibox lives. It copies the suggestions, whose strings outlive the call.
+        unsafe {
+            sys::lb_omnibox_extension_suggestions_arrived(
+                self.handle.as_ptr(),
+                extension_load,
+                query,
+                suggestions.as_ptr(),
+                suggestions.len(),
+            )
+        };
+    }
+
+    /// Returns whether the highlighted row is a suggestion of an extension. Otherwise the key deletes text.
+    pub fn delete_selected_suggestion(&self) -> bool {
+        // SAFETY: The omnibox lives.
+        unsafe { sys::lb_omnibox_delete_selected_suggestion(self.handle.as_ptr()) }
+    }
+
+    pub fn suggestions_arrived(&self, query: u64, suggestions: &[Suggestion], is_final: bool) {
         let rows: Vec<_> = suggestions
             .iter()
             .map(|suggestion| {
@@ -182,6 +254,13 @@ impl Drop for Omnibox {
     fn drop(&mut self) {
         // SAFETY: The omnibox lives, and nothing uses it after this.
         unsafe { sys::lb_omnibox_destroy(self.handle.as_ptr()) };
+    }
+}
+
+fn bridge_string(text: &str) -> sys::LbString {
+    sys::LbString {
+        characters: text.as_ptr().cast(),
+        length: text.len(),
     }
 }
 
@@ -280,4 +359,53 @@ unsafe extern "C" fn on_committed(context: *mut c_void, committed: sys::LbString
         destination_kind: destination_kind(kind),
         used,
     });
+}
+
+unsafe extern "C" fn on_extension_input_changed(
+    context: *mut c_void,
+    extension_load: u64,
+    query: u64,
+    input: sys::LbString,
+) {
+    // SAFETY: The omnibox calls back with its context and a valid string.
+    let (mut outbox, text) = unsafe { (outbox(context), text(input)) };
+    outbox.events.push(OmniboxEvent::ExtensionInputChanged {
+        extension_load,
+        query,
+        text,
+    });
+}
+
+unsafe extern "C" fn on_extension_input_entered(
+    context: *mut c_void,
+    extension_load: u64,
+    suggestion: u64,
+    input: sys::LbString,
+) {
+    // SAFETY: The omnibox calls back with its context and a valid string.
+    let (mut outbox, text) = unsafe { (outbox(context), text(input)) };
+    outbox.events.push(OmniboxEvent::ExtensionInputEntered {
+        extension_load,
+        suggestion,
+        text,
+    });
+}
+
+unsafe extern "C" fn on_delete_extension_suggestion(
+    context: *mut c_void,
+    extension_load: u64,
+    suggestion: u64,
+) {
+    // SAFETY: The omnibox calls back with its context.
+    let mut outbox = unsafe { outbox(context) };
+    outbox.events.push(OmniboxEvent::DeleteExtensionSuggestion {
+        extension_load,
+        suggestion,
+    });
+}
+
+unsafe extern "C" fn on_extension_input_accepted(context: *mut c_void) {
+    // SAFETY: The omnibox calls back with its context.
+    let mut outbox = unsafe { outbox(context) };
+    outbox.events.push(OmniboxEvent::ExtensionInputAccepted);
 }

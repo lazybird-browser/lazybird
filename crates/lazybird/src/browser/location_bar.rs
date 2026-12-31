@@ -13,11 +13,13 @@ use gpui_kit_assets::IconName;
 use crate::{
     browser::{Privacy, bookmarks_bar::DraggedPage},
     engine::{
-        EditCommand, Engine, LocationBarDestination, LocationBarUse, Omnibox, OmniboxEvent,
-        PageAddress, Suggestion, SuggestionKind,
+        EditCommand, Engine, ExtensionKeyword, ExtensionSuggestion, LocationBarDestination,
+        LocationBarUse, Omnibox, OmniboxEvent, PageAddress, Suggestion, SuggestionKind, TabId,
     },
     theme::Theme,
 };
+
+gpui::actions!(location_bar, [DeleteSuggestion]);
 
 pub enum LocationBarEvent {
     /// `used` is `None` when there is nothing to learn, for example when the user pressed Enter on the URL that the
@@ -66,6 +68,10 @@ pub struct LocationBar {
     /// The theme of the field itself, when an extension colors it.
     field_theme: Option<Theme>,
     engine: Option<Engine>,
+    /// The active tab of the window.
+    tab: Option<TabId>,
+    /// The tab that an extension knows the user's input to be for, while the user types it.
+    extension_input_tab: Option<TabId>,
     privacy: Privacy,
     /// Decides what completes, which rows show and where Enter goes.
     omnibox: Omnibox,
@@ -111,6 +117,8 @@ impl LocationBar {
             theme: Theme::default(),
             field_theme: None,
             engine: None,
+            tab: None,
+            extension_input_tab: None,
             privacy,
             omnibox: Omnibox::new(),
             suggestions: Vec::new(),
@@ -128,6 +136,54 @@ impl LocationBar {
 
     pub fn set_engine(&mut self, engine: Option<Engine>) {
         self.engine = engine;
+    }
+
+    pub fn set_extension_keywords(
+        &mut self,
+        keywords: &[ExtensionKeyword],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let is_private = self.privacy.is_private();
+        self.omnibox.set_extension_keywords(
+            keywords
+                .iter()
+                .filter(|keyword| !is_private || keyword.runs_in_private_windows),
+        );
+        self.follow_omnibox(window, cx);
+    }
+
+    pub fn extension_suggestions_arrived(
+        &mut self,
+        extension_load: u64,
+        query: u64,
+        suggestions: &[ExtensionSuggestion],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.omnibox
+            .extension_suggestions_arrived(extension_load, query, suggestions);
+        self.follow_omnibox(window, cx);
+    }
+
+    pub fn set_tab(&mut self, tab: Option<TabId>) {
+        self.tab = tab;
+    }
+
+    fn change_extension_input(&mut self, extension_load: u64, query: u64, text: &str) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        let tab = self.tab.filter(|_| !text.is_empty());
+        if let Some(old_tab) = self.extension_input_tab
+            && Some(old_tab) != tab
+        {
+            engine.change_extension_input(old_tab, extension_load, 0, "");
+        }
+        if let Some(tab) = tab {
+            engine.change_extension_input(tab, extension_load, query, text);
+        }
+        self.extension_input_tab = tab;
     }
 
     pub fn suggestions_arrived(
@@ -185,6 +241,39 @@ impl LocationBar {
                     destination_kind,
                     used,
                 } => self.submit(text, destination_kind, used, cx),
+                OmniboxEvent::ExtensionInputChanged {
+                    extension_load,
+                    query,
+                    text,
+                } => self.change_extension_input(extension_load, query, &text),
+                OmniboxEvent::ExtensionInputEntered {
+                    extension_load,
+                    suggestion,
+                    text,
+                } => {
+                    self.extension_input_tab = None;
+                    if let (Some(engine), Some(tab)) = (&self.engine, self.tab) {
+                        engine.enter_extension_input(
+                            tab,
+                            extension_load,
+                            suggestion,
+                            &text,
+                            self.commits_to_new_tab,
+                        );
+                    }
+                }
+                OmniboxEvent::DeleteExtensionSuggestion {
+                    extension_load,
+                    suggestion,
+                } => {
+                    if let (Some(engine), Some(tab)) = (&self.engine, self.extension_input_tab) {
+                        engine.delete_extension_suggestion(tab, extension_load, suggestion);
+                    }
+                }
+                OmniboxEvent::ExtensionInputAccepted => {
+                    self.show_url(window, cx);
+                    cx.emit(LocationBarEvent::Cancel);
+                }
             }
         }
     }
@@ -279,6 +368,10 @@ impl LocationBar {
             // gpui-component sends `Change` only for edits by the user, not for `set_value`.
             InputEvent::Change => {
                 let text = input.read(cx).value().to_string();
+                // GPUI sends this for the Enter key too, which changes nothing and can have ended the editing.
+                if !self.is_editing && text == self.shown {
+                    return;
+                }
                 let caret = input.read(cx).selected_range();
                 let deleted = self
                     .length_before_deleting
@@ -715,6 +808,13 @@ impl Render for LocationBar {
                 cx.listener(|this, _: &input::DeleteToNextWordEnd, _, cx| this.will_delete(cx)),
             )
             .capture_action(cx.listener(|this, _: &input::Cut, _, cx| this.will_delete(cx)))
+            .on_action(cx.listener(|this, _: &DeleteSuggestion, window, cx| {
+                if this.omnibox.delete_selected_suggestion() {
+                    this.follow_omnibox(window, cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
             .on_action(cx.listener(|this, _: &input::MoveUp, window, cx| {
                 this.omnibox.select_previous();
                 this.follow_omnibox(window, cx)
@@ -794,6 +894,7 @@ impl LocationBar {
                     SuggestionKind::History => IconName::Clock,
                     SuggestionKind::Bookmark => IconName::Star,
                     SuggestionKind::Search | SuggestionKind::ChooseSearchEngine => IconName::Search,
+                    SuggestionKind::Extension => IconName::Puzzle,
                 };
 
                 let (primary, secondary): (SharedString, Option<SharedString>) =
@@ -802,7 +903,8 @@ impl LocationBar {
                             Some(title),
                             SuggestionKind::History
                             | SuggestionKind::Bookmark
-                            | SuggestionKind::BrowserPage,
+                            | SuggestionKind::BrowserPage
+                            | SuggestionKind::Extension,
                         ) => (
                             title.clone().into(),
                             Some(suggestion.display_text.clone().into()),

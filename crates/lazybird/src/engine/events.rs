@@ -216,6 +216,15 @@ pub enum EngineEvent {
     QuestionWithdrawn(TabId, PageQuestion),
     /// The ID and the initial color of the picker. The shell must answer with [`Engine::color_picker_update`].
     ColorPicker(TabId, u64, gpui::Rgba),
+    /// The keywords of all extensions.
+    ExtensionKeywords(Vec<ExtensionKeyword>),
+    /// All that the extension suggests so far for the [`Engine::change_extension_input`] call with the ID in `query`.
+    ExtensionSuggestions {
+        tab: TabId,
+        extension_load: u64,
+        query: u64,
+        suggestions: Vec<ExtensionSuggestion>,
+    },
     /// The answer to the [`Engine::query_suggestions`] call with the ID in `query`. The best suggestion is first.
     /// Until `is_final`, better suggestions come later and replace these.
     Suggestions {

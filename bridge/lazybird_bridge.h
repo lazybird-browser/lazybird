@@ -354,6 +354,8 @@ typedef enum {
     LB_SUGGESTION_CHOOSE_SEARCH_ENGINE = 5,
     // A web address that the search engine suggests.
     LB_SUGGESTION_REMOTE_URL = 6,
+    // Text for an extension, after its keyword. Only an LbOmnibox makes these.
+    LB_SUGGESTION_EXTENSION = 7,
 } LbSuggestionKind;
 
 typedef struct {
@@ -377,6 +379,24 @@ typedef struct {
     uint8_t const* favicon_png;
     size_t favicon_png_length;
 } LbSuggestion;
+
+// The user types the keyword and a space in the location bar to give text to the extension.
+typedef struct {
+    // Names the extension until it reloads.
+    uint64_t extension_load;
+    LbString keyword;
+    // What the extension does with the text.
+    LbString description;
+    bool runs_in_private_windows;
+} LbExtensionKeyword;
+
+typedef struct {
+    uint64_t id;
+    // The text after the keyword.
+    LbString content;
+    LbString description;
+    bool is_deletable;
+} LbExtensionSuggestion;
 
 typedef enum {
     // The engine reads the text as an address if it can, and searches for it otherwise.
@@ -1255,6 +1275,10 @@ typedef struct {
     // The colors that an extension gave the window, by their names in WebExtensions, each as [red, green, blue, alpha].
     // The JSON object can also have a `color_scheme`, "light" or "dark". It is empty when the window has its own colors.
     void (*extension_colors_changed)(void* context, LbWindowId window, LbString colors);
+    // The keywords of all extensions, for lb_omnibox_set_extension_keywords().
+    void (*extension_keywords_changed)(void* context, LbExtensionKeyword const* keywords, size_t keyword_count);
+    // All that the extension suggests so far for the lb_tab_extension_input_changed() call with this query ID.
+    void (*extension_suggestions)(void* context, LbTabId tab, uint64_t extension_load, uint64_t query_id, LbExtensionSuggestion const* suggestions, size_t suggestion_count);
 } LbCallbacks;
 
 typedef struct {
@@ -1567,6 +1591,13 @@ LB_API void lb_engine_cancel_suggestions(void);
 LB_API void lb_engine_record_location_bar_use(char const* input, size_t input_length, char const* destination,
     size_t destination_length, uint32_t destination_kind, bool was_explicit);
 
+// The user types text for an extension in the location bar of the tab's window. `text` starts with the keyword, and is
+// empty when the user stops. The answer comes through `extension_suggestions`.
+LB_API void lb_tab_extension_input_changed(LbTabId tab, uint64_t extension_load, uint64_t query_id, char const* text, size_t text_length);
+// The user gives the extension `text`, or the suggestion with the ID when `suggestion_id` is not 0.
+LB_API void lb_tab_extension_input_entered(LbTabId tab, uint64_t extension_load, uint64_t suggestion_id, char const* text, size_t text_length, bool in_new_tab);
+LB_API void lb_tab_delete_extension_suggestion(LbTabId tab, uint64_t extension_load, uint64_t suggestion_id);
+
 // The state of a location bar that the user edits: what the field shows, the rows under it, and where Enter goes. It is
 // Ladybird's WebView::Omnibox. It works without the engine, and all calls and callbacks are on the main thread. The
 // callbacks come during a call, and must not call the omnibox again. What they get is valid for the callback.
@@ -1586,6 +1617,13 @@ typedef struct {
     void (*used)(void* context, LbString input, LbString destination, uint32_t destination_kind, bool was_explicit);
     // The user goes to `text`. `destination_kind` is an LbLocationBarDestination.
     void (*committed)(void* context, LbString text, uint32_t destination_kind);
+    // For lb_tab_extension_input_changed(), lb_tab_extension_input_entered() and lb_tab_delete_extension_suggestion().
+    void (*extension_input_changed)(void* context, uint64_t extension_load, uint64_t query_id, LbString text);
+    void (*extension_input_entered)(void* context, uint64_t extension_load, uint64_t suggestion_id, LbString text);
+    void (*delete_extension_suggestion)(void* context, uint64_t extension_load, uint64_t suggestion_id);
+    // The user pressed Enter on text for an extension, so the editing ends. No `extension_input_entered` comes before
+    // this when the extension is gone.
+    void (*extension_input_accepted)(void* context);
 } LbOmniboxCallbacks;
 
 LB_API LbOmnibox* lb_omnibox_create(LbOmniboxCallbacks const* callbacks);
@@ -1609,6 +1647,11 @@ LB_API void lb_omnibox_select_previous(LbOmnibox* omnibox);
 // `index` is that of a row of the last `popup_changed`.
 LB_API void lb_omnibox_suggestion_clicked(LbOmnibox* omnibox, size_t index);
 LB_API void lb_omnibox_suggestions_arrived(LbOmnibox* omnibox, uint64_t query_id, LbSuggestion const* suggestions, size_t suggestion_count, bool final);
+// Leave out the keywords of extensions that do not run in the omnibox's window.
+LB_API void lb_omnibox_set_extension_keywords(LbOmnibox* omnibox, LbExtensionKeyword const* keywords, size_t keyword_count);
+LB_API void lb_omnibox_extension_suggestions_arrived(LbOmnibox* omnibox, uint64_t extension_load, uint64_t query_id, LbExtensionSuggestion const* suggestions, size_t suggestion_count);
+// Returns whether the highlighted row is a suggestion of an extension, which the key to delete one is then for.
+LB_API bool lb_omnibox_delete_selected_suggestion(LbOmnibox* omnibox);
 
 // Asks for the sites that the user visits most, with one page for each site. The answer comes through `top_sites` with
 // the same ID.

@@ -18,6 +18,7 @@
 #include <LibWebCommon/WebView/Utilities.h>
 #include <LibWebView/CanonicalTraversable.h>
 #include <LibWebView/ExtensionIdle.h>
+#include <LibWebView/ExtensionOmnibox.h>
 #include <LibWebView/ExtensionPlaces.h>
 #include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/ExtensionTheme.h>
@@ -134,6 +135,7 @@ Engine::~Engine()
     WebView::ExtensionTheme::set_ui({});
     WebView::ExtensionIdle::set_ui({});
     WebView::ExtensionPlaces::set_ui({});
+    WebView::ExtensionOmnibox::set_ui({});
     // The application ends the windows only after the engine's own members are gone, which the windows use.
     WebView::PictureInPictureManager::the().destroy_all_windows();
     save_tab_histories();
@@ -1388,6 +1390,7 @@ void Engine::did_start()
     send_appearance_settings();
     send_tab_settings();
     send_extension_actions();
+    send_extension_keywords();
     send_new_tab_page();
     send_welcome_settings();
     watch_system_preferences([this](SystemPreferences preferences) { system_preferences_changed(preferences); });
@@ -1411,6 +1414,7 @@ void Engine::did_start()
         m_callbacks.tab_successor_changed(m_callbacks.context, *tab, successor.value_or(0));
     });
     answer_extensions_about_places();
+    answer_extensions_about_location_bar();
     WebView::ExtensionIdle::set_ui([](Function<void(IPC::ReplyOr<u64>)> on_reply) {
         query_system_idle_seconds([on_reply = move(on_reply)](u64 seconds) { on_reply(seconds); });
     });

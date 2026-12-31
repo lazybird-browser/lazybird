@@ -126,6 +126,8 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         reopen_closed_session: on_reopen_closed_session,
         forget_closed_session: on_forget_closed_session,
         extension_colors_changed: on_extension_colors_changed,
+        extension_keywords_changed: on_extension_keywords_changed,
+        extension_suggestions: on_extension_suggestions,
     }
 }
 

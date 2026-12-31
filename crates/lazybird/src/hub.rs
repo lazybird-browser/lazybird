@@ -13,8 +13,9 @@ use crate::{
     downloads::Downloads,
     engine::{
         AppearanceSettings, ClipboardContent, ClosedSession, ClosedSessionContents,
-        ClosedSessionId, ClosedSessionKind, Engine, EngineEvent, ExtensionAction, ReopenedSession,
-        TabId, TabOfClosedWindow, TabSettings, WelcomeSettings, WindowChange, WindowId,
+        ClosedSessionId, ClosedSessionKind, Engine, EngineEvent, ExtensionAction, ExtensionKeyword,
+        ReopenedSession, TabId, TabOfClosedWindow, TabSettings, WelcomeSettings, WindowChange,
+        WindowId,
     },
     picture_in_picture::PictureInPicture,
     profile::{downloads_directory, profile_directory},
@@ -125,6 +126,7 @@ pub struct Hub {
     /// The page that a new tab of a normal window opens in place of the new tab page that the browser draws: an
     /// extension's, or the one the user chose in Ladybird's settings.
     custom_new_tab_page: Option<SharedString>,
+    extension_keywords: Vec<ExtensionKeyword>,
     extension_actions: Option<(Vec<ExtensionAction>, bool)>,
     /// `None` when the developer tools server does not run.
     devtools_port: Option<u16>,
@@ -245,6 +247,7 @@ impl Hub {
             welcome_settings: None,
             welcome_window: None,
             custom_new_tab_page: None,
+            extension_keywords: Vec::new(),
             extension_actions: None,
             devtools_port: None,
             closed: Vec::new(),
@@ -318,6 +321,10 @@ impl Hub {
 
     pub fn custom_new_tab_page(&self) -> Option<SharedString> {
         self.custom_new_tab_page.clone()
+    }
+
+    pub fn extension_keywords(&self) -> Vec<ExtensionKeyword> {
+        self.extension_keywords.clone()
     }
 
     pub fn devtools_port(&self) -> Option<u16> {
@@ -1114,6 +1121,12 @@ impl Hub {
                     .then(|| SharedString::from(url));
                 cx.update_global(|hub: &mut Self, _| hub.custom_new_tab_page = page);
             }
+            EngineEvent::ExtensionKeywords(keywords) => {
+                cx.update_global(|hub: &mut Self, _| {
+                    hub.extension_keywords.clone_from(&keywords);
+                });
+                Self::broadcast(|| EngineEvent::ExtensionKeywords(keywords.clone()), cx);
+            }
             EngineEvent::ExtensionActions {
                 window,
                 actions,
@@ -1254,6 +1267,7 @@ impl Hub {
             | EngineEvent::LinkHovered(tab, _)
             | EngineEvent::ContextMenu(tab, _)
             | EngineEvent::ExtensionMenuChanged { tab, .. }
+            | EngineEvent::ExtensionSuggestions { tab, .. }
             | EngineEvent::SelectDropdown(tab, _)
             | EngineEvent::SelectDropdownClosed(tab)
             | EngineEvent::SwipeAvailable { tab, .. }

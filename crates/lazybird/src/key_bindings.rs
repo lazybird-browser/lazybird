@@ -3,10 +3,10 @@ use gpui::{App, KeyBinding};
 use crate::{
     Quit,
     browser::{
-        self, CloseTab, Copy, Cut, FindInPage, FindNext, FindPrevious, FocusLocation, GoBack,
-        GoForward, Minimize, NewPrivateWindow, NewTab, NewWindow, NextTab, OpenDevTools,
-        OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab, ResetZoom, SelectAll,
-        SelectTheme, ShowDownloads, ShowHistory, Stop, TakeScreenshot, ToggleBookmark,
+        self, CloseTab, Copy, Cut, DeleteSuggestion, FindInPage, FindNext, FindPrevious,
+        FocusLocation, GoBack, GoForward, Minimize, NewPrivateWindow, NewTab, NewWindow, NextTab,
+        OpenDevTools, OpenSettings, Paste, PreviousTab, Redo, Reload, ReopenClosedTab, ResetZoom,
+        SelectAll, SelectTheme, ShowDownloads, ShowHistory, Stop, TakeScreenshot, ToggleBookmark,
         ToggleBookmarksBar, ToggleReaderView, ToggleSidebar, ToggleSplitView, ToggleTabView, Undo,
         ViewSource, ZoomIn, ZoomOut,
     },
@@ -110,6 +110,11 @@ pub(super) fn bind_keys(cx: &mut App) {
         })
         .collect();
     cx.bind_keys(bindings);
+    cx.bind_keys([KeyBinding::new(
+        "shift-delete",
+        DeleteSuggestion,
+        Some("LocationBar > Input"),
+    )]);
 }
 
 /// The browser's shortcuts, written as in an extension's manifest. The browser takes these keys before a page or an

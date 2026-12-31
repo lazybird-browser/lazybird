@@ -220,6 +220,8 @@ public:
 
     // For each window.
     void send_extension_actions();
+    void send_extension_keywords();
+    void answer_extensions_about_location_bar();
     void send_extension_actions_of(LbWindowId);
     void click_extension_action(LbTabId, StringView extension_id, WebView::ExtensionButton, bool is_middle_click, u32 modifiers);
     void open_extension_options(LbTabId, StringView extension_id);

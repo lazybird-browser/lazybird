@@ -71,6 +71,7 @@ the same Ladybird classes:
   the windows that extensions open in `browser/extensions/`. An extension's sidebar shows beside the pages
   (`browser/extensions/sidebar.rs`), in a page host of its own.
   `browser/extension_menus.rs` has the items that they add to the menus, which can change while a menu is open.
+  Text after an extension's keyword in the location bar goes to the extension (`bridge/Omnibox.cpp`).
   `browser/scripts/firefox_add_ons_site.js` lets the Firefox add-ons site install its extensions: `Hub` passes an
   `.xpi` file downloaded from there to Ladybird, which asks the user.
   `bridge/Places.cpp` answers what extensions ask of the history and the bookmarks, and `Hub` what they ask of the

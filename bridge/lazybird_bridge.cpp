@@ -19,6 +19,7 @@
 #include <LibWebCommon/HTML/ColorPickerUpdateState.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebView/BuildInformation.h>
+#include <LibWebView/ExtensionOmnibox.h>
 #include <LibWebView/NoOpNotificationBackend.h>
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/URL.h>
@@ -1034,6 +1035,27 @@ void lb_engine_cancel_suggestions(void)
 {
     run_on_engine([](Lazybird::Engine& engine) {
         engine.places().cancel_suggestions();
+    });
+}
+
+void lb_tab_extension_input_changed(LbTabId tab_id, uint64_t extension_load, uint64_t query_id, char const* text, size_t text_length)
+{
+    run_on_tab(tab_id, [extension_load, query_id, text = copy_string(text, text_length)](Lazybird::View& view) {
+        WebView::ExtensionOmnibox::change(view, extension_load, query_id, String::from_utf8_with_replacement_character(text));
+    });
+}
+
+void lb_tab_extension_input_entered(LbTabId tab_id, uint64_t extension_load, uint64_t suggestion_id, char const* text, size_t text_length, bool in_new_tab)
+{
+    run_on_tab(tab_id, [extension_load, suggestion_id, in_new_tab, text = copy_string(text, text_length)](Lazybird::View& view) {
+        WebView::ExtensionOmnibox::enter(view, extension_load, String::from_utf8_with_replacement_character(text), in_new_tab ? "newForegroundTab"sv : "currentTab"sv, suggestion_id);
+    });
+}
+
+void lb_tab_delete_extension_suggestion(LbTabId tab_id, uint64_t extension_load, uint64_t suggestion_id)
+{
+    run_on_tab(tab_id, [extension_load, suggestion_id](Lazybird::View& view) {
+        WebView::ExtensionOmnibox::delete_suggestion(view, extension_load, suggestion_id);
     });
 }
 

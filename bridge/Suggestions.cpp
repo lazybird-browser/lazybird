@@ -28,8 +28,7 @@ static u32 suggestion_kind(WebView::AutocompleteSuggestionSource source)
     case WebView::AutocompleteSuggestionSource::ChooseSearchEngine:
         return LB_SUGGESTION_CHOOSE_SEARCH_ENGINE;
     case WebView::AutocompleteSuggestionSource::Extension:
-        // Only a UI that offers the keywords of extensions makes these rows.
-        break;
+        return LB_SUGGESTION_EXTENSION;
     }
     VERIFY_NOT_REACHED();
 }

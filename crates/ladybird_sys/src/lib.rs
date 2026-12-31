@@ -724,6 +724,19 @@ pub struct LbCallbacks {
     ),
     pub extension_colors_changed:
         unsafe extern "C" fn(context: *mut c_void, window: LbWindowId, colors: LbString),
+    pub extension_keywords_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        keywords: *const LbExtensionKeyword,
+        keyword_count: usize,
+    ),
+    pub extension_suggestions: unsafe extern "C" fn(
+        context: *mut c_void,
+        tab: LbTabId,
+        extension_load: u64,
+        query_id: u64,
+        suggestions: *const LbExtensionSuggestion,
+        suggestion_count: usize,
+    ),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;
@@ -1037,6 +1050,7 @@ pub const LB_SUGGESTION_BOOKMARK: u32 = 3;
 pub const LB_SUGGESTION_SEARCH: u32 = 4;
 pub const LB_SUGGESTION_CHOOSE_SEARCH_ENGINE: u32 = 5;
 pub const LB_SUGGESTION_REMOTE_URL: u32 = 6;
+pub const LB_SUGGESTION_EXTENSION: u32 = 7;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
@@ -1053,6 +1067,24 @@ pub struct LbSuggestion {
     pub is_visited_host: bool,
     pub favicon_png: *const u8,
     pub favicon_png_length: usize,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbExtensionKeyword {
+    pub extension_load: u64,
+    pub keyword: LbString,
+    pub description: LbString,
+    pub runs_in_private_windows: bool,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct LbExtensionSuggestion {
+    pub id: u64,
+    pub content: LbString,
+    pub description: LbString,
+    pub is_deletable: bool,
 }
 
 pub const LB_LOCATION_BAR_DESTINATION_URL: u32 = 0;
@@ -1085,6 +1117,21 @@ pub struct LbOmniboxCallbacks {
     ),
     pub committed:
         unsafe extern "C" fn(context: *mut c_void, text: LbString, destination_kind: u32),
+    pub extension_input_changed: unsafe extern "C" fn(
+        context: *mut c_void,
+        extension_load: u64,
+        query_id: u64,
+        text: LbString,
+    ),
+    pub extension_input_entered: unsafe extern "C" fn(
+        context: *mut c_void,
+        extension_load: u64,
+        suggestion_id: u64,
+        text: LbString,
+    ),
+    pub delete_extension_suggestion:
+        unsafe extern "C" fn(context: *mut c_void, extension_load: u64, suggestion_id: u64),
+    pub extension_input_accepted: unsafe extern "C" fn(context: *mut c_void),
 }
 
 pub const LB_DIALOG_ALERT: u32 = 0;
@@ -1452,6 +1499,26 @@ unsafe extern "C" {
         destination_kind: u32,
         was_explicit: bool,
     );
+    pub unsafe fn lb_tab_extension_input_changed(
+        tab: LbTabId,
+        extension_load: u64,
+        query_id: u64,
+        text: *const c_char,
+        text_length: usize,
+    );
+    pub unsafe fn lb_tab_extension_input_entered(
+        tab: LbTabId,
+        extension_load: u64,
+        suggestion_id: u64,
+        text: *const c_char,
+        text_length: usize,
+        in_new_tab: bool,
+    );
+    pub safe fn lb_tab_delete_extension_suggestion(
+        tab: LbTabId,
+        extension_load: u64,
+        suggestion_id: u64,
+    );
     pub unsafe fn lb_omnibox_create(callbacks: *const LbOmniboxCallbacks) -> *mut LbOmnibox;
     pub unsafe fn lb_omnibox_destroy(omnibox: *mut LbOmnibox);
     pub unsafe fn lb_omnibox_begin_editing(
@@ -1482,6 +1549,19 @@ unsafe extern "C" {
         suggestion_count: usize,
         r#final: bool,
     );
+    pub unsafe fn lb_omnibox_set_extension_keywords(
+        omnibox: *mut LbOmnibox,
+        keywords: *const LbExtensionKeyword,
+        keyword_count: usize,
+    );
+    pub unsafe fn lb_omnibox_extension_suggestions_arrived(
+        omnibox: *mut LbOmnibox,
+        extension_load: u64,
+        query_id: u64,
+        suggestions: *const LbExtensionSuggestion,
+        suggestion_count: usize,
+    );
+    pub unsafe fn lb_omnibox_delete_selected_suggestion(omnibox: *mut LbOmnibox) -> bool;
     pub safe fn lb_engine_query_top_sites(request_id: u64, limit: usize);
     pub unsafe fn lb_engine_query_site_details(address: *const c_char, address_length: usize);
     pub fn lb_engine_install_extension(path: *const c_char, path_length: usize);

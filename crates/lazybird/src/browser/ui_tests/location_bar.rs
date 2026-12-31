@@ -6,8 +6,8 @@ use super::BrowserTest;
 use crate::{
     browser::Privacy,
     engine::{
-        Command, EngineEvent, LocationBarDestination, LocationBarUse, PageAddress, Suggestion,
-        SuggestionKind, Zoom,
+        Command, EngineEvent, ExtensionKeyword, ExtensionSuggestion, LocationBarDestination,
+        LocationBarUse, PageAddress, Suggestion, SuggestionKind, TabId, Zoom,
     },
 };
 
@@ -726,4 +726,192 @@ fn the_menu_edits_the_field(cx: &mut TestAppContext) {
     test.right_click("location-field");
     test.choose_menu_item("Paste");
     assert_eq!(test.location_text().0, "typedtyped");
+}
+
+const NOTES_LOAD: u64 = 5;
+
+/// The commands about the input of extensions, since the last call.
+fn extension_input(test: &BrowserTest) -> Vec<Command> {
+    test.commands()
+        .into_iter()
+        .filter(|command| {
+            matches!(
+                command,
+                Command::ChangeExtensionInput { .. }
+                    | Command::EnterExtensionInput { .. }
+                    | Command::DeleteExtensionSuggestion { .. }
+                    | Command::QuerySuggestions { .. }
+                    | Command::RecordLocationBarUse(_)
+                    | Command::Load { .. }
+            )
+        })
+        .collect()
+}
+
+fn add_keyword(test: &mut BrowserTest, runs_in_private_windows: bool) {
+    test.send(EngineEvent::ExtensionKeywords(vec![ExtensionKeyword {
+        extension_load: NOTES_LOAD,
+        keyword: "notes".into(),
+        description: "Search your notes".into(),
+        runs_in_private_windows,
+    }]));
+}
+
+/// Types text for the extension, which answers with two suggestions.
+fn type_for_the_extension(test: &mut BrowserTest) {
+    let tab = test.active_tab();
+    test.keys("secondary-l");
+    test.type_text("notes mi");
+    let query = extension_input(test)
+        .into_iter()
+        .filter_map(|command| match command {
+            Command::ChangeExtensionInput { query, text, .. } if text == "notes mi" => Some(query),
+            _ => None,
+        })
+        .next_back()
+        .expect("the extension hears of the text");
+    let suggestion = |id, content: &str, description: &str| ExtensionSuggestion {
+        id,
+        content: content.into(),
+        description: description.into(),
+        is_deletable: true,
+    };
+    test.send(EngineEvent::ExtensionSuggestions {
+        tab,
+        extension_load: NOTES_LOAD,
+        query,
+        suggestions: vec![
+            suggestion(11, "milk", "Buy milk"),
+            suggestion(12, "mint", "Plant mint"),
+        ],
+    });
+}
+
+#[gpui::test]
+fn text_after_a_keyword_goes_to_its_extension(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    add_keyword(&mut test, false);
+    let tab = test.active_tab();
+    type_for_the_extension(&mut test);
+    assert_eq!(
+        test.rows(),
+        (
+            vec!["notes mi".into(), "notes milk".into(), "notes mint".into()],
+            Some(0)
+        )
+    );
+    let title =
+        test.read(|browser, cx| browser.location_bar.read(cx).suggestions()[0].title.clone());
+    assert_eq!(title.as_deref(), Some("Search your notes"));
+
+    test.keys("enter");
+    assert_eq!(
+        extension_input(&test),
+        [Command::EnterExtensionInput {
+            tab,
+            extension_load: NOTES_LOAD,
+            suggestion: 0,
+            text: "notes mi".into(),
+            in_new_tab: false,
+        }],
+        "it is no search, and the engine learns nothing from it"
+    );
+    assert_eq!(test.location_text().0, "https://example.com");
+    assert_eq!(test.rows().0, Vec::<String>::new());
+}
+
+#[gpui::test]
+fn the_user_picks_a_suggestion_of_an_extension(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    add_keyword(&mut test, false);
+    let entered = |tab, suggestion, text: &str, in_new_tab| Command::EnterExtensionInput {
+        tab,
+        extension_load: NOTES_LOAD,
+        suggestion,
+        text: text.into(),
+        in_new_tab,
+    };
+    let tab = test.active_tab();
+    type_for_the_extension(&mut test);
+    test.keys("down secondary-enter");
+    assert_eq!(
+        extension_input(&test),
+        [entered(tab, 11, "notes milk", true)]
+    );
+
+    type_for_the_extension(&mut test);
+    test.click("suggestion-2");
+    assert_eq!(
+        extension_input(&test),
+        [entered(tab, 12, "notes mint", false)]
+    );
+}
+
+#[gpui::test]
+fn shift_delete_deletes_a_suggestion_of_an_extension(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    add_keyword(&mut test, false);
+    let tab = test.active_tab();
+    type_for_the_extension(&mut test);
+    test.keys("down shift-delete");
+    assert_eq!(
+        extension_input(&test),
+        [Command::DeleteExtensionSuggestion {
+            tab,
+            extension_load: NOTES_LOAD,
+            suggestion: 11,
+        }]
+    );
+    assert_eq!(test.rows().1, Some(2), "the next row is highlighted");
+
+    test.keys("escape escape secondary-l");
+    test.type_text("example");
+    test.keys("home shift-delete");
+    let text = test.location_text().0;
+    assert!(
+        text == "xample" || (!cfg!(target_os = "macos") && text == "example"),
+        "the key keeps its use in the field elsewhere: {text}"
+    );
+}
+
+#[gpui::test]
+fn an_extension_hears_when_the_user_stops_or_changes_the_tab(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    add_keyword(&mut test, false);
+    let changes = |test: &BrowserTest| -> Vec<(TabId, String)> {
+        extension_input(test)
+            .into_iter()
+            .filter_map(|command| match command {
+                Command::ChangeExtensionInput { tab, text, .. } => Some((tab, text)),
+                _ => None,
+            })
+            .collect()
+    };
+    let tab = test.active_tab();
+    type_for_the_extension(&mut test);
+    test.keys("escape");
+    assert_eq!(changes(&test), [], "Escape closes only the list");
+    test.keys("escape");
+    assert_eq!(changes(&test), [(tab, String::new())]);
+
+    type_for_the_extension(&mut test);
+    changes(&test);
+    test.keys("ctrl-tab");
+    assert_ne!(test.active_tab(), tab);
+    assert_eq!(changes(&test), [(tab, String::new())]);
+}
+
+#[gpui::test]
+fn a_private_window_has_only_the_keywords_of_extensions_that_run_there(cx: &mut TestAppContext) {
+    for runs_in_private_windows in [false, true] {
+        let mut test =
+            BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+        add_keyword(&mut test, runs_in_private_windows);
+        test.keys("secondary-l");
+        test.type_text("notes x");
+        let reached = extension_input(&test)
+            .iter()
+            .any(|command| matches!(command, Command::ChangeExtensionInput { .. }));
+        assert_eq!(reached, runs_in_private_windows);
+    }
 }

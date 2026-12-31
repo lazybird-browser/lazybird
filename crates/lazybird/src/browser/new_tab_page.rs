@@ -126,7 +126,9 @@ impl Browser {
             .filter(|tab| custom_new_tab_page.as_ref() != Some(&tab.url))
             .map(|tab| (tab.url.clone(), tab.address.clone()))
             .unwrap_or_default();
+        let tab = self.active_tab;
         self.location_bar.update(cx, |location_bar, cx| {
+            location_bar.set_tab(tab);
             location_bar.set_url(&url, address, window, cx)
         });
     }

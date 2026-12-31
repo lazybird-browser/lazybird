@@ -520,6 +520,25 @@ impl Browser {
             } => self.location_bar.update(cx, |location_bar, cx| {
                 location_bar.suggestions_arrived(query, &suggestions, is_final, window, cx)
             }),
+            EngineEvent::ExtensionKeywords(keywords) => {
+                self.location_bar.update(cx, |location_bar, cx| {
+                    location_bar.set_extension_keywords(&keywords, window, cx)
+                })
+            }
+            EngineEvent::ExtensionSuggestions {
+                extension_load,
+                query,
+                suggestions,
+                ..
+            } => self.location_bar.update(cx, |location_bar, cx| {
+                location_bar.extension_suggestions_arrived(
+                    extension_load,
+                    query,
+                    &suggestions,
+                    window,
+                    cx,
+                )
+            }),
             EngineEvent::AppearanceSettings(settings) => {
                 let was_shown = self.shows_bookmarks_bar(cx);
                 self.appearance_settings = settings;

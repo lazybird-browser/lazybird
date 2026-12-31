@@ -325,6 +325,24 @@ pub enum Command {
         is_private: bool,
     },
     CancelSuggestions,
+    ChangeExtensionInput {
+        tab: TabId,
+        extension_load: u64,
+        query: u64,
+        text: String,
+    },
+    EnterExtensionInput {
+        tab: TabId,
+        extension_load: u64,
+        suggestion: u64,
+        text: String,
+        in_new_tab: bool,
+    },
+    DeleteExtensionSuggestion {
+        tab: TabId,
+        extension_load: u64,
+        suggestion: u64,
+    },
     RecordLocationBarUse(LocationBarUse),
     InstallExtension(PathBuf),
     AnswerExtensionPrompt {
@@ -1079,6 +1097,47 @@ pub(super) fn run(shared: &Shared, command: Command) {
             };
         }
         Command::CancelSuggestions => sys::lb_engine_cancel_suggestions(),
+        Command::ChangeExtensionInput {
+            tab,
+            extension_load,
+            query,
+            text,
+        } => {
+            // SAFETY: The text is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_extension_input_changed(
+                    tab,
+                    extension_load,
+                    query,
+                    text.as_ptr().cast(),
+                    text.len(),
+                )
+            };
+        }
+        Command::EnterExtensionInput {
+            tab,
+            extension_load,
+            suggestion,
+            text,
+            in_new_tab,
+        } => {
+            // SAFETY: The text is valid for the call. The call copies it.
+            unsafe {
+                sys::lb_tab_extension_input_entered(
+                    tab,
+                    extension_load,
+                    suggestion,
+                    text.as_ptr().cast(),
+                    text.len(),
+                    in_new_tab,
+                )
+            };
+        }
+        Command::DeleteExtensionSuggestion {
+            tab,
+            extension_load,
+            suggestion,
+        } => sys::lb_tab_delete_extension_suggestion(tab, extension_load, suggestion),
         Command::RecordLocationBarUse(used) => {
             // SAFETY: The strings are valid for the call. The call copies them.
             unsafe {
