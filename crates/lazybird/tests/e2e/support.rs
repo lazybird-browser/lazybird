@@ -539,7 +539,8 @@ impl Browser {
         self.child.id()
     }
 
-    /// Runs the script in the page of the active tab.
+    /// Runs the script in the page of the active tab. The page gives only text, which is read as JSON when it is that. So
+    /// a script for a boolean ends in `String(…)`, and gives `true`, not `"true"`. Without `String` it gives null.
     pub fn eval(&mut self, script: &str) -> Value {
         self.request(json!({ "op": "eval", "script": script }))["value"].clone()
     }
