@@ -16,6 +16,12 @@ fn log_line(event: &EngineEvent, privacy: Privacy) -> Option<String> {
         | EngineEvent::DownloadFinished { .. }
         | EngineEvent::OpenDownloadedFile { .. } => Some(event.name()),
         _ if privacy.is_private() => Some(event.name()),
+        // The tree has the whole text of the page: tens of megabytes for a long one.
+        EngineEvent::AccessibilityTree(tab, update) => Some(format!(
+            "AccessibilityTree({tab}, {} nodes, {} removed)",
+            update.nodes.len(),
+            update.removed.len()
+        )),
         _ => Some(format!("{event:?}")),
     }
 }
@@ -573,6 +579,7 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::{AccessibilityNode, AccessibilityTreeUpdate};
 
     #[test]
     fn the_log_has_only_the_names_of_a_private_windows_events() {
@@ -583,5 +590,22 @@ mod tests {
         );
         assert!(log_line(&event, Privacy::Normal).is_some_and(|line| line.contains("Secret")));
         assert_eq!(log_line(&EngineEvent::FrameReady(7), Privacy::Normal), None);
+    }
+
+    #[test]
+    fn the_log_leaves_out_the_text_of_the_accessibility_tree() {
+        let update = AccessibilityTreeUpdate {
+            whole_tree: true,
+            root: 1,
+            nodes: vec![AccessibilityNode {
+                name: "A long text".into(),
+                ..Default::default()
+            }],
+            removed: vec![2],
+        };
+        assert_eq!(
+            log_line(&EngineEvent::AccessibilityTree(7, update), Privacy::Normal).as_deref(),
+            Some("AccessibilityTree(7, 1 nodes, 1 removed)")
+        );
     }
 }
