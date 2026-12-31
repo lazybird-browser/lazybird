@@ -370,6 +370,11 @@ static Vector<ItemOfExtension> items_of_extension(View const& view, WebView::Ext
     return items;
 }
 
+bool View::has_tools_items(WebView::Extension const& extension) const
+{
+    return !items_of_extension(*this, extension, "tools"sv).is_empty();
+}
+
 void View::append_tools_items(WebView::ExtensionMenu& menu)
 {
     auto extension = WebView::Application::extension_registry().find_by_id(m_button_menu->extension_id);
@@ -439,6 +444,7 @@ void View::click_extension_menu_item(u64 item_id, u32 modifiers)
 void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringView owner_id)
 {
     m_button_menu.clear();
+    m_tools_menu.clear();
     auto open_button_menu = [&](WebView::ExtensionButton button) {
         auto extension_id = MUST(String::from_utf8(owner_id));
         auto menus = WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, button);
@@ -457,6 +463,9 @@ void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringVi
             return open_button_menu(WebView::ExtensionButton::Action);
         case LB_EXTENSION_MENU_OF_PAGE_ACTION:
             return open_button_menu(WebView::ExtensionButton::PageAction);
+        case LB_EXTENSION_MENU_OF_TOOLS:
+            m_tools_menu = ToolsMenu { .menu_id = menu_id, .extension_id = MUST(String::from_utf8(owner_id)) };
+            return WebView::ExtensionMenus::tools_menu_for(*this, menu_id);
         case LB_EXTENSION_MENU_OF_BOOKMARK:
             return WebView::ExtensionMenus::bookmark_menu_for(*this, menu_id, owner_id);
         }
@@ -473,6 +482,9 @@ void View::hide_extension_menu(u64 menu_id)
 
 void View::send_extension_menu(u64 menu_id, WebView::ExtensionMenu menu)
 {
+    // Ladybird's Tools menu has the items of every extension.
+    if (m_tools_menu.has_value() && m_tools_menu->menu_id == menu_id && m_tools_menu->extension_id != menu.extension_id)
+        return;
     if (m_button_menu.has_value() && m_button_menu->menu_id == menu_id)
         append_tools_items(menu);
     Vector<LbExtensionMenuItem> items;

@@ -14,7 +14,7 @@ use crate::theme::Theme;
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
         id: id.into(),
-        button: ExtensionButton::Action,
+        button: Some(ExtensionButton::Action),
         name: name.into(),
         title: title.into(),
         badge_text: String::new(),
@@ -152,7 +152,7 @@ fn each_button_of_an_extension_is_clicked_as_itself(cx: &mut TestAppContext) {
         actions: vec![
             stash.clone(),
             ExtensionAction {
-                button: ExtensionButton::PageAction,
+                button: Some(ExtensionButton::PageAction),
                 ..stash
             },
         ],
@@ -550,4 +550,37 @@ fn an_extension_does_not_color_a_private_window(cx: &mut TestAppContext) {
     let before = test.themes();
     test.send_colors(r#"{"frame":[255,255,255,255],"color_scheme":"light"}"#);
     assert_eq!(test.themes(), before);
+}
+
+#[gpui::test]
+fn an_extension_with_only_tools_has_a_row_that_opens_its_menu(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.send_extensions();
+    test.commands();
+    test.click("extensions-button");
+    assert!(test.commands().contains(&Command::SendExtensionActions));
+
+    let id = "tools@example";
+    test.send(EngineEvent::ExtensionActions {
+        window: None,
+        actions: vec![ExtensionAction {
+            button: None,
+            ..extension(id, "Tools", "", false)
+        }],
+        has_extensions: true,
+    });
+    assert!(!test.shows("extensions-panel-pin-0"));
+    test.click("extensions-panel-row-0");
+    let commands = test.commands();
+    let owner = ExtensionMenuOwner::Tools(id.into());
+    assert!(commands.iter().any(|command| matches!(
+        command,
+        Command::OpenExtensionMenu { owner: opened, .. } if *opened == owner
+    )));
+    assert!(
+        !commands
+            .iter()
+            .any(|command| matches!(command, Command::ClickExtensionAction { .. }))
+    );
+    assert_eq!(test.menu_labels(), ["Options\u{2026}", "Manage Extensions"]);
 }

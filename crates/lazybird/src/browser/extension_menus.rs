@@ -16,7 +16,7 @@ pub(super) struct ExtensionItems {
     tab: TabId,
     menu: u64,
     items: Vec<ExtensionMenuItem>,
-    /// The menu of an extension's own button shows its items without a submenu of its name.
+    /// The menu of an extension's own button or row shows its items without a submenu of its name.
     grouped: bool,
     /// The extension that made the menu its own. Its items come before the browser's entries.
     overriding_extension: Option<String>,
@@ -42,7 +42,10 @@ impl ExtensionItems {
 
     /// The items come after the menu opened, with a change to it.
     fn open(engine: Engine, tab: TabId, owner: ExtensionMenuOwner) -> Self {
-        let grouped = !matches!(owner, ExtensionMenuOwner::Button(..));
+        let grouped = !matches!(
+            owner,
+            ExtensionMenuOwner::Button(..) | ExtensionMenuOwner::Tools(_)
+        );
         let menu = engine.open_extension_menu(tab, owner);
         Self {
             engine,

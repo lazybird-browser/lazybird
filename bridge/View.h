@@ -74,6 +74,7 @@ public:
     void handle_edit_command(LbEditCommand);
     void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);
+    bool has_tools_items(WebView::Extension const&) const;
     void open_extension_menu(u64 menu_id, LbExtensionMenuOwner, StringView owner_id);
     void hide_extension_menu(u64 menu_id);
     void look_up(Gfx::IntPoint position);
@@ -234,6 +235,11 @@ private:
         Vector<String> tools_item_ids;
     };
     Optional<ButtonMenu> m_button_menu;
+    struct ToolsMenu {
+        u64 menu_id { 0 };
+        String extension_id;
+    };
+    Optional<ToolsMenu> m_tools_menu;
     Optional<URL::URL> m_context_menu_search_url;
     Optional<URL::URL> m_link_to_highlight;
     bool m_copies_link_to_highlight_when_made { false };

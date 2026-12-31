@@ -1,5 +1,6 @@
 //! The toolbar shows the buttons that the user pinned, with their badges. The panel of the extensions button lists all
-//! extensions, as in Firefox. From the panel, the user opens the popup of an extension or pins its button.
+//! buttons, and the extensions that have no button but items for the Tools menu. From the panel, the user opens the
+//! popup of an extension or pins its button.
 //!
 //! A popup is a page of the extension. The engine shows it in a page host of its own. On macOS, a native view under the
 //! button shows the remote layer of that page host, as the page area does for a tab. Elsewhere, the popup shows copies
@@ -35,7 +36,8 @@ use crate::{
 
 pub(in crate::browser) struct ToolbarExtension {
     id: SharedString,
-    button: ExtensionButton,
+    /// `None` for an extension that shows in the panel only for its tools.
+    button: Option<ExtensionButton>,
     pub(in crate::browser) name: SharedString,
     title: SharedString,
     badge_text: SharedString,
@@ -400,7 +402,7 @@ impl Browser {
     pub(in crate::browser) fn extension_button_index(
         &self,
         id: &str,
-        button: ExtensionButton,
+        button: Option<ExtensionButton>,
     ) -> Option<usize> {
         self.extension_buttons
             .extensions
@@ -420,8 +422,12 @@ impl Browser {
         let browser = cx.entity().downgrade();
         let id = extension.id.to_string();
         let pinned = extension.pinned;
-        let owner = ExtensionMenuOwner::Button(id.clone(), extension.button);
-        let entries = vec![
+        let button = extension.button;
+        let owner = match button {
+            Some(button) => ExtensionMenuOwner::Button(id.clone(), button),
+            None => ExtensionMenuOwner::Tools(id.clone()),
+        };
+        let mut entries = vec![
             Entry::Label(extension.name.clone()),
             Entry::Separator,
             Entry::item(
@@ -436,7 +442,9 @@ impl Browser {
                 }),
             )
             .enabled(extension.has_options_page),
-            Entry::item(
+        ];
+        if button.is_some() {
+            entries.push(Entry::item(
                 if pinned {
                     "Unpin from Toolbar"
                 } else {
@@ -447,7 +455,9 @@ impl Browser {
                         engine.set_extension_pinned(&id, !pinned);
                     }
                 }),
-            ),
+            ));
+        }
+        entries.extend([
             Entry::Separator,
             Entry::item(
                 "Manage Extensions",
@@ -455,12 +465,16 @@ impl Browser {
                     this.show_extensions(&ShowExtensions, window, cx)
                 }),
             ),
-        ];
+        ]);
         let contents = self.with_extension_items(entries, self.active_tab, owner);
         self.show_chrome_menu(contents, window, cx);
     }
 
-    fn toggle_extensions_panel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::browser) fn toggle_extensions_panel(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.extension_buttons.panel.is_some() {
             self.close_extensions_panel(cx);
             return;
@@ -468,6 +482,9 @@ impl Browser {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         self.extension_buttons.panel = Some(focus);
+        if let Some(engine) = &self.engine {
+            engine.send_extension_actions();
+        }
         cx.notify();
     }
 
@@ -678,7 +695,7 @@ impl Browser {
                         )
                     }),
             )
-            .child(
+            .children(button.is_some().then(|| {
                 small_button(("extensions-panel-pin", index), Icon::new(IconName::Pin))
                     .debug_selector(move || format!("extensions-panel-pin-{index}"))
                     .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
@@ -702,8 +719,8 @@ impl Browser {
                                 engine.set_extension_pinned(&id, !pinned);
                             }
                         }
-                    })),
-            )
+                    }))
+            }))
             .child(
                 small_button(
                     ("extensions-panel-more", index),
@@ -717,7 +734,12 @@ impl Browser {
                     this.show_extension_menu(index, window, cx);
                 })),
             )
-            .when(enabled, |this| {
+            .when(button.is_none(), |this| {
+                this.on_click(cx.listener(move |this, _, window, cx| {
+                    this.show_extension_menu(index, window, cx)
+                }))
+            })
+            .when_some(button.filter(|_| enabled), |this, button| {
                 let middle_clicked_id = id.clone();
                 this.on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                     let click = ExtensionClick {
@@ -752,9 +774,9 @@ impl Browser {
             .iter()
             .enumerate()
             .filter(|(_, extension)| extension.pinned)
-            .map(|(index, extension)| {
+            .filter_map(|(index, extension)| Some((index, extension, extension.button?)))
+            .map(|(index, extension, button)| {
                 let id = extension.id.clone();
-                let button = extension.button;
                 let title = if extension.title.is_empty() {
                     extension.name.clone()
                 } else {

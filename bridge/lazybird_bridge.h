@@ -198,6 +198,8 @@ typedef enum {
     LB_EXTENSION_MENU_OF_BUTTON = 1,
     LB_EXTENSION_MENU_OF_BOOKMARK = 2,
     LB_EXTENSION_MENU_OF_PAGE_ACTION = 3,
+    // The items for the Tools menu alone, of an extension without a button.
+    LB_EXTENSION_MENU_OF_TOOLS = 4,
 } LbExtensionMenuOwner;
 
 // An item that an extension adds to a context menu. lb_tab_click_extension_menu_item() clicks it by its ID.
@@ -512,9 +514,11 @@ typedef enum {
     LB_EXTENSION_BUTTON_PAGE_ACTION = 1,
 } LbExtensionButton;
 
-// A toolbar button of an extension, as it shows for the active tab.
+// A toolbar button of an extension, as it shows for the active tab. Without `has_button`, it is an extension that has no
+// button but has items for the Tools menu, which only LB_EXTENSION_MENU_OF_TOOLS shows.
 typedef struct {
     LbString id;
+    bool has_button;
     uint32_t button; // LbExtensionButton
     LbString name;
     // The tooltip of the button.
@@ -1489,8 +1493,8 @@ LB_API void lb_tab_media_key(LbTabId tab, uint32_t key);
 LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);
 // The user clicked an item of an extension in the tab's last context menu, with the LbModifiers that were held.
 LB_API void lb_tab_click_extension_menu_item(LbTabId tab, uint64_t item_id, uint32_t modifiers);
-// The user opened a menu of the browser that extensions add items to: the menu of the tab, of the button of an extension
-// or of a bookmark, whose ID is `owner_id`. The menu of a button also has the extension's items for the Tools menu. `owner` is a LbExtensionMenuOwner. The items come through
+// The user opened a menu of the browser that extensions add items to: the menu of the tab, of the button or the
+// tools of an extension, or of a bookmark, whose ID is `owner_id`. The menu of a button also has the extension's items for the Tools menu. `owner` is a LbExtensionMenuOwner. The items come through
 // `extension_menu_changed`. The shell chooses the ID of the menu, from the upper half of the IDs: the engine numbers the
 // menus of pages from 1.
 LB_API void lb_tab_open_extension_menu(LbTabId tab, uint64_t menu_id, uint32_t owner, char const* owner_id, size_t owner_id_length);

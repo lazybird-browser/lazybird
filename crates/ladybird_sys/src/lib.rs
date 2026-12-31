@@ -198,6 +198,7 @@ pub const LB_EXTENSION_MENU_OF_TAB: u32 = 0;
 pub const LB_EXTENSION_MENU_OF_BUTTON: u32 = 1;
 pub const LB_EXTENSION_MENU_OF_BOOKMARK: u32 = 2;
 pub const LB_EXTENSION_MENU_OF_PAGE_ACTION: u32 = 3;
+pub const LB_EXTENSION_MENU_OF_TOOLS: u32 = 4;
 
 pub const LB_EXTENSION_BUTTON_ACTION: u32 = 0;
 pub const LB_EXTENSION_BUTTON_PAGE_ACTION: u32 = 1;
@@ -321,6 +322,7 @@ pub struct LbPictureInPicture {
 #[derive(Clone, Copy, Debug)]
 pub struct LbExtensionAction {
     pub id: LbString,
+    pub has_button: bool,
     pub button: u32,
     pub name: LbString,
     pub title: LbString,

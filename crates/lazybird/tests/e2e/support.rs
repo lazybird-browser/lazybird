@@ -306,6 +306,19 @@ impl Browser {
         Self::start_with_extension_and_frames(urls, extension, Frames::Copied)
     }
 
+    pub fn start_with_extensions(urls: &[String], extensions: [&Path; 2]) -> Self {
+        let [first, second] =
+            extensions.map(|path| path.to_str().expect("the extension's path as UTF-8"));
+        Self::start_with_ladybird_arguments(
+            urls,
+            Frames::Copied,
+            &["--load-extension", first, "--load-extension", second],
+            None,
+            Welcome::Skip,
+            &[],
+        )
+    }
+
     pub fn start_with_extension_and_frames(
         urls: &[String],
         extension: &Path,

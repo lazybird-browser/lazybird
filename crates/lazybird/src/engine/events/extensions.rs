@@ -41,7 +41,8 @@ pub struct ExtensionClick {
 #[derive(Clone, Debug)]
 pub struct ExtensionAction {
     pub id: String,
-    pub button: ExtensionButton,
+    /// `None` for an extension that has no button, but has items for the Tools menu.
+    pub button: Option<ExtensionButton>,
     pub name: String,
     pub title: String,
     pub badge_text: String,
@@ -73,6 +74,8 @@ pub enum ExtensionMenuOwner {
     Tab,
     /// A toolbar button of the extension with the ID.
     Button(String, ExtensionButton),
+    /// The items for the Tools menu of the extension with the ID, which has no button.
+    Tools(String),
     Bookmark(BookmarkId),
 }
 

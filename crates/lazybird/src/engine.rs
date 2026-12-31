@@ -881,6 +881,12 @@ impl Engine {
         self.send(Command::ContextMenuAction { tab, action });
     }
 
+    /// The engine answers with [`EngineEvent::ExtensionActions`] for every window. It tells of most changes itself, but
+    /// not when an extension gets its first item for the Tools menu.
+    pub fn send_extension_actions(&self) {
+        self.send(Command::SendExtensionActions);
+    }
+
     /// Runs the command that an extension has for the key, unless a page has the system's media controls.
     pub fn press_media_key(&self, tab: TabId, key: MediaKey) {
         self.send(Command::MediaKey { tab, key });

@@ -155,13 +155,17 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
 
     // Without an active tab, the buttons show the state that the extensions set for every tab.
     Optional<u64> tab_view_id;
+    View const* active_view = nullptr;
     if (auto window = m_windows.get(window_id); window.has_value() && window->active_tab.has_value()) {
-        if (auto* view = find_tab(*window->active_tab))
+        if (auto* view = find_tab(*window->active_tab)) {
             tab_view_id = view->view_id();
+            active_view = view;
+        }
     }
 
     struct Button {
         ByteString id;
+        bool has_button { true };
         WebView::ExtensionButton kind { WebView::ExtensionButton::Action };
         ByteString name;
         ByteString title;
@@ -193,6 +197,7 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
 
             Button button {
                 .id = extension->id().to_byte_string(),
+                .has_button = true,
                 .kind = kind,
                 .name = extension->name().to_byte_string(),
                 .title = state->title.to_byte_string(),
@@ -227,6 +232,22 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
             buttons.append(move(button));
         }
     }
+    // These come last, so that the rows of the panel stay in place when one joins them.
+    for (auto const& extension : extension_registry().extensions()) {
+        if (!active_view || !extension->is_loaded() || !extension->may_run_in(is_private) || extension->has_browser_action() || extension->has_page_action() || !active_view->has_tools_items(*extension))
+            continue;
+        Button row;
+        row.id = extension->id().to_byte_string();
+        row.has_button = false;
+        row.name = extension->name().to_byte_string();
+        row.has_options_page = extension->options_url().has_value();
+        if (auto icon = m_toolbar_icons->icon_of(*extension, interface_color_scheme()); icon.has_value() && icon->is_valid() && icon->bitmap()) {
+            row.icon_width = icon->bitmap()->width();
+            row.icon_height = icon->bitmap()->height();
+            row.icon = bgra_pixels_of(*icon->bitmap());
+        }
+        buttons.append(move(row));
+    }
     m_toolbar_icons->keep_only(load_serials);
 
     auto lb = [](ByteString const& string) { return LbString { string.characters(), string.length() }; };
@@ -234,6 +255,7 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
     for (auto const& button : buttons) {
         actions.append({
             .id = lb(button.id),
+            .has_button = button.has_button,
             .button = to_underlying(button.kind),
             .name = lb(button.name),
             .title = lb(button.title),

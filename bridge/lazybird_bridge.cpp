@@ -926,7 +926,7 @@ void lb_tab_click_extension_menu_item(LbTabId tab_id, uint64_t item_id, uint32_t
 
 void lb_tab_open_extension_menu(LbTabId tab_id, uint64_t menu_id, uint32_t owner, char const* owner_id, size_t owner_id_length)
 {
-    if (owner > LB_EXTENSION_MENU_OF_PAGE_ACTION)
+    if (owner > LB_EXTENSION_MENU_OF_TOOLS)
         return;
     run_on_tab(tab_id, [menu_id, owner, owner_id = copy_string(owner_id, owner_id_length)](Lazybird::View& view) {
         view.open_extension_menu(menu_id, static_cast<LbExtensionMenuOwner>(owner), owner_id);

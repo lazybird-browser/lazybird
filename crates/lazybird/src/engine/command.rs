@@ -243,6 +243,7 @@ pub enum Command {
         modifiers: u32,
         repeat: bool,
     },
+    SendExtensionActions,
     MediaKey {
         tab: TabId,
         key: MediaKey,
@@ -911,6 +912,7 @@ pub(super) fn run(shared: &Shared, command: Command) {
             };
             sys::lb_tab_context_menu_action(tab, action, argument);
         }
+        Command::SendExtensionActions => sys::lb_engine_send_extension_actions(),
         Command::MediaKey { tab, key } => {
             let key = match key {
                 MediaKey::PlayPause => sys::LB_MEDIA_KEY_PLAY_PAUSE,
@@ -933,6 +935,9 @@ pub(super) fn run(shared: &Shared, command: Command) {
                 }
                 ExtensionMenuOwner::Button(extension, ExtensionButton::PageAction) => {
                     (sys::LB_EXTENSION_MENU_OF_PAGE_ACTION, extension.as_str())
+                }
+                ExtensionMenuOwner::Tools(extension) => {
+                    (sys::LB_EXTENSION_MENU_OF_TOOLS, extension.as_str())
                 }
                 ExtensionMenuOwner::Bookmark(BookmarkId(id)) => {
                     (sys::LB_EXTENSION_MENU_OF_BOOKMARK, id.as_ref())

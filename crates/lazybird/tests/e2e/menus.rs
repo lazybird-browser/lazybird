@@ -507,6 +507,73 @@ fn an_extension_adds_items_to_the_menus_of_a_tab_a_button_and_a_bookmark() {
     wait_for_badge(&mut browser, "named");
 }
 
+/// The extension has no button. Its tool opens a page.
+const TOOLS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Tools Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "tools-test@lazybird.org" } },
+  "permissions": ["menus", "tabs", "<all_urls>"],
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"browser.menus.create({ id: "page", title: "Item of a Page", contexts: ["all"] });
+browser.tabs.onUpdated.addListener((id, change, tab) => {
+  if (tab.title !== "second") return;
+  browser.menus.create({ id: "tool", title: "Only Tool", contexts: ["tools_menu"] },
+    () => browser.tabs.executeScript(id, { code: "document.title = 'has tool'" }));
+});
+browser.menus.onClicked.addListener(info => browser.tabs.create({ url: `page.html?${info.menuItemId}` }));"#,
+    ),
+    ("page.html", r#"<!doctype html><title>tool page</title>"#),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_without_a_button_shows_its_tools_in_the_panel() {
+    let extension = extension_directory(TOOLS_EXTENSION);
+    let other = extension_directory(BROWSER_MENUS_EXTENSION);
+    let pages = Pages::serve(&[("/text.html", TEXT)]);
+    let mut browser = Browser::start_with_extensions(
+        &[pages.url("/text.html")],
+        [extension.path(), other.path()],
+    );
+    let has_row = |state: &serde_json::Value| {
+        let mut rows = state["extensions"].as_array().expect("the rows").iter();
+        rows.any(|row| row["id"] == "tools-test@lazybird.org")
+    };
+    let state = browser.wait_for("the page and the other extension", |state| {
+        state["tabs"][0]["title"] == "text" && state["extensions"][0]["badge"] == "ready"
+    });
+    assert!(!has_row(&state), "it has no tool yet");
+    // The engine does not tell of the new item by itself.
+    browser.eval("document.title = 'second'");
+    browser.wait_for("the tool to exist", |state| {
+        state["tabs"][0]["title"] == "has tool"
+    });
+    browser.request(json!({ "op": "extensions_panel" }));
+    browser.wait_for("the row of the extension", has_row);
+    browser.request(json!({
+        "op": "extension_button", "extension": "tools-test@lazybird.org", "menu": true
+    }));
+    let state = browser.wait_for("the tool", |state| menu_has(state, "Only Tool"));
+    assert!(
+        !menu_has(&state, "Item for Both") && !menu_has(&state, "Old Name"),
+        "{:#}",
+        state["menu"]
+    );
+    assert!(!menu_has(&state, "Item of a Page"), "{:#}", state["menu"]);
+    browser.request(json!({ "op": "menu", "item": "Only Tool" }));
+    browser.wait_for("the page of the tool", |state| {
+        state["tabs"][1]["title"] == "tool page"
+    });
+}
+
 /// The extension opens its own page, whose menu has only the item of the extension.
 const OVERRIDING_EXTENSION: &[(&str, &str)] = &[
     (

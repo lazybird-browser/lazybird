@@ -31,7 +31,9 @@
 //! - `{"op": "find_option", "option": "regex"}` presses a button of the open find bar: `case`, `word` or `regex`.
 //!   `state` shows the bar under `find`: its `text`, its `result` as the bar says it, such as "2 of 5", and the number
 //!   of `markers` beside the scrollbar.
+//! - `{"op": "extensions_panel"}` opens the panel of the extensions button, or closes it.
 //! - `{"op": "extension_button", "extension": "addon@example.org"}` clicks the toolbar button of the extension.
+//!   With `"menu": true`, it opens the menu of the button, or of the row of an extension that has no button.
 //!   With `"page_action": true`, it is the button of the extension's page action.
 //!   With `"menu": true`, it opens the menu of the button, as a right click does. With `"middle": true`, it is a
 //!   middle click. `modifiers` lists the keys held, as for `mouse`.
@@ -444,6 +446,10 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 Ok(Value::Null)
             }
             "menu" => browser.automation_choose_menu_item(request, window, cx),
+            "extensions_panel" => {
+                browser.toggle_extensions_panel(window, cx);
+                Ok(Value::Null)
+            }
             "extension_button" => {
                 let id = request["extension"]
                     .as_str()
@@ -455,7 +461,8 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 };
                 if request["menu"].as_bool() == Some(true) {
                     let index = browser
-                        .extension_button_index(id, button)
+                        .extension_button_index(id, Some(button))
+                        .or_else(|| browser.extension_button_index(id, None))
                         .ok_or_else(|| format!("the extension {id:?} has no button"))?;
                     browser.show_extension_menu(index, window, cx);
                 } else {
