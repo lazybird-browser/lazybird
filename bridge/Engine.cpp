@@ -516,6 +516,9 @@ void Engine::report_window(LbWindowId window_id, ShellWindowReport const& shell_
         if (auto* view = find_tab(*shell_report.moved_tab))
             report.moved_view_id = view->view_id();
     }
+    // Extensions lose the window, with what they stored on it, once they hear that it closes.
+    if (report.is_closing && !report.is_private)
+        WebView::ExtensionPlaces::keep_session_values(window_id, true, nullptr);
     if (!WebView::ExtensionTabs::window_did_report(report))
         dbgln("Lazybird: Ladybird did not take the report of window {}", window_id);
 

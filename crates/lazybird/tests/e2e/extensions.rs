@@ -1264,11 +1264,13 @@ browser.browserAction.onClicked.addListener(async tab => {
     const url = tab.url.replace("one", "two");
     let window = await browser.windows.create({ url });
     await loaded(window.tabs[0].id, "two");
+    await browser.sessions.setWindowValue(window.id, "note", "kept");
     await browser.windows.remove(window.id);
     let session = await closed(1);
     say(session.window.tabs.map(tab => tab.title).join());
     ({ window } = await browser.sessions.restore(session.window.sessionId));
     say((await browser.tabs.query({ windowId: window.id })).length);
+    say(await browser.sessions.getWindowValue(window.id, "note"));
     await closed(0);
     await browser.windows.remove(window.id);
     session = await closed(1);
@@ -1315,6 +1317,6 @@ fn an_extension_reopens_and_forgets_closed_windows_and_tabs() {
     });
     assert_eq!(
         state["extensions"][0]["title"],
-        "two 1 waiting two true forgotten"
+        "two 1 kept waiting two true forgotten"
     );
 }

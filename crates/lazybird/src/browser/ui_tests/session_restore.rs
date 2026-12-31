@@ -29,6 +29,7 @@ fn window(tabs: Vec<SessionTab>, active: usize) -> SessionWindow {
         tabs,
         groups: Vec::new(),
         active: Some(active),
+        engine_window: None,
     }
 }
 
@@ -197,6 +198,7 @@ fn groups_and_pinned_tabs_come_back(cx: &mut TestAppContext) {
                 collapsed: true,
             }],
             active: Some(3),
+            engine_window: None,
         }],
     };
     let mut test = start(cx, Some(session.clone()), &[], true);

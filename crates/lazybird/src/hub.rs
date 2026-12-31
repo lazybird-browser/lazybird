@@ -52,13 +52,6 @@ struct ClosedEntry {
 }
 
 impl ClosedEntry {
-    fn tabs(&self) -> &[SessionTab] {
-        match &self.closed {
-            Closed::Tab { tab, .. } => std::slice::from_ref(tab),
-            Closed::Window { contents, .. } => &contents.tabs,
-        }
-    }
-
     fn for_extensions(&self) -> ClosedSession {
         let contents = match &self.closed {
             Closed::Tab { window, index, tab } => ClosedSessionContents::Tab {
@@ -503,13 +496,15 @@ impl Hub {
             let Some(contents) = contents else {
                 return;
             };
-            if !hub.quitting && !hub.windows.is_empty() && !contents.tabs.is_empty() {
-                hub.push_closed(Closed::Window {
-                    contents,
-                    maximized,
-                });
+            let can_reopen = !hub.quitting && !hub.windows.is_empty() && !contents.tabs.is_empty();
+            let closed = Closed::Window {
+                contents,
+                maximized,
+            };
+            if can_reopen {
+                hub.push_closed(closed);
             } else {
-                hub.forget_closed_tabs(&contents.tabs);
+                hub.discard_closed(&closed);
             }
         });
     }
@@ -527,7 +522,7 @@ impl Hub {
         self.next_closed_id += 1;
         if self.closed.len() > MAX_CLOSED {
             let oldest = self.closed.remove(0);
-            self.forget_closed_tabs(oldest.tabs());
+            self.discard_closed(&oldest.closed);
         }
         self.send_closed_sessions();
     }
@@ -577,14 +572,24 @@ impl Hub {
             return false;
         };
         let entry = self.closed.remove(index);
-        self.forget_closed_tabs(entry.tabs());
+        self.discard_closed(&entry.closed);
         self.send_closed_sessions();
         true
     }
 
-    fn forget_closed_tabs(&self, tabs: &[SessionTab]) {
+    /// The user can no longer reopen it, so the engine drops what it kept for that.
+    fn discard_closed(&self, closed: &Closed) {
         let Some(engine) = &self.engine else {
             return;
+        };
+        let tabs = match closed {
+            Closed::Tab { tab, .. } => std::slice::from_ref(tab),
+            Closed::Window { contents, .. } => {
+                if let Some(window) = contents.engine_window {
+                    engine.forget_closed_window(window);
+                }
+                &contents.tabs
+            }
         };
         for tab in tabs.iter().filter_map(|tab| tab.engine_tab) {
             engine.forget_closed_tab_history(tab);

@@ -588,10 +588,7 @@ fn an_extension_sees_and_reopens_a_closed_window(cx: &mut TestAppContext) {
     let other = test.open_other_window("https://b.example", Privacy::Normal);
     let tab = test.tabs_of(other)[0];
     test.commands();
-    test.send(EngineEvent::WindowRequest(WindowRequest {
-        id: 1,
-        kind: WindowRequestKind::RemoveWindow(other),
-    }));
+    test.request(1, WindowRequestKind::RemoveWindow(other));
     let closed = last_closed_sessions(&test.commands());
     let [window] = &closed[..] else {
         panic!("one window closed: {closed:?}");
@@ -620,6 +617,13 @@ fn an_extension_sees_and_reopens_a_closed_window(cx: &mut TestAppContext) {
         .find(|id| *id != own)
         .expect("the window reopened");
     let commands = test.commands();
+    let restored = commands.iter().position(|command| {
+        *command
+            == Command::RestoreClosedWindow {
+                closed_window: other,
+                window: reopened,
+            }
+    });
     let reported = commands.iter().position(
         |command| matches!(command, Command::ReportWindow { window, .. } if *window == reopened),
     );
@@ -630,6 +634,23 @@ fn an_extension_sees_and_reopens_a_closed_window(cx: &mut TestAppContext) {
                 reopened: Some(ReopenedSession::Window(reopened)),
             }
     });
-    assert!(reported.is_some() && reported < answered, "{commands:?}");
+    assert!(
+        reported.is_some() && reported < restored && restored < answered,
+        "{commands:?}"
+    );
     assert_eq!(last_closed_sessions(&commands), []);
+
+    test.request(3, WindowRequestKind::RemoveWindow(reopened));
+    let commands = test.commands();
+    assert!(!commands.contains(&Command::ForgetClosedWindow(reopened)));
+    let session = last_closed_sessions(&commands)[0].id;
+    test.send(EngineEvent::ForgetClosedSession {
+        request: 4,
+        session,
+        kind: ClosedSessionKind::Window,
+    });
+    assert!(
+        test.commands()
+            .contains(&Command::ForgetClosedWindow(reopened))
+    );
 }

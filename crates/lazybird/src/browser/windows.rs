@@ -119,6 +119,7 @@ impl Browser {
                 })
                 .collect(),
             active: self.active_tab.and_then(|tab| self.tab_index(tab)),
+            engine_window: Some(self.window_id),
         })
     }
 
@@ -173,7 +174,10 @@ impl Browser {
                 }
             }
             WindowContents::NewTabPage => self.open_tab("", window, cx),
-            WindowContents::Session(session) => self.restore_session_window(session, window, cx),
+            WindowContents::Session(session) => {
+                self.reopened_window = session.engine_window;
+                self.restore_session_window(session, window, cx)
+            }
             WindowContents::Urls(urls) => {
                 for (index, url) in urls.iter().enumerate() {
                     self.open_tab_with(
@@ -559,6 +563,7 @@ impl Browser {
                     tabs: vec![SessionTab { group: None, ..tab }],
                     groups: Vec::new(),
                     active: Some(0),
+                    engine_window: None,
                 };
                 cx.defer(move |cx| Hub::open_window(WindowContents::Session(session), cx))
             }
@@ -660,6 +665,9 @@ impl Browser {
         }
         engine.report_window(self.window_id, report);
         self.window_report = Some(kept);
+        if let Some(closed_window) = self.reopened_window.take() {
+            engine.restore_closed_window(closed_window, self.window_id);
+        }
         // An extension waits for the window that it opened until extensions can see the window.
         if let Some(request) = self.open_request.take() {
             request.send(engine, Ok(self.window_id));
@@ -711,6 +719,9 @@ impl Browser {
             engine.close_window(self.window_id);
         }
         if let Some(engine) = &self.engine {
+            if let Some(closed_window) = self.reopened_window.take() {
+                engine.forget_closed_window(closed_window);
+            }
             if let Some(request) = self.open_request.take() {
                 request.send(engine, Err("The window closed as it opened".into()));
             }

@@ -23,6 +23,11 @@ pub enum Command {
         is_private: bool,
     },
     CloseWindow(WindowId),
+    RestoreClosedWindow {
+        closed_window: WindowId,
+        window: WindowId,
+    },
+    ForgetClosedWindow(WindowId),
     SetFocusedWindow(WindowId),
     SetWindowDisplay {
         window: WindowId,
@@ -432,6 +437,11 @@ pub(super) fn run(shared: &Shared, command: Command) {
     match command {
         Command::OpenWindow { window, is_private } => sys::lb_window_open(window, is_private),
         Command::CloseWindow(window) => sys::lb_window_close(window),
+        Command::RestoreClosedWindow {
+            closed_window,
+            window,
+        } => sys::lb_window_restore_closed(closed_window, window),
+        Command::ForgetClosedWindow(window) => sys::lb_window_forget_closed(window),
         Command::SetFocusedWindow(window) => sys::lb_window_set_focused(window),
         Command::SetWindowDisplay { window, display } => sys::lb_window_set_display(
             window,

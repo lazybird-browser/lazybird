@@ -1271,6 +1271,10 @@ LB_API LbTabId lb_allocate_tab_id(void);
 // after its tabs close.
 LB_API void lb_window_open(LbWindowId window, bool is_private);
 LB_API void lb_window_close(LbWindowId window);
+// The bridge keeps what extensions stored on a normal window from the report that it closes until one of these calls. The
+// first gives it to the window that takes the place of the closed one, after the first lb_window_report() of that window.
+LB_API void lb_window_restore_closed(LbWindowId closed_window, LbWindowId window);
+LB_API void lb_window_forget_closed(LbWindowId closed_window);
 LB_API void lb_window_set_focused(LbWindowId window);
 // The pages of the window render at `refresh_rate` frames a second. On macOS, `display_id` is the CGDirectDisplayID of
 // the window's screen, whose display link times the frames. `screen_width` and `screen_height` are the size of the part

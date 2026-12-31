@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    engine::TabId,
+    engine::{TabId, WindowId},
     profile::{load_json, profile_directory, replace_file},
 };
 
@@ -20,6 +20,10 @@ pub struct SessionWindow {
     pub groups: Vec<SessionGroup>,
     /// The index of the active tab in `tabs`.
     pub active: Option<usize>,
+    /// The window's ID in the engine, which keeps what extensions stored on a closed window under it. It is not saved: the
+    /// engine forgets it when it quits.
+    #[serde(skip)]
+    pub engine_window: Option<WindowId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -113,6 +117,7 @@ impl SessionWindow {
             active: tabs.len().checked_sub(1),
             tabs,
             groups: Vec::new(),
+            engine_window: None,
         }
     }
 }
@@ -165,6 +170,7 @@ mod tests {
                     collapsed: true,
                 }],
                 active: Some(0),
+                engine_window: None,
             }],
         };
         let json = session.to_json();

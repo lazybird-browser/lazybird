@@ -1171,6 +1171,8 @@ unsafe extern "C" {
 
     pub safe fn lb_window_open(window: LbWindowId, is_private: bool);
     pub safe fn lb_window_close(window: LbWindowId);
+    pub safe fn lb_window_restore_closed(closed_window: LbWindowId, window: LbWindowId);
+    pub safe fn lb_window_forget_closed(closed_window: LbWindowId);
     pub safe fn lb_window_set_focused(window: LbWindowId);
     pub safe fn lb_window_set_display(
         window: LbWindowId,

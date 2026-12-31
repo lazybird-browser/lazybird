@@ -413,6 +413,8 @@ pub struct Browser {
     title_preface: String,
     /// The extension's request that opened the window. The window answers it with its first report.
     open_request: Option<crate::hub::OpenedWindowAnswer>,
+    /// The closed window that this window takes the place of, until its first report.
+    reopened_window: Option<WindowId>,
     /// `window.close()` closes the tabs that the window opens with.
     scripts_may_close_first_tabs: bool,
     /// The extensions' requests to close the window. The window answers them as it closes.
@@ -654,6 +656,7 @@ impl Browser {
             moved_tab: None,
             title_preface: String::new(),
             open_request: None,
+            reopened_window: None,
             scripts_may_close_first_tabs: false,
             close_requests: Vec::new(),
             tab_view: None,

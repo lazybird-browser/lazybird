@@ -326,6 +326,16 @@ void lb_window_close(LbWindowId window)
     run_on_engine([window](Lazybird::Engine& engine) { engine.close_window(window); });
 }
 
+void lb_window_restore_closed(LbWindowId closed_window, LbWindowId window)
+{
+    run_on_engine([closed_window, window](Lazybird::Engine&) { WebView::ExtensionPlaces::release_session_values(closed_window, true, window); });
+}
+
+void lb_window_forget_closed(LbWindowId closed_window)
+{
+    run_on_engine([closed_window](Lazybird::Engine&) { WebView::ExtensionPlaces::release_session_values(closed_window, true, {}); });
+}
+
 void lb_window_set_focused(LbWindowId window)
 {
     run_on_engine([window](Lazybird::Engine& engine) { engine.set_focused_window(window); });

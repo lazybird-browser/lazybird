@@ -384,6 +384,18 @@ impl Engine {
         self.send(Command::CloseWindow(window));
     }
 
+    /// The window gets what extensions stored on the closed window. Call this after the window's first report.
+    pub fn restore_closed_window(&self, closed_window: WindowId, window: WindowId) {
+        self.send(Command::RestoreClosedWindow {
+            closed_window,
+            window,
+        });
+    }
+
+    pub fn forget_closed_window(&self, closed_window: WindowId) {
+        self.send(Command::ForgetClosedWindow(closed_window));
+    }
+
     /// The engine puts tabs that come from elsewhere in the focused window.
     pub fn set_focused_window(&self, window: WindowId) {
         self.send(Command::SetFocusedWindow(window));

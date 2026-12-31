@@ -155,6 +155,7 @@ mod tests {
             groups: vec![group(7, "Empty"), group(1, name)],
             tabs,
             active: None,
+            engine_window: None,
         }
     }
 
