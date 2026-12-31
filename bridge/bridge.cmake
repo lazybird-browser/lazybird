@@ -43,7 +43,7 @@ if (APPLE)
 elseif (WIN32)
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
-        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsNone.cpp"
@@ -92,7 +92,9 @@ target_link_libraries(lazybird_bridge PRIVATE
 )
 if (APPLE)
     target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit" "-framework CoreText")
-elseif (NOT WIN32)
+elseif (WIN32)
+    target_link_libraries(lazybird_bridge PRIVATE shlwapi)
+else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)
     target_link_libraries(lazybird_bridge PRIVATE PkgConfig::LAZYBIRD_GIO)

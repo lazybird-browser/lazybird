@@ -9,6 +9,11 @@ const FORM: &str = r#"<!doctype html><title>form</title>
 const LINKS: &str = r#"<!doctype html><title>links</title>
 <a id=settings href="x-apple.systempreferences:com.apple.preference.security">Open Settings</a>"#;
 
+/// The quote and the space would give the application an argument of the page's own.
+#[cfg(windows)]
+const LINKS: &str = r#"<!doctype html><title>links</title>
+<a id=app href="lazybird-test:hello&quot; --argument">Open the app</a>"#;
+
 const CLIPBOARD: &str = r#"<!doctype html><title>clipboard</title>
 <button id=read onclick="navigator.clipboard.readText().then(() => document.title = 'read', e => document.title = 'refused: ' + e.name)">Read</button>"#;
 
@@ -98,6 +103,66 @@ fn a_link_to_another_application_asks_and_cancel_leaves_it_closed() {
         state["dialog"]["kind"] == "ExternalUrl"
     });
     browser.answer("external_url", json!({ "accept": false }));
+}
+
+/// Links of the scheme `lazybird-test` write their command line to the file.
+#[cfg(windows)]
+struct TestApplication;
+
+#[cfg(windows)]
+impl TestApplication {
+    const KEY: &str = r"HKCU\Software\Classes\lazybird-test";
+
+    fn register(opened: &std::path::Path) -> Self {
+        let shell = std::env::var("ComSpec").expect("the path of cmd.exe");
+        let command = format!(r#""{shell}" /d /c echo "%1">{}"#, opened.display());
+        let open_key = format!(r"{}\shell\open\command", Self::KEY);
+        for arguments in [
+            ["add", Self::KEY, "/f", "/v", "URL Protocol", "/d", ""].as_slice(),
+            &["add", &open_key, "/f", "/ve", "/d", &command],
+        ] {
+            let status = std::process::Command::new("reg").args(arguments).status();
+            assert!(status.expect("reg runs").success());
+        }
+        Self
+    }
+}
+
+#[cfg(windows)]
+impl Drop for TestApplication {
+    fn drop(&mut self) {
+        std::process::Command::new("reg")
+            .args(["delete", Self::KEY, "/f"])
+            .status()
+            .ok();
+    }
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_link_to_another_application_opens_it_after_the_question() {
+    let directory = tempfile::tempdir().expect("a directory for the application's file");
+    let opened = directory.path().join("opened.txt");
+    let _application = TestApplication::register(&opened);
+    let pages = Pages::serve(&[("/links.html", LINKS)]);
+    let mut browser = Browser::start(&[pages.url("/links.html")]);
+
+    browser.click_page("#app");
+    let state = browser.wait_for("the question", |state| {
+        state["dialog"]["kind"] == "ExternalUrl"
+    });
+    assert_eq!(
+        state["dialog"]["application"],
+        json!("Windows Command Processor")
+    );
+    assert!(!opened.exists());
+    browser.answer("external_url", json!({ "accept": true }));
+    browser.wait_for("the application to open", |_| {
+        std::fs::read_to_string(&opened).is_ok_and(|text| !text.is_empty())
+    });
+    let link = std::fs::read_to_string(&opened).expect("the application's file");
+    assert_eq!(link.trim(), r#""lazybird-test:hello%22%20--argument""#);
 }
 
 #[test]
