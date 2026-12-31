@@ -17,8 +17,8 @@ fn default_program(kind: &str) -> String {
 fn the_settings_register_the_browser_with_windows() {
     let mut browser = Browser::start(&["about:settings".to_owned()]);
     browser.wait_for_eval(
-        "String(document.querySelector('#default-browser-group').classList.contains('hidden'))",
-        json!("false"),
+        "document.querySelector('#default-browser-group').classList.contains('hidden')",
+        json!(false),
     );
     // The rest registers the build under test for the user, and opens the Settings app.
     if std::env::var_os("CI").is_none() {

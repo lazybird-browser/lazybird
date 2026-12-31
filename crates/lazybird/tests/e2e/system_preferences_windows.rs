@@ -44,14 +44,14 @@ impl Drop for Animations {
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn pages_follow_the_settings_of_the_system() {
-    const REDUCED_MOTION: &str = "String(matchMedia('(prefers-reduced-motion: reduce)').matches)";
+    const REDUCED_MOTION: &str = "matchMedia('(prefers-reduced-motion: reduce)').matches";
     let before = Animations(animations());
     let pages = Pages::serve(&[("/page.html", PAGE)]);
     let mut browser = Browser::start(&[pages.url("/page.html")]);
 
-    browser.wait_for_eval(REDUCED_MOTION, json!((!before.0).to_string()));
+    browser.wait_for_eval(REDUCED_MOTION, json!(!before.0));
     set_animations(!before.0);
-    browser.wait_for_eval(REDUCED_MOTION, json!(before.0.to_string()));
+    browser.wait_for_eval(REDUCED_MOTION, json!(before.0));
 
     let output = Command::new("powershell")
         .args(["-NoProfile", "-Command", "(Get-UICulture).Name"])
