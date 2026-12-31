@@ -5,11 +5,16 @@
  * SPDX-License-Identifier: BSD-2-Clause
  */
 
+#include <AK/JsonArray.h>
+#include <AK/JsonObject.h>
+#include <AK/JsonValue.h>
 #include <AK/TemporaryChange.h>
 #include <LibURL/Parser.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebView/Application.h>
+#include <LibWebView/Extension.h>
 #include <LibWebView/ExtensionMenus.h>
+#include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/URL.h>
 
@@ -316,28 +321,149 @@ void View::did_make_link_to_highlight(Optional<URL::URL> url)
     }
 }
 
+// Ladybird keeps the items of only the last menu that it made for a view, so the menu of a button cannot also have the
+// items that its extension adds to the Tools menu. The bridge adds those itself, with IDs that Ladybird does not use, and
+// asks Ladybird for the Tools menu only once the user clicks one of them.
+static constexpr u64 tools_item_flag = 1ull << 63;
+static constexpr u64 tools_divider_id = NumericLimits<u64>::max();
+
+struct ItemOfExtension {
+    String id_json;
+    Optional<String> parent_id_json;
+    WebView::ExtensionMenuItem item;
+};
+
+// Ladybird's ExtensionMenus.cpp makes the same context for these menus, and the same items of it in the same order.
+static Vector<ItemOfExtension> items_of_extension(View const& view, WebView::Extension const& extension, StringView location)
+{
+    JsonObject context;
+    context.set("location"sv, location);
+    context.set("pageUrl"sv, view.url().serialize());
+    context.set("documentUrls"sv, JsonArray {});
+    context.set("tabId"sv, view.view_id());
+
+    Vector<ItemOfExtension> items;
+    auto json = JsonValue::from_string(extension.menu_items(context.serialized()).items_json);
+    if (json.is_error() || !json.value().is_array())
+        return items;
+    for (auto const& value : json.value().as_array().values()) {
+        if (!value.is_object())
+            continue;
+        auto const& object = value.as_object();
+        Optional<String> parent_id_json;
+        if (auto parent = object.get("parentId"sv); parent.has_value() && !parent->is_null()) {
+            parent_id_json = parent->serialized();
+            if (!items.contains([&](auto const& other) { return other.id_json == *parent_id_json; }))
+                continue;
+        }
+        WebView::ExtensionMenuItem item;
+        item.type = object.get_string("type"sv).value_or("normal"_string);
+        item.title = object.get_string("title"sv).value_or({});
+        item.enabled = object.get_bool("enabled"sv).value_or(true);
+        item.checked = object.get_bool("checked"sv).value_or(false);
+        items.append({
+            .id_json = object.get("id"sv).value_or(JsonValue {}).serialized(),
+            .parent_id_json = move(parent_id_json),
+            .item = move(item),
+        });
+    }
+    return items;
+}
+
+void View::append_tools_items(WebView::ExtensionMenu& menu)
+{
+    auto extension = WebView::Application::extension_registry().find_by_id(m_button_menu->extension_id);
+    if (!extension || !extension->is_loaded() || !extension->may_run_in(is_private()))
+        return;
+    auto location = m_button_menu->button == WebView::ExtensionButton::PageAction ? "page_action"sv : "button"sv;
+    auto button_items = items_of_extension(*this, *extension, location);
+
+    auto& ids = m_button_menu->tools_item_ids;
+    HashMap<String, u64> shown;
+    for (auto& [id_json, parent_id_json, item] : items_of_extension(*this, *extension, "tools"sv)) {
+        // An item for both menus shows once.
+        if (button_items.contains([&](auto const& other) { return other.id_json == id_json; }))
+            continue;
+        if (parent_id_json.has_value()) {
+            item.parent_id = shown.get(*parent_id_json).copy();
+            if (!item.parent_id.has_value())
+                continue;
+        }
+        if (shown.is_empty() && !menu.items.is_empty()) {
+            WebView::ExtensionMenuItem divider;
+            divider.id = tools_divider_id;
+            divider.type = "separator"_string;
+            menu.items.append(move(divider));
+        }
+        // An item keeps its ID when the extension changes the open menu.
+        auto index = ids.find_first_index(id_json).value_or_lazy_evaluated([&] {
+            ids.append(id_json);
+            return ids.size() - 1;
+        });
+        item.id = tools_item_flag | index;
+        shown.set(id_json, item.id);
+        menu.items.append(move(item));
+    }
+}
+
+void View::click_tools_item(u64 item_id, u32 modifiers)
+{
+    auto index = item_id & ~tools_item_flag;
+    if (!m_button_menu.has_value() || index >= m_button_menu->tools_item_ids.size())
+        return;
+    auto const& [menu_id, extension_id, button, ids] = *m_button_menu;
+    auto extension = WebView::Application::extension_registry().find_by_id(extension_id);
+    if (!extension || !extension->is_loaded())
+        return;
+    auto items = items_of_extension(*this, *extension, "tools"sv);
+    auto position = items.find_first_index_if([&](auto const& other) { return other.id_json == ids[index]; });
+    if (!position.has_value())
+        return;
+    for (auto const& menu : WebView::ExtensionMenus::tools_menu_for(*this, menu_id)) {
+        if (menu.extension_id == extension_id && menu.items.size() == items.size())
+            WebView::ExtensionMenus::click(*this, menu.items[*position].id, modifiers);
+    }
+    // The shell may have said already that the menu closed.
+    WebView::ExtensionMenus::hide(*this, menu_id);
+}
+
 void View::click_extension_menu_item(u64 item_id, u32 modifiers)
 {
-    WebView::ExtensionMenus::click(*this, item_id, modifiers & static_cast<u32>(KeyModifier::Mod_Mask));
+    modifiers &= static_cast<u32>(KeyModifier::Mod_Mask);
+    if (item_id & tools_item_flag)
+        click_tools_item(item_id, modifiers);
+    else
+        WebView::ExtensionMenus::click(*this, item_id, modifiers);
 }
 
 void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringView owner_id)
 {
+    m_button_menu.clear();
+    auto open_button_menu = [&](WebView::ExtensionButton button) {
+        auto extension_id = MUST(String::from_utf8(owner_id));
+        auto menus = WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, button);
+        m_button_menu = ButtonMenu { .menu_id = menu_id, .extension_id = extension_id, .button = button, .tools_item_ids = {} };
+        if (menus.is_empty()) {
+            auto extension = WebView::Application::extension_registry().find_by_id(extension_id);
+            menus.append({ .extension_id = extension_id, .extension_name = extension ? extension->name() : String {}, .items = {}, .icons_only = false });
+        }
+        return menus;
+    };
     auto menus = [&] {
         switch (owner) {
         case LB_EXTENSION_MENU_OF_TAB:
             return WebView::ExtensionMenus::tab_menu_for(*this, menu_id);
         case LB_EXTENSION_MENU_OF_BUTTON:
-            return WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, WebView::ExtensionButton::Action);
+            return open_button_menu(WebView::ExtensionButton::Action);
         case LB_EXTENSION_MENU_OF_PAGE_ACTION:
-            return WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, WebView::ExtensionButton::PageAction);
+            return open_button_menu(WebView::ExtensionButton::PageAction);
         case LB_EXTENSION_MENU_OF_BOOKMARK:
             return WebView::ExtensionMenus::bookmark_menu_for(*this, menu_id, owner_id);
         }
         VERIFY_NOT_REACHED();
     }();
-    for (auto const& menu : menus)
-        send_extension_menu(menu_id, menu);
+    for (auto& menu : menus)
+        send_extension_menu(menu_id, move(menu));
 }
 
 void View::hide_extension_menu(u64 menu_id)
@@ -345,8 +471,10 @@ void View::hide_extension_menu(u64 menu_id)
     WebView::ExtensionMenus::hide(*this, menu_id);
 }
 
-void View::send_extension_menu(u64 menu_id, WebView::ExtensionMenu const& menu)
+void View::send_extension_menu(u64 menu_id, WebView::ExtensionMenu menu)
 {
+    if (m_button_menu.has_value() && m_button_menu->menu_id == menu_id)
+        append_tools_items(menu);
     Vector<LbExtensionMenuItem> items;
     append_extension_items(items, menu);
     auto const& callbacks = m_engine.callbacks();

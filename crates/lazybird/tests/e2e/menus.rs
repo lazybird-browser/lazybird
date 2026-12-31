@@ -422,6 +422,14 @@ const BROWSER_MENUS_EXTENSION: &[(&str, &str)] = &[
         "background.js",
         r#"browser.menus.create({ id: "tab", title: "Item of a Tab", contexts: ["tab"] });
 browser.menus.create({ id: "button", title: "Item of the Button", contexts: ["browser_action"] });
+browser.menus.create({ id: "both", title: "Item for Both", contexts: ["browser_action", "tools_menu"] });
+browser.menus.create({ id: "tools", title: "Tool Group", contexts: ["tools_menu"] });
+browser.menus.create({ id: "tool", parentId: "tools", title: "First Tool", contexts: ["tools_menu"] });
+browser.menus.create({ id: "other", title: "Old Name", contexts: ["tools_menu"] });
+browser.menus.onShown.addListener(async () => {
+  await browser.menus.update("other", { title: "Second Tool" });
+  browser.menus.refresh();
+});
 browser.menus.create({ id: "bookmark", title: "Item of a Bookmark", contexts: ["bookmark"] });
 browser.menus.onClicked.addListener(info =>
   browser.browserAction.setBadgeText({ text: info.bookmarkId ? "named" : info.menuItemId }));
@@ -458,6 +466,34 @@ fn an_extension_adds_items_to_the_menus_of_a_tab_a_button_and_a_bookmark() {
     }));
     choose(&mut browser, "Item of the Button");
     wait_for_badge(&mut browser, "button");
+
+    // Ladybird makes the items of the button and those of the Tools menu in separate menus.
+    for (item, badge) in [
+        ("Second Tool", "other"),
+        ("Tool Group > First Tool", "tool"),
+        ("Item for Both", "both"),
+    ] {
+        browser.request(json!({
+            "op": "extension_button", "extension": "places-test@lazybird.org", "menu": true
+        }));
+        let state = browser.wait_for("the tools of the extension", |state| {
+            menu_has(state, "Second Tool")
+        });
+        let labels: Vec<_> = state["menu"].as_array().expect("the menu").iter().collect();
+        assert_eq!(
+            labels[labels.len() - 4..],
+            [
+                "Item of the Button",
+                "Item for Both",
+                "Tool Group > First Tool",
+                "Second Tool"
+            ],
+            "{:#}",
+            state["menu"]
+        );
+        browser.request(json!({ "op": "menu", "item": item }));
+        wait_for_badge(&mut browser, badge);
+    }
 
     browser.request(json!({ "op": "key", "keys": "secondary-d" }));
     browser.action("lazybird::ShowBookmarks");
