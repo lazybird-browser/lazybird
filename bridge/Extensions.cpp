@@ -326,7 +326,7 @@ void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, LbWindowId 
         apply_window_display(view, *window);
     auto host_id = page_host_id(window_id, LB_PANE_EXTENSION_POPUP);
     if (!WebView::PageHost::find(host_id)) {
-        WebView::PageHost::create(host_id,
+        create_page_host(host_id,
             [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_EXTENSION_POPUP, context_id_of(host_handle)); });
     }
     if (auto* page_host = WebView::PageHost::find(host_id)) {
@@ -401,7 +401,7 @@ void Engine::extension_sidebar_did_open(ExtensionSidebarInShell& sidebar)
     if (shows_remote_layer()) {
         auto host_id = page_host_id(window_id, LB_PANE_EXTENSION_SIDEBAR);
         if (!WebView::PageHost::find(host_id)) {
-            WebView::PageHost::create(host_id,
+            create_page_host(host_id,
                 [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_EXTENSION_SIDEBAR, context_id_of(host_handle)); });
         }
         if (auto* page_host = WebView::PageHost::find(host_id))

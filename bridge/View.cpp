@@ -59,7 +59,7 @@ ErrorOr<NonnullOwnPtr<View>> View::create_extension_popup(Engine& engine, LbTabI
     view->m_shown_in_shell = false;
     view->set_owner_view(owner_view);
     TRY(view->initialize_tab(Web::HTML::VisibilityState::Visible));
-    view->set_presents_from_cpu_memory(false);
+    view->set_presents_from_cpu_memory(!uses_page_hosts);
     view->set_page_background_color_to_system_canvas(engine.theme_is_dark());
     return view;
 }

@@ -14,6 +14,7 @@
 #include <LibWebView/ExtensionTabs.h>
 #include <LibWebView/ExtensionToolbarIcons.h>
 #include <LibWebView/FileDownloader.h>
+#include <LibWebView/PageHost.h>
 #include <LibWebView/SessionHistory.h>
 #include <LibWebView/Settings.h>
 
@@ -55,6 +56,15 @@ constexpr u64 page_host_id(LbWindowId window, LbPane pane)
 {
     return window * 4 + static_cast<u64>(pane) + 1;
 }
+
+// On Windows, the remote layer of a page host is a child window of the Compositor, which the shell can't show. The
+// frames of a view in such a host go only to that window. So the views stay out of page hosts there, and the shell
+// paints copies of their frames.
+#if defined(AK_OS_WINDOWS)
+constexpr bool uses_page_hosts = false;
+#else
+constexpr bool uses_page_hosts = true;
+#endif
 
 // A page host calls these when it holds the frame of a synchronized resize, or lets it go. They wake the shell, which
 // waits on its own thread.
@@ -303,6 +313,7 @@ private:
     // any other window. It returns an empty value when no window is as private as the tab.
     Optional<LbWindowId> window_for_opened_tab(View const&, Optional<LbTabId> opener) const;
     void remote_layer_changed(LbWindowId, Compositing::RemoteLayerHostHandle);
+    void create_page_host(u64 host_id, WebView::PageHost::RemoteLayerChangeCallback);
     static u32 context_id_of(Compositing::RemoteLayerHostHandle);
 
     struct WindowState {

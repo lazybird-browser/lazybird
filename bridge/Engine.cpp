@@ -221,7 +221,7 @@ void Engine::picture_in_picture_did_open(PictureInPictureInShell& picture_in_pic
     if (!shows_remote_layer())
         return;
     auto host_id = picture_in_picture_page_host_id(tab_id);
-    WebView::PageHost::create(host_id,
+    create_page_host(host_id,
         [this, tab_id](auto host_handle) {
                 if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
                     (*picture_in_picture)->remote_layer_changed(context_id_of(host_handle)); });
@@ -246,6 +246,14 @@ void Engine::close_picture_in_picture(LbTabId tab_id)
 {
     if (auto picture_in_picture = m_picture_in_pictures.get(tab_id); picture_in_picture.has_value())
         (*picture_in_picture)->close_by_user();
+}
+
+void Engine::create_page_host(u64 host_id, WebView::PageHost::RemoteLayerChangeCallback on_remote_layer_change)
+{
+    if constexpr (uses_page_hosts)
+        WebView::PageHost::create(host_id, move(on_remote_layer_change));
+    else
+        on_remote_layer_change({});
 }
 
 Optional<LbTabId> Engine::tab_showing(WebView::ViewImplementation const& view) const
@@ -843,7 +851,7 @@ void Engine::set_split_tab(LbWindowId window_id, Optional<LbTabId> tab_id)
     }
 
     if (!WebView::PageHost::find(split_host_id)) {
-        WebView::PageHost::create(split_host_id,
+        create_page_host(split_host_id,
             [this, window_id](auto host_handle) { m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_SPLIT, context_id_of(host_handle)); });
     }
     if (window.active_tab == tab_id)
@@ -905,7 +913,7 @@ void Engine::add_to_page_host(View& view, LbWindowId window_id)
             m_callbacks.remote_layer_changed(m_callbacks.context, window_id, LB_PANE_MAIN, 0);
             return;
         }
-        WebView::PageHost::create(host_id,
+        create_page_host(host_id,
             [this, window_id](auto host_handle) { remote_layer_changed(window_id, host_handle); });
     }
     if (auto* page_host = WebView::PageHost::find(host_id))
