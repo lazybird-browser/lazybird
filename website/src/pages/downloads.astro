@@ -1,10 +1,10 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import { TabItem, Tabs } from '@astrojs/starlight/components';
-import BigDownload from '../components/downloads/BigDownload.astro';
 import LinuxDownload from '../components/downloads/LinuxDownload.astro';
 import MacDownload from '../components/downloads/MacDownload.astro';
 import VisitorSystem from '../components/downloads/VisitorSystem.astro';
+import WindowsDownload from '../components/downloads/WindowsDownload.astro';
 import { latestRelease } from '../releases';
 
 const release = await latestRelease();
@@ -13,7 +13,7 @@ const release = await latestRelease();
 <StarlightPage
 	frontmatter={{
 		title: 'Download Lazybird',
-		description: 'Download Lazybird for macOS and Linux.',
+		description: 'Download Lazybird for macOS, Linux and Windows.',
 		head: [{ tag: 'title', content: 'Downloads | Lazybird' }],
 		template: 'splash',
 	}}
@@ -37,7 +37,7 @@ const release = await latestRelease();
 			<LinuxDownload release={release} />
 		</TabItem>
 		<TabItem label="Windows" icon="seti:windows">
-			<BigDownload title="Download for Windows" icon="seti:windows" />
+			<WindowsDownload release={release} />
 		</TabItem>
 	</Tabs>
 </StarlightPage>

@@ -6,16 +6,18 @@ interface Props {
 	download: Download | undefined;
 	/** The system's command that prints a file's SHA-256. */
 	command: string;
+	/** What the command takes after the file's name. */
+	commandEnd?: string;
 }
 
-const { download, command } = Astro.props;
+const { download, command, commandEnd } = Astro.props;
 ---
 
 {download?.sha256 && (
 	<details>
 		<summary>Verify your download</summary>
 		<p>Run this where you downloaded the file:</p>
-		<Code code={`${command} ${download.fileName}`} lang="sh" />
+		<Code code={[command, download.fileName, commandEnd].filter(Boolean).join(' ')} lang="sh" />
 		<p>
 			It should print <code>{download.sha256}</code>
 		</p>

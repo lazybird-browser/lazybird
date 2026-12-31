@@ -1,0 +1,101 @@
+---
+import { Aside, Steps, TabItem, Tabs } from '@astrojs/starlight/components';
+import type { Release } from '../../releases';
+import BigDownload from './BigDownload.astro';
+import Checksum from './Checksum.astro';
+import CloneAndRun from './CloneAndRun.astro';
+import ReleaseInfo from './ReleaseInfo.astro';
+
+interface Props {
+	release: Release | null;
+}
+
+const { release } = Astro.props;
+const windowsDownloads = release?.downloads.filter(({ system }) => system === 'windows');
+const installer = windowsDownloads?.find(({ format }) => format === 'Installer');
+const zip = windowsDownloads?.find(({ format }) => format === '.zip');
+
+const LLVM_RELEASES = 'https://github.com/llvm/llvm-project/releases';
+const VISUAL_STUDIO_DOWNLOADS = 'https://visualstudio.microsoft.com/downloads/';
+---
+
+<Aside type="caution" title="Windows support is a preview">
+	Lazybird is new on Windows, and has had less testing there than on macOS and Linux. Please{' '}
+	<a href="https://github.com/lazybird-browser/lazybird/issues">report what doesn’t work</a>.
+</Aside>
+
+<Tabs>
+	<TabItem label="Installer">
+		<BigDownload
+			title="Download for Windows"
+			icon="seti:windows"
+			note="Preview"
+			release={release}
+			download={installer}
+		/>
+		<ReleaseInfo release={release} download={installer} />
+		<p>Self updating.</p>
+		<Steps>
+			<ol>
+				<li>
+					Open the <code>.exe</code> file
+				</li>
+				<li>
+					If Windows shows “Windows protected your PC”, choose <strong>More info</strong>, then{' '}
+					<strong>Run anyway</strong>
+				</li>
+				<li>Open Lazybird from the Start menu</li>
+			</ol>
+		</Steps>
+		<Checksum download={installer} command="certutil -hashfile" commandEnd="SHA256" />
+	</TabItem>
+	<TabItem label=".zip">
+		<BigDownload title="Download .zip" icon="seti:windows" release={release} download={zip} />
+		<ReleaseInfo release={release} download={zip} />
+		<Steps>
+			<ol>
+				<li>
+					Right-click the file and choose <strong>Extract All</strong>
+				</li>
+				<li>
+					In the extracted folder, open <code>Lazybird\bin\lazybird.exe</code>
+				</li>
+				<li>
+					If Windows shows “Windows protected your PC”, choose <strong>More info</strong>, then{' '}
+					<strong>Run anyway</strong>
+				</li>
+			</ol>
+		</Steps>
+		<Checksum download={zip} command="certutil -hashfile" commandEnd="SHA256" />
+	</TabItem>
+</Tabs>
+
+<p>
+	Requires Windows 11. Lazybird is currently only built for x64 PCs, but will run on ARM PCs under
+	emulation and may be slower.
+</p>
+
+<p>
+	<em id="windows-warning">Why does Windows warn me? </em>
+	Lazybird isn’t signed with a paid certificate yet, so Windows doesn’t know who made it. On PCs
+	with Smart App Control turned on and on some work or school PCs, Windows can block Lazybird
+	without a <strong>Run anyway</strong> button.
+</p>
+
+<h2 id="build-from-source-windows">Build from source</h2>
+<Steps>
+	<ol>
+		<li>
+			Install <a href="https://mise.jdx.dev">mise</a>,{' '}
+			<a href={VISUAL_STUDIO_DOWNLOADS}>Visual Studio’s C++ build tools</a> with the Windows SDK,
+			and <a href={LLVM_RELEASES}>LLVM</a>, with <code>clang-cl</code> on your <code>PATH</code>.
+		</li>
+		<li>
+			<CloneAndRun />
+		</li>
+		<li>
+			To make a <code>Lazybird</code> folder with everything in it, run{' '}
+			<code>mise run bundle:windows</code>.
+		</li>
+	</ol>
+</Steps>

@@ -8,6 +8,9 @@ import VisitorSystem from './VisitorSystem.astro';
 const release = await latestRelease();
 const diskImage = release?.downloads.find(({ system }) => system === 'macos');
 const appImage = release?.downloads.find(({ format }) => format === 'AppImage');
+const windowsInstaller = release?.downloads.find(
+	({ system, format }) => system === 'windows' && format === 'Installer',
+);
 ---
 
 <VisitorSystem />
@@ -30,13 +33,19 @@ const appImage = release?.downloads.find(({ format }) => format === 'AppImage');
 	/>
 </div>
 <div data-system="Windows">
-	<BigDownload title="Download for Windows" icon="seti:windows" />
+	<BigDownload
+		title="Download for Windows"
+		icon="seti:windows"
+		note="Preview"
+		release={release}
+		download={windowsInstaller}
+	/>
 </div>
 <div data-system="Phone">
 	<BigDownload
 		title="Download Lazybird"
 		icon="right-arrow"
-		note="For macOS and Linux"
+		note="For macOS, Linux and Windows"
 		href="/downloads/"
 	/>
 </div>

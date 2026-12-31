@@ -3,7 +3,7 @@
 
 const REPOSITORY = 'lazybird-browser/lazybird';
 
-export type System = 'macos' | 'linux';
+export type System = 'macos' | 'linux' | 'windows';
 
 export interface Download {
 	system: System;
@@ -43,7 +43,11 @@ const FORMATS: { suffix: string; format: string }[] = [
 	{ suffix: '.deb', format: '.deb' },
 	{ suffix: '.rpm', format: '.rpm' },
 	{ suffix: '.tar.gz', format: '.tar.gz' },
+	{ suffix: '.exe', format: 'Installer' },
+	{ suffix: '.zip', format: '.zip' },
 ];
+
+const SYSTEMS: System[] = ['macos', 'linux', 'windows'];
 
 const ARCHITECTURES: { pattern: RegExp; name: string }[] = [
 	{ pattern: /arm64|aarch64/, name: 'ARM64' },
@@ -53,7 +57,7 @@ const ARCHITECTURES: { pattern: RegExp; name: string }[] = [
 /** What an asset of a release is, from its name, such as `Lazybird-2026.53.0-macos-arm64.dmg`; null for others. */
 function download(asset: GitHubAsset): Download | null {
 	const name = asset.name.toLowerCase();
-	const system = name.includes('macos') ? 'macos' : name.includes('linux') ? 'linux' : null;
+	const system = SYSTEMS.find((system) => name.includes(system));
 	const format = FORMATS.find(({ suffix }) => name.endsWith(suffix.toLowerCase()));
 	const architecture = ARCHITECTURES.find(({ pattern }) => pattern.test(name));
 	if (!system || !format || !architecture) return null;
