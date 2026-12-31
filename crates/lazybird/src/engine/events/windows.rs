@@ -70,3 +70,15 @@ pub enum RequestedWindowState {
     Maximized,
     Fullscreen,
 }
+
+pub type ClosedSessionId = u64;
+
+/// What an extension says that the closed session is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosedSessionKind {
+    /// The open window that the tab closed in, or `None` when that window is gone.
+    Tab {
+        window: Option<WindowId>,
+    },
+    Window,
+}

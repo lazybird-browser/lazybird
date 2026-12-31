@@ -162,15 +162,37 @@ pub(super) unsafe extern "C" fn on_remote_layer_changed(
     });
 }
 
-pub(super) unsafe extern "C" fn on_reopen_closed_tab(
+pub(super) unsafe extern "C" fn on_reopen_closed_session(
     context: *mut c_void,
     request: u64,
-    closed_tab: TabId,
+    closed_session: u64,
 ) {
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
-    shared.send(EngineEvent::ReopenClosedTab {
+    shared.send(EngineEvent::ReopenClosedSession {
         request,
-        closed_tab: (closed_tab != 0).then_some(closed_tab),
+        session: (closed_session != 0).then_some(closed_session),
+    });
+}
+
+pub(super) unsafe extern "C" fn on_forget_closed_session(
+    context: *mut c_void,
+    request: u64,
+    closed_session: u64,
+    is_window: bool,
+    window: WindowId,
+) {
+    // SAFETY: The engine calls back with its context.
+    let shared = unsafe { shared(context) };
+    shared.send(EngineEvent::ForgetClosedSession {
+        request,
+        session: closed_session,
+        kind: if is_window {
+            ClosedSessionKind::Window
+        } else {
+            ClosedSessionKind::Tab {
+                window: (window != 0).then_some(window),
+            }
+        },
     });
 }

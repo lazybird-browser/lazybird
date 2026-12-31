@@ -1234,9 +1234,13 @@ typedef struct {
     // address as it was asked for, and `page` is null when the address is not a URL. It also comes when a page outside
     // private windows gets its favicon, once for the page's URL and once for each URL that redirected to it.
     void (*site_details)(void* context, LbString address, LbPage const* page);
-    // An extension asks to reopen the closed tab with this ID in lb_engine_set_closed_tabs(), or the tab that closed last
-    // when `closed_tab` is 0. The shell answers with lb_closed_tab_reopened().
-    void (*reopen_closed_tab)(void* context, uint64_t request_id, LbTabId closed_tab);
+    // An extension asks to reopen the closed tab or window with this ID in lb_engine_set_closed_sessions(), or the one that
+    // closed last when `closed_session` is 0. The shell answers with lb_closed_session_reopened().
+    void (*reopen_closed_session)(void* context, uint64_t request_id, uint64_t closed_session);
+    // An extension asks that the user can no longer reopen the closed tab or, with `is_window`, the closed window.
+    // `window` is the open window that the tab closed in, or 0 when that window is gone. The shell does nothing when it is
+    // another window, and answers with lb_closed_session_forgotten().
+    void (*forget_closed_session)(void* context, uint64_t request_id, uint64_t closed_session, bool is_window, LbWindowId window);
 } LbCallbacks;
 
 typedef struct {
@@ -1624,12 +1628,16 @@ LB_API void lb_history_query(uint64_t request_id, int64_t visited_since, int64_t
 // `changes` is a JSON object. In this order, it removes the pages last visited in the ranges of `cleared`, which have
 // `since` and `until`, removes the URLs of `removed`, and adds the pages of `visited`, as `history_pages` gives them.
 LB_API void lb_history_apply(char const* changes, size_t changes_length);
-// The closed tabs that extensions see, none of a private window, the last closed first. `tabs` is a JSON array of objects
-// with the `id` that the tab had, its `url`, its `index` in the window, whether it was `pinned`, and the time as
-// `closedAt`.
-LB_API void lb_engine_set_closed_tabs(char const* tabs, size_t tabs_length);
-// The answer to `reopen_closed_tab`, after lb_tab_create() for the tab. `tab` is 0 when there was no such closed tab.
-LB_API void lb_closed_tab_reopened(uint64_t request_id, LbTabId tab);
+// The closed tabs and windows that extensions see, none of them private, the last closed first. `sessions` is a JSON array
+// of objects with an `id`, which is not 0, and the time as `closedAt`. A tab has the ID that it had as `tab`, its `url`,
+// the `window` that it closed in, its `index` there, and whether it was `pinned`. A window has whether it was `maximized`,
+// and its `tabs`, each with `tab`, `url`, `pinned`, and whether it was `active`.
+LB_API void lb_engine_set_closed_sessions(char const* sessions, size_t sessions_length);
+// The answer to `reopen_closed_session`: the tab, after lb_tab_create() for it, or the window, after its first
+// lb_window_report(). The other is 0, and both are 0 when nothing reopened.
+LB_API void lb_closed_session_reopened(uint64_t request_id, LbTabId tab, LbWindowId window);
+// The answer to `forget_closed_session`, after lb_engine_set_closed_sessions() when `forgotten`.
+LB_API void lb_closed_session_forgotten(uint64_t request_id, bool forgotten);
 // Tells an about:bookmarks page to move or to delete the items that it has selected. It asks the user first. A page that
 // has closed gets nothing.
 LB_API void lb_bookmarks_page_move_selection(uint64_t page_id);

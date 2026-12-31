@@ -541,12 +541,11 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        match Hub::pop_closed(cx) {
+        match Hub::take_closed(None, cx) {
             Some(Closed::Tab {
                 window: owner,
                 index,
                 tab,
-                ..
             }) if owner == self.window_id
                 || (!Hub::global(cx).has_window(owner) && !self.privacy.is_private()) =>
             {
@@ -567,14 +566,13 @@ impl Browser {
                 window: owner,
                 index,
                 tab,
-                ..
             }) => cx.defer(move |cx| {
                 Hub::with_browser(owner, cx, |browser, window, cx| {
                     browser.reopen_tab(index, tab, window, cx);
                 })
             }),
-            Some(Closed::Window(session)) => {
-                cx.defer(move |cx| Hub::open_window(WindowContents::Session(session), cx))
+            Some(Closed::Window { contents, .. }) => {
+                cx.defer(move |cx| Hub::open_window(WindowContents::Session(contents), cx))
             }
             None => {}
         }
@@ -664,7 +662,7 @@ impl Browser {
         self.window_report = Some(kept);
         // An extension waits for the window that it opened until extensions can see the window.
         if let Some(request) = self.open_request.take() {
-            engine.window_request_done(request, Ok(Some(self.window_id)));
+            request.send(engine, Ok(self.window_id));
         }
     }
 
@@ -683,6 +681,10 @@ impl Browser {
 
     pub(super) fn released(&mut self, cx: &mut App) {
         let contents = self.session_window();
+        let maximized = self
+            .window_report
+            .as_ref()
+            .is_some_and(|report| report.state == WindowState::Maximized);
         if !Hub::global(cx).is_quitting()
             && let Some(engine) = &self.engine
         {
@@ -710,13 +712,13 @@ impl Browser {
         }
         if let Some(engine) = &self.engine {
             if let Some(request) = self.open_request.take() {
-                engine.window_request_done(request, Err("The window closed as it opened".into()));
+                request.send(engine, Err("The window closed as it opened".into()));
             }
             for request in self.close_requests.drain(..) {
                 engine.window_request_done(request, Ok(None));
             }
         }
-        Hub::window_closed(self.window_id, contents, cx);
+        Hub::window_closed(self.window_id, contents, maximized, cx);
     }
 }
 

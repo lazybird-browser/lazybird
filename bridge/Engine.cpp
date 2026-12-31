@@ -718,31 +718,73 @@ void Engine::keep_extension_values(View const& view)
     m_kept_extension_values.set(view.tab_id(), view.view_id());
 }
 
-void Engine::set_closed_tabs(String json)
+void Engine::set_closed_sessions(StringView json)
 {
-    m_closed_tabs_json = move(json);
+    auto sessions = JsonValue::from_string(json);
+    VERIFY(!sessions.is_error());
+    m_closed_sessions = sessions.release_value().as_array();
     WebView::ExtensionPlaces::closed_sessions_changed();
 }
 
-void Engine::closed_tab_reopened(u64 request_id, LbTabId tab_id)
+String Engine::closed_sessions_for_extensions(u64 max_results) const
+{
+    // Ladybird finds the title and the icon of a closed tab by the ID of its view.
+    auto with_source_view = [this](JsonObject tab) {
+        if (auto tab_id = tab.get_u64("tab"sv); tab_id.has_value()) {
+            if (auto view_id = m_kept_extension_values.get(*tab_id); view_id.has_value())
+                tab.set("sourceView"sv, *view_id);
+        }
+        tab.remove("tab"sv);
+        return tab;
+    };
+    Vector<JsonObject> entries;
+    for (auto const& session : m_closed_sessions.values()) {
+        if (entries.size() >= max_results)
+            break;
+        auto entry = with_source_view(session.as_object());
+        if (auto tabs = entry.get_array("tabs"sv); tabs.has_value()) {
+            JsonArray tabs_with_source_views;
+            for (auto const& tab : tabs->values())
+                tabs_with_source_views.must_append(with_source_view(tab.as_object()));
+            entry.set("tabs"sv, move(tabs_with_source_views));
+        }
+        entries.append(move(entry));
+    }
+    return WebView::ExtensionPlaces::serialize_closed_sessions(entries);
+}
+
+void Engine::closed_session_reopened(u64 request_id, LbTabId tab_id, LbWindowId window_id)
 {
     auto on_done = m_reopen_callbacks.take(request_id);
     if (!on_done.has_value())
         return;
-    if (auto* view = find_tab(tab_id))
+    if (window_id != 0)
+        (*on_done)({}, 0, window_id);
+    else if (auto* view = find_tab(tab_id))
         (*on_done)({}, view->view_id(), {});
     else
         (*on_done)("Could not restore object using sessionId."_string, 0, {});
 }
 
+void Engine::closed_session_forgotten(u64 request_id, bool forgotten)
+{
+    if (auto on_done = m_forget_callbacks.take(request_id); on_done.has_value())
+        (*on_done)(forgotten);
+}
+
 void Engine::answer_extensions_about_places()
 {
     auto ui = m_places->ui_for_extensions();
-    ui.read_closed_sessions = [this](u64, auto on_done) { on_done(m_closed_tabs_json); };
-    ui.restore_closed_session = [this](Optional<u64> closed_tab, auto on_done) {
-        auto request_id = m_next_reopen_request_id++;
+    ui.read_closed_sessions = [this](u64 max_results, auto on_done) { on_done(closed_sessions_for_extensions(max_results)); };
+    ui.restore_closed_session = [this](Optional<u64> closed_session, auto on_done) {
+        auto request_id = m_next_closed_session_request_id++;
         m_reopen_callbacks.set(request_id, move(on_done));
-        m_callbacks.reopen_closed_tab(m_callbacks.context, request_id, closed_tab.value_or(0));
+        m_callbacks.reopen_closed_session(m_callbacks.context, request_id, closed_session.value_or(0));
+    };
+    ui.forget_closed_session = [this](Optional<u64> window_id, u64 closed_session, bool is_window, auto on_done) {
+        auto request_id = m_next_closed_session_request_id++;
+        m_forget_callbacks.set(request_id, move(on_done));
+        m_callbacks.forget_closed_session(m_callbacks.context, request_id, closed_session, is_window, window_id.value_or(0));
     };
     WebView::ExtensionPlaces::set_ui(move(ui));
 }

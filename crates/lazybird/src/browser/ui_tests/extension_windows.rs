@@ -4,7 +4,8 @@ use super::BrowserTest;
 use crate::{
     browser::{Browser, Privacy, WindowContents},
     engine::{
-        Command, EngineEvent, TabId, TabMove, WindowChange, WindowId, WindowRequest,
+        ClosedSession, ClosedSessionContents, ClosedSessionKind, Command, EngineEvent,
+        ReopenedSession, TabId, TabMove, TabOfClosedWindow, WindowChange, WindowId, WindowRequest,
         WindowRequestKind,
     },
     hub::Hub,
@@ -472,8 +473,19 @@ fn an_extension_shows_a_tab(cx: &mut TestAppContext) {
     );
 }
 
+fn last_closed_sessions(commands: &[Command]) -> Vec<ClosedSession> {
+    commands
+        .iter()
+        .rev()
+        .find_map(|command| match command {
+            Command::SetClosedSessions(sessions) => Some(sessions.clone()),
+            _ => None,
+        })
+        .expect("the engine hears of the closed tabs and windows")
+}
+
 #[gpui::test]
-fn an_extension_sees_and_reopens_the_closed_tabs(cx: &mut TestAppContext) {
+fn an_extension_sees_reopens_and_forgets_closed_tabs(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(
         cx,
         &[
@@ -482,29 +494,37 @@ fn an_extension_sees_and_reopens_the_closed_tabs(cx: &mut TestAppContext) {
             "https://c.example",
         ],
     );
+    let own = test.windows()[0].0;
     let tabs = test.tabs();
     test.commands();
     for tab in &tabs[..2] {
         test.right_click(&format!("tab-{tab}"));
         test.choose_menu_item("Close Tab");
     }
-    let closed_tabs = |commands: Vec<Command>| {
-        commands
-            .into_iter()
-            .rev()
-            .find_map(|command| match command {
-                Command::SetClosedTabs(closed) => {
-                    Some(closed.iter().map(|tab| tab.id).collect::<Vec<_>>())
-                }
-                _ => None,
-            })
-            .expect("the engine hears of the closed tabs")
+    let closed = last_closed_sessions(&test.commands());
+    let [second, first] = &closed[..] else {
+        panic!("two tabs closed: {closed:?}");
     };
-    assert_eq!(closed_tabs(test.commands()), [tabs[1], tabs[0]]);
+    assert_ne!(first.id, second.id);
+    let closed_first_tab = |url: &str, tab| ClosedSessionContents::Tab {
+        tab: Some(tab),
+        url: url.into(),
+        window: own,
+        index: 0,
+        pinned: false,
+    };
+    assert_eq!(
+        first.contents,
+        closed_first_tab("https://a.example", tabs[0])
+    );
+    assert_eq!(
+        second.contents,
+        closed_first_tab("https://b.example", tabs[1])
+    );
 
-    test.send(EngineEvent::ReopenClosedTab {
+    test.send(EngineEvent::ReopenClosedSession {
         request: 1,
-        closed_tab: Some(tabs[0]),
+        session: Some(first.id),
     });
     let reopened = test.active_tab();
     assert_eq!(test.tabs(), [reopened, tabs[2]]);
@@ -514,20 +534,102 @@ fn an_extension_sees_and_reopens_the_closed_tabs(cx: &mut TestAppContext) {
         position(&|command| matches!(command, Command::CreateTab { tab, .. } if *tab == reopened));
     let answered = position(&|command| {
         *command
-            == Command::ClosedTabReopened {
+            == Command::ClosedSessionReopened {
                 request: 1,
-                tab: Some(reopened),
+                reopened: Some(ReopenedSession::Tab(reopened)),
             }
     });
     assert!(created.is_some() && created < answered, "{commands:?}");
-    assert_eq!(closed_tabs(commands), [tabs[1]]);
+    assert_eq!(
+        last_closed_sessions(&commands),
+        std::slice::from_ref(second)
+    );
 
-    test.send(EngineEvent::ReopenClosedTab {
+    test.send(EngineEvent::ReopenClosedSession {
         request: 2,
-        closed_tab: Some(tabs[0]),
+        session: Some(first.id),
     });
-    assert!(test.commands().contains(&Command::ClosedTabReopened {
+    assert!(test.commands().contains(&Command::ClosedSessionReopened {
         request: 2,
-        tab: None
+        reopened: None
     }));
+
+    // The tab closed in this window, so it is in no window that is gone, and it is no window.
+    for (request, kind, forgotten) in [
+        (3, ClosedSessionKind::Tab { window: None }, false),
+        (4, ClosedSessionKind::Window, false),
+        (5, ClosedSessionKind::Tab { window: Some(own) }, true),
+        (6, ClosedSessionKind::Tab { window: Some(own) }, false),
+    ] {
+        test.send(EngineEvent::ForgetClosedSession {
+            request,
+            session: second.id,
+            kind,
+        });
+        let commands = test.commands();
+        assert!(
+            commands.contains(&Command::ClosedSessionForgotten { request, forgotten }),
+            "{commands:?}"
+        );
+        assert_eq!(
+            commands.contains(&Command::ForgetClosedTabHistory(tabs[1])),
+            forgotten
+        );
+        if forgotten {
+            assert_eq!(last_closed_sessions(&commands), []);
+        }
+    }
+}
+
+#[gpui::test]
+fn an_extension_sees_and_reopens_a_closed_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://a.example"]);
+    let own = test.windows()[0].0;
+    let other = test.open_other_window("https://b.example", Privacy::Normal);
+    let tab = test.tabs_of(other)[0];
+    test.commands();
+    test.send(EngineEvent::WindowRequest(WindowRequest {
+        id: 1,
+        kind: WindowRequestKind::RemoveWindow(other),
+    }));
+    let closed = last_closed_sessions(&test.commands());
+    let [window] = &closed[..] else {
+        panic!("one window closed: {closed:?}");
+    };
+    assert_eq!(
+        window.contents,
+        ClosedSessionContents::Window {
+            maximized: false,
+            tabs: vec![TabOfClosedWindow {
+                tab: Some(tab),
+                url: "https://b.example".into(),
+                pinned: false,
+                active: true,
+            }],
+        }
+    );
+
+    test.send(EngineEvent::ReopenClosedSession {
+        request: 2,
+        session: None,
+    });
+    let reopened = test
+        .windows()
+        .into_iter()
+        .map(|(id, _)| id)
+        .find(|id| *id != own)
+        .expect("the window reopened");
+    let commands = test.commands();
+    let reported = commands.iter().position(
+        |command| matches!(command, Command::ReportWindow { window, .. } if *window == reopened),
+    );
+    let answered = commands.iter().position(|command| {
+        *command
+            == Command::ClosedSessionReopened {
+                request: 2,
+                reopened: Some(ReopenedSession::Window(reopened)),
+            }
+    });
+    assert!(reported.is_some() && reported < answered, "{commands:?}");
+    assert_eq!(last_closed_sessions(&commands), []);
 }

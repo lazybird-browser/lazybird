@@ -1226,3 +1226,95 @@ fn an_extension_reopens_a_closed_tab_with_what_it_stored_there() {
     );
     assert_eq!(state["tabs"].as_array().map(Vec::len), Some(2));
 }
+
+/// A click on the button opens a window, closes it, reopens it and closes it again, and then forgets it. Then it opens a
+/// tab, which the user closes, and forgets that. The title says what the extension saw.
+const FORGETTING_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Forgetting Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "forgetting-test@lazybird.org" } },
+  "browser_action": { "default_title": "ready" },
+  "permissions": ["sessions", "tabs"],
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"const loaded = async (id, title) => {
+  while ((await browser.tabs.get(id)).title !== title) await new Promise(done => setTimeout(done, 50));
+};
+const closed = async count => {
+  for (;;) {
+    const sessions = await browser.sessions.getRecentlyClosed();
+    if (sessions.length === count) return sessions[0];
+    await new Promise(done => setTimeout(done, 50));
+  }
+};
+browser.browserAction.onClicked.addListener(async tab => {
+  const seen = [];
+  const say = (...words) => {
+    seen.push(...words);
+    browser.browserAction.setTitle({ title: seen.join(" ") });
+  };
+  try {
+    const url = tab.url.replace("one", "two");
+    let window = await browser.windows.create({ url });
+    await loaded(window.tabs[0].id, "two");
+    await browser.windows.remove(window.id);
+    let session = await closed(1);
+    say(session.window.tabs.map(tab => tab.title).join());
+    ({ window } = await browser.sessions.restore(session.window.sessionId));
+    say((await browser.tabs.query({ windowId: window.id })).length);
+    await closed(0);
+    await browser.windows.remove(window.id);
+    session = await closed(1);
+    await browser.sessions.forgetClosedWindow(session.window.sessionId);
+    await closed(0);
+
+    const second = await browser.tabs.create({ url, windowId: tab.windowId });
+    await loaded(second.id, "two");
+    say("waiting");
+    session = await closed(1);
+    say(session.tab.title, session.tab.windowId === tab.windowId);
+    await browser.sessions.forgetClosedTab(tab.windowId, session.tab.sessionId);
+    await closed(0);
+    say("forgotten");
+  } catch (error) {
+    say("failed: " + error);
+  }
+});"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_reopens_and_forgets_closed_windows_and_tabs() {
+    let extension = extension_directory(FORGETTING_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE), ("/two.html", TWO)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the page and the button", |state| {
+        state["tabs"][0]["title"] == "one" && state["extensions"][0]["title"] == "ready"
+    });
+    browser
+        .request(json!({ "op": "extension_button", "extension": "forgetting-test@lazybird.org" }));
+    let title_has = |state: &Value, words: &[&str]| {
+        state["extensions"][0]["title"]
+            .as_str()
+            .is_some_and(|title| words.iter().any(|word| title.contains(word)))
+    };
+    browser.wait_for("the tab to close", |state| {
+        title_has(state, &["waiting", "failed"])
+    });
+    browser.action("lazybird::CloseTab");
+    let state = browser.wait_for("the extension to finish", |state| {
+        title_has(state, &["forgotten", "failed"])
+    });
+    assert_eq!(
+        state["extensions"][0]["title"],
+        "two 1 waiting two true forgotten"
+    );
+}

@@ -123,7 +123,8 @@ pub(super) fn callbacks(context: *mut c_void) -> sys::LbCallbacks {
         history_pages: on_history_pages,
         history_removed: on_history_removed,
         site_details: on_site_details,
-        reopen_closed_tab: on_reopen_closed_tab,
+        reopen_closed_session: on_reopen_closed_session,
+        forget_closed_session: on_forget_closed_session,
     }
 }
 

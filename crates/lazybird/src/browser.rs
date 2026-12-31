@@ -42,7 +42,8 @@ mod windows;
 pub use automation::Automation;
 pub(crate) use extensions::is_firefox_add_on_file;
 pub use extensions::windows::{
-    apply_requested_bounds, do_window_request, reopen_closed_tab_for_extension, set_window_state,
+    apply_requested_bounds, do_window_request, reopen_closed_session_for_extension,
+    set_window_state,
 };
 pub(crate) use new_tab_page::NEW_TAB_PAGE_URL;
 pub use tabs::closing::Leaving;
@@ -411,7 +412,7 @@ pub struct Browser {
     /// What an extension put before the page's title in the window's title.
     title_preface: String,
     /// The extension's request that opened the window. The window answers it with its first report.
-    open_request: Option<u64>,
+    open_request: Option<crate::hub::OpenedWindowAnswer>,
     /// `window.close()` closes the tabs that the window opens with.
     scripts_may_close_first_tabs: bool,
     /// The extensions' requests to close the window. The window answers them as it closes.

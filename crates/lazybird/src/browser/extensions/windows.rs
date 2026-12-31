@@ -6,10 +6,10 @@ use gpui::{App, Bounds, Context, Pixels, Window, WindowHandle, px};
 use crate::browser::{Browser, Privacy, WindowContents};
 use crate::{
     engine::{
-        RequestedWindowState, TabId, TabMove, WindowChange, WindowId, WindowRequest,
-        WindowRequestKind,
+        ClosedSessionId, ReopenedSession, RequestedWindowState, TabId, TabMove, WindowChange,
+        WindowId, WindowRequest, WindowRequestKind,
     },
-    hub::{Closed, Hub, WindowForRequest},
+    hub::{Closed, Hub, OpenedWindowAnswer, WindowForRequest},
 };
 
 type RequestResult = Result<Option<WindowId>, String>;
@@ -34,7 +34,7 @@ pub fn do_window_request(request: WindowRequest, cx: &mut App) {
             allow_scripts_to_close,
         } => match open_window(
             WindowForRequest {
-                id,
+                answer: OpenedWindowAnswer::WindowRequest(id),
                 change,
                 allow_scripts_to_close: allow_scripts_to_close && tab.is_none(),
                 emptied: None,
@@ -76,9 +76,37 @@ pub fn do_window_request(request: WindowRequest, cx: &mut App) {
     });
 }
 
-/// The tab opens in the window that it closed in, or else in the normal window that the user works in or that opened
-/// last. With only private windows, it stays closed.
-pub fn reopen_closed_tab_for_extension(request: u64, closed_tab: Option<TabId>, cx: &mut App) {
+/// A window reopens as a window. A tab opens in the window that it closed in, or else in the normal window that the user
+/// works in or that opened last. With only private windows, the tab stays closed.
+pub fn reopen_closed_session_for_extension(
+    request: u64,
+    session: Option<ClosedSessionId>,
+    cx: &mut App,
+) {
+    if let Some(Closed::Window { .. }) = Hub::global(cx).closed(session)
+        && let Some(Closed::Window {
+            contents,
+            maximized,
+        }) = Hub::take_closed(session, cx)
+    {
+        let request = WindowForRequest {
+            answer: OpenedWindowAnswer::ReopenClosedSession(request),
+            change: WindowChange {
+                state: maximized.then_some(RequestedWindowState::Maximized),
+                ..Default::default()
+            },
+            allow_scripts_to_close: false,
+            emptied: None,
+        };
+        // The new window answers after its first report.
+        Hub::open_window_for_request(
+            WindowContents::Session(contents),
+            Privacy::Normal,
+            request,
+            cx,
+        );
+        return;
+    }
     let hub = Hub::global(cx);
     let normal_window = hub
         .focused_window()
@@ -93,8 +121,7 @@ pub fn reopen_closed_tab_for_extension(request: u64, closed_tab: Option<TabId>, 
             window: owner,
             index,
             tab,
-            ..
-        }) = Hub::take_closed_tab(closed_tab, cx)
+        }) = Hub::take_closed(session, cx)
     {
         let window = if Hub::global(cx).has_window(owner) {
             owner
@@ -108,7 +135,7 @@ pub fn reopen_closed_tab_for_extension(request: u64, closed_tab: Option<TabId>, 
     // Extensions get the tab with its place, which the window reports after this update.
     cx.defer(move |cx| {
         if let Some(engine) = Hub::global(cx).engine() {
-            engine.closed_tab_reopened(request, reopened);
+            engine.closed_session_reopened(request, reopened.map(ReopenedSession::Tab));
         }
     });
 }
@@ -318,7 +345,7 @@ pub fn set_window_state(window: &mut Window, state: RequestedWindowState) {
 impl Browser {
     /// The window answers the request with its first report.
     pub(crate) fn opens_for_request(&mut self, request: WindowForRequest) {
-        self.open_request = Some(request.id);
+        self.open_request = Some(request.answer);
         self.title_preface = request.change.title_preface.unwrap_or_default();
         self.scripts_may_close_first_tabs = request.allow_scripts_to_close;
     }

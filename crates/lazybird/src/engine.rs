@@ -57,16 +57,46 @@ impl Shared {
     }
 }
 
-/// A closed tab as extensions see it.
+/// A closed tab or window as extensions see it.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct ClosedTab {
-    pub id: TabId,
-    pub url: String,
-    pub index: usize,
-    pub pinned: bool,
+pub struct ClosedSession {
+    pub id: ClosedSessionId,
     /// In milliseconds since 1970.
     pub closed_at: i64,
+    #[serde(flatten)]
+    pub contents: ClosedSessionContents,
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(untagged)]
+pub enum ClosedSessionContents {
+    Tab {
+        tab: Option<TabId>,
+        url: String,
+        window: WindowId,
+        index: usize,
+        pinned: bool,
+    },
+    Window {
+        maximized: bool,
+        tabs: Vec<TabOfClosedWindow>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct TabOfClosedWindow {
+    pub tab: Option<TabId>,
+    pub url: String,
+    pub pinned: bool,
+    pub active: bool,
+}
+
+/// What came back when an extension reopened a closed session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReopenedSession {
+    Tab(TabId),
+    Window(WindowId),
 }
 
 /// What the engine does with the history of a tab that closes.
@@ -418,14 +448,20 @@ impl Engine {
         self.send(Command::RestoreClosedTabHistory { closed_tab, tab });
     }
 
-    /// The closed tabs that extensions see, the last closed first.
-    pub fn set_closed_tabs(&self, tabs: Vec<ClosedTab>) {
-        self.send(Command::SetClosedTabs(tabs));
+    /// The closed tabs and windows that extensions see, the last closed first.
+    pub fn set_closed_sessions(&self, sessions: Vec<ClosedSession>) {
+        self.send(Command::SetClosedSessions(sessions));
     }
 
-    /// Answers the [`EngineEvent::ReopenClosedTab`] after `create_tab` for the tab. `None` when no such tab was closed.
-    pub fn closed_tab_reopened(&self, request: u64, tab: Option<TabId>) {
-        self.send(Command::ClosedTabReopened { request, tab });
+    /// Answers the [`EngineEvent::ReopenClosedSession`] after `create_tab` for the tab, or after the first report of the
+    /// window. `None` when nothing reopened.
+    pub fn closed_session_reopened(&self, request: u64, reopened: Option<ReopenedSession>) {
+        self.send(Command::ClosedSessionReopened { request, reopened });
+    }
+
+    /// Answers the [`EngineEvent::ForgetClosedSession`].
+    pub fn closed_session_forgotten(&self, request: u64, forgotten: bool) {
+        self.send(Command::ClosedSessionForgotten { request, forgotten });
     }
 
     /// The tab that `create_tab` opens later with the ID `tab` starts as a copy of `source`, with its history.

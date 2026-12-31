@@ -351,11 +351,18 @@ pub enum EngineEvent {
     /// An extension asks to change the windows or their tabs. The shell does it, and then answers with
     /// [`Engine::window_request_done`].
     WindowRequest(WindowRequest),
-    /// An extension asks to reopen the closed tab, or the tab that closed last. The shell answers with
-    /// [`Engine::closed_tab_reopened`].
-    ReopenClosedTab {
+    /// An extension asks to reopen the closed tab or window, or the one that closed last. The shell answers with
+    /// [`Engine::closed_session_reopened`].
+    ReopenClosedSession {
         request: u64,
-        closed_tab: Option<TabId>,
+        session: Option<ClosedSessionId>,
+    },
+    /// An extension asks that the user can no longer reopen the closed tab or window. The shell answers with
+    /// [`Engine::closed_session_forgotten`].
+    ForgetClosedSession {
+        request: u64,
+        session: ClosedSessionId,
+        kind: ClosedSessionKind,
     },
 }
 
