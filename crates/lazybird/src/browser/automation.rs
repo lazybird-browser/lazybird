@@ -115,9 +115,9 @@ use std::os::unix::net::{UnixListener, UnixStream};
 
 use futures::{StreamExt as _, channel::mpsc};
 use gpui::{
-    App, AppContext as _, AsyncApp, Context, ExternalPaths, FileDropEvent, Keystroke, PinchEvent,
-    Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window,
-    WindowHandle, point, px,
+    App, AppContext as _, AsyncApp, Context, ExternalPaths, FileDropEvent, Focusable as _,
+    Keystroke, PinchEvent, Pixels, PlatformInput, Point, ScrollDelta, ScrollEvent, ScrollSource,
+    TouchPhase, Window, WindowHandle, point, px,
 };
 use parking_lot::Mutex;
 use serde_json::{Value, json};
@@ -1079,7 +1079,17 @@ impl Browser {
         if !enabled {
             return Err(format!("the menu item {path:?} can't be picked"));
         }
+        // A menu that GPUI draws gives the focus back when the user picks an item.
+        let menu_has_focus = self
+            .open_page_popup_menu()
+            .is_some_and(|menu| menu.focus_handle(cx).contains_focused(window, cx));
         self.close_page_popup(cx);
+        if menu_has_focus {
+            let focus = self
+                .tab_view_focus(cx)
+                .unwrap_or_else(|| self.page_focus.clone());
+            window.focus(&focus, cx);
+        }
         // The item updates the browser itself, as it does from the menu. So run it after this update ends.
         let handle = window.window_handle();
         cx.defer(move |cx| {
