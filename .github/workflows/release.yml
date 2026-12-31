@@ -3,9 +3,10 @@ name: Release
 # Pushing a tag such as v2026.53.0 builds that commit and makes a draft release of it, to check and publish by hand.
 #
 # Once published, the release is the latest unless it is marked as a pre-release, and the apps update to the latest:
-# the macOS app reads its appcast.xml, and the Linux app its version. With the secret LAZYBIRD_UPDATE_SECRET_KEY, a
-# minisign key without a password, each AppImage gets a .minisig signature, which an AppImage checks before it replaces
-# itself with a newer one. SHA256SUMS, which has the checksums of the Linux packages, gets one too.
+# the macOS app reads its appcast.xml, and the Linux and Windows apps its version. With the secret
+# LAZYBIRD_UPDATE_SECRET_KEY, a minisign key without a password, each AppImage and each Windows installer gets a .minisig
+# signature, which the app checks before it updates itself. SHA256SUMS and SHA256SUMS-windows, which have the checksums
+# of the Linux and the Windows files, get one too.
 #
 # The secrets are in the environment `release`, and only the two signing jobs can read them. They wait for each other's
 # builds, so that one approval covers both.
@@ -46,8 +47,15 @@ jobs:
       name: Lazybird-${{ needs.check.outputs.version }}-linux-x86_64
       updates: true
 
+  windows:
+    needs: check
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      name: Lazybird-${{ needs.check.outputs.version }}-windows-x86_64
+      updates: true
+
   sign-macos:
-    needs: [check, macos, linux]
+    needs: [check, macos, linux, windows]
     runs-on: macos-26
     environment: release
     steps:
@@ -64,43 +72,46 @@ jobs:
           sparkle_public_key: ${{ vars.LAZYBIRD_SPARKLE_PUBLIC_KEY }}
           sparkle_private_key: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
-  sign-linux:
-    needs: [macos, linux]
+  sign-updates:
+    needs: [macos, linux, windows]
     runs-on: ubuntu-latest
     environment: release
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: lazybird-linux
+          pattern: lazybird-{linux,windows}
+          merge-multiple: true
           path: dist
 
-      - name: Sign the AppImages and the checksums
+      - name: Sign the AppImages, the installers and the checksums
         env:
           SECRET_KEY: ${{ secrets.LAZYBIRD_UPDATE_SECRET_KEY }}
         run: |
           if [ -z "$SECRET_KEY" ]; then
-            echo "::warning::The secret LAZYBIRD_UPDATE_SECRET_KEY is not set, so the AppImages don't update themselves, and SHA256SUMS isn't signed."
+            echo "::warning::The secret LAZYBIRD_UPDATE_SECRET_KEY is not set, so Lazybird doesn't update itself on Linux and Windows, and the checksums aren't signed."
             exit 0
           fi
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends minisign
           umask 077
           printf '%s\n' "$SECRET_KEY" > "$RUNNER_TEMP/minisign.key"
-          for appimage in dist/*.AppImage; do
-            minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$appimage" -t "$(basename "$appimage")"
+          (cd dist && sha256sum --check --strict SHA256SUMS SHA256SUMS-windows)
+          for update in dist/*.AppImage dist/*.exe; do
+            minisign -S -s "$RUNNER_TEMP/minisign.key" -m "$update" -t "$(basename "$update")"
           done
-          (cd dist && sha256sum --check --strict SHA256SUMS)
-          minisign -S -s "$RUNNER_TEMP/minisign.key" -m dist/SHA256SUMS -t "SHA256SUMS of $GITHUB_REF_NAME"
+          for checksums in SHA256SUMS SHA256SUMS-windows; do
+            minisign -S -s "$RUNNER_TEMP/minisign.key" -m "dist/$checksums" -t "$checksums of $GITHUB_REF_NAME"
+          done
           rm "$RUNNER_TEMP/minisign.key"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lazybird-linux-signatures
+          name: lazybird-signatures
           path: dist/*.minisig
           if-no-files-found: ignore
 
   publish:
-    needs: [linux, sign-macos, sign-linux]
+    needs: [linux, windows, sign-macos, sign-updates]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -126,6 +137,9 @@ jobs:
           GLIBC: ${{ needs.linux.outputs.glibc }}
         run: |
           notes="The Linux builds need glibc $GLIBC or newer, such as Fedora 45, and Wayland or X11 with Vulkan. Run the
-          AppImage, install the .deb or the .rpm, or unpack the tarball and run \`Lazybird/bin/lazybird\`."
+          AppImage, install the .deb or the .rpm, or unpack the tarball and run \`Lazybird/bin/lazybird\`.
+
+          The Windows build is a preview, for Windows 11 on x64. It isn't signed, so Windows warns when you open the
+          installer: choose **More info**, then **Run anyway**."
           gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Lazybird $GITHUB_REF_NAME" \
             --notes "$notes" --generate-notes

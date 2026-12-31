@@ -46,8 +46,8 @@ gh api -X POST repos/$repo/environments/release/deployment-branch-policies -f na
 | `NOTARY_PASSWORD`             | Secret   | An app-specific password of that Apple ID                             |
 | `LAZYBIRD_SPARKLE_PUBLIC_KEY` | Variable | The key that the macOS app checks its updates with                    |
 | `SPARKLE_PRIVATE_KEY`         | Secret   | The key that signs the macOS updates                                  |
-| `LAZYBIRD_UPDATE_PUBLIC_KEY`  | Variable | The key that the AppImage checks a newer AppImage with                |
-| `LAZYBIRD_UPDATE_SECRET_KEY`  | Secret   | The key that signs the AppImages and `SHA256SUMS`                     |
+| `LAZYBIRD_UPDATE_PUBLIC_KEY`  | Variable | The key that a newer AppImage or Windows installer is checked with    |
+| `LAZYBIRD_UPDATE_SECRET_KEY`  | Secret   | The key that signs the AppImages, the installers and the checksums    |
 
 Without the Apple secrets, the app is signed ad hoc and macOS refuses to open it at first. Without the update keys, the
 builds have no updates, and the workflow warns.
@@ -109,7 +109,7 @@ rm -r "$sparkle"
 
 The Keychain keeps the private key; `generate_keys --account lazybird -x <file>` exports it again.
 
-### minisign keys (AppImage updates)
+### minisign keys (Linux and Windows updates)
 
 The key has no password, so that the workflow can sign with it. `-E` makes an Ed25519 key: the minisign that the workflow
 installs can't sign with the kind that minisign 2 makes by default.
@@ -165,11 +165,11 @@ LAZYBIRD_SPARKLE_PUBLIC_KEY=<the output of generate_keys --account lazybird -p>
    gh run watch --repo $repo "$(gh run list --repo $repo --workflow release.yml --limit 1 --json databaseId --jq '.[0].databaseId')"
    ```
 
-3. When both builds are done, the run waits for you to approve its signing jobs: open it with
+3. When the three builds are done, the run waits for you to approve its signing jobs: open it with
    `gh run view --repo $repo --web`, and choose **Review deployments**.
 
-4. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages, their `SHA256SUMS`,
-   and the `.minisig` signatures. [Check it](#check-a-download), then publish it:
+4. The workflow makes a draft release with the disk image, `appcast.xml`, the Linux packages, the Windows
+   installer and zip, `SHA256SUMS` and `SHA256SUMS-windows`, and the `.minisig` signatures. [Check it](#check-a-download), then publish it:
 
    ```sh
    gh release view v$version --repo $repo
@@ -189,7 +189,8 @@ from a workflow of this repository. A file built and uploaded by hand has none.
 gh attestation verify Lazybird-$version-linux-x86_64.deb --repo $repo
 ```
 
-Without the GitHub CLI, check the Linux packages of a release with minisign and `SHA256SUMS`. The nightly build's
+Without the GitHub CLI, check the Linux packages of a release with minisign and `SHA256SUMS`, and the Windows files
+with `SHA256SUMS-windows` in the same way. The nightly build's
 `SHA256SUMS` is not signed.
 
 ```sh
