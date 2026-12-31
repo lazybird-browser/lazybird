@@ -1,6 +1,9 @@
 //! These tests do not read or write the profile. `Hub::init_for_test` makes sure of this.
 
+#[cfg(not(target_os = "windows"))]
 mod accessibility;
+#[cfg(target_os = "windows")]
+mod accessibility_windows;
 mod bookmarks_bar;
 mod bookmarks_page;
 mod bubbles;

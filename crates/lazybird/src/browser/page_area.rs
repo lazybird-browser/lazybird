@@ -124,7 +124,12 @@ impl Browser {
     /// GPUI draws the window again when an assistive technology starts to read it. Only then does the active tab's page
     /// keep its accessibility tree up to date.
     pub(super) fn request_accessibility_tree(&mut self, window: &Window) {
-        if !window.is_a11y_active() && !self.automation_reads_accessibility {
+        // GPUI takes every node again on each draw, and copied frames draw the window for each frame of the page. On
+        // Windows, more than screen readers ask for the tree, such as the touch keyboard, so long pages scrolled at 5
+        // frames a second for people who use none. The location bar stays in the tree.
+        // https://github.com/zed-industries/gpui/pull/1013
+        let gives_pages = window.is_a11y_active() && !cfg!(target_os = "windows");
+        if !gives_pages && !self.automation_reads_accessibility {
             return;
         }
         let Some(engine) = self.engine.clone() else {

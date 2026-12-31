@@ -163,4 +163,5 @@ Private windows leave nothing in the profile.
   rotor and its commands that jump to the next heading or link don't work in pages, since AccessKit's macOS adapter
   doesn't answer `AXUIElementsForSearchPredicate`.
 - GPUI builds the whole AccessKit tree again each frame, so a very large page (50,000 nodes) costs about 25 ms a frame
-  while a screen reader runs. The pages of a split, an extension's popup and its sidebar aren't in the tree yet.
+  while a screen reader runs. On Windows, more programs than screen readers ask for the tree, so pages aren't in it there
+  until GPUI takes only the changes. The pages of a split, an extension's popup and its sidebar aren't in the tree yet.
