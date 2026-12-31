@@ -40,6 +40,8 @@ mod sync;
 // The test reads the settings of macOS.
 #[cfg(target_os = "macos")]
 mod system_preferences;
+#[cfg(windows)]
+mod system_preferences_windows;
 mod tabs;
 // The test asks macOS which processes keep the display awake.
 #[cfg(target_os = "macos")]
