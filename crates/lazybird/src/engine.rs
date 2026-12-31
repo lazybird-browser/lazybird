@@ -1361,3 +1361,31 @@ pub unsafe fn add_firefox_editions_to_path() {
         unsafe { std::env::set_var("PATH", path) };
     }
 }
+
+#[cfg(all(test, windows))]
+mod tests {
+    /// The Windows workflow sets a color, since a new account has none.
+    #[test]
+    fn the_accent_color_is_the_one_of_windows() {
+        let output = std::process::Command::new("reg")
+            .args([
+                "query",
+                r"HKCU\Software\Microsoft\Windows\DWM",
+                "/v",
+                "AccentColor",
+            ])
+            .output()
+            .expect("reg runs");
+        let output = String::from_utf8_lossy(&output.stdout);
+        let Some(color) = output
+            .split_whitespace()
+            .find_map(|word| word.strip_prefix("0x"))
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+        else {
+            return;
+        };
+        let [red, green, blue, _] = color.to_le_bytes();
+        let expected = gpui::rgba(u32::from_be_bytes([red, green, blue, 0xff]));
+        assert_eq!(super::system_accent_color(), expected.into());
+    }
+}

@@ -48,7 +48,7 @@ elseif (WIN32)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
-        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesWindows.cpp"
     )

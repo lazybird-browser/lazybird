@@ -221,6 +221,8 @@ jobs:
         run: |
           $env:PATH = "$env:GITHUB_WORKSPACE\third_party\ladybird\Build\release\bin;$env:PATH"
           $failed = @()
+          # A test reads this color back, with the bytes of blue, green and red.
+          reg add HKCU\Software\Microsoft\Windows\DWM /v AccentColor /t REG_DWORD /d 0xff332211 /f
           cargo clippy --workspace --all-targets -- -D warnings; if ($LASTEXITCODE) { $failed += "clippy" }
           cargo test -p ladybird_sys --test header; if ($LASTEXITCODE) { $failed += "header" }
           cargo test -p lazybird --bins; if ($LASTEXITCODE) { $failed += "tests" }

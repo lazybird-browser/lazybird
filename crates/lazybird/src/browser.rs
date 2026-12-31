@@ -545,6 +545,10 @@ impl Browser {
             cx.observe_window_activation(window, |this, window, cx| {
                 this.report_window(window, cx);
                 if window.is_window_active() {
+                    // GPUI tells of a new accent color on Windows only when the appearance changes too.
+                    if cfg!(windows) && this.system_accent != system_accent_color() {
+                        this.appearance_changed(window, cx);
+                    }
                     Hub::window_activated(this.window_id, cx);
                     // gpui-component's theme is global. The menus and fields take their colors from the active window,
                     // and that window can be private.
