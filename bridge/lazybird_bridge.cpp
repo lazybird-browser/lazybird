@@ -1078,18 +1078,7 @@ void lb_bookmark_add(LbTabId tab_id, char const* folder, size_t folder_length, c
         if (auto* view = engine.find_tab(tab_id); view && view->url() == *parsed_url)
             favicon = view->favicon();
         auto& bookmarks = engine.places().bookmarks();
-        bookmarks.add_bookmark(parsed_url.release_value(), title, favicon.hash, folder, favicon.is_root);
-
-        // The store adds only at the end.
-        auto const* items = &bookmarks.root_items();
-        if (folder.has_value()) {
-            if (auto parent = bookmarks.find_item_by_id(*folder); parent.has_value() && parent->is_folder())
-                items = &parent->folder().children;
-        }
-        if (index < items->size() - 1) {
-            auto id = items->last().id;
-            bookmarks.move_item(id, folder, index);
-        }
+        bookmarks.add_bookmark(parsed_url.release_value(), title, favicon.hash, folder, favicon.is_root, index);
     });
 }
 

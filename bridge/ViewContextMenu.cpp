@@ -10,6 +10,7 @@
 #include <LibWebCommon/UIEvents/KeyCode.h>
 #include <LibWebView/Application.h>
 #include <LibWebView/ExtensionMenus.h>
+#include <LibWebView/ExtensionRegistry.h>
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/URL.h>
 
@@ -202,7 +203,7 @@ void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
     auto navigation_action = [&](WebView::ContextMenuNavigationTarget target, WebView::ContextMenuNavigationAction navigation_action) {
         do_context_menu_navigation_action(request.id, target, navigation_action);
     };
-    auto media_action = [&](WebView::ContextMenuMediaAction media_action) {
+    auto media_action = [&](Web::MediaContextMenuAction media_action) {
         if (request.media.has_value())
             do_context_menu_media_action(media_action);
     };
@@ -267,22 +268,22 @@ void View::do_context_menu_action(LbContextMenuAction action, u32 argument)
             learn_misspelling(*request.misspelled_word);
         break;
     case LB_CONTEXT_MENU_MEDIA_TOGGLE_PLAY:
-        media_action(WebView::ContextMenuMediaAction::TogglePlay);
+        media_action(Web::MediaContextMenuAction::TogglePlay);
         break;
     case LB_CONTEXT_MENU_MEDIA_TOGGLE_MUTE:
-        media_action(WebView::ContextMenuMediaAction::ToggleMute);
+        media_action(Web::MediaContextMenuAction::ToggleMute);
         break;
     case LB_CONTEXT_MENU_MEDIA_TOGGLE_CONTROLS:
-        media_action(WebView::ContextMenuMediaAction::ToggleControls);
+        media_action(Web::MediaContextMenuAction::ToggleControls);
         break;
     case LB_CONTEXT_MENU_MEDIA_TOGGLE_LOOP:
-        media_action(WebView::ContextMenuMediaAction::ToggleLoop);
+        media_action(Web::MediaContextMenuAction::ToggleLoop);
         break;
     case LB_CONTEXT_MENU_MEDIA_TOGGLE_PICTURE_IN_PICTURE:
-        media_action(WebView::ContextMenuMediaAction::TogglePictureInPicture);
+        media_action(Web::MediaContextMenuAction::TogglePictureInPicture);
         break;
     case LB_CONTEXT_MENU_MEDIA_TOGGLE_FULLSCREEN:
-        media_action(WebView::ContextMenuMediaAction::ToggleFullscreen);
+        media_action(Web::MediaContextMenuAction::ToggleFullscreen);
         break;
     case LB_CONTEXT_MENU_INSPECT_ELEMENT:
         if (request.can_inspect_element)
@@ -327,8 +328,10 @@ void View::open_extension_menu(u64 menu_id, LbExtensionMenuOwner owner, StringVi
         switch (owner) {
         case LB_EXTENSION_MENU_OF_TAB:
             return WebView::ExtensionMenus::tab_menu_for(*this, menu_id);
-        case LB_EXTENSION_MENU_OF_BUTTON:
-            return WebView::ExtensionMenus::tab_menu_for(*this, menu_id, owner_id);
+        case LB_EXTENSION_MENU_OF_BUTTON: {
+            auto extension = WebView::Application::extension_registry().find_by_id(owner_id);
+            return extension ? WebView::ExtensionMenus::button_menu_for(*this, menu_id, owner_id, extension->primary_button()) : Vector<WebView::ExtensionMenu> {};
+        }
         case LB_EXTENSION_MENU_OF_BOOKMARK:
             return WebView::ExtensionMenus::bookmark_menu_for(*this, menu_id, owner_id);
         }

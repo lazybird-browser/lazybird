@@ -40,15 +40,7 @@ void Bookmarks::bookmarks_changed()
 // Extensions also hear of the steps of a sync, which lead them to the synced bookmarks one by one.
 void Bookmarks::bookmark_changed(WebView::BookmarkChange const& change)
 {
-    WebView::ExtensionPlaces::bookmark_changed(WebView::ExtensionPlaces::bookmark_change_json(change));
-
-    // The store tells of an imported folder, but not of what is in it.
-    using Kind = WebView::BookmarkChange::Kind;
-    if (change.kind == Kind::Created && change.item.is_folder()) {
-        auto const& children = change.item.folder().children;
-        for (size_t i = 0; i < children.size(); ++i)
-            bookmark_changed({ Kind::Created, children[i], { change.item.id, i } });
-    }
+    WebView::ExtensionPlaces::for_each_bookmark_change(change, WebView::ExtensionPlaces::bookmark_changed);
 }
 
 static void append_autocomplete_bookmarks(WebView::BookmarkStore const& store, Vector<WebView::AutocompleteBookmark>& autocomplete_bookmarks, ReadonlySpan<WebView::BookmarkItem> items, Optional<String> const& parent_folder)

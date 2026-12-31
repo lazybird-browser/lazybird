@@ -714,14 +714,14 @@ void Engine::discard_tab(View& view, u64 generation)
 
 void Engine::keep_extension_values(View const& view)
 {
-    WebView::ExtensionPlaces::keep_session_values(view.view_id(), false);
+    WebView::ExtensionPlaces::keep_session_values(view.view_id(), false, &view);
     m_kept_extension_values.set(view.tab_id(), view.view_id());
 }
 
 void Engine::set_closed_tabs(String json)
 {
     m_closed_tabs_json = move(json);
-    WebView::ExtensionPlaces::closed_tabs_changed();
+    WebView::ExtensionPlaces::closed_sessions_changed();
 }
 
 void Engine::closed_tab_reopened(u64 request_id, LbTabId tab_id)
@@ -730,16 +730,16 @@ void Engine::closed_tab_reopened(u64 request_id, LbTabId tab_id)
     if (!on_done.has_value())
         return;
     if (auto* view = find_tab(tab_id))
-        (*on_done)({}, view->view_id());
+        (*on_done)({}, view->view_id(), {});
     else
-        (*on_done)("Could not restore object using sessionId."_string, 0);
+        (*on_done)("Could not restore object using sessionId."_string, 0, {});
 }
 
 void Engine::answer_extensions_about_places()
 {
     auto ui = m_places->ui_for_extensions();
-    ui.read_closed_tabs = [this](auto on_done) { on_done(m_closed_tabs_json); };
-    ui.restore_closed_tab = [this](Optional<u64> closed_tab, auto on_done) {
+    ui.read_closed_sessions = [this](u64, auto on_done) { on_done(m_closed_tabs_json); };
+    ui.restore_closed_session = [this](Optional<u64> closed_tab, auto on_done) {
         auto request_id = m_next_reopen_request_id++;
         m_reopen_callbacks.set(request_id, move(on_done));
         m_callbacks.reopen_closed_tab(m_callbacks.context, request_id, closed_tab.value_or(0));
@@ -1166,10 +1166,9 @@ void AppearanceObserver::content_blocker_settings_changed()
     m_engine.send_welcome_settings();
 }
 
-void Engine::did_clear_history_since(UnixDateTime since) const
+void Engine::clear_history_since(UnixDateTime since, Function<void(bool)> on_complete) const
 {
-    if (m_places)
-        m_places->clear_history_since(since);
+    on_complete(!m_places || m_places->clear_history_since(since));
 }
 
 void Engine::resolve_external_url_handler(URL::URL const& url, WebView::ExternalURLHandlerCallback callback) const
@@ -1361,12 +1360,15 @@ void Engine::set_system_appearance(bool dark, SystemColors colors)
     // applies the new colors.
     m_theme_is_dark.clear();
     update_theme();
+    // An extension can have another toolbar icon for a dark interface.
+    send_extension_actions();
 }
 
 void Engine::appearance_settings_changed()
 {
     update_theme();
     send_appearance_settings();
+    send_extension_actions();
 }
 
 bool Engine::websites_prefer_dark() const

@@ -149,27 +149,22 @@ WebView::ExtensionPlaces::UI Places::ui_for_extensions()
         .search_history = [this](auto const& search, auto on_done) { search_history_for_extension(search, move(on_done)); },
         .add_history_visit = [this](auto const& visit, auto on_done) { on_done(record_visit_at(visit)); },
         .remove_history_entry = [this](auto const& url, auto on_done) { on_done(remove_history_entry(url)); },
+        .clear_history = [this](auto on_done) { on_done(clear_history_since(UnixDateTime::earliest())); },
         .read_bookmarks = [this](auto on_done) { on_done(m_bookmark_store->serialize_items().serialized()); },
         .edit_bookmarks = [this](auto const& edit_json, auto on_done) { on_done(WebView::ExtensionPlaces::edit_bookmarks(*m_bookmark_store, edit_json)); },
-        .read_closed_tabs = {},
-        .restore_closed_tab = {},
+        .read_closed_sessions = {},
+        .forget_closed_session = {},
+        .restore_closed_session = {},
     };
 }
 
-void Places::search_history_for_extension(WebView::ExtensionHistorySearch const& search, Function<void(IPC::ReplyOr<Vector<WebView::ExtensionHistoryPage>>)> on_done)
+void Places::search_history_for_extension(WebView::ExtensionHistorySearch const& search, Function<void(IPC::ReplyOr<Optional<Vector<WebView::ExtensionHistoryPage>>>)> on_done)
 {
     m_autocomplete_service->search_history(search, [this, search, on_done = move(on_done)](auto entries) mutable {
         // Without a database, the thread of the location bar does not see the history.
-        if (!entries.has_value()) {
-            auto range = history_range(search.visited_since_in_milliseconds, search.visited_until_in_milliseconds);
-            range.match_each_word = true;
-            entries = m_history_store->list_entries(search.text, 0, search.max_results, range);
-        }
-        Vector<WebView::ExtensionHistoryPage> pages;
-        pages.ensure_capacity(entries->size());
-        for (auto const& entry : *entries)
-            pages.unchecked_append(WebView::ExtensionPlaces::history_page(entry));
-        on_done(move(pages));
+        if (!entries.has_value())
+            entries = search.find_in(*m_history_store);
+        on_done(search.pages_from(entries.release_value()));
     });
 }
 
@@ -263,15 +258,17 @@ PageFavicon Places::record_favicon(URL::URL const& page_url, Gfx::Bitmap const& 
     return { move(hash), is_root };
 }
 
-void Places::clear_history_since(UnixDateTime since)
+bool Places::clear_history_since(UnixDateTime since)
 {
     auto entries = m_history_store->list_entries({}, 0, ALL_HISTORY_ENTRIES, { .visited_since = since, .with_favicons = false });
-    m_history_store->remove_entries_accessed_since(since);
+    if (!m_autocomplete_service->clear_history_since(*m_history_store, since))
+        return false;
     Vector<String> urls;
     urls.ensure_capacity(entries.size());
     for (auto& entry : entries)
         urls.unchecked_append(move(entry.url));
     send_removed_history(urls, since);
+    return true;
 }
 
 static void tell_extensions_of_removed_history(ReadonlySpan<String> urls)
@@ -286,7 +283,7 @@ bool Places::remove_history_entry(URL::URL const& url)
 {
     // What the user typed to reach a bookmarked page stays. So the location bar keeps offering the page.
     auto remove_engagements = m_bookmark_store->is_bookmarked(url, URL::ExcludeFragment::Yes) ? WebView::RemoveHistoryEntryEngagements::No : WebView::RemoveHistoryEntryEngagements::Yes;
-    auto removal = m_history_store->remove_entry_for_url(url, remove_engagements);
+    auto removal = m_autocomplete_service->remove_history_entry(*m_history_store, url, remove_engagements);
     if (removal == WebView::HistoryStore::Removal::Removed) {
         // The history keeps the page without the fragment.
         auto removed_url = url.serialize(URL::ExcludeFragment::Yes);
@@ -326,7 +323,7 @@ void Places::apply_synced_history(JsonObject const& changes)
     Vector<String> removed_urls;
     auto remove = [&](String const& url_string) {
         auto url = URL::Parser::basic_parse(url_string);
-        if (url.has_value() && m_history_store->remove_entry_for_url(*url) == WebView::HistoryStore::Removal::Removed)
+        if (url.has_value() && m_autocomplete_service->remove_history_entry(*m_history_store, *url, WebView::RemoveHistoryEntryEngagements::Yes) == WebView::HistoryStore::Removal::Removed)
             removed_urls.append(url->serialize(URL::ExcludeFragment::Yes));
     };
     if (auto cleared = changes.get_array("cleared"sv); cleared.has_value()) {
@@ -553,7 +550,12 @@ void Places::history_page_received_message(u64 web_ui_id, String const& name, Js
     if (name == "removeHistoryEntry"sv) {
         remove_history_entry(*parsed_url);
     } else if (name == "forgetHistorySite"sv) {
-        send_removed_history(m_history_store->remove_entries_for_same_site(*parsed_url));
+        auto removed_urls = m_autocomplete_service->forget_history_site(*m_history_store, *parsed_url);
+        if (removed_urls.is_error()) {
+            warnln("Lazybird: Unable to forget a site: {}", removed_urls.error());
+            return;
+        }
+        send_removed_history(removed_urls.value());
     }
 }
 

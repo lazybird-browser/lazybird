@@ -272,7 +272,7 @@ private:
     virtual void display_download_confirmation_dialog(StringView download_name, LexicalPath const& path) const override;
     virtual void display_error_dialog(StringView error_message) const override;
     virtual Web::CSS::PreferredColorScheme interface_color_scheme() const override;
-    virtual void did_clear_history_since(UnixDateTime) const override;
+    virtual void clear_history_since(UnixDateTime, Function<void(bool)> on_complete) const override;
     virtual void resolve_external_url_handler(URL::URL const&, WebView::ExternalURLHandlerCallback) const override;
     virtual void on_devtools_enabled() const override;
     virtual void on_devtools_disabled() const override;
@@ -283,7 +283,7 @@ private:
     virtual void close_extension_permission_prompt(u64 request_id) override;
     virtual void show_extension_notice(String const& title, String const& text) override;
     virtual void extensions_did_change() override;
-    virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id) override;
+    virtual OwnPtr<WebView::ExtensionPopup> create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id, WebView::ExtensionButton) override;
     virtual OwnPtr<WebView::ExtensionSidebar> create_extension_sidebar(WebView::ViewImplementation& tab, u64 window_id, String extension_id) override;
     virtual bool supports_picture_in_picture() const override { return true; }
     virtual OwnPtr<WebView::PictureInPictureWindow> create_picture_in_picture_window(WebView::WebContentPage& requesting_page, WebView::CanonicalTraversable&, Gfx::IntSize video_size) override;
@@ -354,7 +354,7 @@ private:
     // What extensions store for a closed or unloaded tab, by the ID of the view that the tab had.
     HashMap<LbTabId, u64> m_kept_extension_values;
     String m_closed_tabs_json { "[]"_string };
-    HashMap<u64, Function<void(Optional<String> error, u64 view_id)>> m_reopen_callbacks;
+    HashMap<u64, Function<void(Optional<String> error, u64 view_id, Optional<u64> window_key)>> m_reopen_callbacks;
     u64 m_next_reopen_request_id { 1 };
     // The tab that each new tab starts as a copy of, until the new tab opens.
     HashMap<LbTabId, LbTabId> m_tabs_to_copy;

@@ -329,7 +329,11 @@ void View::install_pointer_hooks()
         callbacks.pointer_lock_changed(callbacks.context, m_tab_id, locked, lb_string(host));
     };
 
-    on_refresh_extension_menu = [this](u64 menu_id, WebView::ExtensionMenu const& menu) { send_extension_menu(menu_id, menu); };
+    on_refresh_extension_menu = [this](u64 menu_id, WebView::ExtensionMenu const& menu) {
+        // The shell shows no icons in these menus, and an update would close an open submenu.
+        if (!menu.icons_only)
+            send_extension_menu(menu_id, menu);
+    };
 
     // Without the hook, Ladybird finds no text to look up, and leaves the lookup out of the context menu.
 #ifdef AK_OS_MACOS

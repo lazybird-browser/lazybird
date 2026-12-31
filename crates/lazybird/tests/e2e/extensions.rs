@@ -107,6 +107,41 @@ fn a_dialog_of_an_extensions_popup_names_the_extension() {
     );
 }
 
+const PAGE_ACTION_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Page Action Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "page-action-test@lazybird.org" } },
+  "page_action": {
+    "default_title": "Page Action Test",
+    "default_popup": "popup.html",
+    "show_matches": ["<all_urls>"]
+  }
+}"#,
+    ),
+    ALERT_EXTENSION[1],
+    ALERT_EXTENSION[2],
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_with_only_a_page_action_has_a_button() {
+    let extension = extension_directory(PAGE_ACTION_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    browser.wait_for("the extension's button", |state| {
+        state["extensions"][0]["title"] == "Page Action Test"
+    });
+    browser
+        .request(json!({ "op": "extension_button", "extension": "page-action-test@lazybird.org" }));
+    browser.wait_for("the popup's alert", |state| {
+        state["popup_dialog"].is_object()
+    });
+}
+
 /// The badge says how many windows the extension sees, and then how many tabs each has.
 const WINDOWS_EXTENSION: &[(&str, &str)] = &[
     (

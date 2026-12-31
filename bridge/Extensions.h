@@ -24,7 +24,7 @@ class ExtensionPopupInShell final : public WebView::ExtensionPopup {
 public:
     AK_ALLOC_WITH_KMALLOC;
 
-    ExtensionPopupInShell(Engine&, NonnullOwnPtr<View>, u64 owner_view_id, LbTabId owner_tab, LbWindowId, String extension_id);
+    ExtensionPopupInShell(Engine&, NonnullOwnPtr<View>, u64 owner_view_id, LbTabId owner_tab, LbWindowId, String extension_id, WebView::ExtensionButton);
     virtual ~ExtensionPopupInShell() override;
 
     virtual WebView::ViewImplementation& view() override;

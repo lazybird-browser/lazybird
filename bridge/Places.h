@@ -46,7 +46,8 @@ public:
     void record_visit(URL::URL const&, Optional<String> const& title, WebView::HistoryVisitTransition);
     void record_title(URL::URL const&, String const& title);
     PageFavicon record_favicon(URL::URL const& page_url, Gfx::Bitmap const&, Optional<URL::URL const&> icon_url, ReadonlySpan<URL::URL> redirect_sources);
-    void clear_history_since(UnixDateTime);
+    // Returns whether the history is cleared.
+    bool clear_history_since(UnixDateTime);
 
     // For the sync with other machines. The times are in milliseconds since 1970, both ends included.
     void send_history_pages(u64 request_id, i64 visited_since, i64 visited_until);
@@ -69,7 +70,7 @@ private:
     virtual Function<void()> fetch_remote_suggestions(WebView::SearchEngine const&, String const& query, WebView::IsPrivate, Function<void(RemoteResponse)> on_response) override;
 
     void send_site_details(StringView address, URL::URL const&, Optional<String> const& title, Optional<ByteBuffer> const& favicon_png);
-    void search_history_for_extension(WebView::ExtensionHistorySearch const&, Function<void(IPC::ReplyOr<Vector<WebView::ExtensionHistoryPage>>)>);
+    void search_history_for_extension(WebView::ExtensionHistorySearch const&, Function<void(IPC::ReplyOr<Optional<Vector<WebView::ExtensionHistoryPage>>>)>);
     // Returns whether the history has the visit now.
     bool record_visit_at(WebView::ExtensionHistoryVisit const&);
     // Returns whether the history has no such page now.

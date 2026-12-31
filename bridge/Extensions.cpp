@@ -21,8 +21,8 @@
 
 namespace Lazybird {
 
-ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, LbTabId owner_tab, LbWindowId window, String extension_id)
-    : ExtensionPopup(owner_view_id, move(extension_id))
+ExtensionPopupInShell::ExtensionPopupInShell(Engine& engine, NonnullOwnPtr<View> view, u64 owner_view_id, LbTabId owner_tab, LbWindowId window, String extension_id, WebView::ExtensionButton button)
+    : ExtensionPopup(owner_view_id, move(extension_id), button)
     , m_engine(engine)
     , m_view(move(view))
     , m_owner_tab(owner_tab)
@@ -182,10 +182,11 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
         if (!extension->is_loaded() || !extension->may_run_in(is_private))
             continue;
         has_extensions = true;
-        if (!extension->has_browser_action())
+        if (!extension->has_browser_action() && !extension->has_page_action())
             continue;
+        auto kind = extension->primary_button();
         load_serials.append(extension->load_serial());
-        auto state = extension->action_state(tab_view_id);
+        auto state = extension->action_state(tab_view_id, kind);
         if (!state.has_value())
             continue;
 
@@ -215,7 +216,7 @@ void Engine::send_extension_actions_of(LbWindowId window_id)
                 button.icon[index + 2] = state->icon_rgba[index + 0];
                 button.icon[index + 3] = state->icon_rgba[index + 3];
             }
-        } else if (auto icon = m_toolbar_icons->icon_of(*extension); icon.has_value() && icon->is_valid() && icon->bitmap()) {
+        } else if (auto icon = m_toolbar_icons->icon_of(*extension, interface_color_scheme(), kind); icon.has_value() && icon->is_valid() && icon->bitmap()) {
             auto const& bitmap = *icon->bitmap();
             button.icon_width = bitmap.width();
             button.icon_height = bitmap.height();
@@ -299,7 +300,7 @@ void Engine::set_extension_pinned(StringView extension_id, bool pinned)
     send_extension_actions();
 }
 
-OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id)
+OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImplementation& owner_view, String extension_id, WebView::ExtensionButton button)
 {
     Optional<LbTabId> owner_tab;
     for (auto& [tab_id, view] : m_tabs) {
@@ -307,7 +308,7 @@ OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImpl
             owner_tab = tab_id;
     }
     if (!owner_tab.has_value())
-        return WebView::Application::create_extension_popup(owner_view, move(extension_id));
+        return WebView::Application::create_extension_popup(owner_view, move(extension_id), button);
 
     auto view = View::create_extension_popup(*this, lb_allocate_tab_id(), owner_view);
     if (view.is_error()) {
@@ -315,7 +316,7 @@ OwnPtr<WebView::ExtensionPopup> Engine::create_extension_popup(WebView::ViewImpl
         return {};
     }
     auto window = window_of(*owner_tab).value_or(m_focused_window);
-    return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, window, move(extension_id));
+    return make<ExtensionPopupInShell>(*this, view.release_value(), owner_view.view_id(), *owner_tab, window, move(extension_id), button);
 }
 
 void Engine::show_extension_popup_view(ExtensionPopupInShell& popup, LbWindowId window_id)
