@@ -24,7 +24,6 @@ jobs:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: "%compiler% -v"
-      CCACHE_LOGFILE: ${{ github.workspace }}/ccache.log
       SCCACHE_DIR: ${{ github.workspace }}/.sccache
       SCCACHE_CACHE_SIZE: 2G
       SCCACHE_IDLE_TIMEOUT: "0"
@@ -47,7 +46,10 @@ jobs:
       - name: Install LLVM, Rust and the compiler caches
         run: |
           llvm_version=$(sed -n 's/^ *LLVM_VERSION=//p' .github/actions/setup/action.yml)
-          choco install -y ccache sccache --no-progress
+          choco install -y sccache --no-progress
+          # Later versions cache nothing that has a `/clang:` option, which all of Ladybird's compiles have:
+          # https://github.com/ccache/ccache/issues/1775
+          choco install -y ccache --version=4.14.0 --no-progress
           choco upgrade -y llvm --no-progress --allow-downgrade --version="${llvm_version:?}"
           echo "C:/Program Files/LLVM/bin" >> "$GITHUB_PATH"
           "/c/Program Files/LLVM/bin/clang-cl" --version | grep -F "clang version $llvm_version"
@@ -114,8 +116,6 @@ jobs:
         run: |
           df -h
           ccache -sv
-          # ccache caches nothing here yet, and the summary doesn't name the option it can't handle.
-          grep -m 5 -i -B 2 "unsupported\|not supported" "$CCACHE_LOGFILE" || true
           sccache --show-stats
           sccache --stop-server || true
 
@@ -136,7 +136,7 @@ jobs:
       - name: Install Lazybird's Rust
         run: |
           rust_version=$(sed -n 's/^rust = { version = "\([^"]*\)".*/\1/p' "$GITHUB_WORKSPACE/mise.toml")
-          rustup toolchain install "${rust_version:?}" --profile minimal --component clippy
+          rustup toolchain install "${rust_version:?}" --profile minimal --component clippy --component rustfmt
           {
             echo "RUSTUP_TOOLCHAIN=$rust_version"
             # The step above built the bridge.
@@ -181,6 +181,15 @@ jobs:
             $image = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
             [System.Drawing.Graphics]::FromImage($image).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
             $image.Save("$out\screen.png")
+            # The window fills the screen above the taskbar. Its page area starts at 240, 44, and the page has dark text on
+            # a light background.
+            $dark = 0
+            for ($y = 60; $y -lt 700; $y += 2) {
+              for ($x = 260; $x -lt 1000; $x += 2) {
+                if ($image.GetPixel($x, $y).GetBrightness() -lt 0.4) { $dark++ }
+              }
+            }
+            "The page area has $dark dark pixels."
             $running = -not $browser.HasExited
             if ($running) { taskkill /T /F /PID $browser.Id | Out-Null } else { "It ended with code $($browser.ExitCode)." }
           } finally {
@@ -188,6 +197,7 @@ jobs:
           }
           Get-Content -Tail 80 "$out\error.log"
           if (-not $running) { exit 1 }
+          if ($dark -lt 50) { "The page does not show."; exit 1 }
 
       - name: Upload what the browser showed
         if: ${{ !cancelled() && steps.smoke.outcome != 'skipped' }}
