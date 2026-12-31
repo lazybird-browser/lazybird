@@ -175,6 +175,15 @@ fn closing_a_select_answers_with_no_pick(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_page_has_the_keyboard_again_after_it_closes_its_select(cx: &mut TestAppContext) {
+    let (mut test, tab) = BrowserTest::with_page(cx);
+    test.send(EngineEvent::SelectDropdown(tab, birds(5)));
+    assert!(!test.update(|browser, window, _| browser.page_focus.is_focused(window)));
+    test.send(EngineEvent::SelectDropdownClosed(tab));
+    assert!(test.update(|browser, window, _| browser.page_focus.is_focused(window)));
+}
+
+#[gpui::test]
 fn a_select_of_a_hidden_tab_does_not_open(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://a.example", "https://b.example"]);
     let [hidden, active] = test.tabs()[..] else {

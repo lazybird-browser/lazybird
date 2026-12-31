@@ -523,6 +523,17 @@ impl Browser {
                     engine.set_tab_focused(tab, false);
                 }
             }),
+            // What had the keyboard is gone, such as a menu that the page closed. Without a focus, no shortcut works.
+            cx.on_focus_lost(window, |this, window, cx| {
+                // The site settings panel takes the focus before it shows, and must keep it.
+                if window.focused(cx).is_some() {
+                    return;
+                }
+                match this.tab_view_focus(cx) {
+                    Some(focus) => window.focus(&focus, cx),
+                    None => this.focus_page(window, cx),
+                }
+            }),
             cx.observe_window_appearance(window, |this, window, cx| {
                 this.appearance_changed(window, cx);
             }),
