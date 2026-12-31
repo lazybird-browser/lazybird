@@ -227,8 +227,10 @@ impl Automation {
             return;
         };
         automation.events.record(event);
-        // A test clicks the notifications that pages show. They stay off the desktop.
-        if let (EngineEvent::Ready(Ok(())), Some(engine)) = (event, Hub::global(cx).engine()) {
+        // A test clicks the notifications that pages show. They stay off the desktop, unless the test is of the system's.
+        if std::env::var_os("LAZYBIRD_SYSTEM_NOTIFICATIONS").is_none()
+            && let (EngineEvent::Ready(Ok(())), Some(engine)) = (event, Hub::global(cx).engine())
+        {
             engine.record_notifications();
         }
     }

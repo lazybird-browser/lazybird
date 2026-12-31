@@ -248,18 +248,32 @@ impl Browser {
 
     /// Returns when every tab has loaded its page.
     pub fn start_with(urls: &[String], frames: Frames) -> Self {
-        Self::start_with_ladybird_arguments(urls, frames, &[], None, Welcome::Skip)
+        Self::start_with_ladybird_arguments(urls, frames, &[], None, Welcome::Skip, &[])
     }
 
     /// The browser uses the profile in the directory, which outlives it. So another browser can start with what this
     /// one left in the profile.
     pub fn start_in_profile(urls: &[String], profile: &Path) -> Self {
-        Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile), Welcome::Skip)
+        Self::start_with_ladybird_arguments(
+            urls,
+            Frames::Copied,
+            &[],
+            Some(profile),
+            Welcome::Skip,
+            &[],
+        )
     }
 
     /// The browser starts as for someone who has never used it, with the welcome screen.
     pub fn start_as_new_user(urls: &[String], profile: &Path) -> Self {
-        Self::start_with_ladybird_arguments(urls, Frames::Copied, &[], Some(profile), Welcome::Show)
+        Self::start_with_ladybird_arguments(
+            urls,
+            Frames::Copied,
+            &[],
+            Some(profile),
+            Welcome::Show,
+            &[],
+        )
     }
 
     /// The DevTools server runs from the start, on a free port, which `state` reports as `devtools_port`.
@@ -270,6 +284,20 @@ impl Browser {
             &["--devtools=0"],
             None,
             Welcome::Skip,
+            &[],
+        )
+    }
+
+    /// The notifications of pages go to the system, instead of to a list that the test clicks them in.
+    #[cfg(windows)]
+    pub fn start_with_system_notifications(urls: &[String]) -> Self {
+        Self::start_with_ladybird_arguments(
+            urls,
+            Frames::Copied,
+            &[],
+            None,
+            Welcome::Skip,
+            &[("LAZYBIRD_SYSTEM_NOTIFICATIONS", "1")],
         )
     }
 
@@ -291,6 +319,7 @@ impl Browser {
             &["--load-extension", extension],
             None,
             Welcome::Skip,
+            &[],
         )
     }
 
@@ -300,6 +329,7 @@ impl Browser {
         ladybird_arguments: &[&str],
         profile: Option<&Path>,
         welcome: Welcome,
+        environment: &[(&str, &str)],
     ) -> Self {
         let directory = tempfile::tempdir().expect("a directory for the test");
         let profile = profile.map_or_else(|| directory.path().join("profile"), Path::to_path_buf);
@@ -338,6 +368,7 @@ impl Browser {
             .env("LAZYBIRD_COPY_FRAMES", copy_frames)
             .env("LAZYBIRD_LADYBIRD_ARGS", ladybird_arguments.join(" "))
             .env("RUST_LOG", "info,lazybird=debug")
+            .envs(environment.iter().copied())
             .stdout(Stdio::null())
             .stderr(std::fs::File::create(&log).expect("the log"))
             .spawn()

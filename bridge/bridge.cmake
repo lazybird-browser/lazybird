@@ -46,7 +46,7 @@ elseif (WIN32)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
-        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsNone.cpp"
+        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SpellCheckingNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsDefault.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeWindows.cpp"
@@ -93,7 +93,7 @@ target_link_libraries(lazybird_bridge PRIVATE
 if (APPLE)
     target_link_libraries(lazybird_bridge PRIVATE "-framework AppKit" "-framework CoreText")
 elseif (WIN32)
-    target_link_libraries(lazybird_bridge PRIVATE shlwapi)
+    target_link_libraries(lazybird_bridge PRIVATE advapi32 runtimeobject shlwapi)
 else()
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(LAZYBIRD_GIO REQUIRED IMPORTED_TARGET gio-2.0 gio-unix-2.0)

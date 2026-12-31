@@ -19,6 +19,8 @@
 #include <LibWebCommon/HTML/ColorPickerUpdateState.h>
 #include <LibWebCommon/HTML/SelectedFile.h>
 #include <LibWebView/BuildInformation.h>
+#include <LibWebView/NoOpNotificationBackend.h>
+#include <LibWebView/NotificationManager.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/Utilities.h>
 #include <LibWebView/WebUI/ApplicationWebUI.h>
@@ -37,6 +39,7 @@
 #include <string.h>
 #if defined(AK_OS_WINDOWS)
 #    include <AK/Windows.h>
+#    include <objbase.h>
 #else
 #    include <sys/resource.h>
 #endif
@@ -184,6 +187,13 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
     // Ladybird does this in its own main(), which Lazybird does not run. Without it, the engine has no sockets.
     windows_init();
     ScopeGuard shut_windows_down = [] { windows_shutdown(); };
+
+    // The notifications and the default browser use COM on this thread, whose event loop handles no window messages.
+    auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ScopeGuard uninitialize_com = [&] {
+        if (SUCCEEDED(com))
+            CoUninitialize();
+    };
 #else
     // A write to the socket of a helper process that exited fails with SIGPIPE. That signal must not stop this process.
     signal(SIGPIPE, SIG_IGN);
@@ -257,6 +267,10 @@ int lb_engine_run(LbConfig const* config, LbCallbacks const* callbacks)
     }
 
     engine->close_all_tabs();
+#if defined(AK_OS_WINDOWS)
+    // Ladybird never destroys the backend itself, which takes down its notifications.
+    WebView::NotificationManager::the().set_backend(make<WebView::NoOpNotificationBackend>());
+#endif
     engine = nullptr;
 
     if (result.is_error()) {

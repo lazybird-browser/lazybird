@@ -121,6 +121,7 @@ release uses none of them, so that nothing an earlier build left behind can end 
 | `LAZYBIRD_SKIP_BRIDGE_BUILD`  | Leaves the bridge as it is, instead of rebuilding it             |
 | `LAZYBIRD_CONTAINER_ENGINE`   | `podman` or `docker`, for `mise run test:linux`                  |
 | `LAZYBIRD_AUTOMATION_SOCKET`  | Opens the automation channel on this Unix socket (see testing); not in release builds |
+| `LAZYBIRD_SYSTEM_NOTIFICATIONS=1` | With the automation channel, shows notifications on the desktop instead of keeping them for a test |
 | `LAZYBIRD_RESTORE_SESSION=1`  | Reopens the last session, as after an update, whatever the settings say |
 | `RUST_LOG=lazybird=debug`     | Logs every event the engine reports, of private windows only the names |
 | `LAZYBIRD_COMMIT`             | The commit in Copy System Info, which the bundle scripts set     |

@@ -8,7 +8,8 @@ const NOTIFY: &str = r#"<!doctype html><title>notify</title>
   const n = new Notification('Hello');
   n.onshow = () => document.title = 'shown';
   n.onerror = () => document.title = 'error';
-  n.onclick = () => document.title = 'clicked';">Notify</button>"#;
+  n.onclick = () => document.title = 'clicked';
+  window.notification = n;">Notify</button>"#;
 
 const PAGE: &str = "<!doctype html><title>page</title><p>Hello</p>";
 
@@ -58,4 +59,16 @@ fn a_click_on_a_notification_whose_page_is_gone_opens_its_site() {
         let active = tabs.and_then(|tabs| tabs.iter().find(|tab| tab["id"] == state["active_tab"]));
         tabs.map(Vec::len) == Some(2) && active.is_some_and(|tab| tab["url"] == site)
     });
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_notification_shows_in_windows_until_its_page_closes_it() {
+    let pages = Pages::serve(&[("/notify.html", NOTIFY)]);
+    let mut browser = Browser::start_with_system_notifications(&[pages.url("/notify.html")]);
+    notify(&mut browser);
+    browser
+        .eval("notification.onclose = () => document.title = 'closed'; notification.close(); 'ok'");
+    browser.wait_for_eval("document.title", json!("closed"));
 }
