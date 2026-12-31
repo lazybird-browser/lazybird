@@ -30,6 +30,25 @@ use crate::engine::{
     AccessibilityAction, AccessibilityNode, AccessibilityTreeUpdate, Engine, TabId, Tristate,
 };
 
+/// Whether something reads the pages, when a program has turned on the window's accessibility. More than screen readers
+/// do that, such as window managers and the touch keyboard of Windows. GPUI takes every node again on each draw, so a
+/// long page then blocks the main thread, and scrolling with it, for people who use none.
+/// https://github.com/zed-industries/gpui/pull/1013
+#[cfg(target_os = "macos")]
+pub fn pages_are_read() -> bool {
+    use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
+
+    unsafe {
+        let workspace: Retained<AnyObject> = msg_send![class!(NSWorkspace), sharedWorkspace];
+        msg_send![&*workspace, isVoiceOverEnabled] || msg_send![&*workspace, isSwitchControlEnabled]
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn pages_are_read() -> bool {
+    !cfg!(target_os = "windows")
+}
+
 /// The accessibility tree of a tab's page, once the browser asked for it.
 #[derive(Default)]
 pub struct PageAccessibility {

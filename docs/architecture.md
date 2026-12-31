@@ -92,7 +92,7 @@ the same Ladybird classes:
 - **Screen readers**: `bridge/ViewAccessibility.cpp` keeps each tab's accessibility tree with Ladybird's
   `AccessibilityTreeManager`, and sends it and its changes to the shell. `page_accessibility.rs` puts the active tab's
   tree into GPUI's AccessKit tree, inside the window's own. The browser asks for a tree only while an assistive
-  technology reads the window.
+  technology reads the window: on macOS, VoiceOver or Switch Control.
 
 Lazybird adds some features Ladybird doesn't have:
 
@@ -163,5 +163,5 @@ Private windows leave nothing in the profile.
   rotor and its commands that jump to the next heading or link don't work in pages, since AccessKit's macOS adapter
   doesn't answer `AXUIElementsForSearchPredicate`.
 - GPUI builds the whole AccessKit tree again each frame, so a very large page (50,000 nodes) costs about 25 ms a frame
-  while a screen reader runs. On Windows, more programs than screen readers ask for the tree, so pages aren't in it there
-  until GPUI takes only the changes. The pages of a split, an extension's popup and its sidebar aren't in the tree yet.
+  while a screen reader runs. More programs than screen readers ask for the tree, so until GPUI takes only the changes,
+  pages are never in it on Windows, and on macOS only for VoiceOver and Switch Control, not for Voice Control. The pages of a split, an extension's popup and its sidebar aren't in the tree yet.

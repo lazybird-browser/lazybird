@@ -74,7 +74,7 @@ use crate::{
     },
     hub::Hub,
     page::{PageFrame, PageState, modifier_bits},
-    page_accessibility::PageAccessibility,
+    page_accessibility::{PageAccessibility, pages_are_read},
     page_view::PageView,
     tab_groups::{GroupId, TabGroup},
     theme::{Theme, ThemeRegistry},
@@ -371,6 +371,8 @@ pub struct Browser {
     page_focus: FocusHandle,
     /// The automation channel reads the pages' accessibility trees, as an assistive technology does.
     automation_reads_accessibility: bool,
+    /// [`pages_are_read`], except in tests.
+    pages_are_read: fn() -> bool,
     /// A context menu or the options of a `<select>` element.
     page_popup: Option<page_popups::PagePopup>,
     history_request: Option<history_menu::HistoryRequest>,
@@ -623,6 +625,7 @@ impl Browser {
             remote_layer: None,
             page_focus,
             automation_reads_accessibility: false,
+            pages_are_read,
             page_popup: None,
             history_request: None,
             site_settings: None,

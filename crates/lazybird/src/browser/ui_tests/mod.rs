@@ -226,6 +226,20 @@ impl BrowserTest {
 
     /// A screen reader starts to read the window.
     pub fn start_screen_reader(&mut self) {
+        if !cfg!(target_os = "windows") {
+            self.update(|browser, _, _| browser.pages_are_read = || true);
+        }
+        self.activate_accessibility();
+    }
+
+    /// A program that isn't a screen reader, such as a window manager, turns on the window's accessibility.
+    #[cfg(not(target_os = "windows"))]
+    pub fn start_window_manager(&mut self) {
+        self.update(|browser, _, _| browser.pages_are_read = || false);
+        self.activate_accessibility();
+    }
+
+    fn activate_accessibility(&mut self) {
         self.cx.simulate_accessibility_activation();
         self.cx.run_until_parked_with_frame();
     }

@@ -75,6 +75,23 @@ fn reading(cx: &mut TestAppContext) -> (BrowserTest, TabId) {
 }
 
 #[gpui::test]
+fn a_window_manager_gets_the_location_bar_without_the_page(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.start_window_manager();
+
+    let tree = test.accessibility_tree();
+    let has = |role| tree.nodes.iter().any(|(_, node)| node.role() == role);
+    assert!(has(Role::TextInput));
+    assert!(!has(Role::Document));
+    assert!(
+        !test
+            .commands()
+            .iter()
+            .any(|command| matches!(command, Command::RequestAccessibilityTree(_)))
+    );
+}
+
+#[gpui::test]
 fn the_browser_asks_for_the_tree_only_for_a_screen_reader(cx: &mut TestAppContext) {
     let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
     let tabs = test.tabs();
