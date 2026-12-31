@@ -28,6 +28,9 @@
 #include <LibWebView/SearchEngine.h>
 #include <LibWebView/URL.h>
 #include <LibWebView/WebContentPage.h>
+#if defined(AK_OS_WINDOWS)
+#    include <UI/Qt/DefaultBrowserWindows.h>
+#endif
 #include <UI/Qt/DownloadPresentation.h>
 #include <UI/Qt/ExternalURLHandler.h>
 
@@ -270,6 +273,15 @@ NonnullOwnPtr<WebView::NotificationBackend> Engine::create_notification_backend(
     return Lazybird::create_notification_backend();
 }
 
+#if defined(AK_OS_WINDOWS)
+NonnullOwnPtr<WebView::DefaultBrowser> Engine::create_default_browser()
+{
+    auto default_browser = make<Ladybird::DefaultBrowserWindows>();
+    default_browser->refresh();
+    return default_browser;
+}
+#endif
+
 void Engine::system_preferences_changed(SystemPreferences preferences)
 {
     auto old = exchange(m_system_preferences, preferences);
@@ -506,6 +518,14 @@ void Engine::report_window(LbWindowId window_id, ShellWindowReport const& shell_
     }
     if (!WebView::ExtensionTabs::window_did_report(report))
         dbgln("Lazybird: Ladybird did not take the report of window {}", window_id);
+
+#if defined(AK_OS_WINDOWS)
+    // The user chooses the default browser in the Settings app, and then comes back to a window.
+    if (auto window = m_windows.get(window_id); window.has_value()) {
+        if (!exchange(window->is_focused, shell_report.is_focused) && shell_report.is_focused)
+            default_browser().refresh();
+    }
+#endif
 
     if (m_startup_windows_reported)
         return;

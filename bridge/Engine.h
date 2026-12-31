@@ -288,6 +288,9 @@ private:
     virtual bool supports_picture_in_picture() const override { return true; }
     virtual OwnPtr<WebView::PictureInPictureWindow> create_picture_in_picture_window(WebView::WebContentPage& requesting_page, WebView::CanonicalTraversable&, Gfx::IntSize video_size) override;
     virtual NonnullOwnPtr<WebView::NotificationBackend> create_notification_backend() override;
+#if defined(AK_OS_WINDOWS)
+    virtual NonnullOwnPtr<WebView::DefaultBrowser> create_default_browser() override;
+#endif
     virtual void focus_page_from_notification(WebView::WebContentPage&) override;
     virtual void open_url_in_new_tab_from_notification(URL::URL const&, Web::PageId originating_page, WebView::CanonicalTraversable*, WebView::IsPrivate) override;
 
@@ -326,6 +329,7 @@ private:
         // The size of HeadlessWebView's screen, until the shell tells the window's own.
         Gfx::IntSize screen_size { 1920, 1080 };
         bool is_reported { false };
+        bool is_focused { false };
     };
     static void apply_window_display(View&, WindowState const&);
 

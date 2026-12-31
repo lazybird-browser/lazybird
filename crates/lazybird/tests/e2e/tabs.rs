@@ -273,6 +273,33 @@ fn a_link_from_another_app_opens_a_window_when_only_a_private_one_is_left() {
 
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
+fn a_file_opens_by_its_path() {
+    let profile = tempfile::tempdir().expect("a directory for the profile");
+    let files = tempfile::tempdir().expect("a directory for the files");
+    let file = |name: &str, html: &str| {
+        let path = files.path().join(name);
+        std::fs::write(&path, html).expect("the file");
+        path.to_str().expect("the path as UTF-8").to_owned()
+    };
+    let mut browser = Browser::start_in_profile(&[file("first page.html", PAGE)], profile.path());
+    let state = browser.wait_for("the first file", |state| {
+        state["tabs"][0]["title"] == "page"
+    });
+    assert!(
+        state["tabs"][0]["url"]
+            .as_str()
+            .is_some_and(|url| url.starts_with("file:///") && url.ends_with("/first%20page.html")),
+        "{state}"
+    );
+
+    browser.open_from_another_process(&file("second.html", SECOND), profile.path());
+    browser.wait_for("the second file", |state| {
+        state["tabs"][1]["title"] == "second" && state["active_tab"] == state["tabs"][1]["id"]
+    });
+}
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
 fn a_private_window_from_another_launch_is_private() {
     let pages = Pages::serve(&[("/first.html", PAGE), ("/second.html", SECOND)]);
     let profile = tempfile::tempdir().expect("a directory for the profile");

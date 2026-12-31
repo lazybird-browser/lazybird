@@ -51,6 +51,11 @@ elseif (WIN32)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemColorsWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesWindows.cpp"
+        "${LADYBIRD_SOURCE_DIR}/UI/Qt/DefaultBrowserWindows.cpp"
+    )
+    # The names under which Windows lists the browser and the files that it opens.
+    set_source_files_properties("${LADYBIRD_SOURCE_DIR}/UI/Qt/DefaultBrowserWindows.cpp" PROPERTIES COMPILE_DEFINITIONS
+        "LADYBIRD_WINDOWS_APPLICATION_NAME=\"Lazybird\";LADYBIRD_WINDOWS_APPLICATION_DESCRIPTION=\"A web browser with the Ladybird engine\";LADYBIRD_WINDOWS_PROG_ID=\"LazybirdHTML\""
     )
 else()
     set(lazybird_bridge_platform_sources

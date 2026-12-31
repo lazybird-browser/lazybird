@@ -12,6 +12,8 @@ mod bookmarks;
 // The tests crash the pages with a signal.
 #[cfg(unix)]
 mod crash;
+#[cfg(windows)]
+mod default_browser;
 mod devtools;
 mod downloads;
 mod extensions;

@@ -74,8 +74,10 @@ fn main() {
     };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
-    // Each argument is a URL or a search.
-    let startup_urls: Vec<String> = std::env::args().skip(1).collect();
+    // Each argument is a URL, a file or a search. The system opens links with a "--" before the link.
+    let mut arguments = std::env::args().skip(1).peekable();
+    arguments.next_if(|argument| argument == "--");
+    let startup_urls: Vec<String> = arguments.collect();
 
     // macOS hands the app the URLs that it opens as the default browser, or with `open`, through its delegate: those
     // that the app launched to open come before the app runs.
