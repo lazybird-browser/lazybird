@@ -80,7 +80,10 @@ fn main() {
     let startup_urls: Vec<String> = arguments.collect();
 
     #[cfg(windows)]
-    allow_running_browser_to_come_to_front();
+    {
+        allow_running_browser_to_come_to_front();
+        tell_installer_that_browser_runs();
+    }
 
     // macOS hands the app the URLs that it opens as the default browser, or with `open`, through its delegate: those
     // that the app launched to open come before the app runs.
@@ -122,6 +125,7 @@ fn main() {
         cx.on_app_quit(|cx| {
             hub::Hub::quit(cx);
             engine::quit();
+            updates::Updates::install_on_quit(cx);
             async {}
         })
         .detach();
@@ -138,6 +142,28 @@ fn allow_running_browser_to_come_to_front() {
 
     // SAFETY: The function takes no pointers. It fails, without harm, when this process has no such permission itself.
     unsafe { AllowSetForegroundWindow(ASFW_ANY) };
+}
+
+/// `script/windows/installer.iss` asks the user to close the browser while this mutex exists. Windows removes it when the
+/// process ends.
+#[cfg(windows)]
+fn tell_installer_that_browser_runs() {
+    use windows_sys::{Win32::System::Threading::CreateMutexW, w};
+
+    // SAFETY: The name is a NUL-terminated string, and the attributes may be null.
+    let mutex = unsafe {
+        CreateMutexW(
+            std::ptr::null(),
+            0,
+            w!("com.lazybirdbrowser.Lazybird.Running"),
+        )
+    };
+    if mutex.is_null() {
+        log::warn!(
+            "Unable to make the installer's mutex: {}",
+            std::io::Error::last_os_error()
+        );
+    }
 }
 
 /// An app bundle's icon comes from its asset catalog, in the dark and tinted styles too, which the icon given at startup

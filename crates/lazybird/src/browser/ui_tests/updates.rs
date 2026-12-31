@@ -6,9 +6,9 @@ use super::BrowserTest;
 use crate::{
     engine::Command,
     updates::{
-        NIGHTLY_PAGE, UpdateState, Updates,
+        NIGHTLY_PAGE, SelfUpdate, UpdateState, Updates,
         test_support::FakeReleases,
-        tests::{PUBLIC_KEY, signed_release},
+        tests::{PUBLIC_KEY, signed_installer, signed_release},
     },
 };
 
@@ -135,7 +135,7 @@ fn an_appimage_updates_itself_and_offers_to_restart(cx: &mut TestAppContext) {
     test.update(|_, _, cx| {
         Updates::init_for_test(
             "appimage",
-            Some(appimage.clone()),
+            Some(SelfUpdate::AppImage(appimage.clone())),
             Some(PUBLIC_KEY.to_owned()),
             Arc::new(signed_release()),
             cx,
@@ -158,7 +158,7 @@ fn an_appimage_without_a_key_only_shows_the_release(cx: &mut TestAppContext) {
     test.update(|_, _, cx| {
         Updates::init_for_test(
             "appimage",
-            Some(appimage.clone()),
+            Some(SelfUpdate::AppImage(appimage.clone())),
             None,
             Arc::new(signed_release()),
             cx,
@@ -167,4 +167,47 @@ fn an_appimage_without_a_key_only_shows_the_release(cx: &mut TestAppContext) {
     check_from_the_app_menu(&mut test);
     assert!(matches!(state(&mut test), UpdateState::Available(_)));
     assert_eq!(std::fs::read(&appimage).unwrap(), b"old");
+}
+
+#[gpui::test]
+fn an_installed_copy_downloads_the_newer_installer_and_offers_to_restart(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().unwrap();
+    let downloads = directory.path().join("Updates");
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.update(|_, _, cx| {
+        Updates::init_for_test(
+            "installer",
+            Some(SelfUpdate::Installer(downloads.clone())),
+            Some(PUBLIC_KEY.to_owned()),
+            Arc::new(signed_installer()),
+            cx,
+        );
+    });
+    check_from_the_app_menu(&mut test);
+    assert!(
+        matches!(state(&mut test), UpdateState::Ready(release) if release.version == "2099.1.0")
+    );
+    assert!(test.shows("update-button"));
+    assert_eq!(std::fs::read_dir(&downloads).unwrap().count(), 1);
+}
+
+#[gpui::test]
+fn an_updated_copy_deletes_its_installer(cx: &mut TestAppContext) {
+    let directory = tempfile::tempdir().unwrap();
+    let downloads = directory.path().join("Updates");
+    std::fs::create_dir(&downloads).unwrap();
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    test.update(|_, _, cx| {
+        let source = Arc::new(FakeReleases::with_release(env!("CARGO_PKG_VERSION"), &[]));
+        Updates::init_for_test(
+            "installer",
+            Some(SelfUpdate::Installer(downloads.clone())),
+            Some(PUBLIC_KEY.to_owned()),
+            source,
+            cx,
+        );
+    });
+    check_from_the_app_menu(&mut test);
+    assert_eq!(state(&mut test), UpdateState::UpToDate);
+    assert!(!downloads.exists());
 }

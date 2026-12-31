@@ -102,7 +102,8 @@ Lazybird adds some features Ladybird doesn't have:
 - **Themes** come from Ladybird's color themes and Zed's theme extensions (`theme.rs`,
   `zed_themes.rs`, `browser/theme_browser.rs`).
 - **Updates** to the latest GitHub release (`updates.rs`): Sparkle on macOS (`sparkle.rs`), and on Linux a check of
-  GitHub's API, after which an AppImage replaces itself. `docs/building.md` has how releases feed them.
+  GitHub's API, after which an AppImage replaces itself. On Windows, the newer installer
+  (`script/windows/installer.iss`) replaces the browser once it quits. `docs/building.md` has how releases feed them.
 - **Welcome screen** (`browser/welcome.rs`): the first window of a new profile shows it until Ladybird's first run is
   complete. Its choices go to Ladybird's settings.
 - **Downloads of earlier runs**: Ladybird keeps only the downloads it can still resume.
@@ -138,7 +139,7 @@ Private windows leave nothing in the profile.
 - On Linux, the system colors are the defaults, swipes between pages don't exist, and hidden and
   image cursors show as the arrow.
 - Windows has the gaps of Linux, as pages are copies of their frames there too, but it
-  has the system's colors. It also has no media controls, spell checker, location, passkeys or updates yet. The browser draws the window's buttons itself (`window_controls.rs`).
+  has the system's colors. It also has no media controls, spell checker, location or passkeys yet. The browser draws the window's buttons itself (`window_controls.rs`).
 - The file picker is the system's, as GPUI opens it, and waits on GPUI for three things. It offers
   every file, whatever the page's `accept` or an extension's installation asks for
   ([GPUI discussion #939](https://github.com/zed-industries/gpui/discussions/939)). It stays open

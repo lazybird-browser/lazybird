@@ -23,6 +23,13 @@ pub fn profile_directory() -> Result<PathBuf> {
         .join("Profile"))
 }
 
+/// Where the installers of newer releases go. The uninstaller deletes it.
+pub fn updates_directory() -> Result<PathBuf> {
+    Ok(application_data_directory()?
+        .join("Lazybird")
+        .join("Updates"))
+}
+
 /// Only the user can open the directory. A directory that exists keeps its mode. On Windows, the user's own folder
 /// already keeps other users out.
 pub fn create_profile_directory(directory: &Path) -> io::Result<()> {
