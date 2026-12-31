@@ -248,26 +248,3 @@ jobs:
         run: |
           $env:PATH = "$env:GITHUB_WORKSPACE\third_party\ladybird\Build\release\bin;$env:PATH"
           cargo test -p lazybird --test e2e -- --ignored --test-threads=1
-
-  # Each run saves new caches. The old ones would push those of macOS and Linux out of the repository's limit. This is a job
-  # of its own because it may delete caches, and the build runs the code of many dependencies.
-  prune-caches:
-    needs: build
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Delete all but the newest of each cache
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          for prefix in ccache-windows- sccache-windows- vcpkg-windows-; do
-            gh cache list --key "$prefix" --ref refs/heads/main --sort created_at --order desc --limit 100 \
-              --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
-              while read -r id key; do
-                echo "Deleting $key"
-                gh cache delete "$id"
-              done
-          done

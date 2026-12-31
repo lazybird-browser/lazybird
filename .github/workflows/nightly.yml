@@ -67,9 +67,6 @@ jobs:
   windows:
     needs: check
     if: ${{ needs.check.outputs.changed == 'true' }}
-    permissions:
-      contents: read
-      actions: write
     uses: ./.github/workflows/build-windows.yml
     with:
       nightly: true

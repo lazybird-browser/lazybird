@@ -106,8 +106,9 @@ workflows warn.
 The nightly builds don't update. `--nightly` of the bundle scripts compiles the build time in, and the toolbar shows a
 notice once the build is 14 days old.
 
-The nightly builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it. A
-release uses none of them, so that nothing an earlier build left behind can end up in it, and takes hours.
+The nightly builds keep ccache, sccache and vcpkg caches, so they only rebuild all of Ladybird after an update of it.
+`prune-caches.yml` then deletes all but the newest of each. A release uses none of them, so that nothing an earlier build
+left behind can end up in it, and takes hours.
 
 ## Environment variables
 

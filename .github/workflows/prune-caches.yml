@@ -1,0 +1,39 @@
+name: Prune caches
+
+# Each build saves new caches. Those of the three platforms fit in the repository's limit of 10 GB once, but not with the
+# old ones next to them for long: GitHub then also deletes caches that the next build needs.
+#
+# This runs after the workflows that save caches, and not in them, because it may delete caches, and the builds run the
+# code of many dependencies.
+
+on:
+  workflow_run:
+    workflows: [Nightly, Build for Windows]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: prune-caches
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+    steps:
+      - name: Delete all but the newest of each cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for prefix in {ccache,sccache,vcpkg}-{macos,linux,windows}-; do
+            gh cache list --key "$prefix" --ref refs/heads/main --sort created_at --order desc --limit 100 \
+              --json id,key --jq '.[1:][] | "\(.id) \(.key)"' |
+              while read -r id key; do
+                echo "Deleting $key"
+                gh cache delete "$id"
+              done
+          done
