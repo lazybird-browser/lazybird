@@ -146,6 +146,7 @@ impl Browser {
             .h_full()
             .overflow_hidden()
             .bg(theme.sidebar)
+            .text_color(theme.text)
             .when(on_right, |this| this.border_l_1())
             .when(!on_right, |this| this.border_r_1())
             .border_color(theme.border)

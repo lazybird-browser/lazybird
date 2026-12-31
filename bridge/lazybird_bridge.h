@@ -1248,6 +1248,9 @@ typedef struct {
     // `window` is the open window that the tab closed in, or 0 when that window is gone. The shell does nothing when it is
     // another window, and answers with lb_closed_session_forgotten().
     void (*forget_closed_session)(void* context, uint64_t request_id, uint64_t closed_session, bool is_window, LbWindowId window);
+    // The colors that an extension gave the window, by their names in WebExtensions, each as [red, green, blue, alpha].
+    // The JSON object can also have a `color_scheme`, "light" or "dark". It is empty when the window has its own colors.
+    void (*extension_colors_changed)(void* context, LbWindowId window, LbString colors);
 } LbCallbacks;
 
 typedef struct {

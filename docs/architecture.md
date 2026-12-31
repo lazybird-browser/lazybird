@@ -100,7 +100,8 @@ Lazybird adds some features Ladybird doesn't have:
 - **Find with whole words and regular expressions** runs a script in the page
   (`browser/scripts/find_in_page.js`).
 - **Themes** come from Ladybird's color themes and Zed's theme extensions (`theme.rs`,
-  `zed_themes.rs`, `browser/theme_browser.rs`).
+  `zed_themes.rs`, `browser/theme_browser.rs`). An extension can color the bars of a window over its theme
+  (`extension_colors.rs`), but not in private windows or with high contrast.
 - **Updates** to the latest GitHub release (`updates.rs`): Sparkle on macOS (`sparkle.rs`), and on Linux a check of
   GitHub's API, after which an AppImage replaces itself. On Windows, the newer installer
   (`script/windows/installer.iss`) replaces the browser once it quits. `docs/building.md` has how releases feed them.

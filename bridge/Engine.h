@@ -243,6 +243,7 @@ public:
 private:
     Engine(ByteString ladybird_app_directory, Vector<String> browser_shortcuts, LbCallbacks callbacks);
     void system_preferences_changed(SystemPreferences);
+    void send_extension_colors(LbWindowId);
 
     // ^WebView::Application
     // The engine owns its profile, as Ladybird does. A second engine that starts with the same profile sends its URLs
@@ -371,6 +372,8 @@ private:
     RefPtr<Core::Timer> m_history_save_timer;
     RefPtr<Core::Timer> m_location_delivery_timer;
     SystemPreferences m_system_preferences;
+    // What the extensions gave each window, as JSON.
+    HashMap<LbWindowId, String> m_extension_colors;
     HashMap<LbWindowId, WindowState> m_windows;
     HashMap<LbTabId, LbWindowId> m_tab_windows;
     // The tabs that closed and whose views go away a moment later, with their windows.

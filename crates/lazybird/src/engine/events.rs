@@ -30,7 +30,9 @@ pub use settings::*;
 pub use windows::*;
 
 use super::{TabId, WindowId};
-use crate::{bookmarks::BookmarkNode, sync::history::VisitedPage};
+use crate::{
+    bookmarks::BookmarkNode, extension_colors::ExtensionColors, sync::history::VisitedPage,
+};
 
 #[derive(Debug)]
 pub enum EngineEvent {
@@ -170,6 +172,11 @@ pub enum EngineEvent {
     ExtensionSidebars {
         window: WindowId,
         sidebars: Vec<ExtensionSidebarChoice>,
+    },
+    /// The colors that an extension gives the window. They are empty when the window has its own.
+    ExtensionColors {
+        window: WindowId,
+        colors: ExtensionColors,
     },
     PictureInPicture(PictureInPictureChange),
     /// All the bookmarks: once at the start, and then after each change.

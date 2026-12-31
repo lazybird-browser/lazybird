@@ -312,6 +312,9 @@ impl Browser {
             EngineEvent::ExtensionSidebars { sidebars, .. } => {
                 self.extension_sidebars_changed(sidebars, cx)
             }
+            EngineEvent::ExtensionColors { colors, .. } => {
+                self.extension_colors_changed(colors, cx)
+            }
             EngineEvent::ExtensionActions {
                 actions,
                 has_extensions,

@@ -94,7 +94,7 @@ impl Browser {
                     tabs = tabs.child(self.render_strip_tab(tab, None, min_width, theme, cx));
                 }
                 Segment::Group(group, group_tabs) => {
-                    tabs = tabs.child(self.render_strip_group(group, group_tabs.len(), theme, cx));
+                    tabs = tabs.child(self.render_strip_group(group, group_tabs.len(), cx));
                     for tab in group_tabs
                         .iter()
                         .filter(|tab| !group.collapsed || self.active_tab == Some(tab.id))
@@ -145,6 +145,7 @@ impl Browser {
             .pl(px(TRAFFIC_LIGHTS_WIDTH))
             .when(window_controls.is_none(), |this| this.pr_2())
             .bg(theme.sidebar)
+            .text_color(theme.text)
             // The strip is the window's title bar. Without the strip, the toolbar is the title bar.
             .on_mouse_down(MouseButton::Left, crate::browser::move_window)
             .on_mouse_down(
@@ -182,7 +183,6 @@ impl Browser {
         &self,
         group: &TabGroup,
         tab_count: usize,
-        theme: Theme,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let id: GroupId = group.id;
@@ -232,7 +232,7 @@ impl Browser {
                 }),
             )
             .when(is_editing, |this| {
-                this.child(self.render_group_editor(group, theme, cx))
+                this.child(self.render_group_editor(group, self.theme, cx))
             })
             .into_any_element()
     }
@@ -247,6 +247,11 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
+        let theme = if is_active {
+            theme.on_selected()
+        } else {
+            theme
+        };
         let title = self.shown_tab_title(tab);
         let dragged = DraggedTab::new(id, title.clone(), tab.favicon.clone(), theme, MAX_TAB_WIDTH);
         let group_color = group.map(|group| group.color.hsla());
@@ -365,6 +370,11 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
+        let theme = if is_active {
+            theme.on_selected()
+        } else {
+            theme
+        };
         div()
             .id(("strip-pinned-tab", id))
             .debug_selector(move || format!("strip-pinned-tab-{id}"))

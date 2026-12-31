@@ -188,7 +188,7 @@ impl Browser {
         match event {
             ThemeBrowserEvent::Try(theme) => {
                 if let Some(picker) = &mut self.theme_picker {
-                    picker.previewed = *theme;
+                    picker.previewed = theme.as_deref().copied();
                 }
                 self.update_theme(window, cx);
             }

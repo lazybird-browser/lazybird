@@ -134,6 +134,7 @@ impl Browser {
             .when(window_controls.is_none(), |this| this.pr_2())
             .when(under_tab_strip, |this| this.pl_2())
             .bg(theme.chrome)
+            .text_color(theme.text)
             .border_b_1()
             .border_color(theme.border)
             // The toolbar takes the place of the title bar. So a drag on the toolbar moves the window.
@@ -244,7 +245,7 @@ impl Browser {
             .on_click(
                 cx.listener(|this, _, window, cx| this.show_downloads(&ShowDownloads, window, cx)),
             )
-            .children(self.render_downloads_panel(theme, cx))
+            .children(self.render_downloads_panel(self.theme, cx))
             .into_any_element()
     }
 }

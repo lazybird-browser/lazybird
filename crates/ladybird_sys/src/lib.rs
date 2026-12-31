@@ -720,6 +720,8 @@ pub struct LbCallbacks {
         is_window: bool,
         window: LbWindowId,
     ),
+    pub extension_colors_changed:
+        unsafe extern "C" fn(context: *mut c_void, window: LbWindowId, colors: LbString),
 }
 
 pub const LB_ACCESSIBILITY_DISABLED: u32 = 1 << 0;

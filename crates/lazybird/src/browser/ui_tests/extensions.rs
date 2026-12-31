@@ -7,7 +7,9 @@ use crate::engine::{
     ExtensionMenuItemKind, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, MediaKey,
     TabId, TabSettings, WindowId, WindowReport,
 };
+use crate::extension_colors::{BarThemes, ExtensionColors};
 use crate::page::modifier_bits;
+use crate::theme::Theme;
 
 fn extension(id: &str, name: &str, title: &str, pinned: bool) -> ExtensionAction {
     ExtensionAction {
@@ -506,4 +508,46 @@ fn a_media_key_goes_to_the_active_tab_wherever_the_keyboard_is(cx: &mut TestAppC
         assert_eq!(pressed(&mut test, name), [Command::MediaKey { tab, key }]);
     }
     assert_eq!(pressed(&mut test, "shift-xf86audioplay"), []);
+}
+
+impl BrowserTest {
+    fn send_colors(&mut self, json: &str) {
+        let window = self.read(|browser, _| browser.window_id);
+        self.send(EngineEvent::ExtensionColors {
+            window,
+            colors: ExtensionColors::parse(json).unwrap(),
+        });
+    }
+
+    fn themes(&mut self) -> (Theme, BarThemes) {
+        self.read(|browser, _| (browser.theme, browser.bars))
+    }
+}
+
+#[gpui::test]
+fn an_extension_colors_the_bars_and_leaves_the_menus_alone(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com"]);
+    let (own, bars) = test.themes();
+    assert_eq!(bars, own.into());
+
+    test.send_colors(r#"{"frame":[0,0,128,255],"toolbar":[128,0,0,255]}"#);
+    let (theme, bars) = test.themes();
+    assert_eq!(theme, own);
+    assert_eq!(bars.tabs.sidebar, gpui::rgb(0x000080).into());
+    assert_eq!(bars.toolbar.chrome, gpui::rgb(0x800000).into());
+
+    // The colors stay when the user changes the window's own theme.
+    test.update(|browser, window, cx| browser.update_theme(window, cx));
+    assert_eq!(test.themes().1, bars);
+
+    test.send_colors("{}");
+    assert_eq!(test.themes(), (own, own.into()));
+}
+
+#[gpui::test]
+fn an_extension_does_not_color_a_private_window(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new_with_privacy(cx, &["https://example.com"], Privacy::Private);
+    let before = test.themes();
+    test.send_colors(r#"{"frame":[255,255,255,255],"color_scheme":"light"}"#);
+    assert_eq!(test.themes(), before);
 }

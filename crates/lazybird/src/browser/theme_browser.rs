@@ -43,7 +43,7 @@ struct OpenedExtension {
 
 pub(super) enum ThemeBrowserEvent {
     /// The window shows the theme while the user tries it, and its own theme again for `None`.
-    Try(Option<Theme>),
+    Try(Option<Box<Theme>>),
     /// The theme becomes the one for the appearance that the window's chrome is in. It is installed by then.
     Keep(SharedString),
     /// The user goes back to the picker's list of themes.
@@ -195,7 +195,7 @@ impl ThemeBrowser {
 
     fn try_theme(&mut self, theme: &ThemeEntry, cx: &mut Context<Self>) {
         self.previewed = Some(theme.name.clone());
-        cx.emit(ThemeBrowserEvent::Try(theme.colors));
+        cx.emit(ThemeBrowserEvent::Try(theme.colors.map(Box::new)));
         cx.notify();
     }
 

@@ -20,6 +20,7 @@
 #include <LibWebView/ExtensionIdle.h>
 #include <LibWebView/ExtensionPlaces.h>
 #include <LibWebView/ExtensionRegistry.h>
+#include <LibWebView/ExtensionTheme.h>
 #include <LibWebView/NotificationManager.h>
 #include <LibWebView/Omnibox.h>
 #include <LibWebView/PageHost.h>
@@ -130,6 +131,7 @@ Engine::~Engine()
 {
     WebView::ExtensionTabs::set_ui_window_request_handler({});
     WebView::ExtensionTabs::set_ui_tab_successor_handler({});
+    WebView::ExtensionTheme::set_ui({});
     WebView::ExtensionIdle::set_ui({});
     WebView::ExtensionPlaces::set_ui({});
     // The application ends the windows only after the engine's own members are gone, which the windows use.
@@ -287,12 +289,24 @@ void Engine::system_preferences_changed(SystemPreferences preferences)
     auto old = exchange(m_system_preferences, preferences);
     if (old.prefers_reduced_motion != preferences.prefers_reduced_motion)
         platform_motion_preference_changed();
-    if (old.prefers_more_contrast != preferences.prefers_more_contrast)
+    if (old.prefers_more_contrast != preferences.prefers_more_contrast) {
         platform_contrast_preference_changed();
+        for (auto window : m_extension_colors.keys())
+            send_extension_colors(window);
+    }
     if (old.scrollbars_always_shown != preferences.scrollbars_always_shown)
         platform_scrollbar_visibility_changed();
     if (old.scrollbar_track_press_jumps != preferences.scrollbar_track_press_jumps)
         platform_scrollbar_track_press_behavior_changed();
+}
+
+// High contrast needs the colors that the user chose.
+void Engine::send_extension_colors(LbWindowId window)
+{
+    auto colors = m_extension_colors.get(window).copy();
+    if (!colors.has_value() || colors->is_empty() || m_system_preferences.prefers_more_contrast)
+        colors = "{}"_string;
+    m_callbacks.extension_colors_changed(m_callbacks.context, window, lb_string(*colors));
 }
 
 bool Engine::should_use_os_geolocation() const
@@ -437,6 +451,7 @@ void Engine::close_window(LbWindowId window)
     }
     auto was_private = window_is_private(window);
     m_windows.remove(window);
+    m_extension_colors.remove(window);
     if (m_focused_window == window)
         m_focused_window = m_windows.is_empty() ? 0 : m_windows.begin()->key;
 
@@ -1376,6 +1391,10 @@ void Engine::did_start()
     send_new_tab_page();
     send_welcome_settings();
     watch_system_preferences([this](SystemPreferences preferences) { system_preferences_changed(preferences); });
+    WebView::ExtensionTheme::set_ui([this](u64 window_key, String const& colors_json) {
+        m_extension_colors.set(window_key, colors_json);
+        send_extension_colors(window_key);
+    });
     WebView::ExtensionTabs::set_ui_window_request_handler([this](WebView::WindowRequest const& request, WebView::ExtensionTabs::WindowRequestCallback on_done) { window_requested(request, move(on_done)); });
     WebView::ExtensionTabs::set_ui_tab_successor_handler([this](u64 view_id, Optional<u64> successor_view_id) {
         auto tab = tab_of_view(view_id);

@@ -846,6 +846,10 @@ impl Browser {
                 "code": SyncClient::code(cx).map(ToString::to_string),
                 "has_synced": SyncClient::time_since_sync(cx).is_some(),
             },
+            "bar_colors": {
+                "toolbar": hex_color(self.bars.toolbar.chrome),
+                "tabs": hex_color(self.bars.tabs.sidebar),
+            },
             "welcome": self.shows_welcome(),
             "reader_view": format!("{:?}", self.active_reader_view()),
             "location_bar": self.automation_location_bar(cx),

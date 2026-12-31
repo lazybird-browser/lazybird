@@ -1086,7 +1086,8 @@ impl Hub {
             | EngineEvent::ExtensionPopupLayerChanged(window, _)
             | EngineEvent::ExtensionSidebarLayerChanged(window, _)
             | EngineEvent::ExtensionSidebarOpened { window, .. }
-            | EngineEvent::ExtensionSidebars { window, .. } => {
+            | EngineEvent::ExtensionSidebars { window, .. }
+            | EngineEvent::ExtensionColors { window, .. } => {
                 Self::send_to_window(window, event, cx)
             }
             EngineEvent::AppearanceSettings(settings) => {

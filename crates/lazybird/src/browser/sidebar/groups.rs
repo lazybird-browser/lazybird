@@ -290,7 +290,7 @@ impl Browser {
                     })),
             )
             .when(is_editing, |this| {
-                this.child(self.render_group_editor(group, theme, cx))
+                this.child(self.render_group_editor(group, self.theme, cx))
             });
 
         div()

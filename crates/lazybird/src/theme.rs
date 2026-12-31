@@ -25,6 +25,8 @@ pub struct Theme {
     pub hover: Hsla,
     /// The active tab.
     pub selected: Hsla,
+    /// The title of the active tab.
+    pub selected_text: Hsla,
     /// The location bar and the other fields.
     pub field: Hsla,
     pub accent: Hsla,
@@ -95,6 +97,7 @@ impl Theme {
                 muted_text: rgb(0xacacb4).into(),
                 hover: rgba(0xffffff14).into(),
                 selected: rgb(0x3a3a3e).into(),
+                selected_text: rgb(0xf2f2f5).into(),
                 field: rgb(0x1c1c1e).into(),
                 accent: system_accent,
                 selection: system_accent.opacity(0.4),
@@ -112,6 +115,7 @@ impl Theme {
                 muted_text: rgb(0x5d5d64).into(),
                 hover: rgba(0x0000000f).into(),
                 selected: rgb(0xffffff).into(),
+                selected_text: rgb(0x1d1d1f).into(),
                 field: rgb(0xffffff).into(),
                 accent: system_accent,
                 selection: system_accent.opacity(0.3),
@@ -137,7 +141,11 @@ impl Theme {
             ] {
                 *surface = tint(*surface, base, saturation);
             }
-            for ink in [&mut theme.text, &mut theme.muted_text] {
+            for ink in [
+                &mut theme.text,
+                &mut theme.selected_text,
+                &mut theme.muted_text,
+            ] {
                 *ink = tint(*ink, base, INK_TINT_SATURATION);
             }
             theme.accent = base;
@@ -163,12 +171,25 @@ impl Theme {
             muted_text: rgb(0xb3aac4).into(),
             hover: rgba(0xffffff12).into(),
             selected: rgb(0x3b2e55).into(),
+            selected_text: rgb(0xf3f0fa).into(),
             field: rgb(0x1c1430).into(),
             accent,
             selection: accent.opacity(0.4),
             surface: rgb(0x352950).into(),
             status: rgb(0x352950).into(),
             warning: rgb(0xf2a33a).into(),
+        }
+    }
+
+    /// The theme for what is on the active tab.
+    pub fn on_selected(self) -> Self {
+        if self.selected_text == self.text {
+            return self;
+        }
+        Self {
+            text: self.selected_text,
+            muted_text: self.selected_text.opacity(0.8),
+            ..self
         }
     }
 
@@ -390,6 +411,7 @@ fn colors_of_zed_theme(style: &HashMap<String, serde_json::Value>, is_dark: bool
             "tab.active_background",
         ])
         .unwrap_or(fallback.selected),
+        selected_text: color(&["text"]).unwrap_or(fallback.text),
         field: color(&["editor.background", "element.background"]).unwrap_or(fallback.field),
         accent,
         selection: player_color("selection")

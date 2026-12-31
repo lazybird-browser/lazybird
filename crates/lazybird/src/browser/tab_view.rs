@@ -340,7 +340,7 @@ impl Browser {
             .on_click(
                 cx.listener(|this, _, window, cx| this.toggle_tab_view(&ToggleTabView, window, cx)),
             )
-            .children(self.render_tab_view(theme, cx))
+            .children(self.render_tab_view(self.theme, cx))
     }
 
     fn render_tab_view(&self, theme: Theme, cx: &mut Context<Self>) -> Option<AnyElement> {

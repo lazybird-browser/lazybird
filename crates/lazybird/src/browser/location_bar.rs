@@ -63,6 +63,8 @@ pub struct LocationBar {
     reader_view: ReaderView,
     zoom: f64,
     theme: Theme,
+    /// The theme of the field itself, when an extension colors it.
+    field_theme: Option<Theme>,
     engine: Option<Engine>,
     privacy: Privacy,
     /// Decides what completes, which rows show and where Enter goes.
@@ -107,6 +109,7 @@ impl LocationBar {
             reader_view: ReaderView::default(),
             zoom: 1.,
             theme: Theme::default(),
+            field_theme: None,
             engine: None,
             privacy,
             omnibox: Omnibox::new(),
@@ -377,8 +380,9 @@ impl LocationBar {
         }
     }
 
-    pub fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
+    pub fn set_theme(&mut self, theme: Theme, field_theme: Option<Theme>, cx: &mut Context<Self>) {
         self.theme = theme;
+        self.field_theme = field_theme;
         cx.notify();
     }
 
@@ -441,7 +445,7 @@ impl LocationBar {
         if !self.address.is_insecure {
             return None;
         }
-        let theme = self.theme;
+        let theme = self.field_theme.unwrap_or(self.theme);
         Some(
             div()
                 .id("not-secure")
@@ -474,7 +478,7 @@ impl LocationBar {
         if hides_address(&self.url) {
             return None;
         }
-        let theme = self.theme;
+        let theme = self.field_theme.unwrap_or(self.theme);
         let bounds = self.site_settings_button.clone();
         Some(
             div()
@@ -528,7 +532,7 @@ impl LocationBar {
         &self,
         cx: &mut Context<Self>,
     ) -> Option<impl IntoElement + use<>> {
-        let theme = self.theme;
+        let theme = self.field_theme.unwrap_or(self.theme);
         let is_open = match self.reader_view {
             ReaderView::Unavailable => return None,
             ReaderView::Available | ReaderView::Opening => false,
@@ -578,7 +582,7 @@ impl LocationBar {
         if percent == "100%" {
             return None;
         }
-        let theme = self.theme;
+        let theme = self.field_theme.unwrap_or(self.theme);
         let label: SharedString =
             format!("Reset Zoom ({}0)", crate::platform_text::SECONDARY_KEY).into();
         Some(
@@ -613,7 +617,7 @@ impl LocationBar {
     }
 
     fn render_star(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let theme = self.theme;
+        let theme = self.field_theme.unwrap_or(self.theme);
         let BookmarkState {
             can_bookmark,
             is_bookmarked,
@@ -724,6 +728,11 @@ impl Render for LocationBar {
             .child(
                 Input::new(&self.input)
                     .h(px(30.))
+                    .when_some(self.field_theme, |this, theme| {
+                        this.bg(theme.field)
+                            .border_color(theme.border)
+                            .text_color(theme.text)
+                    })
                     // The browser shows its own menu. An empty one of gpui-component shows nothing.
                     .context_menu({
                         let location_bar = cx.entity().downgrade();

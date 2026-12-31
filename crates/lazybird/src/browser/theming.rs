@@ -5,6 +5,7 @@ use gpui::{SharedString, Window, prelude::*};
 use super::{Browser, Privacy, window_is_dark};
 use crate::{
     engine::{TabId, system_accent_color},
+    extension_colors::{BarThemes, ExtensionColors},
     hub::Hub,
     theme::{LADYBIRD_DARK, LADYBIRD_LIGHT, Theme, ThemeRegistry, appearance_is_dark},
 };
@@ -112,6 +113,38 @@ impl Browser {
         cx.defer(Hub::update_themes);
     }
 
+    /// An empty set of colors gives the bars back the window's theme.
+    pub(super) fn extension_colors_changed(
+        &mut self,
+        colors: ExtensionColors,
+        cx: &mut Context<Self>,
+    ) {
+        self.extension_colors = colors;
+        self.bars = self.bar_themes();
+        let (theme, field) = (self.theme, self.bars.address_field);
+        self.location_bar.update(cx, |location_bar, cx| {
+            location_bar.set_theme(theme, field, cx)
+        });
+        cx.notify();
+    }
+
+    /// Extensions don't color private windows, so that one always looks private.
+    fn bar_themes(&self) -> BarThemes {
+        let colors = &self.extension_colors;
+        if colors.is_empty() || self.privacy.is_private() {
+            return self.theme.into();
+        }
+        let theme = match colors.is_dark() {
+            Some(is_dark) if is_dark != self.theme.is_dark => Theme::ladybird(
+                is_dark,
+                Some(&self.appearance_settings.color_theme),
+                self.system_accent,
+            ),
+            _ => self.theme,
+        };
+        colors.bar_themes(theme)
+    }
+
     pub(super) fn set_theme(&mut self, theme: Theme, cx: &mut Context<Self>) {
         // A private window is always violet, as Ladybird's private windows are.
         let theme = match self.privacy {
@@ -119,10 +152,12 @@ impl Browser {
             Privacy::Private => theme.private(),
         };
         self.theme = theme;
+        self.bars = self.bar_themes();
         theme.apply_to_components(cx);
         self.sync_theme_picker_colors(theme, cx);
-        self.location_bar
-            .update(cx, |location_bar, cx| location_bar.set_theme(theme, cx));
+        self.location_bar.update(cx, |location_bar, cx| {
+            location_bar.set_theme(theme, self.bars.address_field, cx)
+        });
         self.recolor_reader_views();
         cx.notify();
     }

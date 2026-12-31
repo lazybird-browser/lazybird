@@ -1320,3 +1320,50 @@ fn an_extension_reopens_and_forgets_closed_windows_and_tabs() {
         "two 1 kept waiting two true forgotten"
     );
 }
+
+/// The first click on the button colors every window, and the second one takes the colors back.
+const THEME_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Theme Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "theme-test@lazybird.org" } },
+  "permissions": ["theme"],
+  "browser_action": { "default_title": "Theme Test" },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"let colored = false;
+browser.browserAction.onClicked.addListener(async () => {
+  colored = !colored;
+  if (colored) await browser.theme.update({ colors: { frame: "navy", toolbar: [128, 0, 0] } });
+  else await browser.theme.reset();
+});
+browser.browserAction.setBadgeText({ text: "ready" });"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_colors_the_windows_until_it_resets_them() {
+    let extension = extension_directory(THEME_EXTENSION);
+    let pages = Pages::serve(&[("/one.html", ONE)]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/one.html")], extension.path());
+    let own =
+        browser.wait_for("the extension", |state| badge(state) == "ready")["bar_colors"].clone();
+    let click = json!({ "op": "extension_button", "extension": "theme-test@lazybird.org" });
+    let colored = json!({ "toolbar": "#800000", "tabs": "#000080" });
+
+    browser.request(click.clone());
+    browser.wait_for("the extension's colors", |state| {
+        state["bar_colors"] == colored
+    });
+    browser.request(click);
+    browser.wait_for("the window's own colors", |state| {
+        state["bar_colors"] == own
+    });
+}

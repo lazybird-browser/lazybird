@@ -63,7 +63,7 @@ impl DraggedTab {
     }
 
     pub(in crate::browser) fn look(&self, opacity: f32) -> Div {
-        let theme = self.theme;
+        let theme = self.theme.on_selected();
         div()
             .w(self.size().width)
             .h(self.size().height)

@@ -99,11 +99,11 @@ impl Browser {
             .flex_col()
             .flex_1()
             .min_w_0()
-            .children(self.render_title_bar_over_page(theme, window))
+            .children(self.render_title_bar_over_page(self.bars.toolbar, window))
             // A bookmarks bar that shows on hover floats over the page. It does not push the page down.
             .when(shows_bookmarks_bar && !floats, |this| {
                 this.children(
-                    self.render_bookmarks_bar(theme, cx)
+                    self.render_bookmarks_bar(self.bars.toolbar, cx)
                         .map(|bar| self.slide(bar)),
                 )
             })
@@ -117,7 +117,7 @@ impl Browser {
                     .children(extension_sidebar),
             )
             .when(shows_bookmarks_bar, |this| {
-                this.children(self.render_hovered_bookmarks_bar(theme, cx))
+                this.children(self.render_hovered_bookmarks_bar(self.bars.toolbar, cx))
             })
     }
 

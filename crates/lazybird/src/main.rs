@@ -5,6 +5,7 @@ mod bookmarks;
 mod browser;
 mod downloads;
 mod engine;
+mod extension_colors;
 mod favicon;
 mod frame_times;
 mod hub;

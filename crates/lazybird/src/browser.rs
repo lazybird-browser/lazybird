@@ -76,6 +76,7 @@ use crate::{
         LocationBarDestination, PageAddress, PageCrash, PageCursor, ShowBookmarksBar, TabId,
         TabSettings, WindowDisplay, WindowId, system_accent_color,
     },
+    extension_colors::{BarThemes, ExtensionColors},
     hub::Hub,
     page::{PageFrame, PageState, modifier_bits},
     page_accessibility::{PageAccessibility, pages_are_read},
@@ -352,6 +353,9 @@ pub struct Browser {
     has_appearance_settings: bool,
     location_bar: Entity<LocationBar>,
     theme: Theme,
+    /// The themes of the bars around the page, which an extension can color.
+    bars: BarThemes,
+    extension_colors: ExtensionColors,
     themes: Rc<ThemeRegistry>,
     theme_picker: Option<theme_picker::ThemePicker>,
     new_tab_page: new_tab_page::NewTabPage,
@@ -608,6 +612,8 @@ impl Browser {
             has_appearance_settings: false,
             location_bar,
             theme,
+            bars: theme.into(),
+            extension_colors: ExtensionColors::default(),
             themes,
             theme_picker: None,
             new_tab_page: Default::default(),
@@ -1139,7 +1145,7 @@ impl Render for Browser {
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &ToggleFullScreen, window, _| window.toggle_fullscreen())
             .when(self.tab_layout() == TabLayout::Horizontal, |this| {
-                this.child(self.render_tab_strip(theme, window, cx))
+                this.child(self.render_tab_strip(self.bars.tabs, window, cx))
             })
             .when(!self.toolbar_in_sidebar(), |this| {
                 this.child(
@@ -1158,7 +1164,7 @@ impl Render for Browser {
                             }
                         }))
                         .child(self.render_toolbar(
-                            theme,
+                            self.bars.toolbar,
                             self.tab_layout() == TabLayout::Horizontal,
                             window,
                             cx,
@@ -1167,7 +1173,7 @@ impl Render for Browser {
             })
             .child({
                 let has_sidebar = self.tab_layout() != TabLayout::Horizontal;
-                let mut sidebar = has_sidebar.then(|| self.render_sidebar(theme, cx));
+                let mut sidebar = has_sidebar.then(|| self.render_sidebar(self.bars.tabs, cx));
                 let on_right = self.sidebar_on_right();
                 div()
                     .relative()
@@ -1193,7 +1199,7 @@ impl Render for Browser {
                     .child(self.render_page_column(theme, window, cx))
                     .children(sidebar)
                     .when(has_sidebar, |this| {
-                        this.children(self.render_sidebar_peek(theme, cx))
+                        this.children(self.render_sidebar_peek(self.bars.tabs, cx))
                     })
             })
             .children(self.render_tab_preview(theme))

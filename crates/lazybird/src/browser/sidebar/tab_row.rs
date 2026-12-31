@@ -22,6 +22,11 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
+        let theme = if is_active {
+            theme.on_selected()
+        } else {
+            theme
+        };
         let in_split = row == TabRow::InSplit;
         let title = self.shown_tab_title(tab);
         let dragged = DraggedTab::new(
@@ -63,7 +68,9 @@ impl Browser {
             .items_center()
             .gap_2()
             .rounded_md()
-            .when(is_active, |this| this.bg(theme.selected).shadow_sm())
+            .when(is_active, |this| {
+                this.bg(theme.selected).text_color(theme.text).shadow_sm()
+            })
             .when(!is_active, |this| {
                 this.hover(|this| {
                     this.bg(if in_split {
@@ -252,6 +259,11 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
+        let theme = if is_active {
+            theme.on_selected()
+        } else {
+            theme
+        };
         let title = self.shown_tab_title(tab);
         let dragged = DraggedTab::new(id, title, tab.favicon.clone(), theme, self.sidebar.width);
         div()
@@ -269,7 +281,9 @@ impl Browser {
             .justify_center()
             .rounded_md()
             .bg(theme.hover.opacity(0.5))
-            .when(is_active, |this| this.bg(theme.selected).shadow_sm())
+            .when(is_active, |this| {
+                this.bg(theme.selected).text_color(theme.text).shadow_sm()
+            })
             .when(!is_active, |this| this.hover(|this| this.bg(theme.hover)))
             .child(self.tab_bounds_recorder(id))
             .child(self.render_badged_tab_icon(tab, theme, cx))

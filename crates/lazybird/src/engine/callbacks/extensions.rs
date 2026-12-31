@@ -1,4 +1,5 @@
 use super::*;
+use crate::extension_colors::ExtensionColors;
 
 pub(super) unsafe extern "C" fn on_extension_sidebar_opened(
     context: *mut c_void,
@@ -195,4 +196,17 @@ pub(super) unsafe extern "C" fn on_extension_permission_prompt_withdrawn(
     // SAFETY: The engine calls back with its context.
     let shared = unsafe { shared(context) };
     shared.send(EngineEvent::ExtensionPermissionPromptWithdrawn(request));
+}
+
+pub(super) unsafe extern "C" fn on_extension_colors_changed(
+    context: *mut c_void,
+    window: WindowId,
+    colors: sys::LbString,
+) {
+    // SAFETY: The engine calls back with its context and a string that is valid for the call.
+    let (shared, json) = unsafe { (shared(context), lb_string(colors)) };
+    match ExtensionColors::parse(&json.unwrap_or_default()) {
+        Ok(colors) => shared.send(EngineEvent::ExtensionColors { window, colors }),
+        Err(error) => log::error!("Unable to read the colors of an extension: {error}"),
+    }
 }

@@ -71,6 +71,7 @@ impl Browser {
                 .flex()
                 .flex_col()
                 .bg(theme.sidebar)
+                .text_color(theme.text)
                 .border_color(theme.border)
                 .shadow_xl()
                 .occlude()
@@ -218,6 +219,11 @@ impl Browser {
     ) -> AnyElement {
         let id = tab.id;
         let is_active = self.active_tab == Some(id);
+        let theme = if is_active {
+            theme.on_selected()
+        } else {
+            theme
+        };
         div()
             .id(("rail-tab", id))
             .debug_selector(move || format!("rail-tab-{id}"))
@@ -229,6 +235,7 @@ impl Browser {
             .rounded_md()
             .when(is_active, |this| {
                 this.bg(theme.selected)
+                    .text_color(theme.text)
                     .shadow_sm()
                     .when_some(group, |this, group| {
                         this.border_1().border_color(group.color.hsla())
