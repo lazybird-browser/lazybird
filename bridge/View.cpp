@@ -329,10 +329,10 @@ void View::install_pointer_hooks()
         callbacks.pointer_lock_changed(callbacks.context, m_tab_id, locked, lb_string(host));
     };
 
-    // Without the hook, Ladybird finds no text to look up, and leaves the lookup out of the context menu.
-#ifdef AK_OS_MACOS
     on_refresh_extension_menu = [this](u64 menu_id, WebView::ExtensionMenu const& menu) { send_extension_menu(menu_id, menu); };
 
+    // Without the hook, Ladybird finds no text to look up, and leaves the lookup out of the context menu.
+#ifdef AK_OS_MACOS
     on_request_dictionary_lookup = [this](WebView::DictionaryLookup const& lookup, Gfx::IntPoint position) {
         send_dictionary_lookup(lookup, position);
     };
