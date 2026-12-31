@@ -16,7 +16,12 @@ fn download_paths(state: &serde_json::Value) -> Vec<String> {
                 .iter()
                 .filter(|download| download["status"] == "Completed")
                 .filter_map(|download| download["path"].as_str())
-                .map(|path| path.rsplit('/').next().unwrap_or_default().to_owned())
+                .map(|path| {
+                    path.rsplit(['/', '\\'])
+                        .next()
+                        .unwrap_or_default()
+                        .to_owned()
+                })
                 .collect()
         })
         .unwrap_or_default()

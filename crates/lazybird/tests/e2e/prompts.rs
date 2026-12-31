@@ -1,4 +1,4 @@
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::support::{Browser, PRIVATE_USER, Pages};
 
@@ -11,9 +11,6 @@ const LINKS: &str = r#"<!doctype html><title>links</title>
 
 const CLIPBOARD: &str = r#"<!doctype html><title>clipboard</title>
 <button id=read onclick="navigator.clipboard.readText().then(() => document.title = 'read', e => document.title = 'refused: ' + e.name)">Read</button>"#;
-
-const PASSKEY: &str = r#"<!doctype html><title>passkey</title>
-<button id=get onclick="navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: 'localhost' } }).then(() => document.title = 'signed in', e => document.title = 'get: ' + e.name)">Sign in</button>"#;
 
 const ALERT: &str = r#"<!doctype html><title>alert</title>
 <button id=ask onclick="document.title = confirm('Sure?') ? 'yes' : 'no'">Ask</button>"#;
@@ -125,9 +122,14 @@ fn reading_the_clipboard_waits_for_the_paste_button() {
     browser.wait_for_eval("document.title", json!("read"));
 }
 
+// Ladybird reaches no security keys on Windows, so it rejects the request without a prompt.
+#[cfg(not(windows))]
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn cancelling_a_passkey_sign_in_rejects_the_pages_request() {
+    const PASSKEY: &str = r#"<!doctype html><title>passkey</title>
+<button id=get onclick="navigator.credentials.get({ publicKey: { challenge: new Uint8Array(32), rpId: 'localhost' } }).then(() => document.title = 'signed in', e => document.title = 'get: ' + e.name)">Sign in</button>"#;
+
     let pages = Pages::serve(&[("/passkey.html", PASSKEY)]);
     let mut browser = Browser::start(&[pages.url("/passkey.html")]);
     browser.click_page("#get");
@@ -141,7 +143,7 @@ fn cancelling_a_passkey_sign_in_rejects_the_pages_request() {
         "with no passkey kept, the browser asks for a security key: {}",
         state["passkey"]
     );
-    browser.answer("passkey", Value::Null);
+    browser.answer("passkey", json!(null));
     browser.wait_for_eval("document.title", json!("get: NotAllowedError"));
 }
 

@@ -277,7 +277,7 @@ fn a_links_menu_downloads_the_linked_file() {
                 download["status"] == "Completed"
                     && download["path"]
                         .as_str()
-                        .is_some_and(|path| path.ends_with("/notes.txt"))
+                        .is_some_and(|path| path.ends_with("notes.txt"))
             })
         })
     });

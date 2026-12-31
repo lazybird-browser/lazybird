@@ -427,7 +427,12 @@ fn a_command_clicked_link_opens_in_a_background_tab_after_its_page() {
     });
     let link = browser.page_rect("#open");
 
-    browser.mouse("click", link.center(), json!({ "modifiers": ["command"] }));
+    let modifier = if cfg!(target_os = "macos") {
+        "command"
+    } else {
+        "control"
+    };
+    browser.mouse("click", link.center(), json!({ "modifiers": [modifier] }));
     let state = browser.wait_for("the link's tab", |state| {
         state["tabs"].as_array().is_some_and(|tabs| tabs.len() == 3)
     });
