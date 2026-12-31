@@ -16,6 +16,7 @@ mod find_bar;
 mod history_menu;
 mod location_bar;
 mod look_up;
+mod media_keys;
 mod new_tab_page;
 mod page_area;
 mod page_bubbles;
@@ -45,6 +46,8 @@ pub use extensions::windows::{
     apply_requested_bounds, do_window_request, reopen_closed_session_for_extension,
     set_window_state,
 };
+#[cfg(target_os = "macos")]
+pub use media_keys::macos::listen as listen_for_media_keys;
 pub(crate) use new_tab_page::NEW_TAB_PAGE_URL;
 pub use tabs::closing::Leaving;
 pub use windows::{Privacy, WindowContents};
@@ -1124,6 +1127,7 @@ impl Render for Browser {
             .font_family(".SystemUIFont")
             .text_size(px(13.))
             .capture_key_down(cx.listener(Self::escape_pointer_lock))
+            .capture_key_down(cx.listener(Self::media_key_down))
             .capture_any_mouse_up(cx.listener(|this, _, _, _| this.bookmark_drag_ended()))
             .map(|this| self.follow_tab_drags(this, cx))
             // The welcome screen keeps the user until they start browsing.

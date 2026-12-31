@@ -881,6 +881,11 @@ impl Engine {
         self.send(Command::ContextMenuAction { tab, action });
     }
 
+    /// Runs the command that an extension has for the key, unless a page has the system's media controls.
+    pub fn press_media_key(&self, tab: TabId, key: MediaKey) {
+        self.send(Command::MediaKey { tab, key });
+    }
+
     /// `item` is an item of an extension in the tab's last context menu. `modifiers` are the `LbModifiers` that the
     /// user held.
     pub fn click_extension_menu_item(&self, tab: TabId, item: u64, modifiers: u32) {
@@ -1288,6 +1293,14 @@ pub enum EditCommand {
     SelectAll,
     Undo,
     Redo,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MediaKey {
+    PlayPause,
+    NextTrack,
+    PreviousTrack,
+    Stop,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

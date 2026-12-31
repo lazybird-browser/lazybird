@@ -10,8 +10,10 @@
 #include <LibWebCommon/Page/DragEvent.h>
 #include <LibWebCommon/Page/InputEvent.h>
 #include <LibWebCommon/UIEvents/KeyCode.h>
+#include <LibWebView/ExtensionActions.h>
 #include <LibWebView/Utilities.h>
 
+#include "Engine.h"
 #include "View.h"
 
 #include <math.h>
@@ -234,6 +236,26 @@ void View::handle_key_event(LbKeyEvent const& shell_event)
     // A key can type more than one character, for example after a dead key. Commit that text as an input method does.
     if (shell_event.type == LB_KEY_DOWN && text_length > 1 && !has_shortcut_modifier)
         commit_text_from_input_method(Utf16String::from_utf8(text));
+}
+
+void View::handle_media_key(LbMediaKey key)
+{
+    if (m_engine.media_session_coordinator().now_playing_state().has_value())
+        return;
+    auto shortcut = [&] {
+        switch (key) {
+        case LB_MEDIA_KEY_PLAY_PAUSE:
+            return "MediaPlayPause"sv;
+        case LB_MEDIA_KEY_NEXT_TRACK:
+            return "MediaNextTrack"sv;
+        case LB_MEDIA_KEY_PREVIOUS_TRACK:
+            return "MediaPrevTrack"sv;
+        case LB_MEDIA_KEY_STOP:
+            return "MediaStop"sv;
+        }
+        VERIFY_NOT_REACHED();
+    }();
+    (void)WebView::ExtensionActions::dispatch_command(*this, shortcut);
 }
 
 void View::handle_edit_command(LbEditCommand command)

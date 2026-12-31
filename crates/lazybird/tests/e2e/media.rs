@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use crate::support::{Browser, Pages};
+use crate::support::{Browser, Pages, extension_directory};
 
 /// A quiet tone of six seconds, made in the page, with the metadata of a media session. Ladybird shows only media that
 /// plays sound and lasts five seconds or more. The button starts it, as a user does.
@@ -70,6 +70,65 @@ fn the_systems_media_controls_command_the_page() {
             state["tabs"][0]["title"] == action
         });
     }
+}
+
+/// The badge counts the commands that the extension got, and has the first letter of the last one.
+const MEDIA_KEYS_EXTENSION: &[(&str, &str)] = &[
+    (
+        "manifest.json",
+        r#"{
+  "manifest_version": 2,
+  "name": "Media Keys Test",
+  "version": "1.0",
+  "browser_specific_settings": { "gecko": { "id": "media-keys-test@lazybird.org" } },
+  "browser_action": { "default_title": "Media Keys Test" },
+  "commands": {
+    "play": { "suggested_key": { "default": "MediaPlayPause" }, "description": "Play" },
+    "next": { "suggested_key": { "default": "MediaNextTrack" }, "description": "Next" },
+    "back": { "suggested_key": { "default": "MediaPrevTrack" }, "description": "Back" }
+  },
+  "background": { "scripts": ["background.js"] }
+}"#,
+    ),
+    (
+        "background.js",
+        r#"let count = 0;
+browser.commands.onCommand.addListener(name => browser.browserAction.setBadgeText({ text: `${++count}${name[0]}` }));
+browser.browserAction.setBadgeText({ text: "ready" });"#,
+    ),
+];
+
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn an_extension_gets_the_media_keys_that_no_page_has() {
+    let extension = extension_directory(MEDIA_KEYS_EXTENSION);
+    let pages = Pages::serve(&[
+        ("/song.html", SONG),
+        ("/quiet.html", "<!doctype html><title>quiet</title>"),
+    ]);
+    let mut browser = Browser::start_with_extension(&[pages.url("/song.html")], extension.path());
+    let badge = |state: &Value| state["extensions"][0]["badge"].clone();
+    browser.wait_for("the extension and the page", |state| {
+        badge(state) == "ready" && state["tabs"][0]["title"] == "song"
+    });
+    for (key, expected) in [("play", "1p"), ("next", "2n"), ("previous", "3b")] {
+        browser.request(json!({ "op": "media_key", "key": key }));
+        browser.wait_for(expected, |state| badge(state) == expected);
+    }
+
+    browser.click_page("#play");
+    browser.wait_for("the song in Now Playing", |state| {
+        state["now_playing"]["playing"] == true
+    });
+    browser.request(json!({ "op": "media_key", "key": "play" }));
+
+    browser.eval(&format!("location.href = {:?}", pages.url("/quiet.html")));
+    browser.wait_for("the song to leave Now Playing", |state| {
+        state["tabs"][0]["title"] == "quiet" && state["now_playing"].is_null()
+    });
+    browser.request(json!({ "op": "media_key", "key": "next" }));
+    let state = browser.wait_for("the next command", |state| badge(state) != "3b");
+    assert_eq!(badge(&state), "4n", "the key was the song's meanwhile");
 }
 
 const VIDEO: &str = r#"<!doctype html><title>video</title>

@@ -4,8 +4,8 @@ use super::BrowserTest;
 use crate::browser::Privacy;
 use crate::engine::{
     Command, EngineEvent, ExtensionAction, ExtensionButton, ExtensionClick, ExtensionMenuItem,
-    ExtensionMenuItemKind, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, TabId,
-    TabSettings, WindowId, WindowReport,
+    ExtensionMenuItemKind, ExtensionMenuOwner, ExtensionPopupChange, ExtensionPopupEvent, MediaKey,
+    TabId, TabSettings, WindowId, WindowReport,
 };
 use crate::page::modifier_bits;
 
@@ -482,4 +482,28 @@ fn the_menu_of_a_button_shows_the_items_of_its_extension(cx: &mut TestAppContext
         ["Manage Extensions", "Save", "Open List"],
         "the button's own menu needs no submenu for the extension"
     );
+}
+
+#[gpui::test]
+fn a_media_key_goes_to_the_active_tab_wherever_the_keyboard_is(cx: &mut TestAppContext) {
+    let mut test = BrowserTest::new(cx, &["https://example.com", "https://example.org"]);
+    let tab = test.active_tab();
+    test.update(|browser, window, cx| browser.focus_location_bar(window, cx));
+    test.commands();
+    let pressed = |test: &mut BrowserTest, keys: &str| -> Vec<Command> {
+        test.keys(keys);
+        test.commands()
+            .into_iter()
+            .filter(|command| matches!(command, Command::MediaKey { .. }))
+            .collect()
+    };
+    for (name, key) in [
+        ("xf86audioplay", MediaKey::PlayPause),
+        ("xf86audionext", MediaKey::NextTrack),
+        ("xf86audioprev", MediaKey::PreviousTrack),
+        ("xf86audiostop", MediaKey::Stop),
+    ] {
+        assert_eq!(pressed(&mut test, name), [Command::MediaKey { tab, key }]);
+    }
+    assert_eq!(pressed(&mut test, "shift-xf86audioplay"), []);
 }

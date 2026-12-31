@@ -46,6 +46,8 @@
 //!   `"menu": "autoplay"`, it also opens the autoplay menu of the panel, as the button of the panel does.
 //! - `{"op": "media_command", "command": "pause"}` gives the browser a command of the system's media controls, as their
 //!   buttons and the media keys do, on macOS only. The other commands are `play`, `toggle`, `next` and `previous`.
+//! - `{"op": "media_key", "key": "play"}` presses a media key of the keyboard, as it comes to the active app, on macOS
+//!   only. The other keys are `next` and `previous`. Elsewhere, `key` presses `xf86audioplay`.
 //! - `{"op": "edit_top_site", "index": 0}` opens the fields of the site on the new tab page, as its pencil does. `state`
 //!   lists the sites that the page has under `top_sites`, each with its `title`, its `url` and whether it `has_favicon`.
 //! - `{"op": "page_screenshot", "action": "start"}` starts a screenshot of the page, as the toolbar button does.
@@ -420,6 +422,11 @@ fn on_browser(request: &Value, cx: &mut App) -> Result<Value, String> {
                 .as_str()
                 .ok_or_else(|| "the command is missing".to_owned())
                 .and_then(send_media_command)
+                .map(|()| Value::Null),
+            "media_key" => request["key"]
+                .as_str()
+                .ok_or_else(|| "the key is missing".to_owned())
+                .and_then(post_media_key)
                 .map(|()| Value::Null),
             "edit_top_site" => {
                 let index = request["index"].as_u64().ok_or("the index is missing")?;
@@ -1359,6 +1366,14 @@ fn send_media_command(command: &str) -> Result<(), String> {
 #[cfg(not(target_os = "macos"))]
 fn send_media_command(_command: &str) -> Result<(), String> {
     Err("media commands work on macOS only".to_owned())
+}
+
+#[cfg(target_os = "macos")]
+use super::media_keys::macos::post as post_media_key;
+
+#[cfg(not(target_os = "macos"))]
+fn post_media_key(_key: &str) -> Result<(), String> {
+    Err("`media_key` works on macOS only".to_owned())
 }
 
 #[cfg(test)]

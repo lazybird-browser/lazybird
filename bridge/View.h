@@ -70,6 +70,7 @@ public:
     void handle_pinch_event(float x, float y, double scale_delta, u32 modifiers, bool continues_gesture);
     void handle_drag_event(LbDragEventType, float x, float y, u32 modifiers, Vector<ByteString> const& paths);
     void handle_key_event(LbKeyEvent const&);
+    void handle_media_key(LbMediaKey);
     void handle_edit_command(LbEditCommand);
     void do_context_menu_action(LbContextMenuAction, u32 argument);
     void click_extension_menu_item(u64 item_id, u32 modifiers);

@@ -243,6 +243,10 @@ pub enum Command {
         modifiers: u32,
         repeat: bool,
     },
+    MediaKey {
+        tab: TabId,
+        key: MediaKey,
+    },
     ContextMenuAction {
         tab: TabId,
         action: ContextMenuAction,
@@ -906,6 +910,15 @@ pub(super) fn run(shared: &Shared, command: Command) {
                 ContextMenuAction::LookUp => (sys::LB_CONTEXT_MENU_LOOK_UP, 0),
             };
             sys::lb_tab_context_menu_action(tab, action, argument);
+        }
+        Command::MediaKey { tab, key } => {
+            let key = match key {
+                MediaKey::PlayPause => sys::LB_MEDIA_KEY_PLAY_PAUSE,
+                MediaKey::NextTrack => sys::LB_MEDIA_KEY_NEXT_TRACK,
+                MediaKey::PreviousTrack => sys::LB_MEDIA_KEY_PREVIOUS_TRACK,
+                MediaKey::Stop => sys::LB_MEDIA_KEY_STOP,
+            };
+            sys::lb_tab_media_key(tab, key);
         }
         Command::ClickExtensionMenuItem {
             tab,

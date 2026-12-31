@@ -165,6 +165,13 @@ typedef enum {
     LB_EDIT_REDO = 5,
 } LbEditCommand;
 
+typedef enum {
+    LB_MEDIA_KEY_PLAY_PAUSE = 0,
+    LB_MEDIA_KEY_NEXT_TRACK = 1,
+    LB_MEDIA_KEY_PREVIOUS_TRACK = 2,
+    LB_MEDIA_KEY_STOP = 3,
+} LbMediaKey;
+
 // A string that is not null-terminated. `characters` is null for none.
 typedef struct {
     char const* characters;
@@ -1472,6 +1479,9 @@ LB_API void lb_tab_evaluate(LbTabId tab, uint64_t request_id, char const* script
 // Runs the script in the top-level document of the page, as a javascript: URL does, with no answer.
 LB_API void lb_tab_run_script(LbTabId tab, char const* script, size_t script_length);
 LB_API void lb_tab_key_event(LbTabId tab, LbKeyEvent const* event);
+// The user pressed the LbMediaKey `key` in the window of the tab. It runs the command that an extension has for the key,
+// unless a page has the system's media controls, which the key then belongs to.
+LB_API void lb_tab_media_key(LbTabId tab, uint32_t key);
 // Does the action that the user picked from the last context menu of the tab.
 LB_API void lb_tab_context_menu_action(LbTabId tab, uint32_t action, uint32_t argument);
 // The user clicked an item of an extension in the tab's last context menu, with the LbModifiers that were held.

@@ -102,6 +102,8 @@ fn main() {
         init_app(cx);
         browser::Automation::start(cx);
         hub::Hub::init(startup_urls, cx);
+        #[cfg(target_os = "macos")]
+        browser::listen_for_media_keys(cx);
         cx.spawn(async move |cx| {
             use futures::StreamExt as _;
             while let Some(urls) = urls_to_open.next().await {

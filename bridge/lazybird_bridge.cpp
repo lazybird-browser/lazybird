@@ -810,6 +810,15 @@ void lb_tab_zoom(LbTabId tab_id, uint32_t zoom)
     });
 }
 
+void lb_tab_media_key(LbTabId tab_id, uint32_t key)
+{
+    if (key > LB_MEDIA_KEY_STOP)
+        return;
+    run_on_tab(tab_id, [key](Lazybird::View& view) {
+        view.handle_media_key(static_cast<LbMediaKey>(key));
+    });
+}
+
 void lb_tab_edit(LbTabId tab_id, uint32_t command)
 {
     if (command > LB_EDIT_REDO)

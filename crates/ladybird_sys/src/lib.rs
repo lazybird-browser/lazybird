@@ -68,6 +68,11 @@ pub const LB_EDIT_SELECT_ALL: u32 = 3;
 pub const LB_EDIT_UNDO: u32 = 4;
 pub const LB_EDIT_REDO: u32 = 5;
 
+pub const LB_MEDIA_KEY_PLAY_PAUSE: u32 = 0;
+pub const LB_MEDIA_KEY_NEXT_TRACK: u32 = 1;
+pub const LB_MEDIA_KEY_PREVIOUS_TRACK: u32 = 2;
+pub const LB_MEDIA_KEY_STOP: u32 = 3;
+
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct LbString {
@@ -1357,6 +1362,7 @@ unsafe extern "C" {
         path_count: usize,
     );
     pub fn lb_tab_key_event(tab: LbTabId, event: *const LbKeyEvent);
+    pub safe fn lb_tab_media_key(tab: LbTabId, key: u32);
     pub safe fn lb_tab_context_menu_action(tab: LbTabId, action: u32, argument: u32);
     pub safe fn lb_tab_click_extension_menu_item(tab: LbTabId, item_id: u64, modifiers: u32);
     pub fn lb_tab_open_extension_menu(
