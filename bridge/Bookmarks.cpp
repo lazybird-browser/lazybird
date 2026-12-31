@@ -221,6 +221,12 @@ static Vector<String> item_ids(JsonObject const& object)
     return ids;
 }
 
+void Bookmarks::tell_user_unless_saved(bool saved, StringView failure) const
+{
+    if (!saved)
+        m_callbacks.notice(m_callbacks.context, {}, lb_string(failure));
+}
+
 void Bookmarks::page_received_message(u64 page_id, String const& name, JsonValue const& data)
 {
     if (name == "loadBookmarks"sv) {
@@ -232,7 +238,7 @@ void Bookmarks::page_received_message(u64 page_id, String const& name, JsonValue
     } else if (name == "deleteItems"sv && data.is_object()) {
         m_store.remove_items(item_ids(data.as_object()));
     } else if (name == "importBookmarks"sv && data.is_array()) {
-        m_store.import_items(data.as_array());
+        tell_user_unless_saved(m_store.import_items(data.as_array()), "Lazybird can't import the bookmarks"sv);
     } else {
         auto json = data.serialized();
         m_callbacks.bookmarks_page_message(m_callbacks.context, page_id, lb_string(name), lb_string(json));

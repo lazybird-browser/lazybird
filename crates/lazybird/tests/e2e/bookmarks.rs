@@ -87,6 +87,26 @@ fn ladybirds_bookmarks_page_shows_and_changes_the_bookmarks() {
     browser.wait_for_eval(TITLES, json!(""));
 }
 
+#[cfg(unix)]
+#[test]
+#[ignore = "needs the Ladybird build and a window session"]
+fn a_bookmark_that_cannot_be_saved_gives_a_notice() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let profile = tempfile::tempdir().unwrap();
+    let pages = Pages::serve(&[("/page.html", PAGE)]);
+    let mut browser = Browser::start_in_profile(&[pages.url("/page.html")], profile.path());
+    let config = profile.path().join("config");
+    let set_mode = |mode| {
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    set_mode(0o500);
+    browser.request(json!({ "op": "key", "keys": "secondary-d" }));
+    browser.wait_for("the notice", |state| {
+        state["notice"] == "Lazybird can't save the bookmark"
+    });
+    set_mode(0o700);
+}
+
 #[test]
 #[ignore = "needs the Ladybird build and a window session"]
 fn the_location_bar_suggests_imported_bookmarks_also_after_a_restart() {

@@ -1089,30 +1089,35 @@ void lb_bookmark_add(LbTabId tab_id, char const* folder, size_t folder_length, c
         Lazybird::PageFavicon favicon;
         if (auto* view = engine.find_tab(tab_id); view && view->url() == *parsed_url)
             favicon = view->favicon();
-        auto& bookmarks = engine.places().bookmarks();
-        bookmarks.add_bookmark(parsed_url.release_value(), title, favicon.hash, folder, favicon.is_root, index);
+        auto added = engine.places().bookmarks().add_bookmark(parsed_url.release_value(), title, favicon.hash, folder, favicon.is_root, index);
+        engine.places().synced_bookmarks().tell_user_unless_saved(added.has_value(), "Lazybird can't save the bookmark"sv);
     });
 }
 
 void lb_bookmark_add_folder(char const* parent, size_t parent_length, char const* title, size_t title_length)
 {
     run_on_engine([parent = copy_id(parent, parent_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
-        engine.places().bookmarks().add_folder(title, parent);
+        auto added = engine.places().bookmarks().add_folder(title, parent);
+        engine.places().synced_bookmarks().tell_user_unless_saved(added.has_value(), "Lazybird can't save the bookmark folder"sv);
     });
 }
 
 void lb_bookmark_edit(char const* id, size_t id_length, char const* url, size_t url_length, char const* title, size_t title_length)
 {
     run_on_engine([id = copy_string(id, id_length), url = copy_string(url, url_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
-        if (auto parsed_url = parse_bookmark_url(engine, url); parsed_url.has_value())
-            engine.places().bookmarks().edit_bookmark(id, parsed_url.release_value(), title, {});
+        auto parsed_url = parse_bookmark_url(engine, url);
+        if (!parsed_url.has_value())
+            return;
+        auto edited = engine.places().bookmarks().edit_bookmark(id, parsed_url.release_value(), title, {});
+        engine.places().synced_bookmarks().tell_user_unless_saved(edited, "Lazybird can't save the change to the bookmark"sv);
     });
 }
 
 void lb_bookmark_rename_folder(char const* id, size_t id_length, char const* title, size_t title_length)
 {
     run_on_engine([id = copy_string(id, id_length), title = copy_title(title, title_length)](Lazybird::Engine& engine) {
-        engine.places().bookmarks().edit_folder(id, title);
+        auto edited = engine.places().bookmarks().edit_folder(id, title);
+        engine.places().synced_bookmarks().tell_user_unless_saved(edited, "Lazybird can't save the change to the bookmark folder"sv);
     });
 }
 

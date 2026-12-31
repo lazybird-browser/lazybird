@@ -34,6 +34,9 @@ public:
     bool has_page(u64 page_id) const { return m_pages.contains(page_id); }
     void page_received_message(u64 page_id, String const& name, JsonValue const& data);
 
+    // Ladybird changes nothing when it can't write the file, or when it couldn't read it at startup.
+    void tell_user_unless_saved(bool saved, StringView failure) const;
+
     // Makes the bookmarks equal to `items`, which has the format of BookmarkStore::serialize_items(). Items that stay keep
     // their icons. Does nothing when the bookmarks are no longer `expected`, because the user changed them.
     void apply_synced(StringView expected, JsonArray const& items);
