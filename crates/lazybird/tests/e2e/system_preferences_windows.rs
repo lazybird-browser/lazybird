@@ -2,7 +2,8 @@ use std::process::Command;
 
 use serde_json::json;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    SPI_GETCLIENTAREAANIMATION, SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE, SystemParametersInfoW,
+    SPI_GETCLIENTAREAANIMATION, SPI_SETCLIENTAREAANIMATION, SPIF_SENDCHANGE, SPIF_UPDATEINIFILE,
+    SystemParametersInfoW,
 };
 
 use crate::support::{Browser, Pages};
@@ -18,7 +19,7 @@ fn animations() -> bool {
     shown != 0
 }
 
-/// Changes the setting until the user signs out, and tells every window.
+/// Changes the setting as the Settings app does. Windows tells the other windows only of a change that it saves for the user.
 fn set_animations(shown: bool) {
     // SAFETY: Windows takes the value of this setting in place of the pointer.
     let done = unsafe {
@@ -26,7 +27,7 @@ fn set_animations(shown: bool) {
             SPI_SETCLIENTAREAANIMATION,
             0,
             shown as usize as *mut _,
-            SPIF_SENDCHANGE,
+            SPIF_UPDATEINIFILE | SPIF_SENDCHANGE,
         )
     };
     assert_ne!(done, 0, "Windows didn't change the setting");
@@ -51,6 +52,7 @@ fn pages_follow_the_settings_of_the_system() {
 
     browser.wait_for_eval(REDUCED_MOTION, json!(!before.0));
     set_animations(!before.0);
+    assert_eq!(animations(), !before.0, "Windows didn't keep the setting");
     browser.wait_for_eval(REDUCED_MOTION, json!(before.0));
 
     let output = Command::new("powershell")
