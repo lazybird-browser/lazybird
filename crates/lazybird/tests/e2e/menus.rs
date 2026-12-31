@@ -342,7 +342,8 @@ fn the_items_of_an_extension_reach_it() {
     });
 }
 
-/// The item gets its last title only after the menu shows. The title of the page says when the menu closed.
+/// The item gets its last title only after the menu shows. The title of the page says when the menu closed. The badge of
+/// the extension's button says how far the extension got, which a failure of the test shows.
 const REFRESHING_EXTENSION: &[(&str, &str)] = &[
     (
         "manifest.json",
@@ -352,6 +353,7 @@ const REFRESHING_EXTENSION: &[(&str, &str)] = &[
   "version": "1.0",
   "browser_specific_settings": { "gecko": { "id": "refresh-test@lazybird.org" } },
   "permissions": ["menus", "<all_urls>"],
+  "browser_action": { "default_title": "Refresh Test" },
   "background": { "scripts": ["background.js"] },
   "content_scripts": [{ "matches": ["<all_urls>"], "js": ["content.js"] }]
 }"#,
@@ -360,10 +362,18 @@ const REFRESHING_EXTENSION: &[(&str, &str)] = &[
         "background.js",
         r#"browser.menus.create({ id: "item", title: "First Title", contexts: ["all"] });
 let shownTab;
+const report = text => browser.browserAction.setBadgeText({ text });
 browser.menus.onShown.addListener(async (info, tab) => {
-  shownTab = tab.id;
-  await browser.menus.update("item", { title: "Title While Open" });
-  await browser.menus.refresh();
+  try {
+    report("shown");
+    shownTab = tab.id;
+    await browser.menus.update("item", { title: "Title While Open" });
+    report("updated");
+    await browser.menus.refresh();
+    report("refreshed");
+  } catch (error) {
+    report(String(error));
+  }
 });
 browser.menus.onHidden.addListener(() => browser.tabs.sendMessage(shownTab, "hidden"));"#,
     ),
