@@ -1238,6 +1238,8 @@ void Engine::resolve_external_url_handler(URL::URL const& url, WebView::External
 #if defined(AK_OS_LINUX)
     // A link that this browser would open itself stays in it. This ID is the APP_ID of script/bundle-linux.
     Ladybird::resolve_external_url_handler(url, "com.lazybirdbrowser.Lazybird"_string, move(callback));
+#elif defined(AK_OS_WINDOWS)
+    Ladybird::resolve_external_url_handler(url, move(callback));
 #else
     Lazybird::resolve_external_url_handler(url, move(callback));
 #endif

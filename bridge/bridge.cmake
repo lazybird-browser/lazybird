@@ -43,7 +43,6 @@ if (APPLE)
 elseif (WIN32)
     set(lazybird_bridge_platform_sources
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ClipboardShell.cpp"
-        "${LAZYBIRD_BRIDGE_SOURCE_DIR}/ExternalURLHandlerWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/LocationNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/MediaControlsNone.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/NotificationsWindows.cpp"
@@ -52,11 +51,16 @@ elseif (WIN32)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesWindows.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/DefaultBrowserWindows.cpp"
+        "${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLHandlerWindows.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/WindowsAssociations.cpp"
     )
     # The names under which Windows lists the browser and the files that it opens.
     set_source_files_properties("${LADYBIRD_SOURCE_DIR}/UI/Qt/DefaultBrowserWindows.cpp" PROPERTIES COMPILE_DEFINITIONS
         "LADYBIRD_WINDOWS_APPLICATION_NAME=\"Lazybird\";LADYBIRD_WINDOWS_APPLICATION_DESCRIPTION=\"A web browser with the Ladybird engine\";LADYBIRD_WINDOWS_PROG_ID=\"LazybirdHTML\""
+    )
+    # A link whose scheme has this ID stays in the browser.
+    set_source_files_properties("${LADYBIRD_SOURCE_DIR}/UI/Qt/ExternalURLHandlerWindows.cpp" PROPERTIES COMPILE_DEFINITIONS
+        "LADYBIRD_WINDOWS_PROG_ID=\"LazybirdHTML\""
     )
 else()
     set(lazybird_bridge_platform_sources

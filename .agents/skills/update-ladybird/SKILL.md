@@ -114,8 +114,10 @@ git diff --stat OLD NEW -- Meta/ladybird.py vcpkg.json Meta/CMake/vcpkg rust-too
   functions there break the bridge first.
 - `bridge/bridge.cmake` compiles some files of `UI/Qt/` that need no Qt into the bridge. A change to their interface,
   or a new use of Qt in them, breaks the bridge. `ExternalURLHandler.cpp` and `ExternalURLActivationToken.cpp` are
-  compiled only on Linux, so a macOS build does not show a break there. The second file uses Qt only under
-  `LADYBIRD_HAS_WAYLAND_ACTIVATION`, which the bridge does not define.
+  compiled only on Linux, and `DefaultBrowserWindows.cpp`, `ExternalURLHandlerWindows.cpp` and
+  `WindowsAssociations.cpp` only on Windows, so a macOS build does not show a break there.
+  `ExternalURLActivationToken.cpp` uses Qt only under `LADYBIRD_HAS_WAYLAND_ACTIVATION`, which the bridge does not
+  define.
 - `bridge/TabHistories.cpp` inserts rows in the `Sessions` and `SessionTabs` tables, which the migrations in
   `UI/Qt/SessionStore.cpp` create. When `git diff OLD NEW -- UI/Qt/SessionStore.cpp` adds a required column to one of
   them, or changes one that is there, change the inserts to match. The bridge still builds without that, and then tabs
