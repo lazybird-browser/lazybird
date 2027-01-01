@@ -201,6 +201,26 @@ fn readable(text: Hsla, backgrounds: &[Hsla]) -> Hsla {
     }
 }
 
+/// The background and the text color of an extension's badge. The background is opaque, as the icon is under it.
+pub fn badge_colors(
+    background: Option<Hsla>,
+    text: Option<Hsla>,
+    default_background: Hsla,
+) -> (Hsla, Hsla) {
+    let background = background
+        .filter(|color| color.a > 0.)
+        .unwrap_or(default_background)
+        .alpha(1.);
+    let text = text.unwrap_or_else(|| {
+        if is_dark(background) {
+            gpui::white()
+        } else {
+            gpui::black()
+        }
+    });
+    (background, text)
+}
+
 fn is_dark(background: Hsla) -> bool {
     contrast(gpui::white(), background) > contrast(gpui::black(), background)
 }
@@ -229,6 +249,28 @@ mod tests {
 
     fn light_theme() -> Theme {
         Theme::ladybird(false, None, gpui::blue())
+    }
+
+    #[test]
+    fn a_badge_without_a_text_color_gets_the_one_that_contrasts_most() {
+        let color = |rgba: u32| Some(Hsla::from(gpui::rgba(rgba)));
+        let yellow = Hsla::from(gpui::rgba(0xffff00ff));
+        let (black, white) = (gpui::black(), gpui::white());
+        for (background, shown, text) in [
+            (color(0x294e5fff), color(0x294e5fff), white),
+            (color(0xf0f000ff), color(0xf0f000ff), black),
+            (color(0xffffff40), color(0xffffffff), black),
+            (color(0x294e5f80), color(0x294e5fff), white),
+            (color(0x00000000), Some(yellow), black),
+            (None, Some(yellow), black),
+        ] {
+            assert_eq!(
+                badge_colors(background, None, yellow),
+                (shown.unwrap(), text)
+            );
+        }
+        let green = gpui::green();
+        assert_eq!(badge_colors(None, Some(green), yellow).1, green);
     }
 
     #[test]

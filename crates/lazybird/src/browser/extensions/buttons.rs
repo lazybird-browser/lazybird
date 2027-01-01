@@ -29,6 +29,7 @@ use crate::{
         ExtensionAction, ExtensionButton, ExtensionClick, ExtensionMenuOwner, ExtensionPopupChange,
         ExtensionPopupEvent, PageCursor, TabId,
     },
+    extension_colors::badge_colors,
     page::{PageContents, PageFrame, PageSizing, PageState, modifier_bits, page},
     page_view::PageView,
     theme::Theme,
@@ -790,6 +791,11 @@ impl Browser {
                         .into_any_element(),
                 };
                 let badge = (!extension.badge_text.is_empty()).then(|| {
+                    let (background, text_color) = badge_colors(
+                        extension.badge_background_color,
+                        extension.badge_text_color,
+                        theme.accent,
+                    );
                     div()
                         .absolute()
                         .right(px(-2.))
@@ -801,8 +807,8 @@ impl Browser {
                         .items_center()
                         .justify_center()
                         .rounded_sm()
-                        .bg(extension.badge_background_color.unwrap_or(theme.accent))
-                        .text_color(extension.badge_text_color.unwrap_or(gpui::white()))
+                        .bg(background)
+                        .text_color(text_color)
                         .text_size(px(9.))
                         .font_weight(gpui::FontWeight::BOLD)
                         .child(extension.badge_text.clone())
