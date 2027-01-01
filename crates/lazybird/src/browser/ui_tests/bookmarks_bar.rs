@@ -661,6 +661,69 @@ fn the_menu_of_a_bookmark_moves_and_deletes_it(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn the_pointer_opens_another_folder_while_one_is_open(cx: &mut TestAppContext) {
+    let mut test = with_bookmarks(cx);
+    let bookmark = |id: &'static str| BookmarkNode::Bookmark {
+        id: id.into(),
+        url: format!("https://{id}.example/").into(),
+        title: id.to_uppercase().into(),
+        icon_hash: None,
+    };
+    let folder = |id: &'static str, child| BookmarkNode::Folder {
+        id: id.into(),
+        title: id.to_uppercase().into(),
+        children: vec![bookmark(child)],
+    };
+    test.send(EngineEvent::BookmarksChanged(vec![
+        folder("f", "b"),
+        folder("g", "c"),
+        bookmark("a"),
+    ]));
+    test.hover("bookmark-1");
+    assert!(!test.shows("page-popup"), "no folder is open yet");
+
+    test.click("bookmark-0");
+    assert!(test.shows("bookmark-row-b"));
+    test.hover("bookmark-1");
+    assert!(test.shows("bookmark-row-c"));
+    assert!(!test.shows("bookmark-row-b"));
+    let left = test.find("bookmark-1").unwrap().left();
+    let menu_left = test.find("page-popup").unwrap().left();
+    assert!((menu_left - left).abs() < px(1.), "{menu_left} at {left}");
+    test.hover("bookmark-2");
+    assert!(test.shows("bookmark-row-c"), "a page has no menu to open");
+
+    // A drag over the other folder goes into it.
+    let row = test.find("bookmark-row-c").unwrap().center();
+    let other = test.find("bookmark-0").unwrap().center();
+    test.start_drag(row, other);
+    assert!(test.shows("bookmark-row-c"));
+    test.end_drag(other);
+    assert_eq!(test.bookmark_commands(), moved("c", Some("f"), usize::MAX));
+
+    // The new menu has the keyboard, and gives it back to the page.
+    test.click("bookmark-0");
+    test.hover("bookmark-1");
+    test.keys("escape");
+    assert!(!test.shows("page-popup"));
+    test.hover("bookmark-0");
+    assert!(!test.shows("page-popup"));
+    test.commands();
+    test.keys("x");
+    assert!(
+        test.commands()
+            .iter()
+            .any(|command| matches!(command, Command::KeyEvent { .. }))
+    );
+
+    // The menu of a bookmark is no folder's menu.
+    test.right_click("bookmark-2");
+    let labels = test.menu_labels();
+    test.hover("bookmark-0");
+    assert_eq!(test.menu_labels(), labels);
+}
+
+#[gpui::test]
 fn typing_finds_a_bookmark_in_a_folder_s_menu(cx: &mut TestAppContext) {
     let mut test = with_bookmarks(cx);
     test.click("bookmark-1");

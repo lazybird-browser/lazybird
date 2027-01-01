@@ -1141,13 +1141,18 @@ impl Browser {
         entries
     }
 
+    /// Opens the menu of the folder that is the item `index` of the bar.
     fn open_folder(
         &mut self,
         id: &BookmarkId,
-        position: Point<Pixels>,
+        index: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let Some(item) = self.bookmarks_bar.item_bounds.borrow().get(index).copied() else {
+            return;
+        };
+        let position = point(item.left(), self.bookmarks_bar.bounds.get().bottom());
         let Some(BookmarkNode::Folder { children, .. }) = self.bookmarks.borrow().get(id).cloned()
         else {
             return;
@@ -1156,6 +1161,24 @@ impl Browser {
         let entries = self.folder_menu_entries(Some(id), &children, &submenus, cx);
         self.show_chrome_menu_at(entries, position, window, cx);
         self.set_folder_menu(Some(id.clone()), children, submenus);
+    }
+
+    /// While the menu of one of the bar's folders is open, the pointer opens the other folders without a click.
+    fn switch_open_folder(
+        &mut self,
+        id: &BookmarkId,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let open_folder = self
+            .page_popup
+            .as_ref()
+            .and_then(|popup| popup.folder_menu.as_ref())
+            .and_then(|menu| menu.folder.as_ref());
+        if open_folder.is_some_and(|open| open != id) {
+            self.open_folder(id, index, window, cx);
+        }
     }
 
     pub(super) fn open_bookmark_editor(
@@ -1545,13 +1568,20 @@ impl Browser {
                     Some(url) => {
                         this.open_bookmark(url, event.modifiers().secondary(cx), window, cx)
                     }
-                    None => {
-                        let x = window.mouse_position().x - px(12.);
-                        let y = this.bookmarks_bar.bounds.get().bottom();
-                        this.open_folder(&id, point(x, y), window, cx)
-                    }
+                    None => this.open_folder(&id, index, window, cx),
                 }
             }))
+            .when(node.is_folder(), |this| {
+                let id = id.clone();
+                this.on_mouse_move(
+                    cx.listener(move |this, event: &MouseMoveEvent, window, cx| {
+                        // A bookmark that is dragged out of the open menu goes into the folder, and its menu must stay.
+                        if event.pressed_button.is_none() {
+                            this.switch_open_folder(&id, index, window, cx)
+                        }
+                    }),
+                )
+            })
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener({
