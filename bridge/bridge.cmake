@@ -52,6 +52,7 @@ elseif (WIN32)
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemIdleTimeWindows.cpp"
         "${LAZYBIRD_BRIDGE_SOURCE_DIR}/SystemPreferencesWindows.cpp"
         "${LADYBIRD_SOURCE_DIR}/UI/Qt/DefaultBrowserWindows.cpp"
+        "${LADYBIRD_SOURCE_DIR}/UI/Qt/WindowsAssociations.cpp"
     )
     # The names under which Windows lists the browser and the files that it opens.
     set_source_files_properties("${LADYBIRD_SOURCE_DIR}/UI/Qt/DefaultBrowserWindows.cpp" PROPERTIES COMPILE_DEFINITIONS

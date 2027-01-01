@@ -226,8 +226,8 @@ void View::send_site_settings()
         .autoplay = static_cast<uint32_t>(site_autoplay.value_or(autoplay.policy)),
         .default_autoplay = static_cast<uint32_t>(autoplay.policy),
         .autoplay_is_site_choice = site_autoplay.has_value(),
-        .force_dark = force_dark_enabled(),
-        .can_force_dark = can_set_force_dark(),
+        .force_dark = app_settings.force_dark_for_host(host_for_settings, is_private()),
+        .can_force_dark = !host_for_settings.is_empty(),
         .content_blocking = blocking.enabled(),
         .can_toggle_content_blocking = blocking.can_toggle(),
         .blocked_resources = blocked.data(),
@@ -266,8 +266,10 @@ void View::set_site_autoplay(ByteString const& origin, Optional<Web::HTML::Autop
 void View::set_site_force_dark(ByteString const& origin, bool enabled)
 {
     // Ladybird keeps dark mode by the host of the view's URL, which can already be that of the next page.
-    if (is_still_at_site(origin) && url().origin().serialize() == origin.view())
-        set_force_dark_enabled(enabled);
+    if (!is_still_at_site(origin) || url().origin().serialize() != origin.view())
+        return;
+    if (auto host = current_host_for_settings(); !host.is_empty())
+        WebView::Application::settings().set_force_dark_for_host(host, enabled, is_private());
 }
 
 void View::set_site_content_blocking(ByteString const& origin, bool enabled)
