@@ -25,10 +25,9 @@ Lazybird is a web browser for macOS and Linux, with a Windows build in the works
   the repository.
 - `mise run ladybird` rebuilds all of Ladybird, which takes an hour or more. Don't run it unless
   Ladybird itself must change; `cargo build` is enough for the bridge.
-- To update Ladybird, follow the `update-ladybird` skill in `.agents/skills/`. Pin only Ladybird's
-  releases, and only move forward (`2027.1.0` → `2027.1.1` → `2027.2.0`). Pin a commit of `master`
-  only when the user asks for it, and then leave it until a release contains it. A trial of the next
-  release, before it is tagged, goes on a branch of its own, never on `main`.
+- To update Ladybird, follow the `update-ladybird` skill in `.agents/skills/`. The pin only moves forward: to
+  Ladybird's newest release when that is ahead of the pin, and to `master` when the pin is already past that
+  release. A trial of the next release, before it is tagged, goes on a branch of its own, never on `main`.
 - To update GPUI or gpui-component, follow the `update-gpui` skill there.
 
 ## Where changes go

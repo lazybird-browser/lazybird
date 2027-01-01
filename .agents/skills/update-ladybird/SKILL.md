@@ -1,6 +1,6 @@
 ---
 name: update-ladybird
-description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to a newer Ladybird release (or to its master branch, only when the user asks for that), or try the branch of the next release early, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, to try its next release, or asks how far behind Ladybird the project is.
+description: Update the Ladybird engine that Lazybird builds on, the third_party/ladybird submodule, to the newest Ladybird release, or to its master branch when the pin is already past that release, or try the branch of the next release early, then rebuild Ladybird, fix the bridge where Ladybird's API changed, test, commit, add the engine features that need the shell in commits of their own, and give the user a changelog. Use when the user asks to update, bump or upgrade Ladybird, to try its next release, or asks how far behind Ladybird the project is.
 ---
 
 # Updating Ladybird
@@ -18,33 +18,41 @@ dependencies or the Rust toolchain change.
 
 ## 2. Choose what to move to
 
-Move to the newest **release**, and only forward: `2027.1.0` → `2027.1.1` → `2027.2.0`. Releases are tagged
-`YYYY.WW.N` on a `release/YYYY.WW` branch, which is cut from `master` and then gets fixes picked from it. Say which
-release you chose before moving the pin.
+The pin only moves forward. Where it is decides what it moves to:
 
-Check that the release is ahead of the pin:
+| Where the pin is | Move to |
+| --- | --- |
+| Behind the newest release: `pin → release` | The newest release |
+| On the newest release | Nothing: tell the user, and stop |
+| Past the newest release, before the next one: `release → pin → next release` | `origin/master` |
 
-- **The pin is on a release branch**: the release must have a higher version. The status script still counts commits
-  that a later release line lacks, because the picked fixes have other hashes there. List the ones without an
-  identical patch, and check that the release has each of them in another form:
+Releases are tagged `YYYY.WW.N` on a `release/YYYY.WW` branch, which is cut from `master` and then gets fixes picked
+from it. Say what you chose, and why, before moving the pin. Running this skill is the request for either move, so
+don't ask first.
+
+To find where the pin is:
+
+- **The pin is on a release branch**: it is behind when the newest release has a higher version. The status script still
+  counts commits that a later release line lacks, because the picked fixes have other hashes there. List the ones
+  without an identical patch, and check that the release has each of them in another form:
 
   ```sh
   git -C third_party/ladybird log --oneline --cherry-pick --right-only RELEASE...HEAD
   ```
 
-- **The pin is a commit of `master`**: the release must contain it. This command must succeed:
+- **The pin is a commit of `master`**: it is behind when the newest release contains it, and past it otherwise. This
+  command succeeds when the release contains the pin:
 
   ```sh
   git -C third_party/ladybird merge-base --is-ancestor HEAD RELEASE
   ```
 
-If no release is ahead of the pin, leave the pin where it is, tell the user, and stop. Moving back can lose engine
-features or APIs the bridge uses, and a profile that the newer Ladybird migrated may not open in the older one (see
-step 6). Don't move to a newer `master` to get past this.
+Never move to a release that doesn't contain a pin on `master`. Moving back can lose engine features or APIs the bridge
+uses, and a profile that the newer Ladybird migrated may not open in the older one (see step 6).
 
-Move to **`master`** only when the user asks for it. Tell them first that the pin then has to wait for a release that
-contains it. Do it only while the branch of the next release (`release/YYYY.WW`) doesn't exist yet: a release that is
-cut later contains the pin, and one that is cut already doesn't.
+One exception to moving to `master`: when the branch of the next release exists without a tag and contains the pin,
+leave the pin for that release, and offer to try the branch as below. A newer `master` would be past the cut, and the
+pin would miss that release. When the branch doesn't contain the pin, move to `master`.
 
 ### Try the next release early
 
@@ -84,7 +92,7 @@ trial's branch with `git branch -D ladybird-YYYY.WW`.
 The checkout must be clean first: `git status` in the superproject and in `third_party/ladybird` shows nothing.
 
 ```sh
-git -C third_party/ladybird checkout --detach 2027.1.0   # the release from step 2, which status.sh fetched
+git -C third_party/ladybird checkout --detach 2027.1.0   # or origin/master, as step 2 chose
 ```
 
 ## 4. Read what changed in what the bridge uses

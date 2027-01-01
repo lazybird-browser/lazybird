@@ -27,5 +27,7 @@ for target in "$release" $candidate origin/master; do
     echo "$target: $ahead commits the pin lacks ($touching in what the bridge uses), $behind the pin has that it lacks"
 done
 echo
-echo "Changes that rebuild Ladybird's dependencies (vcpkg) or its Rust toolchain on the way to $release:"
-git diff --stat "$pin" "$release" -- vcpkg.json Meta/CMake/vcpkg rust-toolchain.toml | tail -1
+for target in "$release" origin/master; do
+    echo "Changes that rebuild Ladybird's dependencies (vcpkg) or its Rust toolchain on the way to $target:"
+    git diff --stat "$pin" "$target" -- vcpkg.json Meta/CMake/vcpkg rust-toolchain.toml | tail -1
+done
