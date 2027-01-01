@@ -14,6 +14,7 @@ mod extensions;
 mod file_drop;
 mod find_bar;
 mod history_menu;
+mod hovered_link;
 mod location_bar;
 mod look_up;
 mod media_keys;

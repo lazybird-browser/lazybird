@@ -21,6 +21,7 @@ mod fields;
 mod file_drop;
 mod find_bar;
 mod history_menu;
+mod hovered_link;
 mod input_method;
 mod location_bar;
 mod look_up;

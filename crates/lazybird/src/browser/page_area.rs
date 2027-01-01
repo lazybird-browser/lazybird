@@ -1,6 +1,6 @@
-use gpui::{AnyElement, KeyDownEvent, KeyUpEvent, Window, div, prelude::*, px};
+use gpui::{AnyElement, KeyDownEvent, KeyUpEvent, Window, div, prelude::*};
 
-use super::{Browser, EngineState, message};
+use super::{Browser, EngineState, hovered_link::hovered_link_address, message};
 use crate::{
     engine::{KeyEventKind, Pane, ShowBookmarksBar},
     page::{PageContents, PageSizing, modifier_bits, page, synchronized_page_size_tracker},
@@ -225,30 +225,14 @@ impl Browser {
                     .children(self.render_screenshot(tab.id, theme, cx))
                     .children(self.render_swipe_indicator(theme))
                     .children(self.render_page_dialog(theme, cx))
+                    // A notice in the right corner stays in front of the address.
+                    .children(
+                        tab.hovered_link
+                            .clone()
+                            .map(|link| hovered_link_address(link, theme)),
+                    )
                     .children(self.render_notice(theme, cx))
                     .children(self.render_pointer_lock_notice(theme))
-                    .when_some(tab.hovered_link.clone(), |this, link| {
-                        this.child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .bottom_0()
-                                .max_w(px(600.))
-                                .px_2()
-                                .py_1()
-                                .rounded_tr_md()
-                                .bg(theme.status)
-                                .border_t_1()
-                                .border_r_1()
-                                .border_color(theme.border)
-                                .text_size(px(12.))
-                                .text_color(theme.muted_text)
-                                .whitespace_nowrap()
-                                .overflow_hidden()
-                                .text_ellipsis()
-                                .child(link),
-                        )
-                    })
                     .into_any_element()
             }
             (EngineState::Running, _, None) => message(
